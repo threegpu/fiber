@@ -1,0 +1,1817 @@
+import * as THREE from "three";
+// Node material class lives on the webgpu entry; metro's withThreeFiber
+// resolves "three" there too, so both specifiers are one module at runtime.
+import {
+  MeshStandardNodeMaterial,
+  type Node,
+} from "three/webgpu";
+import {
+  attribute,
+  cameraViewMatrix,
+  Fn,
+  mix,
+  modelWorldMatrix,
+  normalView,
+  positionView,
+  uniform,
+  varying,
+  vec3,
+  vec4,
+} from "three/tsl";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useChunkGrid, tierForRing, type ChunkDescriptor } from "./chunks";
+import { type HeightProvider } from "./noise";
+import { planetFrame } from "./planet";
+import { mix32, mulberry32 } from "./detmath";
+import {
+  bladeColorNode,
+  currentInstanceMatrixNode,
+  grassUpViewNode,
+  GrassLightingModel,
+} from "./grass-shading";
+import { windFoliagePositionNode, type WindBus } from "./wind";
+
+// Scatter system: dense instanced vegetation (or rocks, or debris) placed on a
+// HeightProvider. Provider-agnostic like <Terrain> — the height field decides
+// where the ground is, this decides what stands on it.
+//
+// Techniques here (tile-partitioned instancing, alpha-test foliage, cross-quad
+// leaf cards) were learned from StarKnightt/jungle-trail (MIT), which reaches
+// convincing jungle density with zero external art assets. Reimplemented from
+// the ideas for our WebGPU path; no code copied.
+//
+// THE CENTRAL DECISION — one InstancedMesh PER (species, chunk), never one per
+// species. An InstancedMesh is culled as a single object against its own
+// bounding volume: make it span the world and it never leaves the frustum, so
+// every instance is submitted every frame no matter where the camera looks.
+// Partitioning by chunk means a forest behind you costs nothing. This is the
+// difference between instancing that helps and instancing that only looks like
+// it should.
+
+/** A kind of thing to scatter. Geometry + material are yours; the rest is placement. */
+export interface ScatterSpecies {
+  /** Stable identity. Also salts the RNG, so renaming a species reshuffles it. */
+  name: string;
+  geometry: THREE.BufferGeometry;
+  /** One material, or an array matched to the geometry's groups (simpleTree). */
+  material: THREE.Material | THREE.Material[];
+  /** Instances per chunk at tier 0, before slope/height rejection. */
+  density: number;
+  /**
+   * Highest LOD tier that still renders this species. Ground clutter (litter,
+   * sprigs) should be 0 — it is invisible at range and it is most of the
+   * instance count. Trees want the full range.
+   */
+  maxTier?: number;
+  /** Uniform scale range, [min, max]. Default [1, 1]. */
+  scale?: [number, number];
+  /** Max ground slope that still accepts an instance (rise/run). Default 1e9. */
+  slopeMax?: number;
+  /** World height band this species lives in. Default unbounded. */
+  heightRange?: [number, number];
+  /** Random lean off vertical, radians. Default 0. Sells hand-placed-ness. */
+  tilt?: number;
+}
+
+/** Salt so two species in the same chunk never draw the same sequence. */
+function speciesSalt(name: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    h = Math.imul(h ^ name.charCodeAt(i), 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Ground slope from provider finite differences — same approach <Terrain> uses
+ * for normals, at a fixed epsilon so it does not change with chunk resolution.
+ */
+function slopeAt(provider: HeightProvider, x: number, z: number, eps = 0.5): number {
+  const dhdx = (provider.heightAt(x + eps, z) - provider.heightAt(x - eps, z)) / (2 * eps);
+  const dhdz = (provider.heightAt(x, z + eps) - provider.heightAt(x, z - eps)) / (2 * eps);
+  return Math.hypot(dhdx, dhdz);
+}
+
+/**
+ * Placement for one (species, chunk). Deterministic: the seed is a hash of the
+ * chunk coords and the species name only — NOT of the tier. A chunk changing
+ * LOD must not reshuffle its plants, or the forest visibly reshuffles as you
+ * walk. Tier truncates the sequence instead, so tier 1 is a strict subset of
+ * tier 0 and dropping detail only ever removes plants.
+ */
+function placeSpecies(
+  species: ScatterSpecies,
+  provider: HeightProvider,
+  cx: number,
+  cz: number,
+  chunkSize: number,
+  tier: number,
+): THREE.Matrix4[] {
+  const rng = mulberry32(mix32(mix32(cx, cz), speciesSalt(species.name)));
+  const attempts = species.density;
+  const keep = Math.max(0, attempts >> tier);
+  if (keep === 0) return [];
+
+  const [sMin, sMax] = species.scale ?? [1, 1];
+  const slopeMax = species.slopeMax ?? 1e9;
+  const [hMin, hMax] = species.heightRange ?? [-Infinity, Infinity];
+  const tilt = species.tilt ?? 0;
+
+  const out: THREE.Matrix4[] = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3();
+
+  // Draw the full tier-0 sequence and keep the first `keep` survivors, so the
+  // RNG stream stays aligned across tiers.
+  for (let i = 0; i < attempts && out.length < keep; i++) {
+    const x = (cx + rng()) * chunkSize;
+    const z = (cz + rng()) * chunkSize;
+    const yaw = rng() * Math.PI * 2;
+    const s = sMin + rng() * (sMax - sMin);
+    const tx = tilt * (rng() * 2 - 1);
+    const tz = tilt * (rng() * 2 - 1);
+
+    const y = provider.heightAt(x, z);
+    if (y < hMin || y > hMax) continue;
+    if (slopeMax < 1e9 && slopeAt(provider, x, z) > slopeMax) continue;
+
+    e.set(tx, yaw, tz);
+    q.setFromEuler(e);
+    pos.set(x, y, z);
+    scl.set(s, s, s);
+    out.push(m.clone().compose(pos, q, scl));
+  }
+  return out;
+}
+
+interface ScatterChunkProps {
+  descriptor: ChunkDescriptor;
+  species: ScatterSpecies[];
+  provider: HeightProvider;
+  chunkSize: number;
+}
+
+/**
+ * One chunk's worth of every species. Mounted keyed by chunk AND tier by the
+ * parent, so a tier change REMOUNTS rather than resizing a live InstancedMesh
+ * — catalog #41: never mutate geometry/count on a live mesh under WebGPU.
+ */
+function ScatterChunk({ descriptor, species, provider, chunkSize }: ScatterChunkProps) {
+  const { cx, cz, tier } = descriptor;
+
+  const batches = useMemo(
+    () =>
+      species
+        .filter((s) => tier <= (s.maxTier ?? Infinity))
+        .map((s) => ({ species: s, matrices: placeSpecies(s, provider, cx, cz, chunkSize, tier) }))
+        .filter((b) => b.matrices.length > 0),
+    [species, provider, cx, cz, chunkSize, tier],
+  );
+
+  return (
+    <>
+      {batches.map((b) => (
+        <ScatterBatch key={b.species.name} species={b.species} matrices={b.matrices} />
+      ))}
+    </>
+  );
+}
+
+function ScatterBatch({
+  species,
+  matrices,
+}: {
+  species: ScatterSpecies;
+  matrices: THREE.Matrix4[];
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    for (let i = 0; i < matrices.length; i++) mesh.setMatrixAt(i, matrices[i]);
+    mesh.instanceMatrix.needsUpdate = true;
+    // Without this the bounding volume is the geometry's, centred at the origin
+    // — the mesh would cull as if it were one plant at world zero, which either
+    // pops the whole chunk out or (worse) keeps it in forever.
+    mesh.computeBoundingSphere();
+  }, [matrices]);
+
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[species.geometry, species.material, matrices.length]}
+      castShadow
+      receiveShadow
+    />
+  );
+}
+
+export interface ScatterProps {
+  species: ScatterSpecies[];
+  provider: HeightProvider;
+  /** World-space position the scatter follows. Same contract as useChunkGrid. */
+  getFocus: () => { x: number; z: number };
+  /** Chunk edge in meters. Match <Terrain> to keep the two grids in step. */
+  chunkSize?: number;
+  /** Chebyshev radius of chunks kept populated. */
+  radius?: number;
+  /** Ring boundaries for LOD tiers — see useChunkGrid. */
+  tiers?: number[];
+  /** Max chunks populated per frame; placement is synchronous, so keep it low. */
+  budget?: number;
+}
+
+/**
+ * <Scatter>: streams instanced vegetation around a moving focus.
+ *
+ * Reuses useChunkGrid, so tiles, LOD tiers, unload hysteresis and the per-frame
+ * mount budget are all shared with terrain streaming rather than reinvented.
+ */
+export function Scatter({
+  species,
+  provider,
+  getFocus,
+  chunkSize = 64,
+  radius = 4,
+  tiers = [1, 3],
+  budget = 1,
+}: ScatterProps) {
+  const chunks = useChunkGrid({ chunkSize, radius, tiers, budget, getFocus });
+
+  return (
+    <>
+      {chunks.map((c) => (
+        <ScatterChunk
+          // Tier in the key: a tier change remounts the chunk instead of
+          // resizing live instanced meshes (catalog #41).
+          key={`${c.key}:${c.tier}`}
+          descriptor={c}
+          species={species}
+          provider={provider}
+          chunkSize={chunkSize}
+        />
+      ))}
+    </>
+  );
+}
+
+// ── The same four disciplines, on a sphere ───────────────────────────────────
+//
+// EVERYTHING ABOVE IS FLAT. `placeSpecies` scatters (x, z) over a 2D
+// HeightProvider, and there is no honest way to bend that onto a planet: a world
+// with a radius has no global (x, z), the ground under your feet tilts as you
+// walk, and "up" is a different direction at every plant. So this is a second
+// placement system rather than a parameter on the first — and the four things
+// worth keeping are kept, deliberately and by name:
+//
+//   1. ONE InstancedMesh PER (species, CELL), never one per species. Same
+//      argument as the CENTRAL DECISION at the top of this file: an instanced
+//      mesh is culled as one object, so a forest that spans the planet never
+//      leaves the frustum.
+//   2. TIER TRUNCATION, where tier N is a strict SUBSET of tier 0. Dropping
+//      detail only ever removes plants.
+//   3. THE SEED IS HASHED FROM (cell, species name) AND NOT FROM THE TIER, so a
+//      cell changing LOD keeps the plants it had.
+//   4. SLOPE AND HEIGHT REJECTION AT PLACEMENT TIME, not afterwards.
+//
+// WHAT IS NEW, and it is the point of the whole item: WHICH species grow is
+// asked PER PLACEMENT rather than declared once for the world. A planet has a
+// rainforest at its equator and bare ice at its pole, and the caller answers
+// that question — this file never learns what a biome is.
+
+/** The radial field a planet's surface is made of. The flat path's
+ *  `HeightProvider` answers "how high is the ground at (x, z)"; this answers the
+ *  same question in the only terms a sphere has, a direction from the centre. */
+export interface SphereProvider {
+  /** Planet radius in metres — what `heightAt` is measured above. */
+  radius: number;
+  /** Radial displacement above `radius` at a UNIT direction. Three scalars
+   *  rather than a vector because this is called several times per placement
+   *  attempt and an allocation there is a per-plant allocation. */
+  heightAt(x: number, y: number, z: number): number;
+}
+
+/**
+ * WHICH SPECIES GROW AT A POINT — the question a planet has and a flat world
+ * does not, handed back to the caller.
+ *
+ * Called ONCE PER PLACEMENT ATTEMPT, so it must be cheap and it must be
+ * memoized: a `ScatterSpecies` owns a geometry, materials and textures, and
+ * building one per attempt would allocate a forest's worth of GPU resources to
+ * place a single tuft. The contract is that repeated calls describing the same
+ * place return the SAME array, so the caller keeps one list per biome and hands
+ * back a reference.
+ *
+ * `height` is the radial displacement at `direction`, already computed — passed
+ * so the answer can depend on altitude without sampling the field twice.
+ */
+export type SphereSpeciesResolver = (
+  x: number,
+  y: number,
+  z: number,
+  height: number,
+) => readonly ScatterSpecies[];
+
+/**
+ * A cell of the GLOBAL scatter grid.
+ *
+ * Global is the whole design. A grid defined relative to where you are standing
+ * reshuffles every plant as you walk, which is discipline 3 lost through the
+ * back door — so a cell is a property of the PLANET, addressed the way the
+ * cube-sphere addresses everything: the dominant axis picks a face, and the
+ * other two coordinates divided by it give a position on that face. Any point on
+ * the sphere lands in exactly one cell, from any direction of approach, forever.
+ *
+ * THE HONEST LIMIT: cells are square in the face's projected coordinates, not on
+ * the sphere. Gnomonic projection stretches by up to sqrt(3) from a face centre
+ * to its corner, so a cell there covers about 1.7x the area and its plants are
+ * that much sparser. That is the same distortion the cube-sphere mesh itself
+ * carries, which means the scatter is stretched exactly where the ground is —
+ * visible as density, invisible as a seam.
+ */
+export interface SphereCell {
+  /** Which cube face: +X, -X, +Y, -Y, +Z, -Z as 0..5. */
+  face: number;
+  /** Cell coordinates within that face. */
+  ci: number;
+  cj: number;
+  /** Distance from the focus in cells — fractional, since the grid is walked in
+   *  half cells. Only this depends on where the viewer is. */
+  ring: number;
+  /** LOD tier, from `ring`. NOT part of the seed; see discipline 3. */
+  tier: number;
+  /** Stable identity: "face:ci:cj". */
+  key: string;
+}
+
+/** One (species, cell) batch: the matrices for a single InstancedMesh, measured
+ *  from `origin` — the surface point at the cell's own centre.
+ *
+ *  CELL-RELATIVE FOR THE REASON `SurfacePatch` IS: at planet scale an absolute
+ *  float32 position quantizes to about half a metre, so a forest written in
+ *  absolutes lands on a lattice and every plant in a cell shares a few values.
+ *  The mesh carrying these sits at `origin`. */
+export interface SphereBatch {
+  species: ScatterSpecies;
+  cell: SphereCell;
+  origin: readonly [number, number, number];
+  matrices: THREE.Matrix4[];
+}
+
+/** How many cells out the grid may reach from its focus, whatever the numbers
+ *  ask for. A metre-wide cell on a planet-sized world is 4e6 rings, and the
+ *  enumeration below is quadratic in this — a hang wearing the costume of a
+ *  parameter, the same refusal `MAX_PLANT_SEGMENTS` makes. 24 rings is a 49x49
+ *  neighbourhood, which is already more cells than any patch draws. */
+const MAX_SPHERE_RINGS = 24;
+
+/** Warn once per distinct message, because the callers here are memos: a
+ *  warning on every rebuild would be a second performance bug wearing the
+ *  costume of a diagnostic. Deliberately not `silenceDeprecatedThreeWarnings`'s
+ *  console hook — that one exists to SUPPRESS three's own noise, and routing a
+ *  library warning through a suppressor is how it ends up suppressed. */
+const warned = new Set<string>();
+function warnOnce(key: string, message: string): void {
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.warn(message);
+}
+
+function normalize3(x: number, y: number, z: number): [number, number, number] {
+  const length = Math.sqrt(x * x + y * y + z * z) || 1;
+  return [x / length, y / length, z / length];
+}
+
+/**
+ * The cell a direction falls in. The inverse of `cellDirection`, and the two
+ * must stay exact inverses or a cell's plants sit in its neighbour.
+ */
+export function cellAt(step: number, x: number, y: number, z: number): { face: number; ci: number; cj: number } {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+  let face: number, u: number, v: number;
+  if (ax >= ay && ax >= az) {
+    face = x > 0 ? 0 : 1;
+    u = y / ax; v = z / ax;
+  } else if (ay >= az) {
+    face = y > 0 ? 2 : 3;
+    u = z / ay; v = x / ay;
+  } else {
+    face = z > 0 ? 4 : 5;
+    u = x / az; v = y / az;
+  }
+  return { face, ci: Math.floor(u / step), cj: Math.floor(v / step) };
+}
+
+/** The unit direction at face coordinates (u, v). Exact inverse of `cellAt`. */
+export function cellDirection(face: number, u: number, v: number): [number, number, number] {
+  switch (face) {
+    case 0: return normalize3(1, u, v);
+    case 1: return normalize3(-1, u, v);
+    case 2: return normalize3(v, 1, u);
+    case 3: return normalize3(v, -1, u);
+    case 4: return normalize3(u, v, 1);
+    default: return normalize3(u, v, -1);
+  }
+}
+
+/**
+ * The cells around a focus direction, with their LOD tiers.
+ *
+ * WALKED IN THE TANGENT PLANE AND DEDUPED BY CANONICAL CELL, which is what makes
+ * this work across a cube face edge without any edge handling at all. The walk
+ * only proposes directions; each proposal is then asked which cell it is in, and
+ * a cell that answers twice keeps its CLOSEST ring. So a patch straddling a face
+ * boundary picks up cells from both faces, each still addressed in its own
+ * face's coordinates, and nothing has to know a boundary was crossed.
+ *
+ * The walk steps in HALF cells because of the gnomonic stretch named on
+ * `SphereCell`: a whole-cell step near a face corner can skip a cell entirely,
+ * and a hole in a forest is more visible than a doubled proposal is expensive.
+ */
+export function sphereCells(
+  centre: readonly [number, number, number],
+  radius: number,
+  extent: number,
+  cellSize: number,
+  tiers: number[],
+): SphereCell[] {
+  if (!(radius > 0) || !(cellSize > 0) || !(extent > 0)) return [];
+  const step = cellSize / radius;
+  const half = extent / 2 / radius;
+  const wanted = Math.max(1, Math.ceil(half / step));
+  const rings = Math.min(MAX_SPHERE_RINGS, wanted);
+  // SAY SO WHEN THE FOREST STOPS SHORT. Truncating silently is the shape that
+  // cannot be allowed: at radius 100000 with a 4000 m eye — both authorable —
+  // the grid reaches 1,536 m across a 71 km patch, so the scatter covers 0.2%
+  // of the drawn ground and ends in a hard circle, with no error anywhere. A
+  // person sees a small round wood on an empty world and has no way to learn
+  // why. The cap itself stays (it is quadratic work, and the refusal is the
+  // point), but a refusal that does not announce itself is indistinguishable
+  // from a bug in the caller's own numbers.
+  if (wanted > MAX_SPHERE_RINGS) {
+    warnOnce(
+      `sphere-scatter-reach:${cellSize}`,
+      `<SphereScatter>: extent ${Math.round(extent)} m needs ${wanted} rings of ` +
+        `${cellSize} m cells but the grid caps at ${MAX_SPHERE_RINGS}, so plants stop ` +
+        `${Math.round(rings * cellSize)} m out and the rest of the ground is bare. ` +
+        `Raise cellSize, or scatter a smaller extent.`,
+    );
+  }
+  const { up, east, north } = planetFrame(centre);
+
+  const found = new Map<string, SphereCell>();
+  for (let j = -2 * rings; j <= 2 * rings; j++) {
+    for (let i = -2 * rings; i <= 2 * rings; i++) {
+      const e = (i / 2) * step;
+      const n = (j / 2) * step;
+      const [x, y, z] = normalize3(
+        up[0] + east[0] * e + north[0] * n,
+        up[1] + east[1] * e + north[1] * n,
+        up[2] + east[2] * e + north[2] * n,
+      );
+      const { face, ci, cj } = cellAt(step, x, y, z);
+      const ring = Math.max(Math.abs(i), Math.abs(j)) / 2;
+      const key = `${face}:${ci}:${cj}`;
+      const existing = found.get(key);
+      if (existing && existing.ring <= ring) continue;
+      found.set(key, { face, ci, cj, ring, tier: tierForRing(ring, tiers), key });
+    }
+  }
+  return Array.from(found.values());
+}
+
+/** Ground slope at a direction, from field finite differences along the local
+ *  east and north — the spherical twin of `slopeAt`, in the same units (rise
+ *  over run, metres per metre) so a species' `slopeMax` means one thing on both
+ *  paths. The offsets are angular, since a metre is an angle here. */
+function sphereSlopeAt(
+  provider: SphereProvider,
+  direction: readonly [number, number, number],
+  eps = 0.5,
+): number {
+  const { east, north } = planetFrame(direction);
+  const angle = eps / provider.radius;
+  const sample = (ax: readonly [number, number, number], sign: number) => {
+    const [x, y, z] = normalize3(
+      direction[0] + ax[0] * angle * sign,
+      direction[1] + ax[1] * angle * sign,
+      direction[2] + ax[2] * angle * sign,
+    );
+    return provider.heightAt(x, y, z);
+  };
+  const eastSlope = (sample(east, 1) - sample(east, -1)) / (2 * eps);
+  const northSlope = (sample(north, 1) - sample(north, -1)) / (2 * eps);
+  return Math.hypot(eastSlope, northSlope);
+}
+
+/**
+ * Place every species that grows in ONE cell.
+ *
+ * Pure, and exported so the whole placement can be checked without a renderer —
+ * where a plant sits, which way it stands, what grows where, and that a tier is
+ * a subset. That is the only kind of check this deserves: the picture cannot say
+ * whether a trunk is a metre into the rock.
+ *
+ * THE CANDIDATE SET IS THE UNION OVER FIVE POINTS — the cell's centre and its
+ * four corners — and then every drawn placement is asked again at its OWN point.
+ * The union is what lets a species that only reaches into one corner of a cell
+ * appear at all; the per-placement question is what keeps the boundary exact
+ * rather than square. Asking only at the centre quantizes every biome edge to
+ * the cell grid, which on a coastline reads as pixel art.
+ */
+/**
+ * THE GROUND THERE IS. A surface patch is a square of tangent plane `extent`
+ * wide, and it is the ONLY ground a planet document draws — so a plant outside
+ * it stands on nothing, in plain view, floating over the edge of the world.
+ *
+ * The cell grid cannot avoid overhanging it: cells are global and square in
+ * face coordinates, the patch is square in the tangent plane of wherever you
+ * happen to stand, and the two only line up by accident. Measured on the
+ * seeded surface lab — a 92 m patch under a 3x3 grid of 64 m cells — the grid
+ * covers 192 m, so four fifths of the scatter would have been in the air.
+ *
+ * Clipping here rather than shrinking the cells keeps `density` meaning exactly
+ * what it means on the flat path: instances per cell, per tier 0.
+ *
+ * AT TIER 0 ONLY, and the earlier wording here claimed more than that. It said
+ * "the areal density of a half-covered cell is the same as a full one's", full
+ * stop, and that is false the moment a tier truncates. The loop stops at
+ * `keep = attempts >> tier` SURVIVORS, not at `attempts` tries — so a clipped
+ * cell simply draws further down its own sequence until it has filled the
+ * quota, and reaches a density a whole cell does not. Measured at tier 2:
+ * an interior cell keeps 512 / 256 / 128 across the three tiers while a clipped
+ * cell keeps 66 / 66 / 66, which is up to 4x the areal density it should have.
+ *
+ * The prefix-subset discipline is untouched by this — tier N is still exactly
+ * the first N survivors of tier 0's sequence, which is what stops a forest
+ * reshuffling as you walk. Density is a DIFFERENT property, it is the one that
+ * degrades, and no check in this file watches it. Unreachable in any shipped
+ * document (the seeded surface lab's cells are all tier 0, where `keep` equals
+ * `attempts` and the cap never binds); reachable above roughly 13 m of
+ * `Camera.eyeHeight` on a 400 m planet, which is an authorable value. Filed.
+ */
+export interface ScatterFootprint {
+  /** Unit direction at the patch's centre — the same one the patch was built on. */
+  centre: readonly [number, number, number];
+  /** Half the patch's tangent-plane width, in metres. */
+  half: number;
+}
+
+export function placeSphereCell(
+  cell: SphereCell,
+  provider: SphereProvider,
+  cellSize: number,
+  speciesAt: SphereSpeciesResolver,
+  footprint?: ScatterFootprint,
+): SphereBatch[] {
+  const step = cellSize / provider.radius;
+  // A CELL IS CLIPPED TO ITS OWN FACE, and this is what makes the six grids
+  // partition the sphere exactly once instead of overlapping along every cube
+  // edge. A face covers |u| <= 1 and |v| <= 1; `step` does not generally divide
+  // 1, so the last cell of a row hangs over the edge, and the part hanging over
+  // belongs to the NEIGHBOURING face's own grid. Placing there anyway put 274 of
+  // 8386 instances outside the cell that drew them and doubled the density along
+  // every seam — measured, not feared; it is what section 1C of the fixture
+  // caught. Attempts stay uniform over the whole cell rectangle and only the
+  // in-face ones survive, so a clipped cell keeps its share of the density
+  // rather than concentrating it.
+  // WHEN THIS IS THE ONLY CLIP, and when it is merely an early-out — the
+  // distinction the earlier comment here missed entirely.
+  //
+  // `footprint` is OPTIONAL, and `placeSphereCell(cell, provider, size, at)` is
+  // a legal call: the library's own grid with no patch to stand on. In THAT
+  // shape this is the only thing keeping the six face grids a partition of the
+  // sphere, and deleting it puts 274 of 8,386 instances outside the cell that
+  // drew them with the density doubled along every cube seam.
+  //
+  // With a footprint tighter than the face — which is every shape the renderer
+  // uses — it is REDUNDANT: over 254,016 samples of a real patch it rejects
+  // 17,766 placements and not one of them would have survived `onPatch`. It
+  // stays because it is two comparisons ahead of a field sample, and because
+  // the no-footprint call is public surface. It is bound against the mutant in
+  // the fixture's no-footprint section, which exists precisely because routing
+  // every check through the production path left this with no signal at all.
+  const insideFace = (u: number, v: number) => u >= -1 && u <= 1 && v >= -1 && v <= 1;
+  const faceU = (u01: number) => (cell.ci + u01) * step;
+  const faceV = (v01: number) => (cell.cj + v01) * step;
+  const at = (u01: number, v01: number) => cellDirection(cell.face, faceU(u01), faceV(v01));
+  // Clipped, for the same reason: the geometric centre of a cell hanging over
+  // the face edge is not on this face, and neither the precision anchor nor the
+  // species union should be read from a place this cell does not own.
+  const clip = (n: number) => (n < -1 ? -1 : n > 1 ? 1 : n);
+  const inFace = (u01: number, v01: number) =>
+    cellDirection(cell.face, clip(faceU(u01)), clip(faceV(v01)));
+
+  // The patch test, as the gnomonic inverse of how the patch was built: a
+  // direction's tangent offset from the patch centre is its component along
+  // east (and north) DIVIDED by its component along up. That division is what
+  // makes it the same projection `surfacePatch` steps in, rather than a chord
+  // that would clip short at the corners.
+  const frame = footprint ? planetFrame(footprint.centre) : null;
+  const halfAngle = footprint ? footprint.half / provider.radius : 0;
+  const onPatch = (x: number, y: number, z: number) => {
+    if (!frame) return true;
+    const along = x * frame.up[0] + y * frame.up[1] + z * frame.up[2];
+    if (along <= 0) return false; // the far side of the planet
+    const east = (x * frame.east[0] + y * frame.east[1] + z * frame.east[2]) / along;
+    const north = (x * frame.north[0] + y * frame.north[1] + z * frame.north[2]) / along;
+    return Math.abs(east) <= halfAngle && Math.abs(north) <= halfAngle;
+  };
+
+  const centre = inFace(0.5, 0.5);
+  const centreHeight = provider.heightAt(centre[0], centre[1], centre[2]);
+  const origin: [number, number, number] = [
+    centre[0] * (provider.radius + centreHeight),
+    centre[1] * (provider.radius + centreHeight),
+    centre[2] * (provider.radius + centreHeight),
+  ];
+
+  // The union, by name — two biomes reaching into one cell can name the same
+  // species, and a species placed twice is a doubled forest.
+  const candidates = new Map<string, ScatterSpecies>();
+  for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+    const [x, y, z] = inFace(u, v);
+    for (const species of speciesAt(x, y, z, provider.heightAt(x, y, z))) {
+      if (!candidates.has(species.name)) candidates.set(species.name, species);
+    }
+  }
+
+  const batches: SphereBatch[] = [];
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const local = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
+
+  for (const species of candidates.values()) {
+    if (cell.tier > (species.maxTier ?? Infinity)) continue;
+    // Discipline 3: the cell and the species name, never the tier.
+    const rng = mulberry32(
+      mix32(mix32(mix32(cell.face, cell.ci), cell.cj), speciesSalt(species.name)),
+    );
+    const attempts = species.density;
+    const keep = Math.max(0, attempts >> cell.tier);
+    if (keep === 0) continue;
+
+    const [sMin, sMax] = species.scale ?? [1, 1];
+    const slopeMax = species.slopeMax ?? 1e9;
+    const [hMin, hMax] = species.heightRange ?? [-Infinity, Infinity];
+    const tilt = species.tilt ?? 0;
+
+    const matrices: THREE.Matrix4[] = [];
+    // Discipline 2: draw the full tier-0 sequence and keep the first survivors,
+    // so the stream stays aligned and tier N is a strict subset of tier 0.
+    for (let i = 0; i < attempts && matrices.length < keep; i++) {
+      const u01 = rng();
+      const v01 = rng();
+      const yaw = rng() * Math.PI * 2;
+      const s = sMin + rng() * (sMax - sMin);
+      const tx = tilt * (rng() * 2 - 1);
+      const tz = tilt * (rng() * 2 - 1);
+
+      // The clip comes first: it is two comparisons, and everything after it
+      // costs a field sample or more.
+      if (!insideFace(faceU(u01), faceV(v01))) continue;
+      const direction = at(u01, v01);
+      // Then the ground: no field sample is worth paying for a plant that would
+      // stand in the air past the edge of the patch.
+      if (!onPatch(direction[0], direction[1], direction[2])) continue;
+      const height = provider.heightAt(direction[0], direction[1], direction[2]);
+      // Discipline 4, in the same order the flat path rejects: the cheap test
+      // first, the four extra field samples only for a species that asked.
+      if (height < hMin || height > hMax) continue;
+      if (slopeMax < 1e9 && sphereSlopeAt(provider, direction) > slopeMax) continue;
+      // THE NEW QUESTION. A species drawn from the cell's union still has to be
+      // one that grows at THIS point, or a rainforest bleeds a whole cell into
+      // the desert beside it.
+      let grows = false;
+      for (const here of speciesAt(direction[0], direction[1], direction[2], height)) {
+        if (here.name === species.name) { grows = true; break; }
+      }
+      if (!grows) continue;
+
+      // Stand it on the ground and point it at the sky. The local rotation is
+      // exactly the flat path's (tilt, yaw, tilt); the extra turn is what makes
+      // the sphere a sphere — without it every plant on the planet grows
+      // parallel to the world Y axis and only the ones near the north pole look
+      // right.
+      up.set(direction[0], direction[1], direction[2]);
+      euler.set(tx, yaw, tz);
+      local.setFromEuler(euler);
+      quaternion.setFromUnitVectors(Y, up).multiply(local);
+      const surface = provider.radius + height;
+      position.set(
+        direction[0] * surface - origin[0],
+        direction[1] * surface - origin[1],
+        direction[2] * surface - origin[2],
+      );
+      scale.set(s, s, s);
+      matrices.push(matrix.clone().compose(position, quaternion, scale));
+    }
+    if (matrices.length > 0) batches.push({ species, cell, origin, matrices });
+  }
+  return batches;
+}
+
+export interface SphereScatterProps {
+  provider: SphereProvider;
+  /** Which species grow at a point. See `SphereSpeciesResolver` — memoize it. */
+  speciesAt: SphereSpeciesResolver;
+  /** The unit direction the scatter is centred on. Match the ground patch. */
+  centre: readonly [number, number, number];
+  /** Tangent-plane width of the scattered area, metres. Match the patch. */
+  extent: number;
+  /** Cell edge in metres. Sets how tight the dense ring is — the flat path's
+   *  `chunkSize` by another name, and for the same reason it is 64 there. */
+  cellSize?: number;
+  /** Ring boundaries for LOD tiers — see useChunkGrid. */
+  tiers?: number[];
+}
+
+/**
+ * <SphereScatter>: instanced vegetation over one neighbourhood of a planet.
+ *
+ * NOT STREAMED, and that is a scope decision rather than an oversight. The
+ * ground patch it stands on is not streamed either — one patch, keyed on the
+ * document's lat/long, rebuilt when the document changes — because nothing can
+ * yet walk across a planet. The cell grid underneath IS global and the seeds are
+ * already independent of the focus, so the day locomotion lands, streaming is a
+ * `useChunkGrid`-shaped addition here and not a rewrite of the placement.
+ */
+export function SphereScatter({
+  provider,
+  speciesAt,
+  centre,
+  extent,
+  cellSize = 64,
+  tiers = [1, 3],
+}: SphereScatterProps) {
+  // KEYED BY VALUE, not by identity, and this is load-bearing rather than tidy.
+  // `centre` and `tiers` are array literals at most call sites, so a dep list
+  // built from identities re-places the whole neighbourhood on EVERY render of
+  // the owner — 62,796 attempts and 28 InstancedMeshes rebuilt for a camera
+  // move. Measured before the fix on an iPhone 16 Pro: 0 fps, worst frame
+  // 2,230 ms, the worst frame tracking exactly how long the screen took to
+  // redraw after moving.
+  //
+  // `provider` and `speciesAt` stay identity-keyed because they cannot be
+  // compared any other way — a function and a closure over a height field. The
+  // contract is on the CALLER to memoize them, which is why
+  // `SphereSpeciesResolver` says so twice.
+  const shape = `${centre[0]},${centre[1]},${centre[2]}|${extent}|${cellSize}|${tiers.join(",")}`;
+  const batches = useMemo(() => {
+    const cells = sphereCells(centre, provider.radius, extent, cellSize, tiers);
+    const footprint: ScatterFootprint = { centre, half: extent / 2 };
+    return cells.flatMap((cell) => placeSphereCell(cell, provider, cellSize, speciesAt, footprint));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shape` IS the
+    // value-keyed dependency list for centre/extent/cellSize/tiers.
+  }, [provider, speciesAt, shape]);
+
+  return (
+    <>
+      {batches.map((b) => (
+        <SphereBatchMesh
+          // Tier in the key: a tier change REMOUNTS rather than resizing a live
+          // InstancedMesh (catalog #41).
+          key={`${b.cell.key}:${b.cell.tier}:${b.species.name}`}
+          batch={b}
+        />
+      ))}
+    </>
+  );
+}
+
+function SphereBatchMesh({ batch }: { batch: SphereBatch }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    for (let i = 0; i < batch.matrices.length; i++) mesh.setMatrixAt(i, batch.matrices[i]);
+    mesh.instanceMatrix.needsUpdate = true;
+    // Same reason as the flat path: without this the bounding volume is the
+    // geometry's, centred on the object, and the cell culls as one plant.
+    mesh.computeBoundingSphere();
+  }, [batch]);
+
+  return (
+    <instancedMesh
+      ref={ref}
+      position={batch.origin as unknown as [number, number, number]}
+      args={[batch.species.geometry, batch.species.material, batch.matrices.length]}
+      castShadow
+      receiveShadow
+    />
+  );
+}
+
+// ── Zero-asset foliage primitives ────────────────────────────────────────────
+
+/**
+ * Intersecting quads — the classic leaf-card cluster. Two or three planes
+ * through the same axis read as volume from any angle for the price of 4-6
+ * triangles, which is why every dense forest ever shipped is built from them.
+ *
+ * Origin sits at the base so instances can be dropped straight onto ground
+ * height with no per-species offset.
+ */
+export function crossQuads(
+  width = 1,
+  height = 1,
+  planes = 3,
+): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < planes; i++) {
+    const g = new THREE.PlaneGeometry(width, height);
+    g.translate(0, height / 2, 0);
+    g.rotateY((i * Math.PI) / planes);
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  // Root-to-tip flex for the wind: a card cluster bends linearly with height.
+  bakeFlex(merged, (y) => y / height);
+  return merged;
+}
+
+/**
+ * A tuft of individual grass blades, rooted at the origin.
+ *
+ * Each blade has five vertex pairs along a seeded, outward-leaning spine. The
+ * final pair meets at one point, but only one terminal triangle is indexed: a
+ * zero-width tip therefore stays sharp without adding a zero-area face.
+ */
+export function bladeClump(
+  height: number,
+  seed: number,
+  bladeCount = 14,
+): THREE.BufferGeometry {
+  const rows = 5;
+  const number = (value: number, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  const clumpHeight = Math.max(1e-3, number(height, 1));
+  // A public geometry builder needs a work bound: Infinity must not become an
+  // unbounded loop, and thousands of blades would overflow the Uint16 merge.
+  const count = Math.min(64, Math.max(1, Math.round(number(bladeCount, 14))));
+  const rng = mulberry32(mix32(number(seed, 0), 0x6d2b79f5));
+  const parts: THREE.BufferGeometry[] = [];
+  const spacing = (Math.PI * 2) / count;
+
+  for (let blade = 0; blade < count; blade++) {
+    const bearing = blade * spacing + (rng() - 0.5) * spacing * 0.7;
+    const outward = new THREE.Vector3(Math.cos(bearing), 0, Math.sin(bearing));
+    // tangent × width points along `outward` for an upright blade.
+    const widthDirection = new THREE.Vector3(-Math.sin(bearing), 0, Math.cos(bearing));
+    const bladeHeight = clumpHeight * (0.75 + rng() * 0.25);
+    const lean = rng() * THREE.MathUtils.degToRad(25);
+    const baseWidth = 0.012 + rng() * 0.006;
+    const rootRadius = clumpHeight * 0.035 * Math.sqrt(rng());
+    const rootBearing = rng() * Math.PI * 2;
+    const centres: THREE.Vector3[] = [new THREE.Vector3(
+      Math.cos(rootBearing) * rootRadius,
+      0,
+      Math.sin(rootBearing) * rootRadius,
+    )];
+    let sideways = 0;
+
+    for (let row = 1; row < rows; row++) {
+      const t = row / (rows - 1);
+      const dy = bladeHeight / (rows - 1);
+      // The intended lean grows along the blade. A small seeded turn at every
+      // interval keeps the spine curved rather than making it one straight ray.
+      const forwardAngle = Math.max(
+        0,
+        Math.min(THREE.MathUtils.degToRad(25), lean * t + (rng() - 0.5) * 0.04),
+      );
+      sideways = Math.max(-0.08, Math.min(0.08, sideways + (rng() - 0.5) * 0.045));
+      let forwardSlope = Math.tan(forwardAngle);
+      let sideSlope = Math.tan(sideways);
+      const slope = Math.hypot(forwardSlope, sideSlope);
+      const maxSlope = Math.tan(THREE.MathUtils.degToRad(25));
+      if (slope > maxSlope) {
+        forwardSlope *= maxSlope / slope;
+        sideSlope *= maxSlope / slope;
+      }
+      centres.push(
+        centres[row - 1]
+          .clone()
+          .addScaledVector(outward, dy * forwardSlope)
+          .addScaledVector(widthDirection, dy * sideSlope)
+          .setY(bladeHeight * t),
+      );
+    }
+
+    const positions = new Float32Array(rows * 2 * 3);
+    const normals = new Float32Array(rows * 2 * 3);
+    const uvs = new Float32Array(rows * 2 * 2);
+    for (let row = 0; row < rows; row++) {
+      const t = row / (rows - 1);
+      const halfWidth = baseWidth * 0.5 * (1 - t);
+      const tangent = row === 0
+        ? centres[1].clone().sub(centres[0])
+        : row === rows - 1
+          ? centres[row].clone().sub(centres[row - 1])
+          : centres[row + 1].clone().sub(centres[row - 1]);
+      const normal = tangent.cross(widthDirection).normalize();
+      const left = centres[row].clone().addScaledVector(widthDirection, -halfWidth);
+      const right = centres[row].clone().addScaledVector(widthDirection, halfWidth);
+      const vertex = row * 2;
+      positions.set([left.x, left.y, left.z, right.x, right.y, right.z], vertex * 3);
+      normals.set([normal.x, normal.y, normal.z, normal.x, normal.y, normal.z], vertex * 3);
+      uvs.set([0, t, 1, t], vertex * 2);
+    }
+
+    const indices: number[] = [];
+    for (let row = 0; row < rows - 1; row++) {
+      const left = row * 2;
+      const right = left + 1;
+      const nextLeft = left + 2;
+      const nextRight = left + 3;
+      indices.push(left, nextLeft, right);
+      if (row < rows - 2) indices.push(right, nextLeft, nextRight);
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    parts.push(geometry);
+  }
+
+  const merged = mergeGeometries(parts);
+  parts.forEach((part) => part.dispose());
+
+  const colors = new Float32Array(merged.attributes.position.count * 3);
+  const bladeU = new Float32Array(merged.attributes.position.count);
+  const root = [0.15, 0.12, 0.08] as const;
+  for (let vertex = 0; vertex < merged.attributes.position.count; vertex++) {
+    const row = Math.floor((vertex % (rows * 2)) / 2);
+    const t = row / (rows - 1);
+    colors[vertex * 3] = root[0] + (1 - root[0]) * t;
+    colors[vertex * 3 + 1] = root[1] + (1 - root[1]) * t;
+    colors[vertex * 3 + 2] = root[2] + (1 - root[2]) * t;
+    // The vertex values are the two blade edges. Rasterization interpolates
+    // them into the continuous 0..1 fragment coordinate the texture needs.
+    bladeU[vertex] = vertex % 2;
+  }
+  merged.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  merged.setAttribute("aBladeU", new THREE.BufferAttribute(bladeU, 1));
+  bakeFlex(merged, (y) => y / clumpHeight);
+  return merged;
+}
+
+/**
+ * Bake the `aFlex` attribute windFoliagePositionNode reads: per vertex,
+ * flex(y) clamped to [0, 1]. 0 = rooted (never moves), 1 = free tip.
+ */
+export function bakeFlex(
+  geometry: THREE.BufferGeometry,
+  flexOfY: (y: number) => number,
+): THREE.BufferGeometry {
+  const pos = geometry.attributes.position;
+  const flex = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    flex[i] = Math.min(1, Math.max(0, flexOfY(pos.getY(i))));
+  }
+  geometry.setAttribute("aFlex", new THREE.BufferAttribute(flex, 1));
+  return geometry;
+}
+
+/** Minimal position/normal/uv/aFlex merge — avoids a BufferGeometryUtils
+ * import. `materialIndices` (parallel to `parts`) emits geometry groups so a
+ * merged geometry can carry a material array (trunk + canopy).
+ *
+ * ADJACENT PARTS SHARING A MATERIAL COALESCE INTO ONE GROUP. A group is a draw
+ * call, and this merge is used to build ONE geometry that an InstancedMesh then
+ * draws for a whole forest — so a group per part multiplies across every plant
+ * on screen. `branchingPlant` emits 40+ bark parts followed by its leaf cards;
+ * without coalescing that is 67 draw calls per plant instead of 2. `simpleTree`
+ * and `crossQuads` are unaffected: their parts already alternate or carry no
+ * indices at all, so no existing geometry's groups move. */
+function mergeGeometries(
+  parts: THREE.BufferGeometry[],
+  materialIndices?: number[],
+): THREE.BufferGeometry {
+  let vertexCount = 0;
+  let indexCount = 0;
+  for (const g of parts) {
+    vertexCount += g.attributes.position.count;
+    indexCount += g.index ? g.index.count : 0;
+  }
+
+  const position = new Float32Array(vertexCount * 3);
+  const normal = new Float32Array(vertexCount * 3);
+  const uv = new Float32Array(vertexCount * 2);
+  const hasFlex = parts.every((g) => g.attributes.aFlex);
+  const flex = hasFlex ? new Float32Array(vertexCount) : null;
+  const index = new Uint16Array(indexCount);
+
+  const out = new THREE.BufferGeometry();
+  const groups: { start: number; count: number; material: number }[] = [];
+  let vo = 0;
+  let io = 0;
+  for (let part = 0; part < parts.length; part++) {
+    const g = parts[part];
+    const p = g.attributes.position.array as ArrayLike<number>;
+    const n = g.attributes.normal.array as ArrayLike<number>;
+    const t = g.attributes.uv.array as ArrayLike<number>;
+    const count = g.attributes.position.count;
+    position.set(p, vo * 3);
+    normal.set(n, vo * 3);
+    uv.set(t, vo * 2);
+    if (flex) flex.set(g.attributes.aFlex.array as ArrayLike<number>, vo);
+    const gi = g.index!;
+    for (let k = 0; k < gi.count; k++) index[io + k] = gi.getX(k) + vo;
+    if (materialIndices) {
+      const material = materialIndices[part];
+      const open = groups[groups.length - 1];
+      // Extend the run rather than opening a second group for the same
+      // material — see the note above; this is a draw call per plant.
+      if (open && open.material === material) open.count += gi.count;
+      else groups.push({ start: io, count: gi.count, material });
+    }
+    vo += count;
+    io += gi.count;
+  }
+  for (const group of groups) out.addGroup(group.start, group.count, group.material);
+
+  out.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  out.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  if (flex) out.setAttribute("aFlex", new THREE.BufferAttribute(flex, 1));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.computeBoundingSphere();
+  return out;
+}
+
+export interface SimpleTreeOptions {
+  /** Total height in meters, trunk base to canopy tip. */
+  height?: number;
+  trunkRadius?: number;
+  /** Canopy card width — the tree's visual breadth. */
+  canopyWidth?: number;
+}
+
+/**
+ * A zero-asset tree: a low-poly tapered trunk plus a crossQuads canopy, merged
+ * with geometry groups so one InstancedMesh draws both — pass
+ * `[barkMaterial, canopyMaterial]` as the species material array (group 0 is
+ * the trunk, group 1 the canopy).
+ *
+ * ONE CONTINUOUS FLEX CURVE across both parts, keyed to absolute height:
+ * flex(y) = (y/height)². Two curves (a stiff trunk law and a separate canopy
+ * law) look reasonable and are wrong — they disagree at the junction, so a
+ * strong gust slides the canopy off the trunk top. A single curve is also the
+ * honest physics: a tree bends progressively, roots rigid, crown free. The
+ * two materials must then share one windResponse for the same reason.
+ */
+export function simpleTree({
+  height = 6,
+  trunkRadius = 0.22,
+  canopyWidth = 3.6,
+}: SimpleTreeOptions = {}): THREE.BufferGeometry {
+  const flexOfY = (y: number) => (y / height) ** 2;
+
+  const trunkHeight = height * 0.45;
+  const trunk = new THREE.CylinderGeometry(trunkRadius * 0.55, trunkRadius, trunkHeight, 5, 1);
+  trunk.translate(0, trunkHeight / 2, 0);
+  bakeFlex(trunk, flexOfY);
+
+  const canopyBase = height * 0.3;
+  const canopy = crossQuads(canopyWidth, height - canopyBase, 3);
+  canopy.translate(0, canopyBase, 0);
+  // crossQuads baked flex against its OWN local height; rebake against the
+  // tree's absolute height now that it sits at canopyBase.
+  bakeFlex(canopy, flexOfY);
+
+  const merged = mergeGeometries([trunk, canopy], [0, 1]);
+  trunk.dispose();
+  canopy.dispose();
+  return merged;
+}
+
+export interface BranchingPlantOptions {
+  /** WHICH plant. Same seed and same options give the same mesh, forever; two
+   *  seeds give two different plants of the same species. This is the parameter
+   *  `simpleTree` does not have, and its absence is why a forest built from it
+   *  is one silhouette repeated at different scales and yaws. */
+  seed?: number;
+  /** SKELETON height in metres, root to the highest branch tip.
+   *
+   *  THE MESH IS NOT EXACTLY THIS TALL, in either direction, and the earlier
+   *  wording here ("a little taller whenever it has leaves") was simply wrong.
+   *  Branch lean means the skeleton reaches about 94% of `height`, while leaf
+   *  cards centre on their tips and push back up past it by half a card. Which
+   *  effect wins depends on `leafSize / height`. Measured at the defaults:
+   *  height 2 gives 2.39, height 6 gives 6.27, height 11 gives 11.11, height 30
+   *  gives 29.53. The fixture holds the whole range to within ±10/25%. */
+  height?: number;
+  /** How many times a branch splits. 0 is a bare pole. */
+  levels?: number;
+  /** Children per split. */
+  splits?: number;
+  /** How far a child leans off its parent, in degrees. */
+  spread?: number;
+  /** How much shorter each generation is: 0.4 is a squat shrub, 0.85 a tall
+   *  open tree. CLAMPED TO 0.05..0.95, and the clamp is worth knowing about
+   *  because the value you typed may not be the value you get. Below 0.05 a
+   *  generation is a nub; at or above 1 the plant grows outward forever and the
+   *  geometric series that normalizes total height stops converging — at -1 it
+   *  is exactly zero, which once turned a 6 metre plant into a 7.4 million
+   *  metre one. */
+  falloff?: number;
+  /** Trunk radius at the root, in metres. */
+  trunkRadius?: number;
+  /** Leaf card size at the tips, in metres. 0 grows a bare winter skeleton and
+   *  emits no second material group at all. */
+  leafSize?: number;
+  /** How hard the seed bends each branch off its ideal direction, 0..1. At 0
+   *  every plant of a given (levels, splits) is the same regular fan, whatever
+   *  the seed — which is the vacuous case, and the gate asserts against it. */
+  crook?: number;
+}
+
+/**
+ * THE WORK BUDGET, and it is a refusal rather than a clamp on the inputs.
+ *
+ * At the declared maxima (levels 5, splits 5) the ideal skeleton is 3,906
+ * segments — about 72,000 vertices for ONE plant, which is a hang wearing the
+ * costume of a parameter. Growth stops at this many segments instead.
+ *
+ * IT MUST BE BREADTH-FIRST, and that is the whole reason growth is a queue
+ * rather than a recursion. Depth-first spends the entire budget down the first
+ * child: measured at (5,5), all 511 non-root segments went to ONE top-level
+ * branch and the other four were absent — a one-armed tree, not a smaller tree.
+ * Level by level, the budget instead drops the deepest and most numerous twigs,
+ * which is the same principle the LOD tiers above already commit to ("dropping
+ * detail only ever removes plants", never reshuffles them).
+ *
+ * Deterministic either way: the queue order is fixed, so a plant that hits the
+ * budget is the same plant every time.
+ */
+const MAX_PLANT_SEGMENTS = 512;
+
+/** How many sides a branch cylinder has. Five reads as round on a trunk at
+ *  arm's length and costs 12 vertices a segment; a forest is instanced, so this
+ *  number is multiplied by every plant on screen.
+ *
+ *  COUPLED TO THE INDEX BUFFER, which nothing else says. `mergeGeometries`
+ *  writes a `Uint16Array`, so vertex indices above 65,535 WRAP SILENTLY — no
+ *  throw, just a corrupted mesh. Today's worst case is 512 segments ×
+ *  (BRANCH_SIDES × 2 + 2) + 511 leaf cards × 8, about 10,200 vertices, so there
+ *  is 6x headroom. Raising this constant or MAX_PLANT_SEGMENTS far enough
+ *  spends it. Keep their product under ~5,000 vertices of margin, or widen the
+ *  index buffer first. */
+const BRANCH_SIDES = 5;
+
+interface Segment {
+  from: THREE.Vector3;
+  dir: THREE.Vector3;
+  length: number;
+  radius: number;
+  depth: number;
+}
+
+/**
+ * A PROCEDURAL PLANT — a branching skeleton grown from parameters, not a card
+ * cluster.
+ *
+ * ADDITIVE BESIDE `simpleTree`, deliberately, and not a replacement for it.
+ * `simpleTree`'s exact geometry is pinned by the flora gate
+ * (`vegetation-biome.test.ts` holds its bounding box to three decimals), so
+ * swapping it out here would silently move the three declared palettes. When a
+ * palette adopts this generator that will be a deliberate look change, and those
+ * pins are precisely the thing that will make it visible in a diff.
+ *
+ * What it adds that `simpleTree` cannot express: STRUCTURE that varies. A tree
+ * built from a fixed trunk plus a fixed canopy card has three parameters and one
+ * silhouette; every specimen in a forest is that silhouette scaled and turned.
+ * Here the skeleton itself is grown — how many times it splits, how wide, how
+ * fast it tapers, and how far the seed bends each branch off its ideal — so two
+ * seeds are two different plants rather than two sizes of one.
+ *
+ * ONE CONTINUOUS FLEX CURVE, keyed to absolute height, exactly as `simpleTree`
+ * argues: flex(y) = (y/height)². Per-branch flex laws look reasonable and are
+ * wrong — they disagree where branches meet, so a gust slides a limb off its
+ * parent. Roots rigid, crown free, one law for the whole plant.
+ *
+ * Groups match `simpleTree`'s contract so this drops into the same species
+ * material array: group 0 is bark, group 1 is leaves. With `leafSize: 0` there
+ * are no leaves and no second group, so a caller must pass a single material.
+ *
+ * Render-layer geometry: no simulation reads it, so it carries no cross-engine
+ * determinism burden. It is still deterministic per (seed, options) — a forest
+ * that reshuffled itself on every remount would be unusable.
+ */
+export function branchingPlant({
+  seed = 0,
+  height = 6,
+  levels = 3,
+  splits = 3,
+  spread = 38,
+  falloff = 0.7,
+  trunkRadius = 0.18,
+  leafSize = 0.9,
+  crook = 0.35,
+}: BranchingPlantOptions = {}): THREE.BufferGeometry {
+  // EVERY PARAMETER THROUGH ONE DOOR, and NaN is why. `Math.round(NaN)` is NaN,
+  // `Math.min(5, NaN)` is NaN, and `depth >= NaN` is false forever — so a single
+  // non-finite input used to grow to the budget and emit 18,432 NaN position
+  // floats, which three then turns into a NaN bounding sphere and undefined
+  // frustum culling. NaN does not throw; it walks through every comparison and
+  // comes out the far side looking like geometry.
+  //
+  // `falloff` gets a clamp for a different reason, measured rather than feared:
+  // it was the one structural parameter without one, and the geometric series
+  // divides by (1 - falloff). At -1 the series is exactly 0, the guard floor of
+  // 1e-6 takes over, and a plant declared 6 metres comes out 7.4 million metres
+  // tall — an InstancedMesh whose bounding sphere never leaves the frustum,
+  // which is precisely the cost this file's CENTRAL DECISION exists to avoid.
+  const number = (value: number, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  const clamp = (value: number, low: number, high: number) =>
+    value < low ? low : value > high ? high : value;
+
+  const rng = mulberry32(mix32(number(seed, 0), 0x5bf03635));
+  const levelCount = clamp(Math.round(number(levels, 3)), 0, 5);
+  const splitCount = clamp(Math.round(number(splits, 3)), 1, 5);
+  const bend = clamp(number(crook, 0.35), 0, 1);
+  // Below 0.05 a generation is a nub; at or above 1 a plant grows outward
+  // forever and the series stops converging.
+  const taper = clamp(number(falloff, 0.7), 0.05, 0.95);
+  const spreadDegrees = clamp(number(spread, 38), 0, 179);
+  const rootRadius = Math.max(1e-4, number(trunkRadius, 0.18));
+  const leafCard = Math.max(0, number(leafSize, 0.9));
+  const totalHeight = Math.max(1e-3, number(height, 6));
+  // The trunk's share of the total height, so that a plant with more levels
+  // still finishes at `height` rather than growing past it: the geometric
+  // series 1 + f + f² + … must sum to the whole.
+  // `taper` is clamped strictly below 1, so the closed form never divides by
+  // zero and the `falloff === 1` special case the first draft carried is gone
+  // along with the value that needed it.
+  const series = (1 - Math.pow(taper, levelCount + 1)) / (1 - taper);
+  const rootLength = totalHeight / series;
+
+  const segments: Segment[] = [];
+  const tips: Segment[] = [];
+
+  // LEVEL BY LEVEL. The queue holds the current generation; each pass grows the
+  // next one whole, or not at all. See MAX_PLANT_SEGMENTS: depth-first spends
+  // the budget down one limb and returns a one-armed tree.
+  let frontier: Segment[] = [{
+    from: new THREE.Vector3(0, 0, 0),
+    dir: new THREE.Vector3(0, 1, 0),
+    length: rootLength,
+    radius: rootRadius,
+    depth: 0,
+  }];
+  segments.push(frontier[0]);
+
+  for (let depth = 0; depth < levelCount && frontier.length > 0; depth++) {
+    const next: Segment[] = [];
+    // A generation is all-or-nothing: growing half of one would put the budget
+    // back in the business of deciding which limbs a plant keeps.
+    if (segments.length + frontier.length * splitCount > MAX_PLANT_SEGMENTS) break;
+    for (const parent of frontier) {
+      const to = parent.from.clone().addScaledVector(parent.dir, parent.length);
+      // An orthonormal frame around the parent direction, so a child can lean
+      // off it in any bearing. The reference is only a reference; when the
+      // parent is already vertical, X supplies a valid substitute.
+      const reference = Math.abs(parent.dir.y) > 0.9
+        ? new THREE.Vector3(1, 0, 0)
+        : new THREE.Vector3(0, 1, 0);
+      const side = new THREE.Vector3().crossVectors(parent.dir, reference).normalize();
+      const other = new THREE.Vector3().crossVectors(parent.dir, side).normalize();
+      for (let i = 0; i < splitCount; i++) {
+        // Children fan evenly around the parent, then the seed bends each one
+        // off that ideal. `crook` 0 leaves the fan perfectly regular.
+        const bearing = (i / splitCount) * Math.PI * 2 + (rng() - 0.5) * bend * Math.PI;
+        const lean = ((spreadDegrees * Math.PI) / 180) * (1 + (rng() - 0.5) * bend);
+        const childDir = parent.dir
+          .clone()
+          .multiplyScalar(Math.cos(lean))
+          .addScaledVector(side, Math.sin(lean) * Math.cos(bearing))
+          .addScaledVector(other, Math.sin(lean) * Math.sin(bearing))
+          .normalize();
+        const jitter = 1 + (rng() - 0.5) * bend * 0.6;
+        const child: Segment = {
+          from: to.clone(),
+          dir: childDir,
+          length: parent.length * taper * jitter,
+          radius: parent.radius * taper,
+          depth: depth + 1,
+        };
+        segments.push(child);
+        next.push(child);
+      }
+    }
+    frontier = next;
+  }
+  // Whatever generation growth stopped on carries the leaves.
+  tips.push(...frontier);
+
+  const flexOfY = (y: number) => (y / totalHeight) ** 2;
+  const parts: THREE.BufferGeometry[] = [];
+  const groups: number[] = [];
+
+  for (const segment of segments) {
+    // Open-ended: caps are invisible inside a branching skeleton and cost a
+    // fifth of every segment's vertices.
+    const branch = new THREE.CylinderGeometry(
+      segment.radius * taper,
+      segment.radius,
+      segment.length,
+      BRANCH_SIDES,
+      1,
+      true,
+    );
+    // CylinderGeometry is built Y-up around its own centre. Stand it on its
+    // base, aim it along the segment, then move it into place.
+    branch.translate(0, segment.length / 2, 0);
+    branch.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), segment.dir),
+    );
+    branch.translate(segment.from.x, segment.from.y, segment.from.z);
+    bakeFlex(branch, flexOfY);
+    parts.push(branch);
+    groups.push(0);
+  }
+
+  if (leafCard > 0) {
+    for (const tip of tips) {
+      const at = tip.from.clone().addScaledVector(tip.dir, tip.length);
+      const leaf = crossQuads(leafCard, leafCard, 2);
+      // crossQuads roots its cards at y=0 and baked flex against its OWN
+      // height; move it to the tip and rebake against the whole plant, the same
+      // correction `simpleTree` makes for its canopy.
+      leaf.translate(at.x, at.y - leafCard / 2, at.z);
+      bakeFlex(leaf, flexOfY);
+      parts.push(leaf);
+      groups.push(1);
+    }
+  }
+
+  const merged = mergeGeometries(parts, groups);
+  parts.forEach((part) => part.dispose());
+  return merged;
+}
+
+/**
+ * Procedural alpha-cutout texture for foliage cards — zero assets shipped,
+ * works on every venue (a DataTexture built from math; React Native has no
+ * canvas to paint on). Deterministic per (kind, seed).
+ *
+ * "blades": tapered grass blades leaning off vertical — for tuft cards.
+ * "leaves": scattered elliptical leaf blobs — for canopy cards.
+ * RGB is white so material `color` owns the tint; alpha carries the cutout.
+ */
+export function foliageAlphaTexture(
+  kind: "blades" | "leaves",
+  seed = 1,
+  size = 128,
+): THREE.DataTexture {
+  const rng = mulberry32(mix32(seed, kind === "blades" ? 0x9e3779b9 : 0x85ebca6b));
+  const data = new Uint8Array(size * size * 4);
+
+  if (kind === "blades") {
+    // Each blade: a quadratic centerline x(t) with a width tapering to a tip.
+    const blades = Array.from({ length: 9 }, () => ({
+      x0: 0.06 + rng() * 0.88,
+      lean: (rng() - 0.5) * 0.34,
+      w0: 0.028 + rng() * 0.03,
+      h: 0.55 + rng() * 0.45,
+    }));
+    for (let j = 0; j < size; j++) {
+      const v = j / (size - 1); // 0 at texture bottom = card root
+      for (let i = 0; i < size; i++) {
+        const u = i / (size - 1);
+        let a = 0;
+        for (const b of blades) {
+          const t = v / b.h;
+          if (t > 1) continue;
+          const cx = b.x0 + b.lean * t * t;
+          if (Math.abs(u - cx) < b.w0 * (1 - t * 0.92)) { a = 255; break; }
+        }
+        const o = (j * size + i) * 4;
+        data[o] = data[o + 1] = data[o + 2] = 255;
+        data[o + 3] = a;
+      }
+    }
+  } else {
+    // Leaf blobs: rotated ellipses, denser toward the card's upper body.
+    const leaves = Array.from({ length: 30 }, () => ({
+      cx: 0.08 + rng() * 0.84,
+      cy: 0.15 + rng() * 0.8,
+      rx: 0.05 + rng() * 0.09,
+      ry: 0.03 + rng() * 0.06,
+      rot: rng() * Math.PI,
+    }));
+    for (let j = 0; j < size; j++) {
+      const v = j / (size - 1);
+      for (let i = 0; i < size; i++) {
+        const u = i / (size - 1);
+        let a = 0;
+        for (const l of leaves) {
+          const du = u - l.cx;
+          const dv = v - l.cy;
+          const lu = du * Math.cos(l.rot) + dv * Math.sin(l.rot);
+          const lv = dv * Math.cos(l.rot) - du * Math.sin(l.rot);
+          if ((lu / l.rx) ** 2 + (lv / l.ry) ** 2 < 1) { a = 255; break; }
+        }
+        const o = (j * size + i) * 4;
+        data[o] = data[o + 1] = data[o + 2] = 255;
+        data[o + 3] = a;
+      }
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export interface FoliageMaterialOptions {
+  map?: THREE.Texture;
+  color?: THREE.ColorRepresentation;
+  /** Multiply the material tint by the geometry's baked vertex colours. */
+  vertexColors?: boolean;
+  /** Cutoff. Higher trims more fringe; too high eats thin leaf tips. */
+  alphaTest?: number;
+  /** Subscribe this material to a wind bus: vertices sway by the geometry's
+   * baked `aFlex` attribute (crossQuads/simpleTree bake it). */
+  wind?: WindBus;
+  /** How hard this species answers the wind, 0..1 scale on flex. Default 1. */
+  windResponse?: number;
+  /** Cool waxy rim on vertex-coloured grass, 0 = disabled. Default 0. */
+  glaucousness?: number;
+  /** Procedural blade surface detail, 0 = exact colour no-op. Default 0. */
+  veining?: number;
+  /** Blend leaf-card normals toward the canopy volume, 0 = disabled. */
+  canopyBias?: number;
+  /** Canopy-center height above each instance origin. Default 4. */
+  canopyHeight?: number;
+}
+
+/** `userData` key for the live glaucousness uniform on grass materials. */
+export const GLAUCOUSNESS_UNIFORM_KEY = "uGlaucousness";
+
+/** `userData` key for the live procedural blade texture uniform. */
+export const VEINING_UNIFORM_KEY = "uVeining";
+
+/** `userData` keys for live canopy sphere-normal uniforms. */
+export const CANOPY_BIAS_UNIFORM_KEY = "uCanopyBias";
+export const CANOPY_HEIGHT_UNIFORM_KEY = "uCanopyHeight";
+
+/**
+ * The canopy center in view space. NodeMaterial applies instancing before it
+ * builds material nodes, but does not publish the instance matrix as a global
+ * TSL node. Read the current InstancedMesh's matrix buffer while the vertex
+ * graph is built, then carry the result to fragments through one varying.
+ */
+function canopyCenterViewNode(canopyHeight: Node<"float">): Node<"vec3"> {
+  return varying(
+    Fn((builder) => {
+      const object = builder.object as THREE.InstancedMesh;
+      const center = vec4(0, canopyHeight, 0, 1);
+      if (object.isInstancedMesh && object.instanceMatrix) {
+        const instanceMatrix = currentInstanceMatrixNode(object, builder);
+        return cameraViewMatrix
+          .mul(modelWorldMatrix)
+          .mul(instanceMatrix)
+          .mul(center)
+          .xyz;
+      }
+      return cameraViewMatrix.mul(modelWorldMatrix).mul(center).xyz;
+    })(),
+    "vCanopyCenterView",
+  ) as Node<"vec3">;
+}
+
+/**
+ * `userData` key carrying HOW HARD A BUILT MATERIAL ACTUALLY ANSWERS THE WIND.
+ *
+ * THE SEAM EXISTS BECAUSE THE VALUE IS OTHERWISE UNOBSERVABLE, and that was a
+ * written-down blind spot rather than a suspicion: `windResponse` is consumed by
+ * `windFoliagePositionNode` and disappears into a TSL node graph, so no readable
+ * material property carries it. `vegetation-biome.test.ts` said so in a comment
+ * and checked everything else instead — which means a wrapper that zeroed the
+ * response on its way through would have passed every check in the repo.
+ *
+ * It records what was APPLIED, not what was asked for. A material built with no
+ * bus answers the wind not at all, so it records 0 however loud its option was —
+ * an assertion on this number therefore proves the bus was attached AND the
+ * response reached the node, which is the whole point of a seam.
+ */
+export const WIND_RESPONSE_KEY = "windResponse";
+
+const WEBGL_GRASS_PROGRAM_KEY = "rntf:foliage-grass:w2";
+const WEBGL_CANOPY_PROGRAM_KEY = "rntf:foliage-canopy:w3";
+
+const WEBGL_BLADE_TEXTURE_DECLARATIONS = `varying float vBladeU;
+uniform float uVeining;
+
+float rntfBladeHash21(vec2 point) {
+  vec2 p = fract(point * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float rntfBladeNoise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 f = fract(point);
+  vec2 eased = f * f * (3.0 - 2.0 * f);
+  float a = rntfBladeHash21(cell);
+  float b = rntfBladeHash21(cell + vec2(1.0, 0.0));
+  float c = rntfBladeHash21(cell + vec2(0.0, 1.0));
+  float d = rntfBladeHash21(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, eased.x), mix(c, d, eased.x), eased.y);
+}
+
+float rntfBladeFbm01(vec2 point) {
+  return clamp(
+    (0.5 * rntfBladeNoise(point) + 0.25 * rntfBladeNoise(point * 2.0)) / 0.75,
+    0.0,
+    1.0
+  );
+}`;
+
+const WEBGL_BLADE_TEXTURE_APPLY = `float rntfAmount = clamp(uVeining, 0.0, 1.0);
+if (rntfAmount > 0.0) {
+  float rntfBladeU = vBladeU;
+  float rntfBladeV = vSwayFactor;
+  float rntfWarp = rntfBladeFbm01(vec2(rntfBladeU * 4.0, rntfBladeV * 6.0));
+  float rntfVeinCount = rntfAmount * 10.0 + 7.0;
+  float rntfTipFrequency = rntfVeinCount * (1.0 - 0.3 * rntfBladeV);
+  float rntfStripeWave = clamp(
+    sin(rntfBladeU * rntfTipFrequency * 6.28318530718 + rntfWarp * 1.5) * 0.5 + 0.5,
+    0.0,
+    1.0
+  );
+  rntfStripeWave *= rntfStripeWave;
+  float rntfStripeContrast = mix(1.0, 1.0 - 0.16 * rntfAmount, rntfStripeWave);
+  float rntfStripe = mix(
+    1.0,
+    rntfStripeContrast,
+    smoothstep(0.04, 0.18, rntfBladeV)
+  );
+
+  float rntfMidribWidth = 0.06 + 0.05 * (1.0 - rntfBladeV);
+  float rntfMidribDistance = clamp(abs(rntfBladeU - 0.5) / rntfMidribWidth, 0.0, 1.0);
+  float rntfMidrib = 1.0 - rntfMidribDistance * rntfMidribDistance
+    * (3.0 - 2.0 * rntfMidribDistance);
+  float rntfMidribMul = mix(1.0, 0.78, rntfMidrib * rntfAmount);
+
+  float rntfFibre = rntfBladeFbm01(vec2(rntfBladeU * 3.0, rntfBladeV * 22.0));
+  float rntfFibreMul = mix(1.0, mix(0.92, 1.08, rntfFibre), rntfAmount * 0.5);
+  diffuseColor.rgb *= rntfStripe * rntfMidribMul * rntfFibreMul;
+
+  float rntfEdge = smoothstep(0.78, 1.0, abs(rntfBladeU - 0.5) * 2.0);
+  float rntfTip = smoothstep(0.80, 1.0, rntfBladeV);
+  float rntfDrynessNoise = rntfBladeFbm01(vec2(rntfBladeU * 2.0, rntfBladeV * 8.0));
+  float rntfDry = clamp(
+    max(rntfEdge, rntfTip) * rntfAmount * (0.6 + 0.4 * rntfDrynessNoise) * 0.5,
+    0.0,
+    0.55
+  );
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.27, 0.10), rntfDry);
+}`;
+
+function injectAfter(source: string, anchor: string, addition: string): string {
+  if (!source.includes(anchor)) {
+    throw new Error(`foliageMaterial WebGL shader anchor missing: ${anchor}`);
+  }
+  return source.replace(anchor, `${anchor}\n${addition}`);
+}
+
+/**
+ * The classic MeshStandardMaterial path cannot use TSL. Keep its grass changes
+ * in one hook so every later WebGL foliage phase extends the same program seam.
+ * Exact chunk anchors make an incompatible Three upgrade fail at compile time
+ * instead of rendering ordinary card-lit grass without warning.
+ */
+function installWebGLGrassShader(
+  material: THREE.MeshStandardMaterial,
+  glaucousness: number,
+  veining: number,
+): void {
+  const glaucousnessUniform = { value: glaucousness };
+  const veiningUniform = { value: veining };
+  material.userData[GLAUCOUSNESS_UNIFORM_KEY] = glaucousnessUniform;
+  material.userData[VEINING_UNIFORM_KEY] = veiningUniform;
+  material.customProgramCacheKey = () => WEBGL_GRASS_PROGRAM_KEY;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlaucousness = glaucousnessUniform;
+    shader.uniforms.uVeining = veiningUniform;
+    shader.vertexShader = injectAfter(
+      shader.vertexShader,
+      "#include <common>",
+      "attribute float aFlex;\nattribute float aBladeU;\nvarying float vSwayFactor;\nvarying float vBladeU;\nvarying vec3 vGrassUpView;",
+    );
+    shader.vertexShader = injectAfter(
+      shader.vertexShader,
+      "#include <begin_vertex>",
+      `vSwayFactor = aFlex;
+vBladeU = aBladeU;
+vec4 rntfGrassUp = vec4(0.0, 1.0, 0.0, 0.0);
+#ifdef USE_BATCHING
+rntfGrassUp = batchingMatrix * rntfGrassUp;
+#endif
+#ifdef USE_INSTANCING
+rntfGrassUp = instanceMatrix * rntfGrassUp;
+#endif
+vGrassUpView = normalize((modelViewMatrix * rntfGrassUp).xyz);`,
+    );
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <common>",
+      `varying float vSwayFactor;\nvarying vec3 vGrassUpView;\nuniform float uGlaucousness;\n${WEBGL_BLADE_TEXTURE_DECLARATIONS}`,
+    );
+    // Three applies geometry vertex colours in this chunk. Texture afterwards
+    // so the straw target is the final colour on both WebGL and WebGPU.
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <color_fragment>",
+      WEBGL_BLADE_TEXTURE_APPLY,
+    );
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <normal_fragment_begin>",
+      "normal = normalize(mix(normalize(normal), vGrassUpView, 0.65));",
+    );
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <lights_fragment_end>",
+      `#if NUM_DIR_LIGHTS > 0
+for (int rntfLightIndex = 0; rntfLightIndex < NUM_DIR_LIGHTS; rntfLightIndex++) {
+  DirectionalLight rntfLight = directionalLights[rntfLightIndex];
+  vec3 rntfLightDirection = normalize(rntfLight.direction);
+  float rntfWrapDot = (dot(normal, rntfLightDirection) + 0.5) / 1.5;
+  float rntfWrapDiffuse = max(rntfWrapDot, 0.0) * max(rntfWrapDot, 0.0);
+  float rntfStandardDot = max(dot(normal, rntfLightDirection), 0.0);
+  float rntfWrapExtra = (rntfWrapDiffuse - rntfStandardDot * rntfStandardDot) * 0.6;
+  reflectedLight.directDiffuse += rntfLight.color * diffuseColor.rgb * max(rntfWrapExtra, 0.0);
+
+  vec3 rntfViewDirection = normalize(vViewPosition);
+  float rntfBackDot = max(dot(rntfViewDirection, -rntfLightDirection), 0.0);
+  float rntfTranslucency = pow(rntfBackDot, 4.0) * 0.5;
+  reflectedLight.directDiffuse += rntfLight.color * vec3(0.55, 0.75, 0.30)
+    * rntfTranslucency * vSwayFactor;
+}
+#endif
+{
+  vec3 rntfViewDirection = normalize(vViewPosition);
+  float rntfFresnel = pow(1.0 - max(dot(normalize(normal), rntfViewDirection), 0.0), 3.0);
+  reflectedLight.directSpecular += uGlaucousness * 0.04 * rntfFresnel
+    * vec3(0.85, 0.92, 1.0);
+}`,
+    );
+  };
+}
+
+/**
+ * The still/WebGL canopy twin of `canopyCenterViewNode`. Compute each
+ * instance's recipe-relative crown center in the vertex stage, then bias the
+ * fragment normal outward from that center. Materials with the default zero
+ * bias never install this hook and keep Three's stock program.
+ */
+function installWebGLCanopyShader(
+  material: THREE.MeshStandardMaterial,
+  canopyBias: number,
+  canopyHeight: number,
+): void {
+  const biasUniform = { value: canopyBias };
+  const heightUniform = { value: canopyHeight };
+  material.userData[CANOPY_BIAS_UNIFORM_KEY] = biasUniform;
+  material.userData[CANOPY_HEIGHT_UNIFORM_KEY] = heightUniform;
+  material.customProgramCacheKey = () => WEBGL_CANOPY_PROGRAM_KEY;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uCanopyBias = biasUniform;
+    shader.uniforms.uCanopyHeight = heightUniform;
+    shader.vertexShader = injectAfter(
+      shader.vertexShader,
+      "#include <common>",
+      "varying vec3 vCanopyCenterView;\nuniform float uCanopyHeight;",
+    );
+    shader.vertexShader = injectAfter(
+      shader.vertexShader,
+      "#include <begin_vertex>",
+      `vec4 rntfCanopyCenter = vec4(0.0, uCanopyHeight, 0.0, 1.0);
+#ifdef USE_BATCHING
+rntfCanopyCenter = batchingMatrix * rntfCanopyCenter;
+#endif
+#ifdef USE_INSTANCING
+rntfCanopyCenter = instanceMatrix * rntfCanopyCenter;
+#endif
+vCanopyCenterView = (modelViewMatrix * rntfCanopyCenter).xyz;`,
+    );
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <common>",
+      "varying vec3 vCanopyCenterView;\nuniform float uCanopyBias;",
+    );
+    shader.fragmentShader = injectAfter(
+      shader.fragmentShader,
+      "#include <normal_fragment_begin>",
+      `vec3 rntfCanopyOutward = normalize(-vViewPosition - vCanopyCenterView);
+normal = normalize(mix(normalize(normal), rntfCanopyOutward, clamp(uCanopyBias, 0.0, 1.0)));`,
+    );
+  };
+}
+
+/**
+ * The foliage material, and the non-obvious half of why dense vegetation is
+ * affordable at all.
+ *
+ * ALPHA TEST, NOT ALPHA BLEND. Blending is the intuitive choice and it is the
+ * expensive one: transparent objects sort every frame, write no depth, and
+ * defeat early-Z, so overlapping leaves pay for every layer behind them.
+ * Alpha-testing keeps depth writes on and lets the depth buffer reject hidden
+ * fragments — which on a tile GPU (every phone, every Apple GPU) is the whole
+ * ballgame. DoubleSide because a leaf card has no back.
+ */
+export function foliageMaterial({
+  map,
+  color = "#ffffff",
+  vertexColors = false,
+  alphaTest = 0.42,
+  wind,
+  windResponse = 1,
+  glaucousness = 0,
+  veining = 0,
+  canopyBias = 0,
+  canopyHeight = 4,
+}: FoliageMaterialOptions = {}): THREE.Material {
+  const props = {
+    ...(map ? { map } : {}),
+    color,
+    vertexColors,
+    alphaTest,
+    transparent: false,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+    roughness: 0.85,
+    metalness: 0,
+  };
+  if (!wind) {
+    const still = new THREE.MeshStandardMaterial(props);
+    still.userData[WIND_RESPONSE_KEY] = 0;
+    if (vertexColors) installWebGLGrassShader(still, glaucousness, veining);
+    else if (canopyBias > 0) installWebGLCanopyShader(still, canopyBias, canopyHeight);
+    return still;
+  }
+  // The node-material twin: same surface response, plus the vertex sway. Kept
+  // behind the `wind` option so windless consumers get the classic material.
+  const material = new MeshStandardNodeMaterial(props);
+  // ONE LOCAL, read twice: the number the node graph swallows is the same
+  // number the seam publishes, so a mutation of either is a mutation of both
+  // and an absolute assertion on the seam catches it. See WIND_RESPONSE_KEY.
+  const response = windResponse;
+  material.positionNode = windFoliagePositionNode(wind, response);
+  material.userData[WIND_RESPONSE_KEY] = response;
+
+  // Blade clumps are the only vertex-coloured foliage. Keep bark and canopy
+  // materials on the standard normal and lighting paths until their separate
+  // canopy-normal phase lands.
+  if (vertexColors) {
+    const upView = grassUpViewNode();
+    material.normalNode = mix(normalView, upView, 0.65).normalize();
+
+    const swayFactor = varying(
+      attribute("aFlex", "float") as Node<"float">,
+      "vSwayFactor",
+    );
+    const bladeU = varying(
+      attribute("aBladeU", "float") as Node<"float">,
+      "vBladeU",
+    );
+    const glaucousnessUniform = uniform(glaucousness).setName("uGlaucousness");
+    const veiningUniform = uniform(veining).setName("uVeining");
+    material.colorNode = bladeColorNode(bladeU, swayFactor, veiningUniform);
+    material.setupLightingModel = () => new GrassLightingModel(
+      swayFactor,
+      glaucousnessUniform,
+    );
+    material.userData[GLAUCOUSNESS_UNIFORM_KEY] = glaucousnessUniform;
+    material.userData[VEINING_UNIFORM_KEY] = veiningUniform;
+  } else if (canopyBias > 0) {
+    const bias = uniform(canopyBias).setName("uCanopyBias");
+    const height = uniform(canopyHeight).setName("uCanopyHeight");
+    const canopyCenterView = canopyCenterViewNode(height);
+    const outward = positionView.sub(canopyCenterView).normalize();
+    material.normalNode = mix(normalView, outward, bias.clamp(0, 1)).normalize();
+    material.userData[CANOPY_BIAS_UNIFORM_KEY] = bias;
+    material.userData[CANOPY_HEIGHT_UNIFORM_KEY] = height;
+  }
+  return material;
+}

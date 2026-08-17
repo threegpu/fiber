@@ -1,0 +1,26 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": [
+    "threedecoders"
+  ],
+  "ios": {
+    "iosModuleName": "NitroThreeDecoders"
+  },
+  "android": {
+    "androidNamespace": [
+      "threedecoders"
+    ],
+    "androidCxxLibName": "NitroThreeDecoders"
+  },
+  "autolinking": {
+    "ThreeDecoders": {
+      "all": {
+        "language": "c++",
+        "implementationClassName": "HybridThreeDecoders"
+      }
+    }
+  },
+  "ignorePaths": [
+    "**/node_modules"
+  ]
+}

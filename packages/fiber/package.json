@@ -1,0 +1,92 @@
+{
+  "name": "@react-native-three/fiber",
+  "version": "0.1.0",
+  "description": "three.js + @react-three/fiber that just works in React Native via WebGPU",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "types": "src/index.ts",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/react-native-three/fiber",
+    "directory": "packages/fiber"
+  },
+  "keywords": [
+    "react-native",
+    "three",
+    "threejs",
+    "react-three-fiber",
+    "webgpu",
+    "expo"
+  ],
+  "dependencies": {
+    "its-fine": "*",
+    "fast-text-encoding": "^1.0.6",
+    "base64-js": "^1.5.1"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": ">=9.4.0",
+    "react": ">=19.0.0",
+    "react-native": ">=0.81.0",
+    "react-native-webgpu": ">=0.5.0",
+    "three": ">=0.180.0",
+    "@callstack/react-native-draco": ">=0.3.0",
+    "cannon-es": ">=0.20.0",
+    "react-native-worklets": ">=0.8.0"
+  },
+  "files": [
+    "src",
+    "metro.js",
+    "three-compat.js",
+    "chunks.js",
+    "chunks.d.ts",
+    "detmath.js",
+    "detmath.d.ts",
+    "lighting.js",
+    "lighting.d.ts",
+    "noise.js",
+    "noise.d.ts",
+    "planet.js",
+    "planet.d.ts",
+    "planet-gpu.js",
+    "planet-gpu.d.ts",
+    "terrain.js",
+    "terrain.d.ts",
+    "voxels.js",
+    "voxels.d.ts",
+    "voxel-offload.js",
+    "voxel-offload.d.ts",
+    "scatter.js",
+    "scatter.d.ts",
+    "gpu-grass.js",
+    "gpu-grass.d.ts",
+    "grass.js",
+    "grass.d.ts",
+    "water.js",
+    "water.d.ts",
+    "wind.js",
+    "wind.d.ts",
+    "focus.js",
+    "focus.d.ts",
+    "effects.js",
+    "effects.d.ts",
+    "hover-physics.js",
+    "hover-physics.d.ts",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSE"
+  ],
+  "peerDependenciesMeta": {
+    "@callstack/react-native-draco": {
+      "optional": true
+    },
+    "cannon-es": {
+      "optional": true
+    },
+    "react-native-worklets": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "react-native-worklets": "0.10.0"
+  }
+}
