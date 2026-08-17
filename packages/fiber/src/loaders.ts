@@ -16,6 +16,7 @@ function configureGLTFLoader(loader: GLTFLoader) {
   if (ktx2) loader.setKTX2Loader(ktx2 as any);
 }
 
+/** A URL string, Metro require() id, or explicit `{ uri }` object. */
 export type AssetSource = string | number | { uri: string };
 
 /**

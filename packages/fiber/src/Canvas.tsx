@@ -29,6 +29,7 @@ import { FiberProvider, useContextBridge } from "its-fine";
 import { CanvasShim } from "./canvas-shim";
 import { configureColorPipeline, makeWebGPURenderer, type RendererOptions } from "./make-renderer";
 
+/** Props for the `<Canvas>` component. */
 export interface CanvasProps
   extends Omit<RenderProps<HTMLCanvasElement>, "size" | "gl">,
     Omit<ViewProps, "children"> {

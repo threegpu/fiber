@@ -33,6 +33,7 @@ export interface BmFontChar {
   xadvance: number;
 }
 
+/** bmfont JSON metrics for an MSDF atlas (msdf-bmfont-xml output). */
 export interface BmFontData {
   info: { size: number; face?: string };
   common: { lineHeight: number; base: number; scaleW: number; scaleH: number };
@@ -40,6 +41,7 @@ export interface BmFontData {
   kernings?: Array<{ first: number; second: number; amount: number }>;
 }
 
+/** A font for `<Text>`: bmfont JSON metrics + MSDF atlas image. */
 export interface FontSource {
   /** bmfont JSON metrics — `require("./MyFont-msdf.json")`. */
   data: BmFontData;
@@ -50,6 +52,7 @@ export interface FontSource {
   negate?: boolean;
 }
 
+/** Props for the `<Text>` component. */
 export interface TextProps {
   children: string;
   font: FontSource;
@@ -198,6 +201,7 @@ function msdfNodes(
   };
 }
 
+/** MSDF bitmap text for WebGPU scenes. Pure-JS layout, pure-TSL shading. */
 export function Text({
   children,
   font,

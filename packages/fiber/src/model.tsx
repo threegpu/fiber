@@ -15,6 +15,7 @@ import { useAnimations } from "./animations";
 // local origin in XZ, and `grounded` puts its lowest point at y=0 so
 // position=[x,0,z] means "standing on the floor at x,z".
 
+/** Props for the `<Model>` component. */
 export type ModelProps = ThreeElements["group"] & {
   /** URL, Metro asset (require("./thing.glb")), or { uri }. */
   src: AssetSource;
@@ -26,6 +27,8 @@ export type ModelProps = ThreeElements["group"] & {
   animation?: string | boolean;
 };
 
+/** A GLTF model with auto-normalization: `size` sets the largest dimension,
+ * `grounded` puts feet on the floor, and `animation` plays a clip by name. */
 export function Model({ src, size, grounded = true, animation, ...groupProps }: ModelProps) {
   const gltf = useGLTF(src);
 

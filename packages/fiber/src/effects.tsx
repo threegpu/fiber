@@ -9,6 +9,7 @@ import {
   type EffectsPipelineGraph,
 } from "./effects-graph";
 
+/** Props for the `<Effects>` component (bloom and depth of field). */
 export interface EffectsProps {
   /** Bloom settings. Omit to disable bloom. */
   bloom?: BloomOptions;

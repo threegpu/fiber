@@ -5,6 +5,7 @@ import type { CanvasShim } from "./canvas-shim";
 import { setLastRenderer } from "./renderer-registry";
 import { REFERENCE_EXPOSURE } from "./lighting";
 
+/** Options for the default WebGPURenderer created by `<Canvas>`. */
 export interface RendererOptions {
   antialias?: boolean;
 }

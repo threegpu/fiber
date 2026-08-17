@@ -9,6 +9,7 @@ import {
   type Object3D,
 } from "three/webgpu";
 
+/** Return type of `useAnimations`: clips, mixer, bound actions, and a ref. */
 export interface AnimationsApi<T extends AnimationClip> {
   /** Attach to the animated object when no `root` was passed. */
   ref: RefObject<Object3D | null>;

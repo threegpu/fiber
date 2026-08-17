@@ -20,6 +20,7 @@ export function useEnvironment(source: AssetSource): DataTexture {
   return useLoader(HDRLoader, resolveAsset(source)) as unknown as DataTexture;
 }
 
+/** Props for the `<Environment>` component. */
 export interface EnvironmentProps {
   /** Metro asset (require("./studio.hdr")) or URL of a Radiance .hdr map. */
   files: AssetSource;

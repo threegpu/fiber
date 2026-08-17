@@ -8,6 +8,7 @@ import { useThree } from "@react-three/fiber";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { PMREMGenerator, Scene } from "three/webgpu";
 
+/** Props for the `<Sky>` component. */
 export interface SkyProps {
   /**
    * Direction of the sun (magnitude is ignored; the shader normalizes).
