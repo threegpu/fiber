@@ -8,7 +8,10 @@
 1. **THE LIBRARY IS THE PRODUCT.** `packages/fiber/` is the core.
    `apps/example/` proves every capability with one route per feature.
    A vendor demo is reference material, never the deliverable.
-2. Read `docs/friction-catalog.md` before touching anything low-level.
+2. Read [docs/architecture.md](docs/architecture.md) for the big picture.
+3. Read [docs/plugin-contract.md](docs/plugin-contract.md) for how capabilities compose (draft).
+4. Read [docs/api-principles.md](docs/api-principles.md) for API design rules.
+5. Read `docs/friction-catalog.md` before touching anything low-level.
 
 ## Structure
 
