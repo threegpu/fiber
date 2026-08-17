@@ -1,0 +1,51 @@
+# @react-native-three
+
+three.js + @react-three/fiber that just works in React Native via WebGPU.
+
+Games are React components in TypeScript files. No editor, no binary scenes, no click-paths. One codebase runs on iOS, Android, macOS, and web.
+
+## Packages
+
+| Package | Description |
+|---------|-------------|
+| `@react-native-three/fiber` | Cross-platform `<Canvas>`, loaders, terrain, voxels, noise, GPU grass, planet, water, wind |
+| `@react-native-three/decoders` | Native KTX2/Draco decoders via Nitro |
+
+## Examples
+
+The `apps/example/` app proves every library capability with one route per feature: voxels, terrain + water, HDR env, physics, animation, MSDF text, native decoders, GPU grass, globe displacement, and more.
+
+```sh
+pnpm --filter example exec expo start --web
+```
+
+## Vendor Examples
+
+The `vendor/` directory contains MIT-licensed demos and prototypes that inform the library's development. Each is a git submodule pointing at its upstream repo.
+
+To add a new vendor example, please [open an issue](https://github.com/react-native-three/react-native-three/issues/new).
+
+### Credits
+
+Thank you to these authors whose work inspires and informs this project:
+
+| Example | Author | Repository | License |
+|---------|--------|------------|---------|
+| ashmaw-realm | Shashwat | [shxwat/ashmaw-realm](https://github.com/shxwat/ashmaw-realm) | MIT |
+| canalisation | AJ Smith | [aj-dev-smith/canalisation](https://github.com/aj-dev-smith/canalisation) | MIT |
+| demiurge | owenyuwono | [owenyuwono/demiurge](https://github.com/owenyuwono/demiurge) | MIT |
+| dryad | owenyuwono | [owenyuwono/dryad](https://github.com/owenyuwono/dryad) | MIT |
+| false-earth | momentchan | [momentchan/false-earth](https://github.com/momentchan/false-earth) | MIT |
+| gaia | owenyuwono | [owenyuwono/gaia](https://github.com/owenyuwono/gaia) | MIT |
+| jungle-trail | Prasenjit | [StarKnightt/jungle-trail](https://github.com/StarKnightt/jungle-trail) | MIT |
+| minos | owenyuwono | [owenyuwono/minos](https://github.com/owenyuwono/minos) | MIT |
+| poseidon | owenyuwono | [owenyuwono/poseidon](https://github.com/owenyuwono/poseidon) | MIT |
+| ProceduralTerrains | ZyFou | [ZyFou/ProceduralTerrains](https://github.com/ZyFou/ProceduralTerrains) | MIT |
+| snowflow | Maksymilian Dendura | [Noniv/snowflow_demo](https://github.com/Noniv/snowflow_demo) | MIT |
+| spline-based-procedural-dirt-road-system | Martin Erlic | [SeloSlav/spline-based-procedural-dirt-road-system](https://github.com/SeloSlav/spline-based-procedural-dirt-road-system) | MIT |
+| three-stylized-water | norio (port), MatrixRex (original) | [norio/three-stylized-water](https://github.com/norio/three-stylized-water) | MIT |
+| tiamat | owenyuwono | [owenyuwono/tiamat](https://github.com/owenyuwono/tiamat) | MIT |
+
+## License
+
+MIT. Copyright Ty Rauber. See [LICENSE](LICENSE).

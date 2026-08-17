@@ -1,0 +1,50 @@
+# @react-native-three
+
+> three.js + @react-three/fiber that just works in React Native via WebGPU.
+> One codebase: iOS, Android, macOS, and web.
+
+## Start Here
+
+1. **THE LIBRARY IS THE PRODUCT.** `packages/fiber/` is the core.
+   `apps/example/` proves every capability with one route per feature.
+   A vendor demo is reference material, never the deliverable.
+2. Read `docs/friction-catalog.md` before touching anything low-level.
+
+## Structure
+
+```
+packages/fiber/          @react-native-three/fiber (the library)
+  src/Canvas.tsx         cross-platform <Canvas>; async WebGPU init
+  src/loaders.ts         useGLTF + Hermes loader fixes
+  src/terrain.tsx        heightfield terrain (+ optional cannon physics)
+  src/voxels.tsx         voxel worlds: providers, edits, VoxelWorld
+  src/gpu-grass.tsx      GPU compute grass: cull + indirect draw
+  src/planet.ts          cube-sphere globe + deterministic bake
+  src/planet-gpu.ts      GPU vertex displacement via cube-map textures
+  src/water.ts           water surface
+  src/wind.ts            wind system + TSL sway nodes
+  metro.js               withThreeFiber (three resolution, asset exts)
+packages/decoders/       @react-native-three/decoders (native KTX2/Draco)
+apps/example/            the proving ground — one route per capability
+vendor/                  MIT-licensed demos (git submodules)
+docs/                    API reference, friction catalog, lighting
+```
+
+## Commands
+
+```sh
+# the example app (proves every capability):
+pnpm --filter example exec expo start --web
+# typecheck the library:
+cd packages/fiber && npx tsc --noEmit --ignoreConfig --strict --skipLibCheck \
+  --jsx react-jsx --module esnext --moduleResolution bundler --target esnext \
+  --esModuleInterop src/*.ts src/*.tsx
+```
+
+## Key Principles
+
+- **WebGPU only.** The renderer is `WebGPURenderer`. No WebGL2 fallback paths.
+- **Every paper cut becomes a catalog entry** with a verified fix.
+- **Never swap geometry on a live mesh under WebGPU** — remount with a keyed component.
+- **Don't re-render the Canvas owner during gl init.**
+- Vendor demos are reference-only. Extract techniques into the library with a clean API.
