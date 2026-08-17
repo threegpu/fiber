@@ -1,0 +1,33 @@
+name: CI
+
+# Manual only until ready to publish. Add push/PR triggers when the time comes:
+#   on:
+#     push:
+#       branches: [main]
+#     pull_request:
+#       branches: [main]
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: packages/fiber
+        run: npx tsc --noEmit --ignoreConfig --strict --skipLibCheck --jsx react-jsx --module esnext --moduleResolution bundler --target esnext --esModuleInterop src/*.ts src/*.tsx
+
+      - name: Test
+        working-directory: packages/fiber
+        run: pnpm test
