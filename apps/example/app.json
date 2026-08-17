@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "fiber example",
+    "slug": "fiber-example",
+    "scheme": "fiberexample",
+    "userInterfaceStyle": "automatic",
+    "orientation": "default",
+    "web": { "output": "single" },
+    "plugins": [
+      "expo-router",
+      "expo-splash-screen",
+      "expo-status-bar",
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
+    ],
+    "ios": { "bundleIdentifier": "com.scalabletechnology.fiberexample" },
+    "android": { "package": "com.scalabletechnology.fiberexample" }
+  }
+}
