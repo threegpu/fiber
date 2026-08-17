@@ -6,7 +6,8 @@
 ## Start Here
 
 1. **THE LIBRARY IS THE PRODUCT.** `packages/fiber/` is the core.
-   `apps/example/` proves every capability with one route per feature.
+   `apps/example/` has two jobs: spike routes for isolated capability
+   testing, and a unified world scene where everything composes.
    A vendor demo is reference material, never the deliverable.
 2. Read [docs/architecture.md](docs/architecture.md) for the big picture.
 3. Read [docs/plugin-contract.md](docs/plugin-contract.md) for how capabilities compose (draft).
@@ -28,7 +29,7 @@ packages/fiber/          @react-native-three/fiber (the library)
   src/wind.ts            wind system + TSL sway nodes
   metro.js               withThreeFiber (three resolution, asset exts)
 packages/decoders/       @react-native-three/decoders (native KTX2/Draco)
-apps/example/            the proving ground — one route per capability
+apps/example/            spike routes + unified world integration test
 vendor/                  MIT-licensed demos (git submodules)
 docs/                    API reference, friction catalog, lighting
 docs/vendor/             vendor analysis notes — index + per-demo breakdowns

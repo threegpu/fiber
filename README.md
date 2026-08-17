@@ -13,7 +13,12 @@ Games are React components in TypeScript files. No editor, no binary scenes, no 
 
 ## Examples
 
-The `apps/example/` app proves every library capability with one route per feature: voxels, terrain + water, HDR env, physics, animation, MSDF text, native decoders, GPU grass, globe displacement, and more.
+The `apps/example/` app serves two purposes:
+
+- **Spike routes** — isolated scenes for developing and testing individual capabilities (terrain, water, GPU grass, globe displacement, etc.)
+- **Unified world** — an integration scene where every capability composes into one system: terrain, water, vegetation, wind, weather, and planet working together
+
+The goal is a holistic world simulation — eventually driven by real NaturalEarth data with real physics, weather, and plate tectonics.
 
 ```sh
 pnpm --filter example exec expo start --web
@@ -23,7 +28,7 @@ pnpm --filter example exec expo start --web
 
 The `vendor/` directory contains MIT-licensed demos and prototypes that inform the library's development. Each is a git submodule pointing at its upstream repo.
 
-To add a new vendor example, please [open an issue](https://github.com/react-native-three/react-native-three/issues/new).
+To add a new vendor example, please [open an issue](https://github.com/react-native-three/fiber/issues/new).
 
 ### Credits
 

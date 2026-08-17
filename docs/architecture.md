@@ -10,8 +10,19 @@ applications with React Native and Three.js on WebGPU. It provides
 cross-platform rendering (iOS, Android, macOS, web) from one codebase,
 with GPU-first capabilities for terrain, water, vegetation, and more.
 
-The library is the product. The example app proves it. The vendor demos
-inform it.
+The library is the product. The example app proves it works as one
+integrated system. The vendor demos are the techniques it draws from.
+
+## The goal
+
+One holistic world simulation where every capability composes:
+tectonic plates drive terrain, erosion carves valleys, climate drives
+vegetation, wind drives weather, water fills basins. Eventually fed
+by real NaturalEarth data — real coastlines, real elevation, real
+climate zones — with real physics underneath.
+
+The vendor demos each solve one piece. The library unifies them.
+The example app is where they meet.
 
 ## Current state
 
@@ -108,14 +119,28 @@ The core resolves dependencies and orchestrates execution order.
 Two plugins that don't know about each other can still compose if
 one provides what the other consumes.
 
+### The example app
+
+The example app serves two purposes:
+
+1. **Spike routes** — isolated scenes for developing and testing a
+   single capability (one route per technique).
+2. **Integration** — a unified world scene where every capability
+   composes into one system. This is the real test. Terrain, water,
+   vegetation, wind, weather, and planet working together.
+
+The integration scene is the north star. If two capabilities can't
+compose in that scene, the plugin contract has a gap.
+
 ### Vendor technique extraction
 
 Each vendor demo contains techniques worth extracting. The path:
 
 1. Study the vendor (analysis in `docs/vendor/`)
 2. Extract the technique into a plugin with a clean API
-3. Prove it in `apps/example/` with a dedicated route
-4. Document the API in `docs/api/`
+3. Spike it in `apps/example/` with a dedicated route
+4. Integrate it into the unified world scene
+5. Document the API in `docs/api/`
 
 The vendor code is reference — it stays as a submodule and is never
 imported directly. The extraction produces new, library-owned code.
