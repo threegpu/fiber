@@ -28,6 +28,9 @@ packages/decoders/       @react-native-three/decoders (native KTX2/Draco)
 apps/example/            the proving ground — one route per capability
 vendor/                  MIT-licensed demos (git submodules)
 docs/                    API reference, friction catalog, lighting
+docs/vendor/             vendor analysis notes — index + per-demo breakdowns
+  index.md               categorized table of all vendor demos
+  TEMPLATE.md            format for new vendor analysis notes
 ```
 
 ## Commands
@@ -48,3 +51,5 @@ cd packages/fiber && npx tsc --noEmit --ignoreConfig --strict --skipLibCheck \
 - **Never swap geometry on a live mesh under WebGPU** — remount with a keyed component.
 - **Don't re-render the Canvas owner during gl init.**
 - Vendor demos are reference-only. Extract techniques into the library with a clean API.
+- Read [docs/vendor/index.md](docs/vendor/index.md) for the full vendor catalog and technique analysis.
+- New vendor analysis follows [docs/vendor/TEMPLATE.md](docs/vendor/TEMPLATE.md).
