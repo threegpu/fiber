@@ -57,3 +57,4 @@ cd packages/fiber && npx tsc --noEmit --ignoreConfig --strict --skipLibCheck \
 - Vendor demos are reference-only. Extract techniques into the library with a clean API.
 - Read [docs/vendor/index.md](docs/vendor/index.md) for the full vendor catalog and technique analysis.
 - New vendor analysis follows [docs/vendor/TEMPLATE.md](docs/vendor/TEMPLATE.md).
+- **MIT licensed.** This repo is intentionally MIT (not AGPL). The vendor demos are MIT, the library is MIT.
