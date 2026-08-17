@@ -6,7 +6,7 @@ import * as CANNON from "cannon-es";
 // ground under AND ahead of the craft), an attitude controller keeps it
 // level, yaw is rate-steered, lateral grip fakes rails, damping caps speed.
 //
-// This is a subpath entry (react-native-three-fiber/hover-physics): cannon-es
+// This is a subpath entry (@react-native-three/fiber/hover-physics): cannon-es
 // is an optional peer dependency and never touches the package barrel. Drive
 // it from useFrame with a fixed-timestep world.step and any ground function —
 // a HeightProvider's heightAt is the natural fit.

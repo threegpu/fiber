@@ -3,7 +3,7 @@
  *
  *   // metro.config.js
  *   const { getDefaultConfig } = require("expo/metro-config");
- *   const { withThreeFiber } = require("react-native-three-fiber/metro");
+ *   const { withThreeFiber } = require("@react-native-three/fiber/metro");
  *   module.exports = withThreeFiber(getDefaultConfig(__dirname));
  *
  * What it does, and why:
@@ -49,7 +49,7 @@ function withThreeFiber(config) {
     if (moduleName === "three") {
       // The WebGPU build plus the WebGL-era statics (UniformsUtils) that
       // three-stdlib/drei reference at module scope — see three-compat.js.
-      return resolve(context, "react-native-three-fiber/three-compat");
+      return resolve(context, "@react-native-three/fiber/three-compat");
     }
     if (moduleName === "three/webgpu") {
       return resolve(context, "three/webgpu");

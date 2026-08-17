@@ -31,7 +31,7 @@ function getDraco() {
     ({ DracoDecoderModule } = require("@callstack/react-native-draco"));
   } catch {
     throw new Error(
-      "[react-native-three-fiber] This model is DRACO-compressed. Install " +
+      "[@react-native-three/fiber] This model is DRACO-compressed. Install " +
         "@callstack/react-native-draco and rebuild the app to decode it.",
     );
   }

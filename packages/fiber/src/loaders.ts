@@ -34,7 +34,7 @@ export function resolveAsset(source: AssetSource): string {
   if (typeof source === "string") return source;
   if (typeof source === "object") {
     if (source?.uri) return source.uri;
-    throw new Error("[react-native-three-fiber] Asset object has no uri.");
+    throw new Error("[@react-native-three/fiber] Asset object has no uri.");
   }
 
   const resolveAssetSource = (Image as unknown as {
@@ -49,7 +49,7 @@ export function resolveAsset(source: AssetSource): string {
     if (asset?.uri) return asset.uri;
   }
   throw new Error(
-    "[react-native-three-fiber] Could not resolve asset. Did you add the " +
+    "[@react-native-three/fiber] Could not resolve asset. Did you add the " +
       "extension to Metro assetExts? (use withThreeFiber in metro.config.js)",
   );
 }

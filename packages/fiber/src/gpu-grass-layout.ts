@@ -2,7 +2,7 @@ const MAX_GPU_GRASS_BLADES = 1024 * 1024;
 
 function finiteNumber(value: number, label: string): number {
   if (!Number.isFinite(value)) {
-    throw new Error(`[react-native-three-fiber] GPUGrass ${label} must be finite`);
+    throw new Error(`[@react-native-three/fiber] GPUGrass ${label} must be finite`);
   }
   return value;
 }
@@ -16,13 +16,13 @@ export function gpuGrassGridAxis(blades: number): number {
     bladeCount > MAX_GPU_GRASS_BLADES
   ) {
     throw new Error(
-      `[react-native-three-fiber] GPUGrass blades must be an integer in 1..${MAX_GPU_GRASS_BLADES}`,
+      `[@react-native-three/fiber] GPUGrass blades must be an integer in 1..${MAX_GPU_GRASS_BLADES}`,
     );
   }
   const axis = Math.sqrt(bladeCount);
   if (!Number.isInteger(axis)) {
     throw new Error(
-      "[react-native-three-fiber] GPUGrass blades must be a perfect square",
+      "[@react-native-three/fiber] GPUGrass blades must be a perfect square",
     );
   }
   return axis;
@@ -50,7 +50,7 @@ export function gpuGrassRootPositions(options: {
   const bladeCount = gridAxis * gridAxis;
   const areaSize = finiteNumber(options.areaSize, "areaSize");
   if (areaSize <= 0) {
-    throw new Error("[react-native-three-fiber] GPUGrass areaSize must be > 0");
+    throw new Error("[@react-native-three/fiber] GPUGrass areaSize must be > 0");
   }
   const groundY = finiteNumber(options.groundY ?? 0, "groundY");
   const spacing = areaSize / gridAxis;

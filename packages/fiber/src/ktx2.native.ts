@@ -10,7 +10,7 @@ import {
 import { toByteArray } from "base64-js";
 
 /**
- * Native KTX2/Basis Universal transcoding via react-native-three-decoders
+ * Native KTX2/Basis Universal transcoding via @react-native-three/decoders
  * (optional peer, Nitro/JSI wrapping the basis_universal C++ transcoder).
  *
  * Implements the one method GLTFLoader calls on setKTX2Loader:
@@ -25,11 +25,11 @@ function getDecoders() {
   if (decoders) return decoders;
   let getThreeDecoders;
   try {
-    ({ getThreeDecoders } = require("react-native-three-decoders"));
+    ({ getThreeDecoders } = require("@react-native-three/decoders"));
   } catch (cause) {
     throw new Error(
-      "[react-native-three-fiber] This model uses KTX2/Basis textures. " +
-        "Install react-native-three-decoders and rebuild the app. " +
+      "[@react-native-three/fiber] This model uses KTX2/Basis textures. " +
+        "Install @react-native-three/decoders and rebuild the app. " +
         `(require failed: ${(cause as Error)?.message})`,
     );
   }

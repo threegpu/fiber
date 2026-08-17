@@ -22,7 +22,7 @@ import {
 // (chunkSize × height × chunkSize) meshed by greedy face merging with
 // per-face brightness — the Minecraft read — and vertex colors, so no
 // textures and no atlas are needed. The compute core (fills + mesher) lives
-// in ./voxel-core as worklets: enable react-native-three-fiber/voxel-offload
+// in ./voxel-core as worklets: enable @react-native-three/fiber/voxel-offload
 // and whole chunk builds move to a second Hermes runtime, leaving the frame
 // thread to wrap returned typed arrays in a BufferGeometry.
 
@@ -422,7 +422,7 @@ export interface VoxelChunkSpec {
  * thread. Samples the provider once into a padded buffer (1-voxel border)
  * so faces at chunk edges cull against the neighbor chunk's real blocks —
  * no seams, no double walls — then greedy-meshes it (./voxel-core). The
- * off-thread path (react-native-three-fiber/voxel-offload) runs the same
+ * off-thread path (@react-native-three/fiber/voxel-offload) runs the same
  * core on a worklet runtime instead.
  */
 export function buildVoxelChunkGeometry(
@@ -469,7 +469,7 @@ export function buildVoxelChunkGeometry(
   return mesh ? geometryFromVoxelMesh(mesh) : null;
 }
 
-// ── Off-thread builds: wired by react-native-three-fiber/voxel-offload ─────
+// ── Off-thread builds: wired by @react-native-three/fiber/voxel-offload ─────
 
 export type VoxelChunkBuilder = (
   req: VoxelBuildRequest,
