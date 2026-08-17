@@ -1,0 +1,42 @@
+[submodule "vendor/ashmaw-realm"]
+	path = vendor/ashmaw-realm
+	url = https://github.com/shxwat/ashmaw-realm
+[submodule "vendor/canalisation"]
+	path = vendor/canalisation
+	url = https://github.com/aj-dev-smith/canalisation
+[submodule "vendor/demiurge"]
+	path = vendor/demiurge
+	url = https://github.com/owenyuwono/demiurge
+[submodule "vendor/dryad"]
+	path = vendor/dryad
+	url = https://github.com/owenyuwono/dryad
+[submodule "vendor/false-earth"]
+	path = vendor/false-earth
+	url = https://github.com/momentchan/false-earth
+[submodule "vendor/gaia"]
+	path = vendor/gaia
+	url = https://github.com/owenyuwono/gaia
+[submodule "vendor/jungle-trail"]
+	path = vendor/jungle-trail
+	url = https://github.com/StarKnightt/jungle-trail
+[submodule "vendor/minos"]
+	path = vendor/minos
+	url = https://github.com/owenyuwono/minos
+[submodule "vendor/poseidon"]
+	path = vendor/poseidon
+	url = https://github.com/owenyuwono/poseidon
+[submodule "vendor/ProceduralTerrains"]
+	path = vendor/ProceduralTerrains
+	url = https://github.com/ZyFou/ProceduralTerrains
+[submodule "vendor/snowflow-demo"]
+	path = vendor/snowflow-demo
+	url = https://github.com/Noniv/snowflow_demo
+[submodule "vendor/spline-based-procedural-dirt-road-system"]
+	path = vendor/spline-based-procedural-dirt-road-system
+	url = https://github.com/SeloSlav/spline-based-procedural-dirt-road-system
+[submodule "vendor/three-stylized-water"]
+	path = vendor/three-stylized-water
+	url = https://github.com/norio/three-stylized-water
+[submodule "vendor/tiamat"]
+	path = vendor/tiamat
+	url = https://github.com/owenyuwono/tiamat
