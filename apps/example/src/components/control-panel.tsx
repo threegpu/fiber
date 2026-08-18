@@ -18,21 +18,37 @@ export interface SliderProps {
 }
 
 export function Slider({ label, value, min, max, step = 0.01, onChange }: SliderProps) {
-  const width = useRef(1);
+  const trackRef = useRef<View>(null);
+  const layoutWidth = useRef(1);
   const fraction = Math.max(0, Math.min(1, (value - min) / (max - min)));
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
-    width.current = e.nativeEvent.layout.width;
+    layoutWidth.current = Math.max(1, e.nativeEvent.layout.width);
   }, []);
 
-  const handlePress = useCallback(
-    (e: { nativeEvent: { locationX: number } }) => {
-      const frac = Math.max(0, Math.min(1, e.nativeEvent.locationX / width.current));
+  const valueFromPageX = useCallback(
+    (pageX: number) => {
+      const node = trackRef.current as unknown as { getBoundingClientRect?: () => DOMRect };
+      if (!node?.getBoundingClientRect) return;
+      const rect = node.getBoundingClientRect();
+      const localX = pageX - rect.left;
+      const frac = Math.max(0, Math.min(1, localX / rect.width));
       const raw = min + frac * (max - min);
       const snapped = Math.round(raw / step) * step;
-      onChange(Math.max(min, Math.min(max, snapped)));
+      const clamped = Math.max(min, Math.min(max, snapped));
+      if (Number.isFinite(clamped)) onChange(clamped);
     },
     [min, max, step, onChange],
+  );
+
+  const handlePress = useCallback(
+    (e: { nativeEvent: { pageX?: number; locationX?: number } }) => {
+      const pageX = e.nativeEvent.pageX;
+      if (typeof pageX === "number" && Number.isFinite(pageX)) {
+        valueFromPageX(pageX);
+      }
+    },
+    [valueFromPageX],
   );
 
   const display =
@@ -41,7 +57,12 @@ export function Slider({ label, value, min, max, step = 0.01, onChange }: Slider
   return (
     <View style={s.row}>
       <Text style={s.label}>{label}</Text>
-      <Pressable style={s.track} onPress={handlePress} onLayout={onLayout}>
+      <Pressable
+        ref={trackRef as React.Ref<View>}
+        style={s.track}
+        onPress={handlePress}
+        onLayout={onLayout}
+      >
         <View style={[s.fill, { width: `${fraction * 100}%` }]} />
       </Pressable>
       <Text style={s.value}>{display}</Text>
@@ -127,7 +148,7 @@ export function ControlPanel({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(true);
 
   return (
-    <View style={s.container} pointerEvents="box-none">
+    <View style={s.container}>
       <Pressable
         style={s.tab}
         onPress={() => setCollapsed((c) => !c)}
