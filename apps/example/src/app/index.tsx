@@ -13,18 +13,25 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 // The subpath each scene covers is named, because the point of the list is
 // coverage. If a subpath ships with no route here, nothing proves it draws.
 const SCENES: { href: string; label: string; proves: string }[] = [
-  { href: "/voxel", label: "🧱 Voxel World", proves: "@react-native-three/fiber/voxels — greedy mesher, chunk streaming, edits" },
-  { href: "/world", label: "🌍 Infinite World", proves: "…/terrain + …/water — chunked heightfield, water plane" },
-  { href: "/env", label: "💡 HDR + Bloom", proves: "HDR environment loading and post-processing" },
-  { href: "/physics", label: "📦 Physics Drop", proves: "cannon-es bodies against library colliders" },
-  { href: "/motion", label: "🦊 Animation", proves: "useAnimations + useGLTF skinned playback" },
-  { href: "/text", label: "🔤 SDF Text", proves: "MSDF <Text> (troika is WebGPU-fatal — catalog)" },
-  { href: "/gallery", label: "♟ Model Gallery", proves: "native KTX2 + Draco decoders (@react-native-three/decoders)" },
-  { href: "/drei", label: "🧪 drei Compat", proves: "what of drei's surface survives WebGPU" },
-  { href: "/reentrant", label: "🔁 Re-entrant gl", proves: "catalog #37 — the Canvas owner must not re-render during gl init" },
-  { href: "/heightfield", label: "🌊 Vertex Heightfield", proves: "a live-updated height texture sampled in the VERTEX stage — which formats survive" },
-  { href: "/globe-displacement", label: "🌐 GPU Globe", proves: "R16F cube texture displacement in the vertex stage — explicit LOD, precision, and GPU cost" },
+  { href: "/heightfield", label: "⛰ Terrain", proves: "…/terrain — vertex heightfield, live-updated height texture in the VERTEX stage" },
+  { href: "/world", label: "🌍 Chunked Terrain", proves: "…/terrain — ChunkedTerrain + NoiseProvider, chunk streaming with LOD tiers" },
+  { href: "/voxel", label: "🧱 Voxels", proves: "…/voxels — greedy mesher, chunk streaming, edits" },
+  { href: "/water", label: "🌊 Water", proves: "…/water — reflective WaterMesh surface with normal map ripples" },
   { href: "/gpu-grass", label: "🌱 GPU Grass", proves: "…/gpu-grass — 524,176 compute-placed blades, frustum culling, three indirect LOD draws" },
+  { href: "/cpu-grass", label: "🌿 Grass", proves: "…/grass — unified Grass API, auto-selects GPU compute or CPU instancing" },
+  { href: "/scatter", label: "🌳 Scatter", proves: "…/scatter — instanced vegetation (trees + shrubs) on a HeightProvider, chunk-streamed" },
+  { href: "/planet", label: "🪨 Planet", proves: "…/planet — cubeSphereMesh, seaLevelOnSphere, baked CPU geometry" },
+  { href: "/globe-displacement", label: "🌐 Planet GPU", proves: "…/planet-gpu — R16F cube texture displacement in the vertex stage" },
+  { href: "/wind", label: "💨 Wind", proves: "…/wind — WindBus driving grass sway, controllable strength" },
+  { href: "/env", label: "✨ Effects", proves: "…/effects + …/environment — HDR environment loading and post-processing bloom" },
+  { href: "/sky", label: "☀ Sky", proves: "…/sky — Preetham atmospheric scattering, procedural clouds, PMREM environment bake" },
+  { href: "/model", label: "🦊 Model", proves: "<Model> — GLTF auto-size, grounded, animation prop" },
+  { href: "/text", label: "🔤 Text", proves: "MSDF <Text> — SDF rendering (troika is WebGPU-fatal, catalog #39)" },
+  { href: "/physics", label: "📦 Physics", proves: "cannon-es bodies against library colliders" },
+  { href: "/motion", label: "🎬 Animation", proves: "useAnimations + useGLTF skinned playback" },
+  { href: "/gallery", label: "♟ Decoders", proves: "native KTX2 + Draco decoders (@react-native-three/decoders)" },
+  { href: "/drei", label: "🧪 drei Compat", proves: "what of drei's surface survives WebGPU" },
+  { href: "/reentrant", label: "🔁 Re-entrant gl", proves: "catalog #37 — Canvas owner must not re-render during gl init" },
 ];
 
 export default function Index() {
