@@ -153,6 +153,8 @@
     "effects.d.ts",
     "hover-physics.js",
     "hover-physics.d.ts",
+    "plugin.js",
+    "plugin.d.ts",
     "THIRD_PARTY_NOTICES.md",
     "LICENSE"
   ],

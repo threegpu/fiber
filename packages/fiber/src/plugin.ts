@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useReducer, useRef } from "react";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -249,6 +249,7 @@ export function useChannel(
   opts?: UseChannelOptions,
 ): ResolvedChannel | null {
   const registry = useRegistry();
+  const [, forceRender] = useReducer((x: number) => x + 1, 0);
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
@@ -268,6 +269,7 @@ export function useChannel(
       if (next?.version !== prev?.version || next?.provider !== prev?.provider) {
         resolvedRef.current = next;
         versionRef.current = registry.getVersion();
+        forceRender();
       }
     });
   }, [registry, token]);

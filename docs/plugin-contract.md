@@ -1,8 +1,9 @@
 # Plugin Contract
 
-> Status: Design resolved. The four open questions are decided (see
-> Decisions below). Not yet implemented. The current subpath exports
-> continue to work — this is the next layer on top.
+> Status: Design resolved, core implemented. `definePlugin`,
+> `PluginRegistry`, `PluginScope`, `Plugin`, and `useChannel` are
+> exported. Frame-boundary commits and render pass ordering are not
+> yet implemented. The current subpath exports continue to work.
 
 ## The problem
 
