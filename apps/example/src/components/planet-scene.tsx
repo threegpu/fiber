@@ -11,49 +11,56 @@ import {
 const SPEC: PlanetSpec = {
   seed: 42,
   radius: 3,
-  frequency: 0.35,
+  scale: 0.35,
   octaves: 6,
   amplitude: 0.6,
-  waterQuantile: 0.4,
+  ridged: true,
+  water: 0.4,
 };
 
 function Planet() {
   const ref = useRef<THREE.Mesh>(null!);
   useFrame((_s, dt) => (ref.current.rotation.y += dt * 0.08));
 
-  const { geometry, colors } = useMemo(() => {
+  const geometry = useMemo(() => {
     const mesh = cubeSphereMesh(SPEC, 80);
-    const sea = seaLevelOnSphere(SPEC);
+    const seaHeight = seaLevelOnSphere(SPEC);
+    const seaRadius = SPEC.radius + seaHeight;
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(mesh.positions, 3));
-    geo.setIndex(new THREE.Uint32BufferAttribute(mesh.indices, 1));
-    geo.computeVertexNormals();
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
+    geo.setIndex(new THREE.Uint32BufferAttribute(mesh.index, 1));
 
-    const color = new Float32Array(mesh.positions.length);
-    for (let i = 0; i < mesh.positions.length; i += 3) {
-      const r = Math.sqrt(
-        mesh.positions[i] ** 2 +
-        mesh.positions[i + 1] ** 2 +
-        mesh.positions[i + 2] ** 2,
-      );
+    const vertexCount = mesh.positions.length / 3;
+    const color = new Float32Array(vertexCount * 3);
+    for (let v = 0; v < vertexCount; v++) {
+      const px = mesh.positions[v * 3];
+      const py = mesh.positions[v * 3 + 1];
+      const pz = mesh.positions[v * 3 + 2];
+      const r = Math.sqrt(px * px + py * py + pz * pz);
       const h = r - SPEC.radius;
-      if (h < sea - SPEC.radius) {
-        color[i] = 0.1; color[i + 1] = 0.3; color[i + 2] = 0.7;
-      } else if (h < sea - SPEC.radius + 0.02) {
-        color[i] = 0.76; color[i + 1] = 0.7; color[i + 2] = 0.5;
-      } else if (h < 0.25) {
-        color[i] = 0.2; color[i + 1] = 0.5; color[i + 2] = 0.15;
+      let cr: number, cg: number, cb: number;
+      if (r < seaRadius) {
+        cr = 0.1; cg = 0.3; cb = 0.7;
+      } else if (h < seaHeight + 0.03) {
+        cr = 0.76; cg = 0.7; cb = 0.5;
+      } else if (h < 0.3) {
+        cr = 0.2; cg = 0.5; cb = 0.15;
       } else {
-        color[i] = 0.6; color[i + 1] = 0.6; color[i + 2] = 0.6;
+        cr = 0.6; cg = 0.6; cb = 0.6;
       }
+      color[v * 3] = cr;
+      color[v * 3 + 1] = cg;
+      color[v * 3 + 2] = cb;
     }
     geo.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
-    return { geometry: geo, colors: true };
+    return geo;
   }, []);
 
   return (
     <mesh ref={ref} geometry={geometry}>
-      <meshStandardMaterial vertexColors={colors} roughness={0.85} />
+      <meshStandardMaterial vertexColors roughness={0.85} />
     </mesh>
   );
 }
