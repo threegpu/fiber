@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { Grass } from "@react-native-three/fiber/grass";
 import { createWindBus, type WindConfig } from "@react-native-three/fiber/wind";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const SUN: [number, number, number] = [40, 60, 25];
 
@@ -38,8 +39,9 @@ export default function WindScene() {
   );
 
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas camera={{ position: [0, 3.5, 9], fov: 48, near: 0.1, far: 80 }}>
+        <StatsProbe />
         <color attach="background" args={["#91aec2"]} />
         <fog attach="fog" args={["#91aec2", 30, 60]} />
         <Sky sunPosition={SUN} environment />
@@ -67,12 +69,11 @@ export default function WindScene() {
           ))}
         </View>
       </View>
-    </View>
+    </PerformanceHud>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   hud: {
     position: "absolute",
     bottom: 40,

@@ -1,8 +1,8 @@
 import { useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { NoiseProvider, Terrain, quantileHeight } from "@react-native-three/fiber/terrain";
 import {
   Scatter,
@@ -87,8 +87,9 @@ function Rig() {
 
 export default function ScatterScene() {
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas camera={{ position: [50, 20, 0], fov: 50, near: 0.5, far: 300 }}>
+        <StatsProbe />
         <color attach="background" args={["#91aec2"]} />
         <fog attach="fog" args={["#91aec2", 80, 200]} />
         <Sky sunPosition={SUN} environment />
@@ -98,10 +99,6 @@ export default function ScatterScene() {
         <Terrain provider={provider} size={220} segments={120} waterLevel={WATER_Y} />
         <ScatterVegetation />
       </Canvas>
-    </View>
+    </PerformanceHud>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-});

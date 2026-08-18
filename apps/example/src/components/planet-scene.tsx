@@ -2,6 +2,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   cubeSphereMesh,
   seaLevelOnSphere,
@@ -67,11 +68,14 @@ function Planet() {
 
 export default function PlanetScene() {
   return (
-    <Canvas camera={{ position: [0, 0, 8], fov: 50 }}>
-      <color attach="background" args={["#0a0a1a"]} />
-      <ambientLight intensity={0.3} />
-      <directionalLight position={[5, 3, 5]} intensity={2} />
-      <Planet />
-    </Canvas>
+    <PerformanceHud>
+      <Canvas camera={{ position: [0, 0, 8], fov: 50 }}>
+        <StatsProbe />
+        <color attach="background" args={["#0a0a1a"]} />
+        <ambientLight intensity={0.3} />
+        <directionalLight position={[5, 3, 5]} intensity={2} />
+        <Planet />
+      </Canvas>
+    </PerformanceHud>
   );
 }

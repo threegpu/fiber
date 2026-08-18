@@ -2,6 +2,7 @@ import React, { Suspense, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Text, type FontSource } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // Harness for the library <Text> (catalog #39: the WebGPU text path).
 // Exercises layout (multi-line, kerning pairs, anchors), color/size props,
@@ -28,9 +29,11 @@ function Spinner() {
 
 export default function TextScene() {
   return (
-    <Suspense fallback={null}>
-      <Canvas camera={{ position: [0, 0, 4] }}>
-        <color attach="background" args={["#101018"]} />
+    <PerformanceHud>
+      <Suspense fallback={null}>
+        <Canvas camera={{ position: [0, 0, 4] }}>
+          <StatsProbe />
+          <color attach="background" args={["#101018"]} />
         <Text font={roboto} fontSize={0.5} color="#00ff88" position={[0, 1.4, 0]}>
           {"The Vibe Coding\nGame Engine"}
         </Text>
@@ -74,7 +77,8 @@ export default function TextScene() {
           {"anchorX=right"}
         </Text>
         <Spinner />
-      </Canvas>
-    </Suspense>
+        </Canvas>
+      </Suspense>
+    </PerformanceHud>
   );
 }

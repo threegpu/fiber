@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text as RNText, View } from "react-nat
 import * as THREE from "three/webgpu";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { NoiseProvider } from "@react-native-three/fiber/terrain";
 import {
   AIR,
@@ -237,8 +238,9 @@ export default function VoxelScene() {
   );
 
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas camera={{ position: [0, 40, 0], far: 800 }}>
+        <StatsProbe />
         <color attach="background" args={["#a8cbe8"]} />
         <fog attach="fog" args={["#a8cbe8", 160, 400]} />
         <ambientLight intensity={0.6} />
@@ -256,7 +258,7 @@ export default function VoxelScene() {
       </Canvas>
       <Hud />
       <Toolbar />
-    </View>
+    </PerformanceHud>
   );
 }
 

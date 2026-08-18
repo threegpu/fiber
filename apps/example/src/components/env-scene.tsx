@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Canvas, Effects, Environment } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // M1 (light) + M2 (glow). A CC0 Venice-sunset HDR (Poly Haven) lights and
 // backs the scene; the metallic spheres run mirror (roughness 0) to matte
@@ -51,11 +52,14 @@ function EmissiveOrbs() {
 
 export default function EnvScene() {
   return (
-    <Canvas camera={{ position: [0, 1.5, 9], fov: 50 }}>
-      <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
-      <Spheres />
-      <EmissiveOrbs />
-      <Effects strength={1.1} radius={0.6} threshold={1} />
-    </Canvas>
+    <PerformanceHud>
+      <Canvas camera={{ position: [0, 1.5, 9], fov: 50 }}>
+        <StatsProbe />
+        <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
+        <Spheres />
+        <EmissiveOrbs />
+        <Effects strength={1.1} radius={0.6} threshold={1} />
+      </Canvas>
+    </PerformanceHud>
   );
 }

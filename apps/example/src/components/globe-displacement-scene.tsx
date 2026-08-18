@@ -8,6 +8,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { float, positionLocal } from "three/tsl";
 import { Canvas } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   PLANET_CUBE_SIZE,
   bakePlanetCubeField,
@@ -294,8 +295,10 @@ export default function GlobeDisplacementScene() {
   }, []);
 
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
+      <View style={styles.root}>
       <Canvas camera={{ position: [0, 120_000, 1_180_000], fov: 48, near: 100, far: 3_000_000 }}>
+        <StatsProbe />
         <Globe
           key={format}
           format={format}
@@ -324,7 +327,8 @@ export default function GlobeDisplacementScene() {
           <Text style={styles.muted}>R32F comparison unavailable: float32-filterable is not exposed.</Text>
         )}
       </View>
-    </View>
+      </View>
+    </PerformanceHud>
   );
 }
 

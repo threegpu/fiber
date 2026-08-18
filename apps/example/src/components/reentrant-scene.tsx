@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { Canvas, makeWebGPURenderer } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // Repro harness for friction catalog #37: R3F's async configure() is
 // re-entrant. A re-render of the Canvas owner while the async gl factory is
@@ -71,8 +72,9 @@ export default function ReentrantScene() {
   }, []);
 
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas gl={glFactory as never} camera={{ position: [0, 0, 4] }}>
+        <StatsProbe />
         <color attach="background" args={["#ff00aa"]} />
         <ambientLight intensity={0.6} />
         <directionalLight position={[3, 3, 3]} intensity={2} />
@@ -88,7 +90,7 @@ export default function ReentrantScene() {
             : `factory calls: ${calls} — ${calls === 1 ? "PASS" : "FAIL"}`}
         </Text>
       </View>
-    </View>
+    </PerformanceHud>
   );
 }
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, useGLTF } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // "A Beautiful Game" © Ed Mackey / MaterialX Project, CC-BY 4.0 —
 // KTX2(ETC1S) textures + Draco geometry in one GLB: both native decoders.
@@ -54,10 +55,12 @@ for (let x = -2; x <= 2; x++) {
 }
 
 export const Fiber = () => (
+  <PerformanceHud>
   <Canvas
     camera={{ position: [0, 6, 9], fov: 55 }}
     onPointerMissed={() => console.log("[events] pointer missed")}
   >
+    <StatsProbe />
     <ambientLight intensity={Math.PI / 2} />
     <spotLight position={[10, 10, 10]} angle={0.15} penumbra={1} decay={0} intensity={Math.PI} />
     <pointLight position={[-10, -10, -10]} decay={0} intensity={Math.PI} />
@@ -66,5 +69,6 @@ export const Fiber = () => (
     ))}
     <ChessSet />
   </Canvas>
+  </PerformanceHud>
 );
 export default Fiber;

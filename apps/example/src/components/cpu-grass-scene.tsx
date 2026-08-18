@@ -1,10 +1,10 @@
 import { useRef } from "react";
-import { StyleSheet, View } from "react-native";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { Grass } from "@react-native-three/fiber/grass";
 import { createWindBus } from "@react-native-three/fiber/wind";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const SUN: [number, number, number] = [40, 60, 25];
 const WIND = createWindBus({ heading: 35, strength: 0.16, gustiness: 0.65, speed: 0.8 });
@@ -22,8 +22,9 @@ function OrbitRig() {
 
 export default function CpuGrassScene() {
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas camera={{ position: [12, 4, 0], fov: 48, near: 0.1, far: 100 }}>
+        <StatsProbe />
         <color attach="background" args={["#91aec2"]} />
         <fog attach="fog" args={["#91aec2", 40, 75]} />
         <Sky sunPosition={SUN} environment />
@@ -43,10 +44,6 @@ export default function CpuGrassScene() {
           <meshStandardMaterial color="#26351f" roughness={1} />
         </mesh>
       </Canvas>
-    </View>
+    </PerformanceHud>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-});

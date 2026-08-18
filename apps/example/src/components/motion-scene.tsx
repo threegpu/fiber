@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import * as CANNON from "cannon-es";
 import { useThree } from "@react-three/fiber";
 import { Canvas, Sky, useAnimations, useGLTF } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { NoiseProvider, Terrain } from "@react-native-three/fiber/terrain";
 
 // M-motion (wow layer 4): a rigged, skinned GLTF driven by AnimationMixer —
@@ -63,12 +64,15 @@ export default function MotionScene() {
   // physics sample, so it can't float or sink.
   const groundY = provider.heightAt(FOX_AT.x, FOX_AT.z);
   return (
+    <PerformanceHud>
     <Canvas camera={{ position: [FOX_AT.x + 3, groundY + 2, FOX_AT.z + 6], fov: 50 }}>
+      <StatsProbe />
       <AimAt x={FOX_AT.x} y={groundY + 1} z={FOX_AT.z} />
       <Sky sunPosition={SUN} />
       <directionalLight position={SUN} intensity={2.5} color="#fff2df" />
       <Terrain world={world} provider={provider} />
       <Fox groundY={groundY} />
     </Canvas>
+    </PerformanceHud>
   );
 }

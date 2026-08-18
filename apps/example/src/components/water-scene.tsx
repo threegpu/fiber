@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { Water } from "./water";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const SUN: [number, number, number] = [40, 60, 25];
 
@@ -33,11 +34,14 @@ function FloatingBoxes() {
 
 export default function WaterScene() {
   return (
-    <Canvas camera={{ position: [0, 5, 12], fov: 50 }}>
-      <Sky sunPosition={SUN} environment />
-      <directionalLight position={SUN} intensity={3} />
-      <Water level={0} size={120} sunPosition={SUN} />
-      <FloatingBoxes />
-    </Canvas>
+    <PerformanceHud>
+      <Canvas camera={{ position: [0, 5, 12], fov: 50 }}>
+        <StatsProbe />
+        <Sky sunPosition={SUN} environment />
+        <directionalLight position={SUN} intensity={3} />
+        <Water level={0} size={120} sunPosition={SUN} />
+        <FloatingBoxes />
+      </Canvas>
+    </PerformanceHud>
   );
 }

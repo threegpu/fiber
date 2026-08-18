@@ -2,6 +2,7 @@ import { useRef } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const SUN: [number, number, number] = [100, 60, 100];
 
@@ -32,17 +33,20 @@ function Floor() {
 
 export default function SkyScene() {
   return (
-    <Canvas camera={{ position: [0, 1, 8], fov: 50 }}>
-      <Sky
-        sunPosition={SUN}
-        turbidity={2}
-        rayleigh={1}
-        cloudCoverage={0.3}
-        environment
-      />
-      <directionalLight position={SUN} intensity={3} />
-      <Spheres />
-      <Floor />
-    </Canvas>
+    <PerformanceHud>
+      <Canvas camera={{ position: [0, 1, 8], fov: 50 }}>
+        <StatsProbe />
+        <Sky
+          sunPosition={SUN}
+          turbidity={2}
+          rayleigh={1}
+          cloudCoverage={0.3}
+          environment
+        />
+        <directionalLight position={SUN} intensity={3} />
+        <Spheres />
+        <Floor />
+      </Canvas>
+    </PerformanceHud>
   );
 }
