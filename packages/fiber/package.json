@@ -80,6 +80,10 @@
     "./hover-physics": {
       "types": "./hover-physics.d.ts",
       "default": "./hover-physics.js"
+    },
+    "./plugin": {
+      "types": "./plugin.d.ts",
+      "default": "./plugin.js"
     }
   },
   "license": "MIT",

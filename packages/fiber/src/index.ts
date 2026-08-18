@@ -14,3 +14,21 @@ export { useAnimations, type AnimationsApi } from "./animations";
 export { useTexture } from "./texture";
 export { Text, type TextProps, type FontSource, type BmFontData } from "./text";
 export { silenceDeprecatedThreeWarnings } from "./warnings";
+export {
+  definePlugin,
+  PluginRegistry,
+  PluginScope,
+  Plugin,
+  useChannel,
+  type PluginDef,
+  type PluginInstance,
+  type PluginConfig,
+  type ChannelDeclaration,
+  type ChannelValue,
+  type ConsumeDeclaration,
+  type ResolvedChannel,
+  type RenderPass,
+  type PluginScopeProps,
+  type PluginProps,
+  type UseChannelOptions,
+} from "./plugin";
