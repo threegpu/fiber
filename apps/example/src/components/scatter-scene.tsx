@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider } from "./control-panel";
+import { ControlPanel, Group, Slider } from "./control-panel";
 import { NoiseProvider, Terrain, quantileHeight } from "@react-native-three/fiber/terrain";
 import {
   Scatter,
@@ -21,66 +21,40 @@ const WIND = createWindBus({ heading: 30, strength: 0.12, gustiness: 0.5, speed:
 const FOCUS = { x: 0, z: 0 };
 
 function ScatterVegetation({
-  treeDensity,
-  shrubDensity,
-  treeHeight,
-  windResponse,
+  treeDensity, shrubDensity, treeHeight, canopyWidth, windResponse,
 }: {
-  treeDensity: number;
-  shrubDensity: number;
-  treeHeight: number;
-  windResponse: number;
+  treeDensity: number; shrubDensity: number; treeHeight: number;
+  canopyWidth: number; windResponse: number;
 }) {
   const species = useMemo<ScatterSpecies[]>(() => {
     const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
     const canopyMat = foliageMaterial({
-      color: "#3a6b22",
-      alphaTest: 0.4,
-      wind: WIND,
-      windResponse,
+      color: "#3a6b22", alphaTest: 0.4, wind: WIND, windResponse,
     });
     const shrubMat = foliageMaterial({
-      color: "#4a7a2e",
-      alphaTest: 0.3,
-      wind: WIND,
-      windResponse: windResponse * 1.3,
+      color: "#4a7a2e", alphaTest: 0.3, wind: WIND, windResponse: windResponse * 1.3,
     });
-
     return [
       {
         name: "tree",
-        geometry: simpleTree({ height: treeHeight, trunkRadius: 0.22, canopyWidth: 3.6 }),
+        geometry: simpleTree({ height: treeHeight, trunkRadius: 0.22, canopyWidth }),
         material: [bark, canopyMat],
-        density: treeDensity,
-        maxTier: 3,
-        scale: [0.7, 1.3],
-        slopeMax: 0.6,
-        heightRange: [WATER_Y + 0.5, Infinity],
-        tilt: 0.08,
+        density: treeDensity, maxTier: 3, scale: [0.7, 1.3],
+        slopeMax: 0.6, heightRange: [WATER_Y + 0.5, Infinity], tilt: 0.08,
       },
       {
         name: "shrub",
         geometry: crossQuads(1.2, 1, 3),
         material: shrubMat,
-        density: shrubDensity,
-        maxTier: 1,
-        scale: [0.6, 1.1],
-        slopeMax: 0.8,
-        heightRange: [WATER_Y + 0.3, Infinity],
-        tilt: 0.1,
+        density: shrubDensity, maxTier: 1, scale: [0.6, 1.1],
+        slopeMax: 0.8, heightRange: [WATER_Y + 0.3, Infinity], tilt: 0.1,
       },
     ];
-  }, [treeDensity, shrubDensity, treeHeight, windResponse]);
+  }, [treeDensity, shrubDensity, treeHeight, canopyWidth, windResponse]);
 
   return (
-    <Scatter
-      species={species}
-      provider={provider}
-      getFocus={() => FOCUS}
-      chunkSize={64}
-      radius={3}
-      tiers={[1, 2]}
-    />
+    <Scatter species={species} provider={provider} getFocus={() => FOCUS}
+      chunkSize={64} radius={3} tiers={[1, 2]} />
   );
 }
 
@@ -99,7 +73,9 @@ export default function ScatterScene() {
   const [treeDensity, setTreeDensity] = useState(120);
   const [shrubDensity, setShrubDensity] = useState(400);
   const [treeHeight, setTreeHeight] = useState(6);
+  const [canopyWidth, setCanopyWidth] = useState(3.6);
   const [windResponse, setWindResponse] = useState(0.6);
+  const [chunkRadius, setChunkRadius] = useState(3);
 
   return (
     <PerformanceHud>
@@ -113,18 +89,23 @@ export default function ScatterScene() {
         <Rig />
         <Terrain provider={provider} size={220} segments={120} waterLevel={WATER_Y} />
         <ScatterVegetation
-          key={`${treeDensity}-${shrubDensity}-${treeHeight}-${windResponse}`}
-          treeDensity={treeDensity}
-          shrubDensity={shrubDensity}
-          treeHeight={treeHeight}
-          windResponse={windResponse}
+          key={`${treeDensity}-${shrubDensity}-${treeHeight}-${canopyWidth}-${windResponse}`}
+          treeDensity={treeDensity} shrubDensity={shrubDensity}
+          treeHeight={treeHeight} canopyWidth={canopyWidth} windResponse={windResponse}
         />
       </Canvas>
-      <ControlPanel>
-        <Slider label="Trees" value={treeDensity} min={10} max={500} step={10} onChange={setTreeDensity} />
-        <Slider label="Shrubs" value={shrubDensity} min={50} max={1000} step={50} onChange={setShrubDensity} />
-        <Slider label="Tree height" value={treeHeight} min={2} max={12} step={0.5} onChange={setTreeHeight} />
-        <Slider label="Wind resp." value={windResponse} min={0} max={1} step={0.05} onChange={setWindResponse} />
+      <ControlPanel title="SCATTER">
+        <Group title="Trees">
+          <Slider label="Density" value={treeDensity} min={10} max={500} step={10} unit="/chunk" digits={0} onChange={setTreeDensity} />
+          <Slider label="Height" value={treeHeight} min={2} max={14} step={0.5} unit=" m" digits={1} onChange={setTreeHeight} />
+          <Slider label="Canopy width" value={canopyWidth} min={1} max={8} step={0.2} unit=" m" digits={1} onChange={setCanopyWidth} />
+        </Group>
+        <Group title="Shrubs">
+          <Slider label="Density" value={shrubDensity} min={50} max={1500} step={50} unit="/chunk" digits={0} onChange={setShrubDensity} />
+        </Group>
+        <Group title="Wind">
+          <Slider label="Response" value={windResponse} min={0} max={1} step={0.05} onChange={setWindResponse} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );

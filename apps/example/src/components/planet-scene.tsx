@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider, Toggle } from "./control-panel";
+import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
 import {
   cubeSphereMesh,
   seaLevelOnSphere,
@@ -79,13 +79,17 @@ export default function PlanetScene() {
         <directionalLight position={[5, 3, 5]} intensity={2} />
         <Planet key={JSON.stringify(spec)} spec={spec} />
       </Canvas>
-      <ControlPanel>
-        <Slider label="Seed" value={seed} min={0} max={100} step={1} onChange={setSeed} />
-        <Slider label="Amplitude" value={amplitude} min={0.1} max={2} step={0.05} onChange={setAmplitude} />
-        <Slider label="Scale" value={scale} min={0.05} max={1} step={0.01} onChange={setScale} />
-        <Slider label="Octaves" value={octaves} min={1} max={10} step={1} onChange={setOctaves} />
-        <Slider label="Water" value={water} min={0} max={0.8} step={0.05} onChange={setWater} />
-        <Toggle label="Ridged" value={ridged} onChange={setRidged} />
+      <ControlPanel title="PLANET">
+        <Group title="Terrain">
+          <Slider label="Seed" value={seed} min={0} max={100} step={1} digits={0} onChange={setSeed} />
+          <Slider label="Amplitude" value={amplitude} min={0.1} max={2} step={0.05} onChange={setAmplitude} />
+          <Slider label="Scale" value={scale} min={0.05} max={1} step={0.01} onChange={setScale} />
+          <Slider label="Octaves" value={octaves} min={1} max={10} step={1} digits={0} onChange={setOctaves} />
+          <Toggle label="Ridged" value={ridged} onChange={setRidged} />
+        </Group>
+        <Group title="Water">
+          <Slider label="Water level" value={water} min={0} max={0.8} step={0.05} onChange={setWater} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );

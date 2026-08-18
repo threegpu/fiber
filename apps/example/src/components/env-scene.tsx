@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Effects, Environment } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider } from "./control-panel";
+import { ControlPanel, Group, Slider } from "./control-panel";
 
 function Spheres() {
   const ref = useRef<THREE.Group>(null!);
@@ -21,7 +21,7 @@ function Spheres() {
   );
 }
 
-function EmissiveOrbs() {
+function EmissiveOrbs({ intensity }: { intensity: number }) {
   const ref = useRef<THREE.Group>(null!);
   useFrame((_state, delta) => (ref.current.rotation.y -= delta * 0.4));
   const orbs: Array<[number, string]> = [
@@ -37,7 +37,7 @@ function EmissiveOrbs() {
           <meshStandardMaterial
             color={color}
             emissive={color}
-            emissiveIntensity={3}
+            emissiveIntensity={intensity}
             toneMapped={false}
           />
         </mesh>
@@ -50,6 +50,7 @@ export default function EnvScene() {
   const [strength, setStrength] = useState(1.1);
   const [radius, setRadius] = useState(0.6);
   const [threshold, setThreshold] = useState(1);
+  const [emissiveIntensity, setEmissiveIntensity] = useState(3);
 
   return (
     <PerformanceHud>
@@ -57,13 +58,18 @@ export default function EnvScene() {
         <StatsProbe />
         <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
         <Spheres />
-        <EmissiveOrbs />
+        <EmissiveOrbs intensity={emissiveIntensity} />
         <Effects strength={strength} radius={radius} threshold={threshold} />
       </Canvas>
-      <ControlPanel>
-        <Slider label="Strength" value={strength} min={0} max={3} step={0.1} onChange={setStrength} />
-        <Slider label="Radius" value={radius} min={0} max={1} step={0.05} onChange={setRadius} />
-        <Slider label="Threshold" value={threshold} min={0} max={3} step={0.1} onChange={setThreshold} />
+      <ControlPanel title="EFFECTS">
+        <Group title="Bloom">
+          <Slider label="Strength" value={strength} min={0} max={3} step={0.05} onChange={setStrength} />
+          <Slider label="Radius" value={radius} min={0} max={1} step={0.01} onChange={setRadius} />
+          <Slider label="Threshold" value={threshold} min={0} max={3} step={0.05} onChange={setThreshold} />
+        </Group>
+        <Group title="Emissive">
+          <Slider label="Intensity" value={emissiveIntensity} min={0} max={10} step={0.1} unit="×" onChange={setEmissiveIntensity} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );

@@ -1,7 +1,7 @@
 import { Suspense, useState } from "react";
 import { Canvas, Model, Sky } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider, Toggle, Select } from "./control-panel";
+import { ControlPanel, Group, Slider, Toggle, Select } from "./control-panel";
 
 const SUN: [number, number, number] = [40, 60, 25];
 const FOX_URL = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb";
@@ -33,10 +33,14 @@ export default function ModelScene() {
           />
         </Suspense>
       </Canvas>
-      <ControlPanel>
-        <Slider label="Size" value={size} min={0.5} max={5} step={0.1} onChange={setSize} />
-        <Toggle label="Grounded" value={grounded} onChange={setGrounded} />
-        <Select label="Animation" value={animation} options={ANIMATIONS} onChange={setAnimation} />
+      <ControlPanel title="MODEL">
+        <Group title="Transform">
+          <Slider label="Size" value={size} min={0.3} max={5} step={0.1} unit=" m" digits={1} onChange={setSize} />
+          <Toggle label="Grounded" value={grounded} onChange={setGrounded} />
+        </Group>
+        <Group title="Animation">
+          <Select label="Clip" value={animation} options={ANIMATIONS} onChange={setAnimation} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );

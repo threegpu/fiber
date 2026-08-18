@@ -5,7 +5,7 @@ import { Canvas, Sky } from "@react-native-three/fiber";
 import { Grass } from "@react-native-three/fiber/grass";
 import { createWindBus, type WindConfig } from "@react-native-three/fiber/wind";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider } from "./control-panel";
+import { ControlPanel, Group, Slider } from "./control-panel";
 
 const SUN: [number, number, number] = [40, 60, 25];
 
@@ -56,11 +56,13 @@ export default function WindScene() {
           <meshStandardMaterial color="#26351f" roughness={1} />
         </mesh>
       </Canvas>
-      <ControlPanel>
-        <Slider label="Heading" value={heading} min={0} max={360} step={5} onChange={setHeading} />
-        <Slider label="Strength" value={strength} min={0} max={1.5} step={0.05} onChange={setStrength} />
-        <Slider label="Gustiness" value={gustiness} min={0} max={1} step={0.05} onChange={setGustiness} />
-        <Slider label="Speed" value={speed} min={0} max={3} step={0.1} onChange={setSpeed} />
+      <ControlPanel title="WIND">
+        <Group title="Wind bus">
+          <Slider label="Heading" value={heading} min={0} max={360} step={5} unit="°" digits={0} onChange={setHeading} />
+          <Slider label="Strength" value={strength} min={0} max={1.5} step={0.01} onChange={setStrength} />
+          <Slider label="Gustiness" value={gustiness} min={0} max={1} step={0.01} onChange={setGustiness} />
+          <Slider label="Speed" value={speed} min={0} max={3} step={0.05} unit="×" onChange={setSpeed} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );

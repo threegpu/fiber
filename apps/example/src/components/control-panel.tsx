@@ -8,31 +8,64 @@ import {
   View,
 } from "react-native";
 
+// ── Group ──────────────────────────────────────────────────────────────
+
+export interface GroupProps {
+  title: string;
+  closed?: boolean;
+  children: React.ReactNode;
+}
+
+export function Group({ title, closed: initialClosed = false, children }: GroupProps) {
+  const [closed, setClosed] = useState(initialClosed);
+  return (
+    <View style={s.group}>
+      <Pressable onPress={() => setClosed((c) => !c)}>
+        <Text style={s.groupTitle}>
+          {closed ? "▸ " : "▾ "}
+          {title}
+        </Text>
+      </Pressable>
+      {!closed && <View style={s.groupBody}>{children}</View>}
+    </View>
+  );
+}
+
+// ── Slider ─────────────────────────────────────────────────────────────
+
 export interface SliderProps {
   label: string;
   value: number;
   min: number;
   max: number;
   step?: number;
+  unit?: string;
+  digits?: number;
   onChange: (v: number) => void;
 }
 
-export function Slider({ label, value, min, max, step = 0.01, onChange }: SliderProps) {
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 0.01,
+  unit = "",
+  digits,
+  onChange,
+}: SliderProps) {
   const trackRef = useRef<View>(null);
-  const layoutWidth = useRef(1);
-  const fraction = Math.max(0, Math.min(1, (value - min) / (max - min)));
 
-  const onLayout = useCallback((e: LayoutChangeEvent) => {
-    layoutWidth.current = Math.max(1, e.nativeEvent.layout.width);
-  }, []);
+  const dig = digits ?? (step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 4);
+  const display = value.toFixed(dig) + unit;
+  const fraction = Math.max(0, Math.min(1, (value - min) / (max - min)));
 
   const valueFromPageX = useCallback(
     (pageX: number) => {
       const node = trackRef.current as unknown as { getBoundingClientRect?: () => DOMRect };
       if (!node?.getBoundingClientRect) return;
       const rect = node.getBoundingClientRect();
-      const localX = pageX - rect.left;
-      const frac = Math.max(0, Math.min(1, localX / rect.width));
+      const frac = Math.max(0, Math.min(1, (pageX - rect.left) / rect.width));
       const raw = min + frac * (max - min);
       const snapped = Math.round(raw / step) * step;
       const clamped = Math.max(min, Math.min(max, snapped));
@@ -42,33 +75,32 @@ export function Slider({ label, value, min, max, step = 0.01, onChange }: Slider
   );
 
   const handlePress = useCallback(
-    (e: { nativeEvent: { pageX?: number; locationX?: number } }) => {
-      const pageX = e.nativeEvent.pageX;
-      if (typeof pageX === "number" && Number.isFinite(pageX)) {
-        valueFromPageX(pageX);
-      }
+    (e: { nativeEvent: { pageX?: number } }) => {
+      const px = e.nativeEvent.pageX;
+      if (typeof px === "number" && Number.isFinite(px)) valueFromPageX(px);
     },
     [valueFromPageX],
   );
 
-  const display =
-    step >= 1 ? String(Math.round(value)) : value.toFixed(step < 0.1 ? 2 : 1);
-
   return (
-    <View style={s.row}>
-      <Text style={s.label}>{label}</Text>
+    <View style={s.sliderFull}>
+      <View style={s.sliderHeader}>
+        <Text style={s.sliderLabel}>{label}</Text>
+        <Text style={s.sliderValue}>{display}</Text>
+      </View>
       <Pressable
         ref={trackRef as React.Ref<View>}
         style={s.track}
         onPress={handlePress}
-        onLayout={onLayout}
       >
         <View style={[s.fill, { width: `${fraction * 100}%` }]} />
+        <View style={[s.thumb, { left: `${fraction * 100}%` }]} />
       </Pressable>
-      <Text style={s.value}>{display}</Text>
     </View>
   );
 }
+
+// ── Toggle ─────────────────────────────────────────────────────────────
 
 export interface ToggleProps {
   label: string;
@@ -79,13 +111,15 @@ export interface ToggleProps {
 export function Toggle({ label, value, onChange }: ToggleProps) {
   return (
     <Pressable style={s.row} onPress={() => onChange(!value)}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={s.rowLabel}>{label}</Text>
       <View style={[s.toggleBox, value && s.toggleOn]}>
         <Text style={s.toggleText}>{value ? "ON" : "OFF"}</Text>
       </View>
     </Pressable>
   );
 }
+
+// ── Select ─────────────────────────────────────────────────────────────
 
 export interface SelectProps<T extends string> {
   label: string;
@@ -102,7 +136,7 @@ export function Select<T extends string>({
 }: SelectProps<T>) {
   return (
     <View style={s.row}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={s.rowLabel}>{label}</Text>
       <View style={s.options}>
         {options.map((opt) => (
           <Pressable
@@ -120,6 +154,8 @@ export function Select<T extends string>({
   );
 }
 
+// ── ColorPicker ────────────────────────────────────────────────────────
+
 export interface ColorPickerProps {
   label: string;
   value: string;
@@ -130,7 +166,7 @@ export interface ColorPickerProps {
 export function ColorPicker({ label, value, colors, onChange }: ColorPickerProps) {
   return (
     <View style={s.row}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={s.rowLabel}>{label}</Text>
       <View style={s.options}>
         {colors.map((c) => (
           <Pressable
@@ -144,22 +180,56 @@ export function ColorPicker({ label, value, colors, onChange }: ColorPickerProps
   );
 }
 
-export function ControlPanel({ children }: { children: React.ReactNode }) {
-  const [collapsed, setCollapsed] = useState(true);
+// ── Presets ─────────────────────────────────────────────────────────────
+
+export interface PresetsProps<T extends string> {
+  presets: Record<T, Record<string, unknown>>;
+  onApply: (values: Record<string, unknown>) => void;
+}
+
+export function Presets<T extends string>({ presets, onApply }: PresetsProps<T>) {
+  const names = Object.keys(presets) as T[];
+  return (
+    <View style={s.row}>
+      <View style={s.options}>
+        {names.map((name) => (
+          <Pressable
+            key={name}
+            style={s.preset}
+            onPress={() => onApply(presets[name])}
+          >
+            <Text style={s.presetText}>{name}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ── ControlPanel ───────────────────────────────────────────────────────
+
+export function ControlPanel({
+  title,
+  children,
+}: {
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
     <View style={s.container}>
       <Pressable
-        style={s.tab}
+        style={s.header}
         onPress={() => setCollapsed((c) => !c)}
       >
-        <Text style={s.tabText}>{collapsed ? "Controls ▴" : "Controls ▾"}</Text>
+        <Text style={s.headerTitle}>{title ?? "CONTROLS"}</Text>
+        <Text style={s.headerToggle}>{collapsed ? "▸" : "▾"}</Text>
       </Pressable>
       {!collapsed && (
         <ScrollView
           style={s.panel}
           contentContainerStyle={s.panelContent}
-          horizontal={false}
         >
           {children}
         </ScrollView>
@@ -168,78 +238,124 @@ export function ControlPanel({ children }: { children: React.ReactNode }) {
   );
 }
 
+// ── Styles ─────────────────────────────────────────────────────────────
+
+const ACC = "#5fd0e8";
+const DIM = "#7a8fa0";
+const BG = "rgba(10,16,22,0.88)";
+const LINE = "rgba(140,200,230,0.16)";
+
 const s = StyleSheet.create({
   container: {
     position: "absolute",
-    bottom: 0,
-    left: 0,
+    top: 0,
     right: 0,
-    alignItems: "center",
+    bottom: 0,
+    width: 260,
+    backgroundColor: BG,
   },
-  tab: {
-    backgroundColor: "#000000cc",
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-  },
-  tabText: { color: "#4caf50", fontSize: 13, fontWeight: "700" },
-  panel: {
-    backgroundColor: "#000000dd",
-    width: "100%",
-    maxHeight: 260,
-    maxWidth: 480,
-  },
-  panelContent: { padding: 12, gap: 8 },
-  row: {
+  header: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 8,
-    minHeight: 28,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: LINE,
   },
-  label: {
-    color: "#aaa",
-    fontSize: 12,
-    width: 80,
-    textAlign: "right",
+  headerTitle: {
+    color: ACC,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 2,
+  },
+  headerToggle: { color: DIM, fontSize: 12 },
+  panel: { flex: 1 },
+  panelContent: { paddingHorizontal: 12, paddingVertical: 8 },
+
+  group: {
+    borderTopWidth: 1,
+    borderTopColor: LINE,
+    marginTop: 8,
+    paddingTop: 6,
+  },
+  groupTitle: {
+    color: ACC,
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  groupBody: { gap: 2 },
+
+  sliderFull: { marginVertical: 3 },
+  sliderHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 1,
+  },
+  sliderLabel: { color: DIM, fontSize: 11 },
+  sliderValue: {
+    color: "#ccc",
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
   },
   track: {
-    flex: 1,
-    height: 18,
-    backgroundColor: "#333",
-    borderRadius: 4,
-    overflow: "hidden",
+    height: 16,
     justifyContent: "center",
   },
   fill: {
-    height: "100%",
-    backgroundColor: "#4caf50",
-    borderRadius: 4,
+    position: "absolute",
+    left: 0,
+    top: 7,
+    height: 2,
+    backgroundColor: "rgba(140,200,230,0.24)",
+    borderRadius: 1,
   },
-  value: {
-    color: "#ccc",
-    fontSize: 12,
-    width: 44,
-    fontVariant: ["tabular-nums"],
+  thumb: {
+    position: "absolute",
+    top: 3,
+    width: 10,
+    height: 10,
+    marginLeft: -5,
+    borderRadius: 5,
+    backgroundColor: ACC,
   },
+
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginVertical: 3,
+    minHeight: 24,
+  },
+  rowLabel: { color: DIM, fontSize: 11, flex: 1 },
+
   toggleBox: {
-    backgroundColor: "#333",
+    backgroundColor: "#1a242e",
     borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: LINE,
   },
-  toggleOn: { backgroundColor: "#2e7d32" },
-  toggleText: { color: "#fff", fontSize: 11, fontWeight: "600" },
+  toggleOn: { backgroundColor: "#1a3a2e", borderColor: ACC },
+  toggleText: { color: "#ccc", fontSize: 10, fontWeight: "600" },
+
   options: { flexDirection: "row", gap: 4, flexWrap: "wrap" },
   option: {
-    backgroundColor: "#333",
+    backgroundColor: "#1a242e",
     borderRadius: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: LINE,
   },
-  optionActive: { backgroundColor: "#2e7d32" },
-  optionText: { color: "#999", fontSize: 11 },
-  optionTextActive: { color: "#fff", fontWeight: "600" },
+  optionActive: { borderColor: ACC, backgroundColor: "#1a3a3e" },
+  optionText: { color: DIM, fontSize: 10 },
+  optionTextActive: { color: "#ccc", fontWeight: "600" },
+
   swatch: {
     width: 22,
     height: 22,
@@ -248,4 +364,14 @@ const s = StyleSheet.create({
     borderColor: "transparent",
   },
   swatchActive: { borderColor: "#fff" },
+
+  preset: {
+    backgroundColor: "#1a242e",
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: LINE,
+  },
+  presetText: { color: DIM, fontSize: 10 },
 });

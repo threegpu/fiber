@@ -4,11 +4,12 @@ import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { Water } from "./water";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { ControlPanel, Slider, ColorPicker } from "./control-panel";
+import { ControlPanel, Group, Slider, ColorPicker } from "./control-panel";
 
-function sunFromElevation(deg: number): [number, number, number] {
-  const rad = (deg * Math.PI) / 180;
-  return [Math.cos(rad) * 40, Math.sin(rad) * 60, 25];
+function sunFromElevation(elev: number, azim: number): [number, number, number] {
+  const eRad = (elev * Math.PI) / 180;
+  const aRad = (azim * Math.PI) / 180;
+  return [Math.cos(eRad) * Math.sin(aRad) * 40, Math.sin(eRad) * 60, Math.cos(eRad) * Math.cos(aRad) * 25];
 }
 
 function FloatingBoxes() {
@@ -40,11 +41,13 @@ const WATER_COLORS = ["#001e0f", "#004466", "#001133", "#003322", "#112244"] as 
 
 export default function WaterScene() {
   const [elevation, setElevation] = useState(30);
+  const [azimuth, setAzimuth] = useState(150);
   const [distortion, setDistortion] = useState(3.7);
   const [level, setLevel] = useState(0);
+  const [size, setSize] = useState(120);
   const [waterColor, setWaterColor] = useState<string>("#001e0f");
 
-  const sun = useMemo(() => sunFromElevation(elevation), [elevation]);
+  const sun = useMemo(() => sunFromElevation(elevation, azimuth), [elevation, azimuth]);
 
   return (
     <PerformanceHud>
@@ -53,19 +56,26 @@ export default function WaterScene() {
         <Sky sunPosition={sun} environment />
         <directionalLight position={sun} intensity={3} />
         <Water
+          key={`${size}-${waterColor}`}
           level={level}
-          size={120}
+          size={size}
           sunPosition={sun}
           waterColor={waterColor}
           distortionScale={distortion}
         />
         <FloatingBoxes />
       </Canvas>
-      <ControlPanel>
-        <Slider label="Sun elev." value={elevation} min={-10} max={90} step={1} onChange={setElevation} />
-        <Slider label="Distortion" value={distortion} min={0} max={10} step={0.1} onChange={setDistortion} />
-        <Slider label="Water Y" value={level} min={-5} max={5} step={0.1} onChange={setLevel} />
-        <ColorPicker label="Color" value={waterColor} colors={WATER_COLORS} onChange={setWaterColor} />
+      <ControlPanel title="WATER">
+        <Group title="Sun">
+          <Slider label="Elevation" value={elevation} min={-10} max={90} step={1} unit="°" digits={0} onChange={setElevation} />
+          <Slider label="Azimuth" value={azimuth} min={0} max={360} step={1} unit="°" digits={0} onChange={setAzimuth} />
+        </Group>
+        <Group title="Surface">
+          <Slider label="Distortion" value={distortion} min={0} max={10} step={0.1} onChange={setDistortion} />
+          <Slider label="Water Y" value={level} min={-5} max={5} step={0.1} unit=" m" digits={1} onChange={setLevel} />
+          <Slider label="Size" value={size} min={20} max={500} step={10} unit=" m" digits={0} onChange={setSize} />
+          <ColorPicker label="Color" value={waterColor} colors={WATER_COLORS} onChange={setWaterColor} />
+        </Group>
       </ControlPanel>
     </PerformanceHud>
   );
