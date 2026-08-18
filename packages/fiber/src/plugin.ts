@@ -90,11 +90,18 @@ export class PluginRegistry {
   register(instance: PluginInstance): void {
     const name = instance.def.name;
 
+    const existing = this.plugins.get(name);
+    if (existing) {
+      throw new Error(
+        `Plugin "${name}" is already registered. Unregister it before registering again.`,
+      );
+    }
+
     for (const token of Object.keys(instance.def.provides)) {
-      const existing = this.channels.get(token);
-      if (existing && existing.provider !== name) {
+      const ch = this.channels.get(token);
+      if (ch) {
         throw new Error(
-          `Plugin "${name}" provides "${token}" but "${existing.provider}" already provides it. ` +
+          `Plugin "${name}" provides "${token}" but "${ch.provider}" already provides it. ` +
             `Two providers of one token in the same registry is not allowed.`,
         );
       }
@@ -225,18 +232,44 @@ export interface PluginProps {
 export function Plugin({ def, values }: PluginProps) {
   const registry = useRegistry();
   const instanceRef = useRef<PluginInstance | null>(null);
+  const stableValues = useStableValues(values);
 
   useEffect(() => {
-    const instance = def.bind(values);
+    const instance = def.bind(stableValues);
     instanceRef.current = instance;
     registry.register(instance);
     return () => {
       registry.unregister(instance);
       instanceRef.current = null;
     };
-  }, [registry, def, values]);
+  }, [registry, def, stableValues]);
 
   return null;
+}
+
+function useStableValues(
+  values: Record<string, ChannelValue>,
+): Record<string, ChannelValue> {
+  const ref = useRef(values);
+  if (ref.current !== values && !shallowEqualChannels(ref.current, values)) {
+    ref.current = values;
+  }
+  return ref.current;
+}
+
+function shallowEqualChannels(
+  a: Record<string, ChannelValue>,
+  b: Record<string, ChannelValue>,
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    const va = a[key];
+    const vb = b[key];
+    if (!vb || va.cpu !== vb.cpu || va.node !== vb.node) return false;
+  }
+  return true;
 }
 
 export interface UseChannelOptions {
@@ -255,28 +288,38 @@ export function useChannel(
 
   const resolvedRef = useRef<ResolvedChannel | null>(null);
   const versionRef = useRef(-1);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   const currentVersion = registry.getVersion();
-  if (currentVersion !== versionRef.current) {
+  if (currentVersion !== versionRef.current || token !== tokenRef.current) {
     versionRef.current = currentVersion;
     resolvedRef.current = registry.resolve(token, optsRef.current ?? undefined);
   }
 
   useEffect(() => {
     const check = () => {
-      const next = registry.resolve(token, optsRef.current ?? undefined);
+      // Never pass required inside the subscriber — a required throw here
+      // halts the notification loop. Required errors surface at render time.
+      const subOpts = optsRef.current
+        ? { from: optsRef.current.from }
+        : undefined;
+      const next = registry.resolve(tokenRef.current, subOpts);
       const prev = resolvedRef.current;
-      if (next?.version !== prev?.version || next?.provider !== prev?.provider) {
+      if (
+        next?.version !== prev?.version ||
+        next?.provider !== prev?.provider ||
+        next?.cpu !== prev?.cpu
+      ) {
         resolvedRef.current = next;
         versionRef.current = registry.getVersion();
         forceRender();
       }
     };
     const unsub = registry.subscribe(check);
-    // Catch registrations that fired between render and this effect
     check();
     return unsub;
-  }, [registry, token]);
+  }, [registry, token, opts?.from]);
 
   return resolvedRef.current;
 }

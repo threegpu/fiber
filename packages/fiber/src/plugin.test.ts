@@ -247,4 +247,33 @@ describe("PluginRegistry", () => {
     registry.unregister(terrain);
     expect(registry.getVersion()).toBe(v0);
   });
+
+  it("throws on same-name concurrent register (F3)", () => {
+    const registry = new PluginRegistry();
+    registry.register(makeTerrain());
+
+    expect(() => registry.register(makeTerrain())).toThrow(
+      /Plugin "terrain" is already registered/,
+    );
+  });
+
+  it("required throw in subscriber does not halt other listeners (F4)", () => {
+    const registry = new PluginRegistry();
+    const terrain = makeTerrain();
+    registry.register(terrain);
+
+    let listenerACalled = false;
+    let listenerBCalled = false;
+
+    registry.subscribe(() => {
+      listenerACalled = true;
+    });
+    registry.subscribe(() => {
+      listenerBCalled = true;
+    });
+
+    registry.unregister(terrain);
+    expect(listenerACalled).toBe(true);
+    expect(listenerBCalled).toBe(true);
+  });
 });
