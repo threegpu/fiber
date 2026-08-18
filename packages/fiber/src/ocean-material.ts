@@ -127,6 +127,7 @@ export interface ShadingUniforms {
   horizon: any;
   zenith: any;
   sunColor: any;
+  level: any;
 }
 
 function skyColor(dir: any, u: ShadingUniforms) {
@@ -161,7 +162,7 @@ export function createOceanMaterial(
     });
     return vec3(
       positionGeometry.x.add(disp.x),
-      disp.y,
+      disp.y.add(u.level),
       positionGeometry.y.add(disp.z),
     );
   })();

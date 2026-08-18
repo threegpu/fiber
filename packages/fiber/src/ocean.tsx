@@ -136,6 +136,7 @@ export function Ocean({
       horizon: uniform(new Color(0x9fb8cc)),
       zenith: uniform(new Color(0x2a5b9c)),
       sunColor: uniform(new Color(0xfff1dc)),
+      level: uniform(0),
     }),
     [],
   );
@@ -237,6 +238,7 @@ export function Ocean({
     u.foamThreshold.value = foamThreshold;
     u.foamScale.value = foamCoverage;
     u.detail.value = detailNoise;
+    u.level.value = level;
 
     ocean.evolve(clock.elapsedTime * timeScale, delta);
   });
