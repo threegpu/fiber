@@ -32,8 +32,10 @@ import {
   saturate,
   abs,
   smoothstep,
+  step,
 } from "three/tsl";
 import type { CascadeOutput } from "./ocean-fft";
+import { underwaterColor } from "./ocean-underwater";
 
 // ── Detail texture (CPU procedural noise) ──────────────────────────────
 // Seamless tiling fbm noise baked once. Channels:
@@ -225,7 +227,13 @@ export function createOceanMaterial(
     const foamLight = float(0.55).add(saturate(dot(N, u.sunDir)).mul(0.6));
     const foamShaded = u.foamColor.mul(foamLight).mul(bubbles);
 
-    return mix(water, foamShaded, coverage);
+    const aboveWater = mix(water, foamShaded, coverage);
+
+    // Underwater: Snell's window + TIR when camera is below the surface
+    const skyFn = (dir: any) => skyColor(dir, u);
+    const belowWater = underwaterColor(N, V, skyFn, u.scatterColor, foamShaded, coverage);
+    const facing = step(float(0), dot(N, V));
+    return mix(belowWater, aboveWater, facing);
   })();
 
   return mat;
