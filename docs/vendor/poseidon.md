@@ -218,19 +218,62 @@ debuggable and composable without string manipulation.
 
 ---
 
+## Control Surface (from gui.js)
+
+| Group | Parameter | Range | Update cost |
+|---|---|---|---|
+| Sea state | wind speed | 0-30 m/s | recompute h0 |
+| Sea state | wind direction | 0-360° | recompute h0 |
+| Sea state | amplitude | 0-2 | recompute h0 |
+| Sea state | directionality | 0-1 | recompute h0 |
+| Sea state | choppiness (lambda) | 0-2.5 | uniform |
+| Sea state | time scale | 0-3 | JS |
+| Foam | threshold | -0.5 to 1.5 | uniform |
+| Foam | coverage | 0.2-8 | uniform |
+| Foam | decay | 0.02-1 | uniform |
+| Surface | detail noise | 0-0.5 | uniform |
+| Surface | subsurface | 0-3 | uniform |
+| Sun & sky | azimuth | 0-360° | uniform |
+| Sun & sky | elevation | 0-90° | uniform |
+| Colors | deep, scatter, foam, skyHorizon, skyZenith | hex | uniform |
+| Spray | break threshold, emit rate, burst speed, size, opacity, radius | various | uniform |
+
+---
+
+## Integration Delta vs Abyssal Ocean
+
+| Feature | Poseidon | Abyssal | Port effort |
+|---|---|---|---|
+| FFT pipeline | WebGPU compute (TSL) | WebGL2 GLSL | Already our stack |
+| Spectrum | JONSWAP + TMA + Donelan-Banner | Same model | Equivalent |
+| Cascades | 3, disjoint bands | 3, disjoint bands | Equivalent |
+| Foam | Jacobian accumulate/decay | Same + shoreline width | Shoreline: low |
+| Surface shading | Fresnel + SSS + foam + detail | Same + absorption RGB | Absorption: low |
+| Caustics | None | Inverse Jacobian refracted-ray | Medium (GLSL→TSL) |
+| Underwater | None | Depth probe, Snell's window, TIR, volumetric fog | High (6 GLSL passes→TSL) |
+| Buoyancy | None | GPU height readback, tilt | Medium (readback pattern) |
+| Sky | Simple gradient + sun disc | Full Preetham per-pixel | Low (we have Sky component) |
+| Presets | None | 4 named presets | Low (UI only) |
+| Spray | GPU ballistic (disabled) | None | Already built |
+
+---
+
 ## Integration Considerations
 
-- **WebGPU only**: no WebGL fallback. Our engine still runs both paths
-  (WebGPU on capable browsers, WebGL2 on iOS < 18). The FFT compute
-  requires WebGPU; the surface shading could be ported to onBeforeCompile
-  for WebGL2.
+- **WebGPU only**: no WebGL fallback. The FFT compute requires WebGPU.
+  Tier 4 (animated plane) falls back to WaterMesh for WebGL2.
 - **Compute dispatch count**: ~204 dispatches/frame for 3 cascades at N=256.
-  On mobile this may need N=128 or 2 cascades.
-- **TSL vs raw GLSL**: the library uses onBeforeCompile (WebGL2-compatible).
-  TSL is the forward path for Three.js WebGPU. Mixing is possible but
-  increases maintenance surface.
-- **Texture format**: rgba16f StorageTexture. Some mobile GPUs don't support
-  float storage textures — may need rgba8unorm with range encoding.
+  On mobile this may need N=128 or 2 cascades. Quality tier controls this.
+- **TSL throughout**: already our stack. No GLSL→TSL port needed for the
+  base ocean; only Abyssal's caustic/underwater passes need porting.
+- **Texture format**: rgba16f StorageTexture. Check mobile float storage
+  support; may need rgba8unorm with range encoding on low-end.
+- **React wrapper**: Ocean.js is class-based. Needs a React component that
+  creates the Ocean instance on mount, calls evolve() in useFrame, and
+  disposes on unmount.
+- **Plugin channels**: the Ocean can provide `height` (vec2 → xz lookup),
+  `normal`, `foam` as plugin channels. Caustics/underwater/buoyancy
+  consume them.
 
 ---
 
