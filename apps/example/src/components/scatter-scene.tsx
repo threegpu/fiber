@@ -1,8 +1,9 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { ControlPanel, Slider } from "./control-panel";
 import { NoiseProvider, Terrain, quantileHeight } from "@react-native-three/fiber/terrain";
 import {
   Scatter,
@@ -17,31 +18,40 @@ const SUN: [number, number, number] = [40, 60, 25];
 const provider = new NoiseProvider(7, 0.012, 4, true);
 const WATER_Y = quantileHeight(provider, 512, 0.35);
 const WIND = createWindBus({ heading: 30, strength: 0.12, gustiness: 0.5, speed: 0.8 });
-
 const FOCUS = { x: 0, z: 0 };
 
-function ScatterVegetation() {
+function ScatterVegetation({
+  treeDensity,
+  shrubDensity,
+  treeHeight,
+  windResponse,
+}: {
+  treeDensity: number;
+  shrubDensity: number;
+  treeHeight: number;
+  windResponse: number;
+}) {
   const species = useMemo<ScatterSpecies[]>(() => {
     const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
     const canopyMat = foliageMaterial({
       color: "#3a6b22",
       alphaTest: 0.4,
       wind: WIND,
-      windResponse: 0.6,
+      windResponse,
     });
     const shrubMat = foliageMaterial({
       color: "#4a7a2e",
       alphaTest: 0.3,
       wind: WIND,
-      windResponse: 0.8,
+      windResponse: windResponse * 1.3,
     });
 
     return [
       {
         name: "tree",
-        geometry: simpleTree({ height: 6, trunkRadius: 0.22, canopyWidth: 3.6 }),
+        geometry: simpleTree({ height: treeHeight, trunkRadius: 0.22, canopyWidth: 3.6 }),
         material: [bark, canopyMat],
-        density: 120,
+        density: treeDensity,
         maxTier: 3,
         scale: [0.7, 1.3],
         slopeMax: 0.6,
@@ -52,7 +62,7 @@ function ScatterVegetation() {
         name: "shrub",
         geometry: crossQuads(1.2, 1, 3),
         material: shrubMat,
-        density: 400,
+        density: shrubDensity,
         maxTier: 1,
         scale: [0.6, 1.1],
         slopeMax: 0.8,
@@ -60,7 +70,7 @@ function ScatterVegetation() {
         tilt: 0.1,
       },
     ];
-  }, []);
+  }, [treeDensity, shrubDensity, treeHeight, windResponse]);
 
   return (
     <Scatter
@@ -86,6 +96,11 @@ function Rig() {
 }
 
 export default function ScatterScene() {
+  const [treeDensity, setTreeDensity] = useState(120);
+  const [shrubDensity, setShrubDensity] = useState(400);
+  const [treeHeight, setTreeHeight] = useState(6);
+  const [windResponse, setWindResponse] = useState(0.6);
+
   return (
     <PerformanceHud>
       <Canvas camera={{ position: [50, 20, 0], fov: 50, near: 0.5, far: 300 }}>
@@ -97,8 +112,20 @@ export default function ScatterScene() {
         <hemisphereLight args={["#d8ecff", "#26351f", 1]} />
         <Rig />
         <Terrain provider={provider} size={220} segments={120} waterLevel={WATER_Y} />
-        <ScatterVegetation />
+        <ScatterVegetation
+          key={`${treeDensity}-${shrubDensity}-${treeHeight}-${windResponse}`}
+          treeDensity={treeDensity}
+          shrubDensity={shrubDensity}
+          treeHeight={treeHeight}
+          windResponse={windResponse}
+        />
       </Canvas>
+      <ControlPanel>
+        <Slider label="Trees" value={treeDensity} min={10} max={500} step={10} onChange={setTreeDensity} />
+        <Slider label="Shrubs" value={shrubDensity} min={50} max={1000} step={50} onChange={setShrubDensity} />
+        <Slider label="Tree height" value={treeHeight} min={2} max={12} step={0.5} onChange={setTreeHeight} />
+        <Slider label="Wind resp." value={windResponse} min={0} max={1} step={0.05} onChange={setWindResponse} />
+      </ControlPanel>
     </PerformanceHud>
   );
 }

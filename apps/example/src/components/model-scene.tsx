@@ -1,11 +1,17 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Canvas, Model, Sky } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { ControlPanel, Slider, Toggle, Select } from "./control-panel";
 
 const SUN: [number, number, number] = [40, 60, 25];
 const FOX_URL = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb";
+const ANIMATIONS = ["Run", "Walk", "Survey"] as const;
 
 export default function ModelScene() {
+  const [size, setSize] = useState(2);
+  const [grounded, setGrounded] = useState(true);
+  const [animation, setAnimation] = useState<string>("Run");
+
   return (
     <PerformanceHud>
       <Canvas camera={{ position: [0, 1.5, 4], fov: 50 }}>
@@ -18,10 +24,20 @@ export default function ModelScene() {
           <meshStandardMaterial color="#556b2f" roughness={0.9} />
         </mesh>
         <Suspense fallback={null}>
-          <Model src={FOX_URL} size={2} animation position={[-1.5, 0, 0]} />
-          <Model src={FOX_URL} size={1} animation="Walk" position={[1.5, 0, 0]} />
+          <Model
+            key={`${size}-${grounded}-${animation}`}
+            src={FOX_URL}
+            size={size}
+            grounded={grounded}
+            animation={animation}
+          />
         </Suspense>
       </Canvas>
+      <ControlPanel>
+        <Slider label="Size" value={size} min={0.5} max={5} step={0.1} onChange={setSize} />
+        <Toggle label="Grounded" value={grounded} onChange={setGrounded} />
+        <Select label="Animation" value={animation} options={ANIMATIONS} onChange={setAnimation} />
+      </ControlPanel>
     </PerformanceHud>
   );
 }

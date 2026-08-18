@@ -1,32 +1,23 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { ControlPanel, Slider, Toggle } from "./control-panel";
 import {
   cubeSphereMesh,
   seaLevelOnSphere,
   type PlanetSpec,
 } from "@react-native-three/fiber/planet";
 
-const SPEC: PlanetSpec = {
-  seed: 42,
-  radius: 3,
-  scale: 0.35,
-  octaves: 6,
-  amplitude: 0.6,
-  ridged: true,
-  water: 0.4,
-};
-
-function Planet() {
+function Planet({ spec }: { spec: PlanetSpec }) {
   const ref = useRef<THREE.Mesh>(null!);
   useFrame((_s, dt) => (ref.current.rotation.y += dt * 0.08));
 
   const geometry = useMemo(() => {
-    const mesh = cubeSphereMesh(SPEC, 80);
-    const seaHeight = seaLevelOnSphere(SPEC);
-    const seaRadius = SPEC.radius + seaHeight;
+    const mesh = cubeSphereMesh(spec, 80);
+    const seaHeight = seaLevelOnSphere(spec);
+    const seaRadius = spec.radius + seaHeight;
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(mesh.positions, 3));
@@ -40,7 +31,7 @@ function Planet() {
       const py = mesh.positions[v * 3 + 1];
       const pz = mesh.positions[v * 3 + 2];
       const r = Math.sqrt(px * px + py * py + pz * pz);
-      const h = r - SPEC.radius;
+      const h = r - spec.radius;
       let cr: number, cg: number, cb: number;
       if (r < seaRadius) {
         cr = 0.1; cg = 0.3; cb = 0.7;
@@ -57,7 +48,7 @@ function Planet() {
     }
     geo.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
     return geo;
-  }, []);
+  }, [spec]);
 
   return (
     <mesh ref={ref} geometry={geometry}>
@@ -67,6 +58,18 @@ function Planet() {
 }
 
 export default function PlanetScene() {
+  const [seed, setSeed] = useState(42);
+  const [amplitude, setAmplitude] = useState(0.6);
+  const [scale, setScale] = useState(0.35);
+  const [octaves, setOctaves] = useState(6);
+  const [water, setWater] = useState(0.4);
+  const [ridged, setRidged] = useState(true);
+
+  const spec = useMemo<PlanetSpec>(
+    () => ({ seed, radius: 3, scale, octaves, amplitude, ridged, water }),
+    [seed, amplitude, scale, octaves, water, ridged],
+  );
+
   return (
     <PerformanceHud>
       <Canvas camera={{ position: [0, 0, 8], fov: 50 }}>
@@ -74,8 +77,16 @@ export default function PlanetScene() {
         <color attach="background" args={["#0a0a1a"]} />
         <ambientLight intensity={0.3} />
         <directionalLight position={[5, 3, 5]} intensity={2} />
-        <Planet />
+        <Planet key={JSON.stringify(spec)} spec={spec} />
       </Canvas>
+      <ControlPanel>
+        <Slider label="Seed" value={seed} min={0} max={100} step={1} onChange={setSeed} />
+        <Slider label="Amplitude" value={amplitude} min={0.1} max={2} step={0.05} onChange={setAmplitude} />
+        <Slider label="Scale" value={scale} min={0.05} max={1} step={0.01} onChange={setScale} />
+        <Slider label="Octaves" value={octaves} min={1} max={10} step={1} onChange={setOctaves} />
+        <Slider label="Water" value={water} min={0} max={0.8} step={0.05} onChange={setWater} />
+        <Toggle label="Ridged" value={ridged} onChange={setRidged} />
+      </ControlPanel>
     </PerformanceHud>
   );
 }
