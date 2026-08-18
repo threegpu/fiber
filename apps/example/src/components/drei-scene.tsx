@@ -19,6 +19,7 @@ import {
 import * as THREE from "three/webgpu";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Canvas, useGLTF } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // drei compat gates: mount REAL @react-three/drei components on native WebGPU,
 // one at a time, and record what happens. The HUD table is the deliverable
@@ -430,11 +431,12 @@ export default function DreiScene() {
   const span = (sceneGates.length - 1) * 4;
 
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas
         camera={{ position: [0, 1, 16], fov: 60 }}
         onCreated={() => setTimeout(flushReports, 0)}
       >
+        <StatsProbe />
         <color attach="background" args={["#301040"]} />
         <DebugDump />
         <ambientLight intensity={0.6} />
@@ -482,7 +484,7 @@ export default function DreiScene() {
           </Pressable>
         ))}
       </ScrollView>
-    </View>
+    </PerformanceHud>
   );
 }
 

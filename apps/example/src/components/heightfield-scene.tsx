@@ -29,6 +29,7 @@ import * as THREE from "three/webgpu";
 import { texture, positionLocal, vec3, float, uv } from "three/tsl";
 import { Canvas } from "@react-native-three/fiber";
 import { useFrame } from "@react-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 /** The field's shape — the same 64² the sim runs, so this measures the real case. */
 const N = 64;
@@ -195,8 +196,10 @@ function Rig() {
 
 export default function HeightfieldScene() {
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
+      <View style={styles.root}>
       <Canvas camera={{ position: [0, 52, 62], fov: 50 }}>
+        <StatsProbe />
         <Rig />
       </Canvas>
       <View style={styles.legend} pointerEvents="none">
@@ -210,7 +213,8 @@ export default function HeightfieldScene() {
           does not survive a vertex-stage sample here. RGBA8 is stepped BY DESIGN (nearest).
         </Text>
       </View>
-    </View>
+      </View>
+    </PerformanceHud>
   );
 }
 

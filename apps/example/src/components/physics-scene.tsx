@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import * as CANNON from "cannon-es";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, Environment } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // M3 (weight) step 1 — prove cannon-es (pure JS, Hermes-safe, no workers)
 // simulates through our stack. Boxes drop onto a floor and bounce, the world
@@ -73,7 +74,9 @@ function FallingBoxes() {
 
 export default function PhysicsScene() {
   return (
+    <PerformanceHud>
     <Canvas camera={{ position: [0, 5, 12], fov: 50 }}>
+      <StatsProbe />
       <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
       {/* Visible floor the boxes land on (matches the cannon ground plane). */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
@@ -82,5 +85,6 @@ export default function PhysicsScene() {
       </mesh>
       <FallingBoxes />
     </Canvas>
+    </PerformanceHud>
   );
 }

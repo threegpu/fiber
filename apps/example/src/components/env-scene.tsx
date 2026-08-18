@@ -1,12 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useRef, useState } from "react";
 import * as THREE from "three/webgpu";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { Canvas, Effects, Environment } from "@react-native-three/fiber";
-
-// M1 (light) + M2 (glow). A CC0 Venice-sunset HDR (Poly Haven) lights and
-// backs the scene; the metallic spheres run mirror (roughness 0) to matte
-// (roughness 1) so PMREM's roughness convolution shows. The emissive orbs push
-// values past the bloom threshold, so <Effects> makes them glow.
+import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { ControlPanel, Slider } from "./control-panel";
 
 function Spheres() {
   const ref = useRef<THREE.Group>(null!);
@@ -50,12 +47,24 @@ function EmissiveOrbs() {
 }
 
 export default function EnvScene() {
+  const [strength, setStrength] = useState(1.1);
+  const [radius, setRadius] = useState(0.6);
+  const [threshold, setThreshold] = useState(1);
+
   return (
-    <Canvas camera={{ position: [0, 1.5, 9], fov: 50 }}>
-      <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
-      <Spheres />
-      <EmissiveOrbs />
-      <Effects strength={1.1} radius={0.6} threshold={1} />
-    </Canvas>
+    <PerformanceHud>
+      <Canvas camera={{ position: [0, 1.5, 9], fov: 50 }}>
+        <StatsProbe />
+        <Environment files={require("../assets/venice_sunset_1k.hdr")} background />
+        <Spheres />
+        <EmissiveOrbs />
+        <Effects strength={strength} radius={radius} threshold={threshold} />
+      </Canvas>
+      <ControlPanel>
+        <Slider label="Strength" value={strength} min={0} max={3} step={0.1} onChange={setStrength} />
+        <Slider label="Radius" value={radius} min={0} max={1} step={0.05} onChange={setRadius} />
+        <Slider label="Threshold" value={threshold} min={0} max={3} step={0.1} onChange={setThreshold} />
+      </ControlPanel>
+    </PerformanceHud>
   );
 }

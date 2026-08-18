@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text as RNText, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   ChunkedTerrain,
   NoiseProvider,
@@ -119,8 +120,9 @@ function Hud() {
 
 export default function WorldScene() {
   return (
-    <View style={styles.root}>
+    <PerformanceHud>
       <Canvas camera={{ position: [0, 40, 0], far: 900 }}>
+        <StatsProbe />
         <color attach="background" args={["#bcd6e8"]} />
         <fog attach="fog" args={["#bcd6e8", 180, 470]} />
         <ambientLight intensity={0.55} />
@@ -139,7 +141,7 @@ export default function WorldScene() {
         <Water level={WATER_LEVEL} size={2600} />
       </Canvas>
       <Hud />
-    </View>
+    </PerformanceHud>
   );
 }
 
