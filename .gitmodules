@@ -40,3 +40,6 @@
 [submodule "vendor/tiamat"]
 	path = vendor/tiamat
 	url = https://github.com/owenyuwono/tiamat
+[submodule "vendor/abyssal-ocean"]
+	path = vendor/abyssal-ocean
+	url = https://github.com/squall01337/abyssal-ocean.git
