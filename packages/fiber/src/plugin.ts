@@ -263,7 +263,7 @@ export function useChannel(
   }
 
   useEffect(() => {
-    return registry.subscribe(() => {
+    const check = () => {
       const next = registry.resolve(token, optsRef.current ?? undefined);
       const prev = resolvedRef.current;
       if (next?.version !== prev?.version || next?.provider !== prev?.provider) {
@@ -271,7 +271,11 @@ export function useChannel(
         versionRef.current = registry.getVersion();
         forceRender();
       }
-    });
+    };
+    const unsub = registry.subscribe(check);
+    // Catch registrations that fired between render and this effect
+    check();
+    return unsub;
   }, [registry, token]);
 
   return resolvedRef.current;
