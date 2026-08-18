@@ -84,7 +84,7 @@ export const GLASS: Partial<OceanProps> = {
 const TIER_CONFIG: Record<string, { resolution: number; cascadeCount: number }> = {
   full: { resolution: 256, cascadeCount: 3 },
   surface: { resolution: 256, cascadeCount: 3 },
-  choppy: { resolution: 128, cascadeCount: 2 },
+  choppy: { resolution: 64, cascadeCount: 3 },
 };
 
 // ── Component ──────────────────────────────────────────────────────────

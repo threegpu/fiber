@@ -153,8 +153,8 @@ can still override.
 | | full | surface | choppy | simple |
 |---|---|---|---|---|
 | **FFT** | yes | yes | yes | no |
-| **Resolution** | 256 | 256 | 128 | — |
-| **Cascades** | 3 | 3 | 2 | — |
+| **Resolution** | 256 | 256 | 64 | — |
+| **Cascades** | 3 | 3 | 3 | — |
 | **Foam** | Jacobian + shore | Jacobian | Jacobian | — |
 | **Shading** | Fresnel + SSS + absorption | Fresnel + SSS | Fresnel + SSS | WaterMesh reflective |
 | **Caustics** | yes | no | no | no |
@@ -162,7 +162,7 @@ can still override.
 | **Spray** | optional | optional | no | no |
 | **SSR** | optional | optional | no | no |
 | **Height probe** | yes (buoyancy) | yes | no | no |
-| **Compute dispatches** | ~204/frame | ~204/frame | ~68/frame | 0 |
+| **Compute dispatches** | ~19/frame | ~19/frame | ~15/frame | 0 |
 | **Target** | desktop | desktop | mobile | low-end |
 
 `simple` tier uses `WaterMesh` internally — the same reflective plane
