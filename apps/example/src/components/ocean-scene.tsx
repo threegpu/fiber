@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useRef, useMemo, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Canvas, Sky } from "@react-native-three/fiber";
 import { Ocean, TROPICAL, STORM, GOLDEN_HOUR, GLASS } from "@react-native-three/fiber/ocean";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   ControlPanel,
@@ -11,6 +13,21 @@ import {
 } from "./control-panel";
 
 type Tier = "full" | "surface" | "choppy";
+
+function CameraControls() {
+  const { gl, camera } = useThree();
+  const controls = useRef<OrbitControls | null>(null);
+  if (!controls.current) {
+    controls.current = new OrbitControls(camera, gl.domElement);
+    controls.current.enableDamping = true;
+    controls.current.dampingFactor = 0.1;
+    controls.current.maxPolarAngle = Math.PI;
+    controls.current.minDistance = 2;
+    controls.current.maxDistance = 200;
+  }
+  useFrame(() => controls.current?.update());
+  return null;
+}
 
 function sunFromAngles(elev: number, azim: number): [number, number, number] {
   const eRad = (elev * Math.PI) / 180;
@@ -54,6 +71,9 @@ export default function OceanScene() {
   const [subsurface, setSubsurface] = useState(1.5);
   const [detailNoise, setDetailNoise] = useState(0.15);
 
+  // Integration
+  const [level, setLevel] = useState(0);
+
   // Sun
   const [sunElevation, setSunElevation] = useState(28);
   const [sunAzimuth, setSunAzimuth] = useState(135);
@@ -89,6 +109,7 @@ export default function OceanScene() {
     <PerformanceHud>
       <Canvas camera={{ position: [0, 8, 20], fov: 55 }}>
         <StatsProbe />
+        <CameraControls />
         <Sky sunPosition={sunPosition} environment />
         <directionalLight position={sunPosition} intensity={3} />
         <Ocean
@@ -109,6 +130,7 @@ export default function OceanScene() {
           subsurface={subsurface}
           detailNoise={detailNoise}
           sunDirection={sunDirection}
+          level={level}
         />
       </Canvas>
       <ControlPanel title="OCEAN">
@@ -141,6 +163,9 @@ export default function OceanScene() {
         <Group title="Surface" closed>
           <Slider label="Subsurface" value={subsurface} min={0} max={3} step={0.01} onChange={setSubsurface} />
           <Slider label="Detail noise" value={detailNoise} min={0} max={0.5} step={0.01} onChange={setDetailNoise} />
+        </Group>
+        <Group title="Position">
+          <Slider label="Water Y" value={level} min={-10} max={20} step={0.5} unit=" m" digits={1} onChange={setLevel} />
         </Group>
         <Group title="Sun">
           <Slider label="Elevation" value={sunElevation} min={-10} max={90} step={0.5} unit="°" digits={1} onChange={setSunElevation} />
