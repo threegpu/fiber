@@ -1,6 +1,6 @@
 import { useRef, useMemo, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Canvas, Sky } from "@react-native-three/fiber";
+import { Canvas, Sky, Effects, PluginScope, useChannel } from "@react-native-three/fiber";
 import { Ocean, TROPICAL, STORM, GOLDEN_HOUR, GLASS } from "@react-native-three/fiber/ocean";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
@@ -56,6 +56,24 @@ const PRESETS = {
   "Golden hour": GOLDEN_HOUR,
   Glass: GLASS,
 } as Record<string, Record<string, unknown>>;
+
+// Consumes the ocean's waterHeight channel and drives underwater fog on the
+// Effects pipeline. Renders inside <PluginScope>. A NaN reading (probe not
+// ready, or a poor solve) holds the submerged state — Effects owns the hold.
+function UnderwaterEffects() {
+  const water = useChannel("waterHeight");
+  return (
+    <Effects
+      bloom={{ strength: 0.15, threshold: 0.9 }}
+      underwater={{
+        surfaceY: () => {
+          const h = water?.cpu?.();
+          return typeof h === "number" ? h : NaN;
+        },
+      }}
+    />
+  );
+}
 
 export default function OceanScene() {
   // Quality
@@ -126,6 +144,7 @@ export default function OceanScene() {
   return (
     <PerformanceHud>
       <Canvas camera={{ position: [0, 8, 20], fov: 55 }}>
+        <PluginScope>
         <StatsProbe />
         <CameraControls />
         <Sky sunPosition={sunPosition} environment />
@@ -152,6 +171,8 @@ export default function OceanScene() {
           sunDirection={sunDirection}
           level={level}
         />
+        <UnderwaterEffects />
+        </PluginScope>
       </Canvas>
       <ControlPanel title="OCEAN">
         <Presets presets={PRESETS} onApply={applyPreset} />
