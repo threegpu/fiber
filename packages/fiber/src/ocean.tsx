@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { PlaneGeometry, Color, Vector3 } from "three/webgpu";
+import { PlaneGeometry, Color, Vector3, type WebGPURenderer } from "three/webgpu";
 import { WaterMesh } from "three/addons/objects/WaterMesh.js";
 import { uniform } from "three/tsl";
 import { OceanFFT, FFT_DEFAULTS } from "./ocean-fft";
@@ -14,6 +14,8 @@ import {
   type ShadingUniforms,
 } from "./ocean-material";
 import type { ColorRepresentation } from "three";
+import { HeightProbe } from "./ocean-underwater";
+import { definePlugin, Plugin, useOptionalRegistry } from "./plugin";
 
 // ── Props ──────────────────────────────────────────────────────────────
 
@@ -190,6 +192,25 @@ type FFTSurfaceProps = Omit<OceanProps, "resolution"> & {
   underwater: boolean;
 };
 
+// The ocean publishes its displaced surface height as a plugin channel, so
+// consumers (underwater fog now; buoyancy, shoreline foam later) read it by
+// token instead of point-to-point wiring. The cpu view is a CAMERA-LOCKED
+// height() sample — the (x, z) generalization lands with buoyancy (see
+// docs/ocean-design.md). This is the plugin contract's first real use.
+const OceanPlugin = definePlugin({
+  name: "ocean",
+  provides: { waterHeight: { cpu: "() => number" } },
+});
+
+// Registers waterHeight only when Ocean is composed inside a <PluginScope>.
+// A standalone <Ocean> finds no registry and renders no channel — it still
+// works, it just provides nothing to consume.
+function OceanHeightChannel({ height }: { height: () => number }) {
+  const registry = useOptionalRegistry();
+  if (!registry) return null;
+  return <Plugin def={OceanPlugin} values={{ waterHeight: { cpu: height } }} />;
+}
+
 function OceanFFTSurface({
   size = 500,
   segments = 128,
@@ -218,6 +239,7 @@ function OceanFFTSurface({
   sunDirection = [0.58, 0.58, 0],
 }: FFTSurfaceProps) {
   const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
   const [ready, setReady] = useState(false);
 
   // Shading uniforms (stable refs, values updated per frame)
@@ -324,6 +346,21 @@ function OceanFFTSurface({
     [size, segments],
   );
 
+  // Height probe — the CPU view of the waterHeight channel. Created once the
+  // spectrum is ready (displacement textures are valid); recreated if the
+  // ocean instance or level changes. probeRef + a stable heightFn let the
+  // channel keep one closure identity, so it never re-registers per frame.
+  const probe = useMemo(
+    // R3F types gl as WebGLRenderer; our renderer is WebGPURenderer. Cast at
+    // this R3F boundary (the same friction OceanFFT sidesteps with `unknown`).
+    () => (ready ? new HeightProbe(gl as unknown as WebGPURenderer, ocean.cascadeOutputs, level) : null),
+    [gl, ocean, ready, level],
+  );
+  const probeRef = useRef(probe);
+  probeRef.current = probe;
+  const heightFn = useMemo(() => () => probeRef.current?.height() ?? NaN, []);
+  useEffect(() => () => probe?.dispose(), [probe]);
+
   // Per-frame: update shading uniforms + evolve FFT
   useFrame(({ clock }, delta) => {
     if (!ready) return;
@@ -340,7 +377,13 @@ function OceanFFTSurface({
     u.level.value = level;
 
     ocean.evolve(clock.elapsedTime * timeScale, delta);
+    probe?.update(camera.position);
   });
 
-  return <mesh geometry={geometry} material={material} position={[0, level, 0]} />;
+  return (
+    <>
+      <mesh geometry={geometry} material={material} position={[0, level, 0]} />
+      {probe && <OceanHeightChannel height={heightFn} />}
+    </>
+  );
 }

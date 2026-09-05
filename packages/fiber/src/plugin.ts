@@ -215,6 +215,15 @@ function useRegistry(): PluginRegistry {
   return registry;
 }
 
+/**
+ * The registry if one is in scope, else null — never throws. A capability
+ * uses this to provide its channel only when composed inside a <PluginScope>,
+ * so the same component still renders standalone (no scope, no registration).
+ */
+export function useOptionalRegistry(): PluginRegistry | null {
+  return useContext(PluginRegistryContext);
+}
+
 export interface PluginScopeProps {
   children: React.ReactNode;
 }
