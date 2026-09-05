@@ -198,6 +198,13 @@ Ocean registers as a plugin via the plugin contract.
 | `waterFoam` | — | foam node | Jacobian foam coverage (0–1). |
 | `caustics` | — | intensity node | Caustic brightness at world XZ (tier full only). Zero node when disabled. |
 
+**Amendment (2026-09-04, `unified-ocean`).** The shipped v1 provides **only
+`waterHeight`, cpu-only, camera-locked** — `() => number`, the surface height
+directly under the camera (what underwater fog needs). The `(x, z) => number`
+generalization and the displacement `node` view land with buoyancy. This is the
+plugin contract's first real use by a capability; the other four channels stay
+deferred to the Unified world milestone.
+
 **Height probe mechanism.** The CPU view of `waterHeight` is synchronous
 but reads from an async GPU readback — the value is necessarily 1–2
 frames old. The probe renders a low-res (1×1 or small grid) displacement
