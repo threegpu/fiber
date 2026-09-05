@@ -149,6 +149,8 @@
     "grass.d.ts",
     "water.js",
     "water.d.ts",
+    "ocean.js",
+    "ocean.d.ts",
     "wind.js",
     "wind.d.ts",
     "focus.js",
