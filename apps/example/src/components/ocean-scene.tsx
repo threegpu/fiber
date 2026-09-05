@@ -9,10 +9,21 @@ import {
   Group,
   Slider,
   Select,
+  Toggle,
   Presets,
 } from "./control-panel";
 
-type Tier = "full" | "surface" | "choppy";
+type Tier = "full" | "surface" | "choppy" | "simple";
+
+// Which render passes each tier enables — mirrors the library's tier table.
+// Switching tier flips the toggles so the effect is visible; the toggles then
+// override freely.
+const TIER_PASSES: Record<Tier, { underwater: boolean; caustics: boolean }> = {
+  full: { underwater: true, caustics: true },
+  surface: { underwater: false, caustics: false },
+  choppy: { underwater: false, caustics: false },
+  simple: { underwater: false, caustics: false },
+};
 
 function CameraControls() {
   const { gl, camera } = useThree();
@@ -48,7 +59,14 @@ const PRESETS = {
 
 export default function OceanScene() {
   // Quality
-  const [tier, setTier] = useState<Tier>("surface");
+  const [tier, setTierState] = useState<Tier>("surface");
+  const [underwater, setUnderwater] = useState(TIER_PASSES.surface.underwater);
+  const [caustics, setCaustics] = useState(TIER_PASSES.surface.caustics);
+  const setTier = (t: Tier) => {
+    setTierState(t);
+    setUnderwater(TIER_PASSES[t].underwater);
+    setCaustics(TIER_PASSES[t].caustics);
+  };
 
   // Spectrum
   const [windSpeed, setWindSpeed] = useState(10);
@@ -114,6 +132,8 @@ export default function OceanScene() {
         <directionalLight position={sunPosition} intensity={3} />
         <Ocean
           tier={tier}
+          underwater={underwater}
+          caustics={caustics}
           windSpeed={windSpeed}
           windDirection={windDirection}
           fetch={fetch_}
@@ -139,9 +159,13 @@ export default function OceanScene() {
           <Select
             label="Tier"
             value={tier}
-            options={["full", "surface", "choppy"]}
+            options={["full", "surface", "choppy", "simple"]}
             onChange={(v) => setTier(v as Tier)}
           />
+        </Group>
+        <Group title="Render">
+          <Toggle label="Underwater" value={underwater} onChange={setUnderwater} />
+          <Toggle label="Caustics" value={caustics} onChange={setCaustics} />
         </Group>
         <Group title="Spectrum" closed>
           <Slider label="Wind speed" value={windSpeed} min={0} max={30} step={0.5} unit=" m/s" digits={1} onChange={setWindSpeed} />

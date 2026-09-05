@@ -110,6 +110,80 @@ export function makeDetailTexture(size = 512, octaves = 3): DataTexture {
   return tex;
 }
 
+// ── Procedural water normal map (for the `simple` tier's WaterMesh) ─────
+// A seamless tiling tangent-space normal map baked once. The `simple` tier
+// renders three's WaterMesh, which needs a normals texture; the library ships
+// no image assets, so we synthesize one from the same fbm as the detail map.
+// RGB encodes the tangent-space normal (0.5-centered), mostly +Z (flat).
+
+export function makeWaterNormals(size = 256, octaves = 4): DataTexture {
+  const rand = new Float32Array(size * size);
+  let seed = 987654321;
+  const rng = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let i = 0; i < size * size; i++) rand[i] = rng();
+
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const octave = (u: number, v: number, f: number) => {
+    const x = u * f;
+    const y = v * f;
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const uu = smooth(x - xi);
+    const vv = smooth(y - yi);
+    const A = (X: number, Y: number) =>
+      rand[(((Y % f) + f) % f) * size + (((X % f) + f) % f)];
+    const a = A(xi, yi);
+    const b = A(xi + 1, yi);
+    const c = A(xi, yi + 1);
+    const d = A(xi + 1, yi + 1);
+    return a * (1 - uu) * (1 - vv) + b * uu * (1 - vv) + c * (1 - uu) * vv + d * uu * vv;
+  };
+  const fbm = (u: number, v: number) => {
+    let s = 0;
+    let amp = 0.5;
+    let f = 4;
+    for (let o = 0; o < octaves; o++) {
+      s += amp * octave(u, v, f);
+      amp *= 0.5;
+      f *= 2;
+    }
+    return s;
+  };
+
+  const clamp255 = (x: number) => Math.max(0, Math.min(255, Math.round(x)));
+  const data = new Uint8Array(size * size * 4);
+  const eps = 1 / size;
+  const strength = 2.2; // slope-to-normal gain (higher = choppier normals)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const hx = (fbm(u + eps, v) - fbm(u - eps, v)) * strength;
+      const hy = (fbm(u, v + eps) - fbm(u, v - eps)) * strength;
+      // Tangent-space normal = normalize(-hx, -hy, 1), remapped to 0..1.
+      const nz = 1;
+      const inv = 1 / Math.sqrt(hx * hx + hy * hy + nz * nz);
+      const i = (y * size + x) * 4;
+      data[i] = clamp255((-hx * inv * 0.5 + 0.5) * 255);
+      data[i + 1] = clamp255((-hy * inv * 0.5 + 0.5) * 255);
+      data[i + 2] = clamp255((nz * inv * 0.5 + 0.5) * 255);
+      data[i + 3] = 255;
+    }
+  }
+
+  const tex = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = RepeatWrapping;
+  tex.magFilter = LinearFilter;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ── Analytic sky color (for ocean reflection) ──────────────────────────
 // Horizon-zenith gradient + sun disc + halo. Used until the Sky plugin
 // provides a PMREM environment map channel.
@@ -145,6 +219,7 @@ export function createOceanMaterial(
   cascadeOutputs: CascadeOutput[],
   u: ShadingUniforms,
   detailTex: DataTexture,
+  underwater = true,
 ): MeshBasicNodeMaterial {
   const mat = new MeshBasicNodeMaterial();
   mat.side = DoubleSide;
@@ -230,7 +305,10 @@ export function createOceanMaterial(
 
     const aboveWater = mix(water, foamShaded, coverage);
 
-    // Underwater: Snell's window + TIR when camera is below the surface
+    // Underwater: Snell's window + TIR when camera is below the surface.
+    // Gated per tier — `full` enables it, `surface`/`choppy` skip the branch
+    // entirely so the graph never pays for the refraction path.
+    if (!underwater) return aboveWater;
     const skyFn = (dir: any) => skyColor(dir, u);
     const belowWater = underwaterColor(N, V, skyFn, u.scatterColor, foamShaded, coverage);
     const facing = step(float(0), dot(N, V));

@@ -4,12 +4,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PlaneGeometry, Color, Vector3 } from "three/webgpu";
+import { WaterMesh } from "three/addons/objects/WaterMesh.js";
 import { uniform } from "three/tsl";
 import { OceanFFT, FFT_DEFAULTS } from "./ocean-fft";
-import type { OceanFFTConfig } from "./ocean-fft";
 import {
   createOceanMaterial,
   makeDetailTexture,
+  makeWaterNormals,
   type ShadingUniforms,
 } from "./ocean-material";
 import type { ColorRepresentation } from "three";
@@ -17,7 +18,7 @@ import type { ColorRepresentation } from "three";
 // ── Props ──────────────────────────────────────────────────────────────
 
 export interface OceanProps {
-  tier?: "full" | "surface" | "choppy";
+  tier?: "full" | "surface" | "choppy" | "simple";
   size?: number;
   segments?: number;
   resolution?: 64 | 128 | 256 | 512;
@@ -41,6 +42,15 @@ export interface OceanProps {
   detailNoise?: number;
   level?: number;
   sunDirection?: [number, number, number];
+  /** Snell's-window underwater pass. Undefined uses the tier default. */
+  underwater?: boolean;
+  /**
+   * Caustic projection onto surfaces below the water. Undefined uses the tier
+   * default. The projection itself is consumed by terrain (a terrain task, per
+   * docs/ocean-design.md scope exclusions); on the `simple` tier it has no FFT
+   * maps to project and forcing it on logs a dev warning.
+   */
+  caustics?: boolean;
 }
 
 // ── Presets ─────────────────────────────────────────────────────────────
@@ -79,21 +89,113 @@ export const GLASS: Partial<OceanProps> = {
   detailNoise: 0.05,
 };
 
-// ── Tier → FFT config ──────────────────────────────────────────────────
+// ── Tier → budget preset ────────────────────────────────────────────────
+// Each tier sets the FFT resolution and cascade count plus which render
+// passes are active. Individual props still override. `simple` has no FFT —
+// it falls back to three's reflective WaterMesh. See the tier table in
+// docs/ocean-design.md.
 
-const TIER_CONFIG: Record<string, { resolution: number; cascadeCount: number }> = {
-  full: { resolution: 256, cascadeCount: 3 },
-  surface: { resolution: 256, cascadeCount: 3 },
-  choppy: { resolution: 64, cascadeCount: 3 },
+interface TierConfig {
+  fft: boolean;
+  resolution: number;
+  cascadeCount: number;
+  caustics: boolean;
+  underwater: boolean;
+}
+
+const TIER_CONFIG: Record<NonNullable<OceanProps["tier"]>, TierConfig> = {
+  full: { fft: true, resolution: 256, cascadeCount: 3, caustics: true, underwater: true },
+  surface: { fft: true, resolution: 256, cascadeCount: 3, caustics: false, underwater: false },
+  choppy: { fft: true, resolution: 64, cascadeCount: 3, caustics: false, underwater: false },
+  simple: { fft: false, resolution: 0, cascadeCount: 0, caustics: false, underwater: false },
 };
 
 // ── Component ──────────────────────────────────────────────────────────
+// Ocean dispatches on tier: the FFT tiers render the spectral surface; the
+// `simple` tier renders a reflective WaterMesh. The two paths do not share
+// hooks (the FFT path allocates GPU compute the simple path must not), so the
+// split is a component boundary, not a conditional inside one component.
 
-export function Ocean({
-  tier = "surface",
+export function Ocean(props: OceanProps) {
+  const tier = props.tier ?? "surface";
+  const tc = TIER_CONFIG[tier] ?? TIER_CONFIG.surface;
+
+  if (!tc.fft) {
+    if (props.caustics === true) {
+      console.warn(
+        "[@react-native-three/fiber] Ocean: caustics have no effect on the " +
+          "'simple' tier (no FFT surface to refract through).",
+      );
+    }
+    return (
+      <OceanSimple
+        size={props.size ?? 500}
+        level={props.level ?? 0}
+        waterColor={props.waterColor ?? "#001e0f"}
+        sunDirection={props.sunDirection ?? [0.58, 0.58, 0]}
+      />
+    );
+  }
+
+  return (
+    <OceanFFTSurface
+      {...props}
+      resolution={props.resolution ?? tc.resolution}
+      cascadeCount={tc.cascadeCount}
+      underwater={props.underwater ?? tc.underwater}
+    />
+  );
+}
+
+// ── Simple tier: reflective WaterMesh (no FFT, no compute) ──────────────
+
+function OceanSimple({
+  size,
+  level,
+  waterColor,
+  sunDirection,
+}: {
+  size: number;
+  level: number;
+  waterColor: ColorRepresentation;
+  sunDirection: [number, number, number];
+}) {
+  const normals = useMemo(() => makeWaterNormals(), []);
+
+  const water = useMemo(() => {
+    const mesh = new WaterMesh(new PlaneGeometry(size, size), {
+      waterNormals: normals,
+      sunDirection: new Vector3(...sunDirection).normalize(),
+      sunColor: 0xffffff,
+      waterColor: new Color(waterColor).getHex(),
+      distortionScale: 3.7,
+    });
+    mesh.rotation.x = -Math.PI / 2; // plane authored XY, laid into XZ
+    return mesh;
+  }, [normals, size, waterColor, sunDirection]);
+
+  useEffect(() => () => normals.dispose(), [normals]);
+
+  return <primitive object={water} position={[0, level, 0]} />;
+}
+
+// ── FFT tiers: spectral surface ─────────────────────────────────────────
+
+// Internal props: the tier layer resolves resolution to a concrete number
+// (from the prop or the tier default), so it widens past OceanProps' public
+// 64|128|256|512 union — Omit lets the internal value be a plain number.
+type FFTSurfaceProps = Omit<OceanProps, "resolution"> & {
+  resolution: number;
+  cascadeCount: number;
+  underwater: boolean;
+};
+
+function OceanFFTSurface({
   size = 500,
   segments = 128,
   resolution,
+  cascadeCount,
+  underwater,
   windSpeed = 10,
   windDirection = 180,
   fetch = 500,
@@ -114,12 +216,9 @@ export function Ocean({
   detailNoise = 0.15,
   level = 0,
   sunDirection = [0.58, 0.58, 0],
-}: OceanProps) {
+}: FFTSurfaceProps) {
   const gl = useThree((s) => s.gl);
   const [ready, setReady] = useState(false);
-
-  const tc = TIER_CONFIG[tier] ?? TIER_CONFIG.surface;
-  const res = resolution ?? tc.resolution;
 
   // Shading uniforms (stable refs, values updated per frame)
   const u = useMemo<ShadingUniforms>(
@@ -143,13 +242,13 @@ export function Ocean({
 
   const detailTex = useMemo(() => makeDetailTexture(), []);
 
-  // OceanFFT — recreated on tier or resolution change
+  // OceanFFT — recreated on resolution or cascade-count change
   const ocean = useMemo(
     () =>
       new OceanFFT(gl, {
         ...FFT_DEFAULTS,
-        resolution: res,
-        cascadeCount: tc.cascadeCount,
+        resolution,
+        cascadeCount,
         windSpeed,
         windDirection,
         fetch,
@@ -161,9 +260,9 @@ export function Ocean({
         choppiness,
         foamDecay,
       }),
-    // Only recreate on tier/resolution change — spectrum params update via updateSpectrum
+    // Only recreate on resolution/cascade change — spectrum params update via updateSpectrum
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gl, res, tc.cascadeCount],
+    [gl, resolution, cascadeCount],
   );
 
   // Init spectrum (async) on creation
@@ -214,10 +313,10 @@ export function Ocean({
     foamDecay,
   ]);
 
-  // Surface material — recreated when ocean instance changes
+  // Surface material — recreated when the ocean instance or underwater pass changes
   const material = useMemo(
-    () => createOceanMaterial(ocean.cascadeOutputs, u, detailTex),
-    [ocean, u, detailTex],
+    () => createOceanMaterial(ocean.cascadeOutputs, u, detailTex, underwater),
+    [ocean, u, detailTex, underwater],
   );
 
   const geometry = useMemo(
