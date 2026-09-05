@@ -1,11 +1,8 @@
-// Underwater view: surface height probe + Snell's window + total internal reflection.
+// Underwater view: surface height probe + full-frame fog + Snell's window.
 // When the camera is below the water surface (NdotV < 0), the fragment
 // shows either the sky refracted through the surface (Snell's window)
 // or scattered underwater light (total internal reflection at steep angles).
 // Ported from vendor/abyssal-ocean (MIT, squall01337).
-//
-// Not yet ported (requires Effects system integration):
-// - Volumetric fog: depth-based exponential fog with underwater tint
 
 import { ReadbackBuffer, Vector2 } from "three/webgpu";
 import type { BufferAttribute, WebGPURenderer } from "three/webgpu";
@@ -23,6 +20,12 @@ import {
   dot,
   mix,
   step,
+  If,
+  abs,
+  exp,
+  screenUV,
+  getViewPosition,
+  perspectiveDepthToViewZ,
 } from "three/tsl";
 import type { CascadeOutput } from "./ocean-fft";
 
@@ -189,6 +192,65 @@ export class HeightProbe {
     this.attributes.delete(this.output.value);
     this.readback.dispose();
   }
+}
+
+// ── Underwater fog ────────────────────────────────────────────────────
+
+/**
+ * Composites underwater fog over the caller's scene color and raw depth.
+ * The caller owns the scene pass; this function only builds color nodes.
+ * Above water (submerged <= 0.5), the scene color passes through unchanged.
+ *
+ * Perspective depth measures distance along the camera axis. Correct it
+ * to distance along each pixel's ray so fog stays consistent at wide angles.
+ * Background pixels receive full tint, with ordinary or reversed depth.
+ * Alpha passes through unchanged, including for the background.
+ *
+ * Supply matching perspective-camera near/far and inverse projection nodes,
+ * with the scene depth convention used by the renderer (not logarithmic).
+ * Color and tint are linear; absorption and density must be nonnegative.
+ * Absorption is per channel (blue absorbs least), in inverse world units;
+ * density scales it. The default depth clear value must be in use.
+ */
+export function underwaterFog(
+  sceneColor: any,
+  depth: any,
+  near: any,
+  far: any,
+  inverseProjection: any,
+  absorption: any,
+  tintColor: any,
+  density: any,
+  submerged: any,
+): any {
+  return Fn((builder) => {
+    const color: any = vec4(sceneColor).toVar();
+    If(submerged.greaterThan(0.5), () => {
+      const background = builder.renderer.reversedDepthBuffer === true
+        ? depth.lessThanEqual(0)
+        : depth.greaterThanEqual(1);
+      If(background, () => {
+        color.assign(vec4(tintColor, sceneColor.a));
+      }).Else(() => {
+        const viewZ: any = perspectiveDepthToViewZ(depth, near, far);
+        const rayPoint: any = getViewPosition(screenUV, float(0.5), inverseProjection);
+        const distance: any = viewZ.negate()
+          .mul(length(rayPoint).div(abs(rayPoint.z))).toVar();
+
+        // Scalar channels avoid @types/three's vector exp/mix overloads.
+        const fogAmount = (coefficient: any) => float(1).sub(
+          exp(coefficient.mul(density).mul(distance).negate()),
+        );
+        color.assign(vec4(
+          mix(sceneColor.r, tintColor.r, fogAmount(absorption.r)),
+          mix(sceneColor.g, tintColor.g, fogAmount(absorption.g)),
+          mix(sceneColor.b, tintColor.b, fogAmount(absorption.b)),
+          sceneColor.a,
+        ));
+      });
+    });
+    return color;
+  })();
 }
 
 // ── Underwater color ──────────────────────────────────────────────────
