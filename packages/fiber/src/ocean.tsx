@@ -17,6 +17,9 @@ import type { ColorRepresentation } from "three";
 import { HeightProbe } from "./ocean-underwater";
 import { definePlugin, Plugin, useOptionalRegistry } from "./plugin";
 
+// Readback every third frame is about 50 ms at 60 fps; height() holds the result.
+const HEIGHT_PROBE_FRAME_INTERVAL = 3;
+
 // ── Props ──────────────────────────────────────────────────────────────
 
 export interface OceanProps {
@@ -357,6 +360,7 @@ function OceanFFTSurface({
     [gl, ocean, ready, level],
   );
   const probeRef = useRef(probe);
+  const probeFrame = useRef(0);
   probeRef.current = probe;
   const heightFn = useMemo(() => () => probeRef.current?.height() ?? NaN, []);
   useEffect(() => () => probe?.dispose(), [probe]);
@@ -377,7 +381,8 @@ function OceanFFTSurface({
     u.level.value = level;
 
     ocean.evolve(clock.elapsedTime * timeScale, delta);
-    probe?.update(camera.position);
+    if (probeFrame.current === 0) probe?.update(camera.position);
+    probeFrame.current = (probeFrame.current + 1) % HEIGHT_PROBE_FRAME_INTERVAL;
   });
 
   return (

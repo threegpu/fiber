@@ -15,6 +15,8 @@ import {
 // Default deep blue-green water optics for the underwater fog pass.
 const UNDERWATER_ABSORPTION: [number, number, number] = [0.45, 0.15, 0.045];
 const UNDERWATER_TINT: [number, number, number] = [0.015, 0.12, 0.18];
+// Fade from clear one metre above the surface to full fog one metre below.
+const UNDERWATER_FADE_DISTANCE = 1;
 
 /** Props for the `<Effects>` component (bloom and depth of field). */
 export interface EffectsProps {
@@ -33,7 +35,7 @@ export interface EffectsProps {
   radius?: number;
   /** Legacy flat luminance threshold below which pixels don't bloom. */
   threshold?: number;
-  /** Underwater depth fog, active when the camera is below the water surface. */
+  /** Underwater depth fog, fading smoothly within one metre of the surface. */
   underwater?: {
     /** Water surface world-Y under the camera; NaN holds the current state. */
     surfaceY: () => number;
@@ -88,7 +90,7 @@ export function Effects({
 
   // Fog uniforms live for the component's life and update each frame; only
   // toggling underwater on/off rebuilds the pipeline. submergedHold keeps the
-  // last decision, so a stale or NaN probe reading never flickers the waterline.
+  // last amount when the probe has no valid reading.
   const hasUnderwater = underwater !== undefined;
   const fog = useMemo(
     () =>
@@ -137,9 +139,12 @@ export function Effects({
       fog.tintColor.value.set(...(underwater.tint ?? UNDERWATER_TINT));
       fog.density.value = underwater.density ?? 1;
       const surfaceY = underwater.surfaceY();
-      // NaN (no probe result yet, or a poor solve) holds the last state.
+      // NaN (no probe result yet, or a poor solve) holds the last amount.
       if (Number.isFinite(surfaceY)) {
-        submergedHold.current = camera.position.y < surfaceY ? 1 : 0;
+        const amount = Math.max(0, Math.min(1,
+          (surfaceY - camera.position.y) / UNDERWATER_FADE_DISTANCE * 0.5 + 0.5,
+        ));
+        submergedHold.current = amount * amount * (3 - 2 * amount);
       }
       fog.submerged.value = submergedHold.current;
     }

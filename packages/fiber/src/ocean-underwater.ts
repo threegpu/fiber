@@ -19,6 +19,7 @@ import {
   refract,
   dot,
   mix,
+  clamp,
   step,
   If,
   abs,
@@ -199,11 +200,12 @@ export class HeightProbe {
 /**
  * Composites underwater fog over the caller's scene color and raw depth.
  * The caller owns the scene pass; this function only builds color nodes.
- * Above water (submerged <= 0.5), the scene color passes through unchanged.
+ * Submerged is a 0–1 amount: zero leaves the scene unchanged, one applies
+ * full fog. Intermediate amounts fade the fog contribution at the waterline.
  *
  * Perspective depth measures distance along the camera axis. Correct it
  * to distance along each pixel's ray so fog stays consistent at wide angles.
- * Background pixels receive full tint, with ordinary or reversed depth.
+ * Fully submerged background pixels receive full tint with either depth mode.
  * Alpha passes through unchanged, including for the background.
  *
  * Supply matching perspective-camera near/far and inverse projection nodes,
@@ -225,7 +227,8 @@ export function underwaterFog(
 ): any {
   return Fn((builder) => {
     const color: any = vec4(sceneColor).toVar();
-    If(submerged.greaterThan(0.5), () => {
+    const amount: any = clamp(submerged, 0, 1).toVar();
+    If(amount.greaterThan(0), () => {
       const background = builder.renderer.reversedDepthBuffer === true
         ? depth.lessThanEqual(0)
         : depth.greaterThanEqual(1);
@@ -248,6 +251,12 @@ export function underwaterFog(
           sceneColor.a,
         ));
       });
+      color.assign(vec4(
+        mix(sceneColor.r, color.r, amount),
+        mix(sceneColor.g, color.g, amount),
+        mix(sceneColor.b, color.b, amount),
+        sceneColor.a,
+      ));
     });
     return color;
   })();
