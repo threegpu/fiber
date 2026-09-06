@@ -15,7 +15,7 @@ import {
 // Default deep blue-green water optics for the underwater fog pass.
 const UNDERWATER_ABSORPTION: [number, number, number] = [0.45, 0.15, 0.045];
 const UNDERWATER_TINT: [number, number, number] = [0.015, 0.12, 0.18];
-// Fade from clear one metre above the surface to full fog one metre below.
+// Underwater fog is full at the surface and fades to clear this many metres above it.
 const UNDERWATER_FADE_DISTANCE = 1;
 
 /** Props for the `<Effects>` component (bloom and depth of field). */
@@ -148,8 +148,12 @@ export function Effects({
         if (surfaceY === -Infinity) {
           submergedHold.current = 0;
         } else if (Number.isFinite(surfaceY)) {
+          // Full fog at or below the surface, fading to clear one FADE_DISTANCE
+          // ABOVE it. The fade lives entirely above water, so once the camera is
+          // submerged there is no partial-fog window for the empty background to
+          // flash through as white.
           const amount = Math.max(0, Math.min(1,
-            (surfaceY - cameraWorldPosition.y) / UNDERWATER_FADE_DISTANCE * 0.5 + 0.5,
+            (surfaceY - cameraWorldPosition.y) / UNDERWATER_FADE_DISTANCE + 1,
           ));
           submergedHold.current = amount * amount * (3 - 2 * amount);
         }
