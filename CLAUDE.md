@@ -42,10 +42,11 @@ docs/vendor/             vendor analysis notes — index + per-demo breakdowns
 ```sh
 # the example app (proves every capability):
 pnpm --filter example exec expo start --web
-# typecheck the library:
-cd packages/fiber && npx tsc --noEmit --ignoreConfig --strict --skipLibCheck \
-  --jsx react-jsx --module esnext --moduleResolution bundler --target esnext \
-  --esModuleInterop src/*.ts src/*.tsx
+# typecheck the library — CI ONLY. Full tsc loads three's whole TSL/WebGPU
+# type graph (~10GB resident) — fine on the Linux runner, it wedges a laptop.
+# Locally, trust the editor's TS server (incremental, in-process). Run the full
+# check in CI: `gh workflow run ci.yml`, or on the runner: `pnpm check`.
+# Flags live in packages/fiber/tsconfig.json (used by CI + editor).
 ```
 
 ## Key Principles

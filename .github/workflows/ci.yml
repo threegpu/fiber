@@ -24,9 +24,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Full tsc loads three's entire TSL/WebGPU type graph (~10GB resident) —
+      # fine on a Linux runner, infeasible on a laptop. Flags live in
+      # packages/fiber/tsconfig.json now, so CI and the editor agree. Locally,
+      # use the editor's TS server; do not run this on your machine.
       - name: Typecheck
         working-directory: packages/fiber
-        run: npx tsc --noEmit --ignoreConfig --strict --skipLibCheck --jsx react-jsx --module esnext --moduleResolution bundler --target esnext --esModuleInterop src/*.ts src/*.tsx
+        run: pnpm check
 
       - name: Test
         working-directory: packages/fiber

@@ -4,7 +4,8 @@
   "description": "three.js + @react-three/fiber that just works in React Native via WebGPU",
   "scripts": {
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "tsc --noEmit"
   },
   "main": "src/index.ts",
   "react-native": "src/index.ts",
