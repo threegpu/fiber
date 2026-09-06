@@ -35,7 +35,11 @@ export interface EffectsProps {
   radius?: number;
   /** Legacy flat luminance threshold below which pixels don't bloom. */
   threshold?: number;
-  /** Underwater depth fog, fading smoothly within one metre of the surface. */
+  /**
+   * Underwater depth fog. Requires a perspective camera — with any other camera
+   * the fog is disabled and warns once. The fog is full at and below the water
+   * surface and fades to clear one metre above it.
+   */
   underwater?: {
     /** Surface world-Y; NaN holds the amount, -Infinity means no water. */
     surfaceY: () => number;

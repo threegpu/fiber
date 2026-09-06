@@ -67,6 +67,20 @@ export const FFT_DEFAULTS: OceanFFTConfig = {
   foamDecay: 0.1,
 };
 
+/**
+ * FFT resolutions the butterfly schedule handles correctly: a power of two with
+ * EVEN log2(N). For odd log2(N) (128, 512) the vertical pass reads the buffer
+ * the horizontal pass did not write, so the transform is corrupt. Those sizes
+ * are held back pending the fix (see the ocean-hardening milestone). This is the
+ * runtime guard the OceanFFT constructor enforces — TypeScript narrows the
+ * public prop, but a JS caller reaches the constructor with any number.
+ */
+export function isSupportedResolution(n: number): boolean {
+  return (
+    Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0 && Math.log2(n) % 2 === 0
+  );
+}
+
 export interface CascadeOutput {
   displacement: StorageTexture;
   derivatives: StorageTexture;
@@ -635,6 +649,13 @@ export class OceanFFT {
   constructor(renderer: unknown, config: OceanFFTConfig = FFT_DEFAULTS) {
     this.renderer = renderer;
     this.N = config.resolution;
+    if (!isSupportedResolution(this.N)) {
+      throw new Error(
+        `[@react-native-three/fiber] OceanFFT resolution ${this.N} is unsupported: ` +
+          `use a power of two with even log2(N) (64, 256). 128 and 512 are held ` +
+          `back pending the odd-log2(N) transform fix (ocean-hardening milestone).`,
+      );
+    }
     this.time = uniform(0);
     this.lambda = uniform(config.choppiness);
     this.dt = uniform(1 / 60);
