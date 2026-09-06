@@ -457,8 +457,16 @@ class FFT {
 
   _vStep(field: any, scratch: any, s: number) {
     const N = this.N;
-    const src = s % 2 === 0 ? field : scratch;
-    const dst = s % 2 === 0 ? scratch : field;
+    // Continue the horizontal pass's ping-pong instead of restarting it. After
+    // logN horizontal stages the data sits in `field` for even logN but in
+    // `scratch` for odd logN (128, 512). Restarting the vertical parity at 0
+    // made V read `field` every time, so odd-logN V read the buffer H never
+    // wrote, and the result landed in `scratch` while permute/readback use
+    // `field`. Offsetting by logN makes V read H's real output and leaves the
+    // final result in `field` at every N. No-op for even logN (64, 256).
+    const p = (s + this.logN) % 2;
+    const src = p === 0 ? field : scratch;
+    const dst = p === 0 ? scratch : field;
     const bf = this.butterfly;
     return Fn(() => {
       const id = instanceIndex;
