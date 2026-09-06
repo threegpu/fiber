@@ -4,6 +4,7 @@ import { min, pass } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { dof } from "three/addons/tsl/display/DepthOfFieldNode.js";
 import type { FocusBus } from "./focus";
+import { underwaterFog } from "./ocean-underwater";
 
 export interface BloomOptions {
   strength?: number;
@@ -16,6 +17,18 @@ export interface ResolvedBloom {
   strength: number;
   radius: number;
   threshold: number;
+}
+
+/**
+ * Uniform nodes driving the underwater fog pass. The Effects component owns
+ * these and updates them each frame; the graph only reads them.
+ */
+export interface UnderwaterFogSettings {
+  inverseProjection: unknown;
+  absorption: unknown;
+  tintColor: unknown;
+  density: unknown;
+  submerged: unknown;
 }
 
 /** Resolve the additive object API without changing the historical flat API. */
@@ -57,7 +70,7 @@ export interface EffectsPipelineGraph {
   dofPass?: ReturnType<typeof dof>;
   bloomPass?: ReturnType<typeof bloom>;
   outputNode: EffectNode;
-  stages: readonly ("dof" | "bloom")[];
+  stages: readonly ("underwater" | "dof" | "bloom")[];
   dispose(): void;
 }
 
@@ -90,13 +103,33 @@ export function createEffectsPipelineGraph(
   camera: THREE.Camera,
   focus: FocusBus | undefined,
   bloomSettings: ResolvedBloom,
+  underwater?: UnderwaterFogSettings,
 ): EffectsPipelineGraph {
   const pipeline = new RenderPipeline(renderer as never);
   const scenePass = pass(scene, camera);
-  const stages: ("dof" | "bloom")[] = [];
+  const stages: ("underwater" | "dof" | "bloom")[] = [];
   let output = effectNode(scenePass.getTextureNode());
   let dofPass: ReturnType<typeof dof> | undefined;
   let bloomPass: ReturnType<typeof bloom> | undefined;
+
+  // Underwater fog composites FIRST, so DoF and bloom act on the fogged image.
+  // Its submerged uniform gates it — above water the scene passes through.
+  if (underwater) {
+    const depth = (scenePass.getTextureNode("depth") as { r: unknown }).r;
+    output = effectNode(
+      underwaterFog(
+        output,
+        depth,
+        scenePass.getViewZNode(),
+        underwater.inverseProjection,
+        underwater.absorption,
+        underwater.tintColor,
+        underwater.density,
+        underwater.submerged,
+      ),
+    );
+    stages.push("underwater");
+  }
 
   if (focus) {
     // Three's bokehScale is a pixel radius. Aperture requests the radius;

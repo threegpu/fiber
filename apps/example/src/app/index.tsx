@@ -17,6 +17,7 @@ const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/world", label: "🌍 Chunked Terrain", proves: "…/terrain — ChunkedTerrain + NoiseProvider, chunk streaming with LOD tiers" },
   { href: "/voxel", label: "🧱 Voxels", proves: "…/voxels — greedy mesher, chunk streaming, edits" },
   { href: "/water", label: "🌊 Water", proves: "…/water — reflective WaterMesh surface with normal map ripples" },
+  { href: "/ocean", label: "🌊 Ocean", proves: "…/ocean — FFT spectral ocean: 3-cascade Tessendorf, Jacobian foam, Fresnel, SSS" },
   { href: "/gpu-grass", label: "🌱 GPU Grass", proves: "…/gpu-grass — 524,176 compute-placed blades, frustum culling, three indirect LOD draws" },
   { href: "/cpu-grass", label: "🌿 Grass", proves: "…/grass — unified Grass API, auto-selects GPU compute or CPU instancing" },
   { href: "/scatter", label: "🌳 Scatter", proves: "…/scatter — instanced vegetation (trees + shrubs) on a HeightProvider, chunk-streamed" },

@@ -29,6 +29,10 @@
       "types": "./water.d.ts",
       "default": "./water.js"
     },
+    "./ocean": {
+      "types": "./ocean.d.ts",
+      "default": "./ocean.js"
+    },
     "./gpu-grass": {
       "types": "./gpu-grass.d.ts",
       "default": "./gpu-grass.js"
@@ -145,6 +149,8 @@
     "grass.d.ts",
     "water.js",
     "water.d.ts",
+    "ocean.js",
+    "ocean.d.ts",
     "wind.js",
     "wind.d.ts",
     "focus.js",
