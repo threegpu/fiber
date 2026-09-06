@@ -270,3 +270,17 @@ adjudication (2026-08-17).
    lifetime. Values flow through uniforms inside the node. Replacing
    the node is a re-registration that triggers consumer rebuilds.
    Precedent: WindBus's `windGustNode`/`windSwayNode`.
+
+## Open questions
+
+1. **Singleton channel token blocks two providers of the same capability
+   in one scope.** Conflict resolution (point 3 above) throws when two
+   plugins provide one token. That is correct for two *different*
+   providers, but it also blocks two *instances* of the same capability:
+   two `<Ocean>` in one `<PluginScope>` both provide `waterHeight` and the
+   registry throws. So a scene cannot hold two independent water bodies
+   that both publish a height channel. The fail-loud throw stays — silent
+   last-writer-wins would be worse. The real fix is instance-scoped tokens
+   (a `waterHeight` per named body, consumers pin `from:`), which the
+   capability-token design already allows but no plugin uses yet. Tracked
+   debt; revisit when a scene needs more than one ocean.
