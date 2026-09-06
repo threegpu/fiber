@@ -26,7 +26,6 @@ import {
   exp,
   screenUV,
   getViewPosition,
-  perspectiveDepthToViewZ,
 } from "three/tsl";
 import type { CascadeOutput } from "./ocean-fft";
 
@@ -198,7 +197,7 @@ export class HeightProbe {
 // ── Underwater fog ────────────────────────────────────────────────────
 
 /**
- * Composites underwater fog over the caller's scene color and raw depth.
+ * Composites underwater fog over scene color, raw depth, and view-space Z.
  * The caller owns the scene pass; this function only builds color nodes.
  * Submerged is a 0–1 amount: zero leaves the scene unchanged, one applies
  * full fog. Intermediate amounts fade the fog contribution at the waterline.
@@ -208,8 +207,10 @@ export class HeightProbe {
  * Fully submerged background pixels receive full tint with either depth mode.
  * Alpha passes through unchanged, including for the background.
  *
- * Supply matching perspective-camera near/far and inverse projection nodes,
- * with the scene depth convention used by the renderer (not logarithmic).
+ * Supply viewZ from scenePass.getViewZNode() and the matching perspective
+ * camera's inverse projection. View Z is negative in front of the camera.
+ * Raw depth is used only to identify the background, in the renderer's depth
+ * convention (not logarithmic).
  * Color and tint are linear; absorption and density must be nonnegative.
  * Absorption is per channel (blue absorbs least), in inverse world units;
  * density scales it. The default depth clear value must be in use.
@@ -217,8 +218,7 @@ export class HeightProbe {
 export function underwaterFog(
   sceneColor: any,
   depth: any,
-  near: any,
-  far: any,
+  viewZ: any,
   inverseProjection: any,
   absorption: any,
   tintColor: any,
@@ -235,7 +235,6 @@ export function underwaterFog(
       If(background, () => {
         color.assign(vec4(tintColor, sceneColor.a));
       }).Else(() => {
-        const viewZ: any = perspectiveDepthToViewZ(depth, near, far);
         const rayPoint: any = getViewPosition(screenUV, float(0.5), inverseProjection);
         const distance: any = viewZ.negate()
           .mul(length(rayPoint).div(abs(rayPoint.z))).toVar();

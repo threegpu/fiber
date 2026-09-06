@@ -37,7 +37,7 @@ export interface EffectsProps {
   threshold?: number;
   /** Underwater depth fog, fading smoothly within one metre of the surface. */
   underwater?: {
-    /** Water surface world-Y under the camera; NaN holds the current state. */
+    /** Surface world-Y; NaN holds the amount, -Infinity means no water. */
     surfaceY: () => number;
     /** Linear color the scene fogs toward. Default deep blue-green. */
     tint?: [number, number, number];
@@ -96,8 +96,6 @@ export function Effects({
     () =>
       hasUnderwater
         ? {
-            near: uniform(0),
-            far: uniform(0),
             inverseProjection: uniform(new Matrix4()),
             absorption: uniform(new Vector3()),
             tintColor: uniform(new Vector3()),
@@ -108,6 +106,8 @@ export function Effects({
     [hasUnderwater],
   );
   const submergedHold = useRef(0);
+  const cameraWorldPosition = useMemo(() => new Vector3(), []);
+  const warnedOrthographic = useRef(false);
 
   // GPU resources are commit-phase work. Allocating them in useMemo leaks any
   // graph React renders speculatively and discards before effects can clean up.
@@ -131,22 +131,31 @@ export function Effects({
   useFrame((_, delta) => {
     focus?.tick(camera, delta, heightAt);
     if (fog && underwater) {
-      const cam = camera as THREE.PerspectiveCamera;
-      fog.near.value = cam.near;
-      fog.far.value = cam.far;
-      fog.inverseProjection.value.copy(camera.projectionMatrixInverse);
-      fog.absorption.value.set(...(underwater.absorption ?? UNDERWATER_ABSORPTION));
-      fog.tintColor.value.set(...(underwater.tint ?? UNDERWATER_TINT));
-      fog.density.value = underwater.density ?? 1;
-      const surfaceY = underwater.surfaceY();
-      // NaN (no probe result yet, or a poor solve) holds the last amount.
-      if (Number.isFinite(surfaceY)) {
-        const amount = Math.max(0, Math.min(1,
-          (surfaceY - camera.position.y) / UNDERWATER_FADE_DISTANCE * 0.5 + 0.5,
-        ));
-        submergedHold.current = amount * amount * (3 - 2 * amount);
+      if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+        submergedHold.current = 0;
+        fog.submerged.value = 0;
+        if (!warnedOrthographic.current) {
+          console.warn("[@react-native-three/fiber] Underwater fog requires a perspective camera");
+          warnedOrthographic.current = true;
+        }
+      } else {
+        camera.getWorldPosition(cameraWorldPosition);
+        fog.inverseProjection.value.copy(camera.projectionMatrixInverse);
+        fog.absorption.value.set(...(underwater.absorption ?? UNDERWATER_ABSORPTION));
+        fog.tintColor.value.set(...(underwater.tint ?? UNDERWATER_TINT));
+        fog.density.value = underwater.density ?? 1;
+        const surfaceY = underwater.surfaceY();
+        if (surfaceY === -Infinity) {
+          submergedHold.current = 0;
+        } else if (Number.isFinite(surfaceY)) {
+          const amount = Math.max(0, Math.min(1,
+            (surfaceY - cameraWorldPosition.y) / UNDERWATER_FADE_DISTANCE * 0.5 + 0.5,
+          ));
+          submergedHold.current = amount * amount * (3 - 2 * amount);
+        }
+        // NaN (no probe result yet, or a poor solve) holds the last amount.
+        fog.submerged.value = submergedHold.current;
       }
-      fog.submerged.value = submergedHold.current;
     }
     pipeline.current?.pipeline.render();
   }, 1);

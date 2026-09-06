@@ -26,7 +26,7 @@ import { Ocean, TROPICAL, STORM } from "@react-native-three/fiber/ocean";
 
 <Ocean />                         // zero-config: "surface" tier, sensible defaults
 <Ocean tier="full" />             // everything: caustics, underwater, 3 cascades
-<Ocean tier="choppy" />           // 2 cascades, no caustics/underwater, mobile
+<Ocean tier="choppy" />           // 3 cascades @ 64 res, no caustics/underwater, mobile
 <Ocean tier="simple" />           // WaterMesh reflective plane (no FFT)
 <Ocean {...TROPICAL} />           // named preset spread into props
 <Ocean windSpeed={20} swell={0.8} foamCoverage={3} />  // stormy custom
@@ -109,7 +109,7 @@ Breaks up surface uniformity without requiring a texture asset.
 | `tier` | `"full"` \| `"surface"` \| `"choppy"` \| `"simple"` | `"surface"` | See tier table |
 | `size` | number | 500 | Patch extent in meters |
 | `segments` | number | 128 | Render mesh subdivisions (vertex grid) |
-| `resolution` | 64 \| 128 \| 256 \| 512 | per tier | FFT texture size (compute grid, power of 2) |
+| `resolution` | 64 \| 256 | per tier | FFT texture size (compute grid). 128/512 (odd log2 N) are held back pending the transform fix — see the ocean-hardening milestone. |
 
 `segments` controls the render mesh vertex density. `resolution`
 controls the FFT compute texture size — higher produces finer spectral

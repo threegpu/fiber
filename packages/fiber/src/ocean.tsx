@@ -26,7 +26,9 @@ export interface OceanProps {
   tier?: "full" | "surface" | "choppy" | "simple";
   size?: number;
   segments?: number;
-  resolution?: 64 | 128 | 256 | 512;
+  /** FFT compute grid. 128 and 512 are held back pending the odd-log2(N)
+   * transform fix (see the ocean-hardening milestone); the tiers use 256/64. */
+  resolution?: 64 | 256;
   windSpeed?: number;
   windDirection?: number;
   fetch?: number;
@@ -244,6 +246,9 @@ function OceanFFTSurface({
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const [ready, setReady] = useState(false);
+  const cameraWorldPosition = useMemo(() => new Vector3(), []);
+  // Zero wind makes the spectrum's peak frequency infinite.
+  const spectrumWindSpeed = Math.max(windSpeed, 1e-3);
 
   // Shading uniforms (stable refs, values updated per frame)
   const u = useMemo<ShadingUniforms>(
@@ -266,6 +271,7 @@ function OceanFFTSurface({
   );
 
   const detailTex = useMemo(() => makeDetailTexture(), []);
+  useEffect(() => () => detailTex.dispose(), [detailTex]);
 
   // OceanFFT — recreated on resolution or cascade-count change
   const ocean = useMemo(
@@ -274,7 +280,7 @@ function OceanFFTSurface({
         ...FFT_DEFAULTS,
         resolution,
         cascadeCount,
-        windSpeed,
+        windSpeed: spectrumWindSpeed,
         windDirection,
         fetch,
         depth,
@@ -312,7 +318,7 @@ function OceanFFTSurface({
       return;
     }
     ocean.updateSpectrum({
-      windSpeed,
+      windSpeed: spectrumWindSpeed,
       windDirection,
       fetch,
       depth,
@@ -326,7 +332,7 @@ function OceanFFTSurface({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     ready,
-    windSpeed,
+    spectrumWindSpeed,
     windDirection,
     fetch,
     depth,
@@ -348,6 +354,9 @@ function OceanFFTSurface({
     () => new PlaneGeometry(size, size, segments, segments),
     [size, segments],
   );
+  // These raw resources are owned here, including across keyed mesh remounts.
+  useEffect(() => () => material.dispose(), [material]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   // Height probe — the CPU view of the waterHeight channel. Created once the
   // spectrum is ready (displacement textures are valid); recreated if the
@@ -381,13 +390,22 @@ function OceanFFTSurface({
     u.level.value = level;
 
     ocean.evolve(clock.elapsedTime * timeScale, delta);
-    if (probeFrame.current === 0) probe?.update(camera.position);
+    if (probeFrame.current === 0) {
+      camera.getWorldPosition(cameraWorldPosition);
+      probe?.update(cameraWorldPosition);
+    }
     probeFrame.current = (probeFrame.current + 1) % HEIGHT_PROBE_FRAME_INTERVAL;
   });
 
   return (
     <>
-      <mesh geometry={geometry} material={material} position={[0, level, 0]} />
+      <mesh
+        key={`${geometry.uuid}-${material.uuid}`}
+        geometry={geometry}
+        material={material}
+        position={[0, level, 0]}
+        dispose={null}
+      />
       {probe && <OceanHeightChannel height={heightFn} />}
     </>
   );

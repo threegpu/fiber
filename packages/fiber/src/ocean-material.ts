@@ -237,7 +237,7 @@ export function createOceanMaterial(
     });
     return vec3(
       positionGeometry.x.add(disp.x),
-      disp.y.add(u.level),
+      disp.y,
       positionGeometry.y.add(disp.z),
     );
   })();

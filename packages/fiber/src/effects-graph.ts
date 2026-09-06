@@ -24,8 +24,6 @@ export interface ResolvedBloom {
  * these and updates them each frame; the graph only reads them.
  */
 export interface UnderwaterFogSettings {
-  near: unknown;
-  far: unknown;
   inverseProjection: unknown;
   absorption: unknown;
   tintColor: unknown;
@@ -122,8 +120,7 @@ export function createEffectsPipelineGraph(
       underwaterFog(
         output,
         depth,
-        underwater.near,
-        underwater.far,
+        scenePass.getViewZNode(),
         underwater.inverseProjection,
         underwater.absorption,
         underwater.tintColor,

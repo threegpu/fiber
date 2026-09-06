@@ -67,7 +67,8 @@ function UnderwaterEffects() {
       bloom={{ strength: 0.15, threshold: 0.9 }}
       underwater={{
         surfaceY: () => {
-          const h = water?.cpu?.();
+          if (water === null) return -Infinity;
+          const h = water.cpu?.();
           return typeof h === "number" ? h : NaN;
         },
       }}
@@ -189,7 +190,7 @@ export default function OceanScene() {
           <Toggle label="Caustics" value={caustics} onChange={setCaustics} />
         </Group>
         <Group title="Spectrum" closed>
-          <Slider label="Wind speed" value={windSpeed} min={0} max={30} step={0.5} unit=" m/s" digits={1} onChange={setWindSpeed} />
+          <Slider label="Wind speed" value={windSpeed} min={0.5} max={30} step={0.5} unit=" m/s" digits={1} onChange={setWindSpeed} />
           <Slider label="Wind dir" value={windDirection} min={0} max={360} step={1} unit="°" digits={0} onChange={setWindDirection} />
           <Slider label="Fetch" value={fetch_} min={100} max={2000} step={10} unit=" km" digits={0} onChange={setFetch} />
           <Slider label="Depth" value={depth} min={1} max={500} step={1} unit=" m" digits={0} onChange={setDepth} />
