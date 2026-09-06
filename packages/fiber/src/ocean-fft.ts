@@ -653,6 +653,12 @@ export class OceanFFT {
   private timeDepGroup: any[];
   private stepGroups: any[][];
   private assembleGroup: any[];
+  // Every storage buffer and compute node this instance allocates, so dispose()
+  // can release them all — not just the two output textures per cascade. The
+  // whole OceanFFT is recreated on a resolution or cascade-count change (a keyed
+  // useMemo remount), so anything left undisposed leaks on every tier switch.
+  private disposables: { dispose(): void }[] = [];
+  private disposed = false;
 
   constructor(renderer: unknown, config: OceanFFTConfig = FFT_DEFAULTS) {
     this.renderer = renderer;
@@ -699,9 +705,11 @@ export class OceanFFT {
     const fft = new FFT(this.N);
     this.timeDepGroup = this.cascades.map((c) => c.kTimeDependent);
     const ffts: { h: any[]; v: any[]; permute: any }[] = [];
+    const scratches: any[] = [];
     for (const c of this.cascades) {
       for (const name of FIELD_NAMES) {
         const scratch = attributeArray(this.N * this.N, "vec2");
+        scratches.push(scratch);
         ffts.push(fft.buildField(c[name], scratch));
       }
     }
@@ -714,6 +722,7 @@ export class OceanFFT {
 
     this.assembleGroup = [];
     this.cascadeOutputs = [];
+    const turbulences: any[] = [];
     for (const c of this.cascades) {
       const maps = createCascadeMaps(c, {
         N: this.N,
@@ -723,6 +732,7 @@ export class OceanFFT {
       });
       c.displacement = maps.displacement;
       c.derivatives = maps.derivatives;
+      turbulences.push(maps.turbulence);
       this.assembleGroup.push(maps.assemble);
       this.cascadeOutputs.push({
         displacement: maps.displacement,
@@ -730,6 +740,35 @@ export class OceanFFT {
         lengthScale: c.lengthScale,
       });
     }
+
+    // Every storage buffer and compute node, for dispose(). Textures are freed
+    // separately via cascadeOutputs. kTimeDependent also lives in timeDepGroup
+    // but is listed here once; the groups hold the same node objects, so each is
+    // disposed exactly once.
+    const cascadeBuffers = this.cascades.flatMap((c) => [
+      c.h0k,
+      c.h0,
+      c.wavesData,
+      c.DxDz,
+      c.DyDxz,
+      c.DyxDyz,
+      c.DxxDzz,
+    ]);
+    const cascadeNodes = this.cascades.flatMap((c) => [
+      c.kInitial,
+      c.kConjugate,
+      c.kTimeDependent,
+    ]);
+    this.disposables = [
+      noise,
+      fft.butterfly,
+      ...scratches,
+      ...turbulences,
+      ...cascadeBuffers,
+      ...cascadeNodes,
+      ...this.stepGroups.flat(),
+      ...this.assembleGroup,
+    ];
   }
 
   async initSpectrum(): Promise<void> {
@@ -759,10 +798,13 @@ export class OceanFFT {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const out of this.cascadeOutputs) {
       out.displacement.dispose();
       out.derivatives.dispose();
     }
+    for (const d of this.disposables) d.dispose();
   }
 }
 
