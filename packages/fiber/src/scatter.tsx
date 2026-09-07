@@ -24,6 +24,7 @@ import { type HeightProvider } from "./noise";
 import { useChannel, useOptionalRegistry } from "./plugin";
 import { planetFrame } from "./planet";
 import { mix32, mulberry32 } from "./detmath";
+import { poissonUnitSquare, poissonRadius, shuffled } from "./poisson";
 import {
   bladeColorNode,
   currentInstanceMatrixNode,
@@ -108,7 +109,7 @@ export function placeSpecies(
   chunkSize: number,
   tier: number,
 ): THREE.Matrix4[] {
-  const rng = mulberry32(mix32(mix32(cx, cz), speciesSalt(species.name)));
+  const cellSeed = mix32(mix32(cx, cz), speciesSalt(species.name));
   const attempts = species.density;
   const keep = Math.max(0, attempts >> tier);
   if (keep === 0) return [];
@@ -125,15 +126,24 @@ export function placeSpecies(
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
 
-  // Draw the full tier-0 sequence and keep the first `keep` survivors, so the
-  // RNG stream stays aligned across tiers.
-  for (let i = 0; i < attempts && out.length < keep; i++) {
-    const x = (cx + rng()) * chunkSize;
-    const z = (cz + rng()) * chunkSize;
-    const yaw = rng() * Math.PI * 2;
-    const s = sMin + rng() * (sMax - sMin);
-    const tx = tilt * (rng() * 2 - 1);
-    const tz = tilt * (rng() * 2 - 1);
+  // Blue-noise candidate pool over the unit cell (Bridson), shuffled so a
+  // tier-truncated prefix stays spatially uniform — generation order clumps.
+  // Stream A seeds only the sampler; per-point attributes come off an
+  // index-keyed stream B below, so neither the pool size nor the tier can shift
+  // a surviving plant. Tier truncates the same ordered candidate list, so tier N
+  // stays a strict prefix-subset of tier 0.
+  const streamA = mulberry32(cellSeed);
+  const pool = shuffled(poissonUnitSquare(streamA, poissonRadius(attempts)), streamA);
+  const tries = Math.min(attempts, pool.length);
+  for (let i = 0; i < tries && out.length < keep; i++) {
+    const [u, v] = pool[i];
+    const x = (cx + u) * chunkSize;
+    const z = (cz + v) * chunkSize;
+    const attr = mulberry32(mix32(cellSeed, i));
+    const yaw = attr() * Math.PI * 2;
+    const s = sMin + attr() * (sMax - sMin);
+    const tx = tilt * (attr() * 2 - 1);
+    const tz = tilt * (attr() * 2 - 1);
 
     const y = provider.heightAt(x, z);
     if (y < hMin || y > hMax) continue;
@@ -696,9 +706,7 @@ export function placeSphereCell(
   for (const species of candidates.values()) {
     if (cell.tier > (species.maxTier ?? Infinity)) continue;
     // Discipline 3: the cell and the species name, never the tier.
-    const rng = mulberry32(
-      mix32(mix32(mix32(cell.face, cell.ci), cell.cj), speciesSalt(species.name)),
-    );
+    const cellSeed = mix32(mix32(mix32(cell.face, cell.ci), cell.cj), speciesSalt(species.name));
     const attempts = species.density;
     const keep = Math.max(0, attempts >> cell.tier);
     if (keep === 0) continue;
@@ -709,15 +717,22 @@ export function placeSphereCell(
     const tilt = species.tilt ?? 0;
 
     const matrices: THREE.Matrix4[] = [];
-    // Discipline 2: draw the full tier-0 sequence and keep the first survivors,
-    // so the stream stays aligned and tier N is a strict subset of tier 0.
-    for (let i = 0; i < attempts && matrices.length < keep; i++) {
-      const u01 = rng();
-      const v01 = rng();
-      const yaw = rng() * Math.PI * 2;
-      const s = sMin + rng() * (sMax - sMin);
-      const tx = tilt * (rng() * 2 - 1);
-      const tz = tilt * (rng() * 2 - 1);
+    // Blue-noise pool over the cell's (u,v), shuffled then truncated — same
+    // model as the flat path. Stream A seeds the sampler; per-point attributes
+    // come off an index-keyed stream B, so the pool size and tier shift nothing.
+    // Discipline 2 holds: tier N is the first survivors of the same ordered list.
+    // Min-distance is guaranteed in (u,v) space; the cube→sphere map distorts it
+    // up to ~2x toward a face corner (world-space seam handling is M1-06b).
+    const streamA = mulberry32(cellSeed);
+    const pool = shuffled(poissonUnitSquare(streamA, poissonRadius(attempts)), streamA);
+    const tries = Math.min(attempts, pool.length);
+    for (let i = 0; i < tries && matrices.length < keep; i++) {
+      const [u01, v01] = pool[i];
+      const attr = mulberry32(mix32(cellSeed, i));
+      const yaw = attr() * Math.PI * 2;
+      const s = sMin + attr() * (sMax - sMin);
+      const tx = tilt * (attr() * 2 - 1);
+      const tz = tilt * (attr() * 2 - 1);
 
       // The clip comes first: it is two comparisons, and everything after it
       // costs a field sample or more.

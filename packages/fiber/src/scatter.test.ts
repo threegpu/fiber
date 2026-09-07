@@ -7,10 +7,12 @@ import {
   foliageAlphaTexture,
   plantSegments,
   allometricPlant,
+  placeSpecies,
   type LeafPreset,
   type ScatterSpecies,
 } from "./scatter";
 import { NoiseProvider } from "./noise";
+import { poissonRadius } from "./poisson";
 
 function makeSpecies(name: string, density = 64): ScatterSpecies {
   return {
@@ -205,6 +207,57 @@ describe("allometricPlant — one size driver, coherent trees", () => {
   it("guards non-finite / non-positive size to identity", () => {
     for (const bad of [0, -2, NaN, Infinity]) {
       expect(allometricPlant(bad).height).toBeCloseTo(6, 10);
+    }
+  });
+});
+
+describe("placeSpecies — Bridson blue-noise placement (M1-06a)", () => {
+  const flat = { heightAt: () => 0 } as unknown as Parameters<typeof placeSpecies>[1];
+  const base = (over: Partial<ScatterSpecies> = {}): ScatterSpecies => ({
+    name: "tree",
+    geometry: new THREE.PlaneGeometry(1, 1),
+    material: new THREE.MeshBasicMaterial(),
+    density: 64,
+    scale: [0.8, 1.2],
+    ...over,
+  });
+  const CHUNK = 64;
+  const xzOf = (m: THREE.Matrix4): [number, number] => [m.elements[12], m.elements[14]];
+
+  it("is deterministic per (species, chunk, tier)", () => {
+    const a = placeSpecies(base(), flat, 2, -3, CHUNK, 0);
+    const b = placeSpecies(base(), flat, 2, -3, CHUNK, 0);
+    expect(a.map((m) => m.elements)).toEqual(b.map((m) => m.elements));
+  });
+
+  it("with no rejection, count == density >> tier", () => {
+    for (const tier of [0, 1, 2, 3]) {
+      const out = placeSpecies(base({ density: 64 }), flat, 0, 0, CHUNK, tier);
+      expect(out.length).toBe(64 >> tier);
+    }
+  });
+
+  it("tier N is a strict prefix-subset of tier 0 (same plants, exact matrices)", () => {
+    const t0 = placeSpecies(base(), flat, 5, 7, CHUNK, 0).map((m) => m.elements.join(","));
+    const t1 = placeSpecies(base(), flat, 5, 7, CHUNK, 1).map((m) => m.elements.join(","));
+    expect(t1.length).toBeLessThan(t0.length);
+    for (const plant of t1) expect(t0).toContain(plant);
+  });
+
+  it("survivors hold the blue-noise minimum distance in world space", () => {
+    const density = 64;
+    const r = poissonRadius(density) * CHUNK; // unit-square radius → world metres
+    const min2 = r * r - 1e-6;
+    for (let seed = 0; seed < 30; seed++) {
+      const out = placeSpecies(base({ density }), flat, seed, seed * 3, CHUNK, 0);
+      const pts = out.map(xzOf);
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const dx = pts[i][0] - pts[j][0];
+          const dz = pts[i][1] - pts[j][1];
+          expect(dx * dx + dz * dz).toBeGreaterThanOrEqual(min2);
+        }
+      }
     }
   });
 });
