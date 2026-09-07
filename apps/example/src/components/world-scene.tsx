@@ -2,15 +2,28 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text as RNText, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas, PluginScope } from "@react-native-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   ChunkedTerrain,
   NoiseProvider,
   quantileHeight,
 } from "@react-native-three/fiber/terrain";
+import {
+  Scatter,
+  simpleTree,
+  crossQuads,
+  foliageMaterial,
+  type ScatterSpecies,
+} from "@react-native-three/fiber/scatter";
 import { Water } from "./water";
 
+// The unified-world route: capabilities composed through the plugin contract,
+// not hand-wired. Everything sits inside one <PluginScope>; terrain publishes
+// its `height` channel and scatter reads it (no provider prop), so the plants
+// stand on exactly the ground the mesh draws. Ocean, wind, sky IBL and effects
+// join in the next milestone.
+//
 // Chunk streaming harness: an endless flight across a provider that never
 // runs out. The rig auto-tours (gentle weaving) so the same route verifies
 // hands-free on the sim; on web A/D steer and W/S change speed. No shadows —
@@ -118,27 +131,61 @@ function Hud() {
   );
 }
 
+// Vegetation the terrain carries. Scatter takes NO provider prop — inside the
+// <PluginScope> it consumes terrain's `height` channel, so the plants stand on
+// exactly the ground the mesh draws. Foliage is still here; wind-driven sway is
+// the next milestone (the wind channel).
+function WorldVegetation() {
+  const species = useMemo<ScatterSpecies[]>(() => {
+    const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
+    const canopy = foliageMaterial({ color: "#3a6b22", alphaTest: 0.4 });
+    const shrub = foliageMaterial({ color: "#4a7a2e", alphaTest: 0.3 });
+    return [
+      {
+        name: "tree",
+        geometry: simpleTree({ height: 7, trunkRadius: 0.24, canopyWidth: 4 }),
+        material: [bark, canopy],
+        density: 260, maxTier: 2, scale: [0.7, 1.4],
+        slopeMax: 0.6, heightRange: [WATER_LEVEL + 0.5, Infinity], tilt: 0.08,
+      },
+      {
+        name: "shrub",
+        geometry: crossQuads(1.3, 1, 3),
+        material: shrub,
+        density: 700, maxTier: 1, scale: [0.6, 1.2],
+        slopeMax: 0.85, heightRange: [WATER_LEVEL + 0.3, Infinity], tilt: 0.1,
+      },
+    ];
+  }, []);
+
+  // Match terrain's chunkSize so the two streaming grids stay in step.
+  return <Scatter species={species} getFocus={() => FOCUS} chunkSize={128} radius={3} tiers={[1, 2]} />;
+}
+
 export default function WorldScene() {
   return (
     <PerformanceHud>
       <Canvas camera={{ position: [0, 40, 0], far: 900 }}>
-        <StatsProbe />
-        <color attach="background" args={["#bcd6e8"]} />
-        <fog attach="fog" args={["#bcd6e8", 180, 470]} />
-        <ambientLight intensity={0.55} />
-        <directionalLight position={[120, 180, 60]} intensity={2.2} />
-        <FlyRig />
-        <ChunkedTerrain
-          provider={provider}
-          getFocus={() => FOCUS}
-          chunkSize={128}
-          segments={64}
-          radius={4}
-          waterLevel={WATER_LEVEL}
-        />
-        {/* Fixed extent covers the tour range; a focus-following water plane
-            is a later polish item (pattern would visibly slide if we move it). */}
-        <Water level={WATER_LEVEL} size={2600} />
+        <PluginScope>
+          <StatsProbe />
+          <color attach="background" args={["#bcd6e8"]} />
+          <fog attach="fog" args={["#bcd6e8", 180, 470]} />
+          <ambientLight intensity={0.55} />
+          <directionalLight position={[120, 180, 60]} intensity={2.2} />
+          <FlyRig />
+          <ChunkedTerrain
+            provider={provider}
+            getFocus={() => FOCUS}
+            chunkSize={128}
+            segments={64}
+            radius={4}
+            waterLevel={WATER_LEVEL}
+          />
+          <WorldVegetation />
+          {/* Fixed extent covers the tour range; a focus-following water plane
+              is a later polish item (pattern would visibly slide if we move it). */}
+          <Water level={WATER_LEVEL} size={2600} />
+        </PluginScope>
       </Canvas>
       <Hud />
     </PerformanceHud>

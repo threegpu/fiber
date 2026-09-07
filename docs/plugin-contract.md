@@ -1,9 +1,12 @@
 # Plugin Contract
 
-> Status: Design resolved, core implemented. `definePlugin`,
-> `PluginRegistry`, `PluginScope`, `Plugin`, and `useChannel` are
-> exported. Frame-boundary commits and render pass ordering are not
-> yet implemented. The current subpath exports continue to work.
+> Status: Design resolved, core implemented, first composition live.
+> `definePlugin`, `PluginRegistry`, `PluginScope`, `Plugin`, and
+> `useChannel` are exported. Ocean provides `waterHeight`; terrain now
+> provides `height` + `normal`; scatter consumes `height` (drop its
+> `provider` prop inside a `<PluginScope>` and it stands plants on the
+> terrain channel). Frame-boundary commits and render pass ordering are
+> not yet implemented. The current subpath exports continue to work.
 
 ## The problem
 
