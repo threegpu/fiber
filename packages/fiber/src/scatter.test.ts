@@ -5,6 +5,7 @@ import {
   cellDirection,
   sphereCells,
   foliageAlphaTexture,
+  plantSegments,
   type LeafPreset,
   type ScatterSpecies,
 } from "./scatter";
@@ -109,5 +110,55 @@ describe("foliageAlphaTexture — Gielis superformula leaves", () => {
     const lobed = alpha(foliageAlphaTexture("leaves", 1, size, "lobed"));
     const diff = broad.reduce((n, v, k) => n + (v !== lobed[k] ? 1 : 0), 0);
     expect(diff).toBeGreaterThan(0);
+  });
+});
+
+describe("plantSegments — pipe-model fork radii", () => {
+  it.each([0, 1, 2, 7, 42])("fork area is conserved within 5%% (seed %i)", (seed) => {
+    const { segments, taper } = plantSegments({ seed, levels: 4, splits: 3, crook: 0.4 });
+    let forks = 0;
+    for (const parent of segments) {
+      const children = segments.filter((s) => s.parentIndex === parent.index);
+      if (children.length === 0) continue;
+      forks++;
+      const childArea = children.reduce((a, c) => a + c.radius * c.radius, 0);
+      const tipArea = (parent.radius * taper) ** 2; // parent's cross-section at the fork
+      expect(childArea / tipArea).toBeGreaterThanOrEqual(0.95);
+      expect(childArea / tipArea).toBeLessThanOrEqual(1.05);
+    }
+    expect(forks).toBeGreaterThan(0);
+  });
+
+  it.each([1, 2, 3, 4, 5])("children thin as they divide (%i-way split)", (splits) => {
+    const { segments, taper } = plantSegments({ seed: 3, levels: 3, splits });
+    const parent = segments.find((s) => segments.some((c) => c.parentIndex === s.index))!;
+    const child = segments.find((s) => s.parentIndex === parent.index)!;
+    // Each equal child base = parent tip / sqrt(splits).
+    expect(child.radius).toBeCloseTo((parent.radius * taper) / Math.sqrt(splits), 6);
+  });
+
+  it("total segments never exceed the 512 index-buffer ceiling", () => {
+    for (const splits of [1, 2, 3, 4, 5]) {
+      for (const levels of [0, 1, 2, 3, 4, 5]) {
+        const { segments } = plantSegments({ seed: 1, levels, splits });
+        expect(segments.length).toBeLessThanOrEqual(512);
+      }
+    }
+  });
+
+  it("per-branch taper is continuous and shrinking (tip < base > 0)", () => {
+    const { segments, taper } = plantSegments({ seed: 5, levels: 3, splits: 3 });
+    expect(taper).toBeGreaterThan(0);
+    expect(taper).toBeLessThan(1);
+    for (const s of segments) {
+      expect(s.radius).toBeGreaterThan(0);
+      expect(s.radius * taper).toBeLessThan(s.radius); // tip is thinner than base
+    }
+  });
+
+  it("is deterministic per (seed, options)", () => {
+    const a = plantSegments({ seed: 9, levels: 3, splits: 3 }).segments.map((s) => s.radius);
+    const b = plantSegments({ seed: 9, levels: 3, splits: 3 }).segments.map((s) => s.radius);
+    expect(a).toEqual(b);
   });
 });

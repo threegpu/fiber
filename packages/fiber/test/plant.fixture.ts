@@ -309,7 +309,10 @@ function topOf(geometry: THREE.BufferGeometry): number {
 
   const bark = areaOf(plant.groups[0]);
   const leaf = areaOf(plant.groups[1]);
-  check(`the reference plant's bark surface is 16.008 m² (${bark.toFixed(3)})`, near(bark, 16.008));
+  // Re-pinned for the pipe model (M1-03): fork children now split the parent's
+  // cross-section (Σr_child²=r_tip²) instead of each inheriting its full width,
+  // so the branches are thinner and the bark surface dropped 16.008 → 6.588 m².
+  check(`the reference plant's bark surface is 6.588 m² (${bark.toFixed(3)})`, near(bark, 6.588));
   check(`its foliage surface is 43.740 m² (${leaf.toFixed(3)})`, near(leaf, 43.74));
   check(`it reaches 3.090 m from its trunk (${spreadRadius(plant).toFixed(3)})`,
     near(spreadRadius(plant), 3.09));

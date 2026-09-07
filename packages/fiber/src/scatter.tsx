@@ -1219,8 +1219,23 @@ interface Segment {
   from: THREE.Vector3;
   dir: THREE.Vector3;
   length: number;
+  /** Base (thick) radius of this branch; the tip is `radius * taper`. */
   radius: number;
   depth: number;
+  /** Index of this segment in the returned array (root = 0). */
+  index: number;
+  /** Index of the parent branch this one forks off, or -1 for the root. */
+  parentIndex: number;
+}
+
+/** The grown skeleton, before it becomes geometry. Pure and testable. */
+export interface PlantSkeleton {
+  segments: Segment[];
+  tips: Segment[];
+  /** Per-branch radius taper (tip = base × taper); also the fork's area budget. */
+  taper: number;
+  totalHeight: number;
+  leafCard: number;
 }
 
 /**
@@ -1254,7 +1269,15 @@ interface Segment {
  * determinism burden. It is still deterministic per (seed, options) — a forest
  * that reshuffled itself on every remount would be unusable.
  */
-export function branchingPlant({
+/**
+ * Grow the branching skeleton — pure math, no geometry, so the fork model is
+ * unit-testable. Radii follow the PIPE MODEL (Shinozaki/da Vinci): at every
+ * fork the parent's cross-section is shared among its children, so
+ * Σ r_child² = r_parent_tip². With `splits` equal children that is
+ * r_child = (r_parent × taper) / √splits — the branches thin as they divide
+ * instead of each inheriting the parent's full width.
+ */
+export function plantSegments({
   seed = 0,
   height = 6,
   levels = 3,
@@ -1264,7 +1287,7 @@ export function branchingPlant({
   trunkRadius = 0.18,
   leafSize = 0.9,
   crook = 0.35,
-}: BranchingPlantOptions = {}): THREE.BufferGeometry {
+}: BranchingPlantOptions = {}): PlantSkeleton {
   // EVERY PARAMETER THROUGH ONE DOOR, and NaN is why. `Math.round(NaN)` is NaN,
   // `Math.min(5, NaN)` is NaN, and `depth >= NaN` is false forever — so a single
   // non-finite input used to grow to the budget and emit 18,432 NaN position
@@ -1315,6 +1338,8 @@ export function branchingPlant({
     length: rootLength,
     radius: rootRadius,
     depth: 0,
+    index: 0,
+    parentIndex: -1,
   }];
   segments.push(frontier[0]);
 
@@ -1349,8 +1374,12 @@ export function branchingPlant({
           from: to.clone(),
           dir: childDir,
           length: parent.length * taper * jitter,
-          radius: parent.radius * taper,
+          // Pipe model: the parent's tip cross-section (radius·taper)² is split
+          // across its `splitCount` equal children, so Σ r_child² = r_tip².
+          radius: (parent.radius * taper) / Math.sqrt(splitCount),
           depth: depth + 1,
+          index: segments.length,
+          parentIndex: parent.index,
         };
         segments.push(child);
         next.push(child);
@@ -1360,6 +1389,17 @@ export function branchingPlant({
   }
   // Whatever generation growth stopped on carries the leaves.
   tips.push(...frontier);
+
+  return { segments, tips, taper, totalHeight, leafCard };
+}
+
+/**
+ * A PROCEDURAL PLANT — the branching skeleton from `plantSegments` turned into
+ * one merged, wind-flexed geometry. See `plantSegments` for the growth and the
+ * pipe-model fork radii, and `branchingPlant` overview above for the contract.
+ */
+export function branchingPlant(options: BranchingPlantOptions = {}): THREE.BufferGeometry {
+  const { segments, tips, taper, totalHeight, leafCard } = plantSegments(options);
 
   const flexOfY = (y: number) => (y / totalHeight) ** 2;
   const parts: THREE.BufferGeometry[] = [];
