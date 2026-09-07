@@ -21,6 +21,7 @@ import {
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useChunkGrid, tierForRing, type ChunkDescriptor } from "./chunks";
 import { type HeightProvider } from "./noise";
+import { useChannel, useOptionalRegistry } from "./plugin";
 import { planetFrame } from "./planet";
 import { mix32, mulberry32 } from "./detmath";
 import {
@@ -99,7 +100,7 @@ function slopeAt(provider: HeightProvider, x: number, z: number, eps = 0.5): num
  * walk. Tier truncates the sequence instead, so tier 1 is a strict subset of
  * tier 0 and dropping detail only ever removes plants.
  */
-function placeSpecies(
+export function placeSpecies(
   species: ScatterSpecies,
   provider: HeightProvider,
   cx: number,
@@ -212,7 +213,13 @@ function ScatterBatch({
 
 export interface ScatterProps {
   species: ScatterSpecies[];
-  provider: HeightProvider;
+  /**
+   * The height field to stand plants on. OPTIONAL: omit it inside a
+   * <PluginScope> and scatter consumes the `height` channel (terrain, planet,
+   * whatever provides it). An explicit prop always wins — pass it to pin a
+   * specific field, or to run standalone with no scope.
+   */
+  provider?: HeightProvider;
   /** World-space position the scatter follows. Same contract as useChunkGrid. */
   getFocus: () => { x: number; z: number };
   /** Chunk edge in meters. Match <Terrain> to keep the two grids in step. */
@@ -228,10 +235,46 @@ export interface ScatterProps {
 /**
  * <Scatter>: streams instanced vegetation around a moving focus.
  *
+ * The height field comes from the `provider` prop, or — when it is omitted
+ * inside a <PluginScope> — from the `height` channel. An explicit prop wins, so
+ * every existing caller is unchanged; a scoped caller can drop the prop and
+ * compose with whatever terrain publishes.
+ */
+export function Scatter({ provider, ...rest }: ScatterProps) {
+  // useOptionalRegistry is one useContext — safe to call unconditionally, and
+  // it lets a scopeless <Scatter> without a provider fail with a clear message
+  // instead of useChannel's generic throw.
+  const registry = useOptionalRegistry();
+  if (provider) return <ScatterStreaming provider={provider} {...rest} />;
+  if (!registry) {
+    throw new Error(
+      "[@react-native-three/fiber] <Scatter> needs a `provider` prop, or a " +
+        "`height` channel from a <PluginScope>.",
+    );
+  }
+  return <ScatterFromChannel {...rest} />;
+}
+
+// Consumes the height channel and adapts it to a HeightProvider. Only mounted
+// when a registry is in scope (the dispatcher checked), so useChannel is safe.
+// Until a provider registers, the channel is null and scatter draws nothing —
+// it fills in the frame terrain mounts.
+function ScatterFromChannel(props: Omit<ScatterProps, "provider">) {
+  const channel = useChannel("height");
+  const cpu = channel?.cpu;
+  const provider = useMemo<HeightProvider | null>(
+    () => (cpu ? { heightAt: (x, z) => cpu(x, z) as number } : null),
+    [cpu],
+  );
+  if (!provider) return null;
+  return <ScatterStreaming provider={provider} {...props} />;
+}
+
+/**
  * Reuses useChunkGrid, so tiles, LOD tiers, unload hysteresis and the per-frame
  * mount budget are all shared with terrain streaming rather than reinvented.
  */
-export function Scatter({
+function ScatterStreaming({
   species,
   provider,
   getFocus,
@@ -239,7 +282,7 @@ export function Scatter({
   radius = 4,
   tiers = [1, 3],
   budget = 1,
-}: ScatterProps) {
+}: ScatterProps & { provider: HeightProvider }) {
   const chunks = useChunkGrid({ chunkSize, radius, tiers, budget, getFocus });
 
   return (
