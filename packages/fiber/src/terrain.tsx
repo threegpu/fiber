@@ -53,12 +53,17 @@ export const TerrainPlugin = definePlugin({
   renderPass: "opaque",
 });
 
-// Provider-derivative normal, central differences at the SAME fixed epsilon the
-// chunk mesh uses (buildTerrainChunkGeometry), so the channel normal is the mesh
-// normal — a consumer orienting to it sits flush on the ground, not on a subtly
-// different slope.
+// Normal sampling offset (m), fixed across LODs. SHARED by the channel normal
+// (terrainNormalAt) and the chunk mesh (buildTerrainChunkGeometry) so the two
+// can never drift on eps — a consumer orienting to the channel normal sits flush
+// on the drawn ground. terrain-plugin.test.tsx binds the two OUTPUTS, so the
+// formulas can't silently diverge either.
+export const NORMAL_EPS = 0.75;
+
+// Provider-derivative normal, central differences at NORMAL_EPS — the same
+// offset the chunk mesh uses, so the channel normal is the mesh normal.
 export function terrainNormalAt(provider: HeightProvider, x: number, z: number): THREE.Vector3 {
-  const eps = 0.75;
+  const eps = NORMAL_EPS;
   const dhdx = (provider.heightAt(x + eps, z) - provider.heightAt(x - eps, z)) / (2 * eps);
   const dhdz = (provider.heightAt(x, z + eps) - provider.heightAt(x, z - eps)) / (2 * eps);
   const inv = 1 / Math.hypot(dhdx, 1, dhdz);
@@ -68,14 +73,14 @@ export function terrainNormalAt(provider: HeightProvider, x: number, z: number):
 /** The bound channel values for a provider. Pure and exported so the height ↔
  *  provider agreement is checkable without a renderer. */
 export function terrainChannelValues(provider: HeightProvider): Record<string, ChannelValue> {
-  // Cast at this boundary: ChannelValue.cpu is (...args: unknown[]) => unknown,
-  // and a typed (x, z) => number is not assignable under strict variance. The
-  // functions stay typed; only the container is widened. Same friction Ocean's
-  // no-arg height() sidesteps.
+  // Per-value cast at this boundary: ChannelValue.cpu is (...args: unknown[]) =>
+  // unknown, and a typed (x, z) => number is not assignable under strict variance.
+  // Cast each cpu, NOT the whole object, so a wrong return type or a typo'd
+  // channel key still type-checks. Same friction Ocean's no-arg height() sidesteps.
   return {
-    height: { cpu: (x: number, z: number) => provider.heightAt(x, z) },
-    normal: { cpu: (x: number, z: number) => terrainNormalAt(provider, x, z) },
-  } as Record<string, ChannelValue>;
+    height: { cpu: ((x: number, z: number) => provider.heightAt(x, z)) as ChannelValue["cpu"] },
+    normal: { cpu: ((x: number, z: number) => terrainNormalAt(provider, x, z)) as ChannelValue["cpu"] },
+  };
 }
 
 /**
@@ -230,7 +235,7 @@ export function buildTerrainChunkGeometry(
   const step = chunkSize / segments;
   const [minH, maxH] = shading.heightRange;
   const range = Math.max(maxH - minH, 1e-3);
-  const eps = 0.75; // normal sampling offset (m) — fixed across LODs
+  const eps = NORMAL_EPS; // shared with terrainNormalAt (the channel normal)
 
   const gridCount = n * n;
   const skirtCount = n * 4;

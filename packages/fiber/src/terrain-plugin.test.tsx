@@ -8,6 +8,7 @@ import {
   TerrainHeightChannel,
   terrainChannelValues,
   terrainNormalAt,
+  buildTerrainChunkGeometry,
 } from "./terrain";
 
 beforeAll(() => {
@@ -74,6 +75,28 @@ describe("TerrainPlugin in a PluginScope", () => {
     });
     const text = root!.root.findByType("text" as any);
     expect(text.children).toEqual([`terrain:${provider.heightAt(37, -12)}`]);
+  });
+});
+
+// The load-bearing A2 claim: the `normal` channel IS the mesh normal, so a
+// consumer orienting to it sits flush on the drawn ground. terrainNormalAt and
+// buildTerrainChunkGeometry compute the normal separately; this binds their
+// OUTPUTS so the two can never silently diverge (shared NORMAL_EPS guards the
+// offset; this guards the formula).
+describe("channel normal binds the mesh normal", () => {
+  it("mesh normal attribute equals terrainNormalAt at a lattice vertex", () => {
+    // chunkSize 128 / segments 64 → step 2, n = 65. Main-grid vertex (i=1, j=1)
+    // sits at world (2, 2), buffer index j*n + i = 66.
+    const g = buildTerrainChunkGeometry(provider, 0, 0, 128, 64, { heightRange: [-20, 20] });
+    const normals = g.attributes.normal;
+    const idx = 1 * 65 + 1;
+    const expected = terrainNormalAt(provider, 2, 2);
+    // 6 digits: the mesh stores normals as Float32, terrainNormalAt is Float64,
+    // so they agree only to float32 precision (~1e-7). A real formula/eps
+    // divergence would move a normal component by far more than that.
+    expect(normals.getX(idx)).toBeCloseTo(expected.x, 6);
+    expect(normals.getY(idx)).toBeCloseTo(expected.y, 6);
+    expect(normals.getZ(idx)).toBeCloseTo(expected.z, 6);
   });
 });
 

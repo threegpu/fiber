@@ -21,8 +21,9 @@ import { Water } from "./water";
 // The unified-world route: capabilities composed through the plugin contract,
 // not hand-wired. Everything sits inside one <PluginScope>; terrain publishes
 // its `height` channel and scatter reads it (no provider prop), so the plants
-// stand on exactly the ground the mesh draws. Ocean, wind, sky IBL and effects
-// join in the next milestone.
+// stand on the terrain's height field — the same source the mesh is built from
+// (exact at lattice vertices, sub-decimetre between them). Ocean, wind, sky IBL
+// and effects join in the next milestone.
 //
 // Chunk streaming harness: an endless flight across a provider that never
 // runs out. The rig auto-tours (gentle weaving) so the same route verifies
@@ -133,8 +134,8 @@ function Hud() {
 
 // Vegetation the terrain carries. Scatter takes NO provider prop — inside the
 // <PluginScope> it consumes terrain's `height` channel, so the plants stand on
-// exactly the ground the mesh draws. Foliage is still here; wind-driven sway is
-// the next milestone (the wind channel).
+// the terrain's height field, the same source the mesh is built from. Foliage is
+// still here; wind-driven sway is the next milestone (the wind channel).
 function WorldVegetation() {
   const species = useMemo<ScatterSpecies[]>(() => {
     const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
