@@ -1182,6 +1182,36 @@ export interface BranchingPlantOptions {
   crook?: number;
 }
 
+// ALLOMETRY — one growth driver shapes the whole plant by power laws, so a big
+// tree is a STOUTER, MORE-BRANCHED specimen and not a scaled copy of a small
+// one. The exponents are the coupling: girth grows faster than height (>1), so
+// a tall tree is thick at the base; leaves grow slower than the tree (<1); and
+// each decade of size adds branch orders, which is what raises leaf DENSITY
+// (more tips carry more cards). Everything is identity-centred at size=1 — every
+// factor is ×1 and +0 — so the reference specimen is `base` passed straight
+// through. Same principle as dryad's deriveTraits, one physical law not an
+// archetype.
+const GIRTH_EXP = 1.3; // trunk girth ∝ size^1.3 — stout, not spindly
+const LEAF_AREA_EXP = 0.5; // leaf card size ∝ size^0.5 — leaves lag the trunk
+const BRANCH_ORDER_GAIN = 2; // extra branch orders per decade (log10) of size
+
+/**
+ * Map one `size` driver to a coherent set of {@link BranchingPlantOptions}: a
+ * bigger size is taller, disproportionately thicker, more deeply branched, and
+ * larger-leaved — not the same tree scaled. Feed the result to
+ * {@link branchingPlant}. `size` 1 returns `base` unchanged (identity).
+ */
+export function allometricPlant(size: number, base: BranchingPlantOptions = {}): BranchingPlantOptions {
+  const s = Number.isFinite(size) && size > 0 ? size : 1;
+  return {
+    ...base,
+    height: (base.height ?? 6) * s,
+    trunkRadius: (base.trunkRadius ?? 0.18) * Math.pow(s, GIRTH_EXP),
+    levels: (base.levels ?? 3) + Math.round(Math.log10(s) * BRANCH_ORDER_GAIN),
+    leafSize: (base.leafSize ?? 0.9) * Math.pow(s, LEAF_AREA_EXP),
+  };
+}
+
 /**
  * THE WORK BUDGET, and it is a refusal rather than a clamp on the inputs.
  *

@@ -21,6 +21,7 @@ const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/gpu-grass", label: "🌱 GPU Grass", proves: "…/gpu-grass — 524,176 compute-placed blades, frustum culling, three indirect LOD draws" },
   { href: "/cpu-grass", label: "🌿 Grass", proves: "…/grass — unified Grass API, auto-selects GPU compute or CPU instancing" },
   { href: "/scatter", label: "🌳 Scatter", proves: "…/scatter — instanced vegetation (trees + shrubs) on a HeightProvider, chunk-streamed" },
+  { href: "/plant", label: "🌲 Plant", proves: "…/scatter — branchingPlant generator: pipe-model forks, allometric sizing, Gielis leaves" },
   { href: "/planet", label: "🪨 Planet", proves: "…/planet — cubeSphereMesh, seaLevelOnSphere, baked CPU geometry" },
   { href: "/globe-displacement", label: "🌐 Planet GPU", proves: "…/planet-gpu — R16F cube texture displacement in the vertex stage" },
   { href: "/wind", label: "💨 Wind", proves: "…/wind — WindBus driving grass sway, controllable strength" },

@@ -6,6 +6,7 @@ import {
   sphereCells,
   foliageAlphaTexture,
   plantSegments,
+  allometricPlant,
   type LeafPreset,
   type ScatterSpecies,
 } from "./scatter";
@@ -160,5 +161,50 @@ describe("plantSegments — pipe-model fork radii", () => {
     const a = plantSegments({ seed: 9, levels: 3, splits: 3 }).segments.map((s) => s.radius);
     const b = plantSegments({ seed: 9, levels: 3, splits: 3 }).segments.map((s) => s.radius);
     expect(a).toEqual(b);
+  });
+});
+
+describe("allometricPlant — one size driver, coherent trees", () => {
+  const sizes = [0.25, 0.5, 1, 2, 4];
+
+  it("size=1 is the identity (base passed through)", () => {
+    const base = { height: 6, trunkRadius: 0.18, levels: 3, leafSize: 0.9 };
+    const o = allometricPlant(1, base);
+    expect(o.height).toBeCloseTo(6, 10);
+    expect(o.trunkRadius).toBeCloseTo(0.18, 10);
+    expect(o.levels).toBe(3);
+    expect(o.leafSize).toBeCloseTo(0.9, 10);
+  });
+
+  it("every derived dimension is monotonic (non-decreasing) in size", () => {
+    const plants = sizes.map((s) => allometricPlant(s));
+    for (let i = 1; i < plants.length; i++) {
+      expect(plants[i].height!).toBeGreaterThan(plants[i - 1].height!);
+      expect(plants[i].trunkRadius!).toBeGreaterThan(plants[i - 1].trunkRadius!);
+      expect(plants[i].leafSize!).toBeGreaterThan(plants[i - 1].leafSize!);
+      expect(plants[i].levels!).toBeGreaterThanOrEqual(plants[i - 1].levels!);
+    }
+  });
+
+  it("is a coherent tree, not a stretched clone: girth/height ratio rises with size", () => {
+    const ratios = sizes.map((s) => {
+      const o = allometricPlant(s);
+      return o.trunkRadius! / o.height!;
+    });
+    for (let i = 1; i < ratios.length; i++) {
+      expect(ratios[i]).toBeGreaterThan(ratios[i - 1]); // girth exp > 1 → stouter big trees
+    }
+  });
+
+  it("adds branch orders as size grows by decades", () => {
+    expect(allometricPlant(0.1).levels).toBe(1); // 3 + round(-1*2)
+    expect(allometricPlant(1).levels).toBe(3);
+    expect(allometricPlant(10).levels).toBe(5); // 3 + round(1*2)
+  });
+
+  it("guards non-finite / non-positive size to identity", () => {
+    for (const bad of [0, -2, NaN, Infinity]) {
+      expect(allometricPlant(bad).height).toBeCloseTo(6, 10);
+    }
   });
 });
