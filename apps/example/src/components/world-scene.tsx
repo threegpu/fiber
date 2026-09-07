@@ -14,6 +14,7 @@ import {
   simpleTree,
   crossQuads,
   foliageMaterial,
+  foliageAlphaTexture,
   type ScatterSpecies,
 } from "@react-native-three/fiber/scatter";
 import { Water } from "./water";
@@ -139,8 +140,16 @@ function Hud() {
 function WorldVegetation() {
   const species = useMemo<ScatterSpecies[]>(() => {
     const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
-    const canopy = foliageMaterial({ color: "#3a6b22", alphaTest: 0.4 });
-    const shrub = foliageMaterial({ color: "#4a7a2e", alphaTest: 0.3 });
+    // Gielis superformula leaf cutouts (M1-02): the alpha map carries the leaf
+    // silhouette, foliageMaterial's colour tints it. Broadleaf canopy, lobed shrub.
+    const canopy = foliageMaterial({
+      color: "#3a6b22", alphaTest: 0.4,
+      map: foliageAlphaTexture("leaves", 1, 128, "broadleaf"),
+    });
+    const shrub = foliageMaterial({
+      color: "#4a7a2e", alphaTest: 0.3,
+      map: foliageAlphaTexture("leaves", 2, 128, "lobed"),
+    });
     return [
       {
         name: "tree",

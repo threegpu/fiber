@@ -1407,19 +1407,167 @@ export function branchingPlant({
   return merged;
 }
 
+// ---------------------------------------------------------------------------
+// Gielis superformula leaf silhouettes — pure math, no browser, no GPU.
+// Ported from dryad (vendor/dryad/src/leafTexture.js): superformulaPoint /
+// superformulaOutline / pointInPolygon. See THIRD_PARTY_NOTICES.
+// ---------------------------------------------------------------------------
+
+interface SuperformulaParams {
+  m: number;
+  n1: number;
+  n2: number;
+  n3: number;
+  a?: number;
+  b?: number;
+  /** Multiply the leaf's y before tip-up normalisation; >1 = elongated blade. */
+  axialStretch?: number;
+  /** Post-normalisation horizontal scale; <1 = narrow, >1 = broad. */
+  xScale?: number;
+}
+
+/** One boundary sample of the Gielis superformula in polar form. */
+function superformulaPoint(theta: number, p: SuperformulaParams): { x: number; y: number } {
+  const { m, n1, n2, n3, a = 1, b = 1 } = p;
+  const t = (m * theta) / 4;
+  const cosT = Math.abs(Math.cos(t) / a);
+  const sinT = Math.abs(Math.sin(t) / b);
+  const inner = Math.pow(cosT, n2) + Math.pow(sinT, n3);
+  if (inner === 0) return { x: 0, y: 0 };
+  const r = Math.pow(inner, -1 / n1);
+  if (!isFinite(r)) return { x: 0, y: 0 };
+  return { x: r * Math.cos(theta), y: r * Math.sin(theta) };
+}
+
+/**
+ * Closed leaf outline, tip-up and normalised: base at y=0, tip at y=1, x
+ * centred on the midrib (x=0). `axialStretch` elongates before normalisation;
+ * `xScale` sets breadth after. Returns the polygon vertices in order.
+ */
+function superformulaOutline(p: SuperformulaParams, steps = 160): { x: number; y: number }[] {
+  const axialStretch = p.axialStretch ?? 2;
+  const xScale = p.xScale ?? 1;
+
+  const raw: { x: number; y: number }[] = [];
+  for (let i = 0; i < steps; i++) {
+    const theta = (2 * Math.PI * i) / steps;
+    const pt = superformulaPoint(theta, p);
+    raw.push({ x: pt.x, y: pt.y * axialStretch });
+  }
+
+  // Rotate the tip↔base axis onto +Y (tip up).
+  let tipIdx = 0;
+  let baseIdx = 0;
+  for (let i = 1; i < raw.length; i++) {
+    if (raw[i].y > raw[tipIdx].y) tipIdx = i;
+    if (raw[i].y < raw[baseIdx].y) baseIdx = i;
+  }
+  const dx = raw[baseIdx].x - raw[tipIdx].x;
+  const dy = raw[baseIdx].y - raw[tipIdx].y;
+  const rot = Math.atan2(dx, dy);
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const rotated = raw.map((pt) => ({ x: pt.x * cos - pt.y * sin, y: pt.x * sin + pt.y * cos }));
+
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const pt of rotated) {
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  const len = maxY - minY;
+  if (len === 0) return rotated;
+  return rotated.map((pt) => ({ x: (pt.x / len) * xScale, y: (pt.y - minY) / len }));
+}
+
+/** Ray-cast point-in-polygon test. */
+function pointInPolygon(px: number, py: number, poly: { x: number; y: number }[]): boolean {
+  let inside = false;
+  const n = poly.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Leaf-shape presets for the "leaves" cutout — the Gielis parameter bundles. */
+export type LeafPreset = "broadleaf" | "needle" | "lobed";
+
+const LEAF_PRESETS: Record<LeafPreset, SuperformulaParams> = {
+  // Ovate broadleaf — a rounded blade roughly 3:2 tall, drawn to a soft tip.
+  broadleaf: { m: 2, n1: 1.0, n2: 4, n3: 4, axialStretch: 2.0, xScale: 2.4 },
+  // A single conifer needle — long and thin; the "needle" preset fans several
+  // of these into a symmetric fascicle so one card reads as a spray.
+  needle: { m: 2, n1: 1.0, n2: 4, n3: 4, axialStretch: 6, xScale: 0.9 },
+  // Palmate lobed leaf — a rounded multi-lobed silhouette with soft sinuses
+  // (m sets the lobe frequency; the n2/n3 exponents set how deep the valleys
+  // cut). Reads as a maple/fig-family palmate, distinct from the plain ovate.
+  lobed: { m: 5, n1: 1.0, n2: 4, n3: 4, axialStretch: 1.1, xScale: 1.06 },
+};
+
+/** A leaf placed on the card: its normalised outline, base anchor, uniform scale, tilt. */
+interface PlacedLeaf {
+  outline: { x: number; y: number }[];
+  baseU: number;
+  baseV: number;
+  scale: number;
+  angle: number;
+}
+
+/**
+ * Fit one leaf outline to fill the card (base near the bottom edge, tip up)
+ * with a uniform scale bounded by both card axes, so a broad leaf never clips.
+ */
+function fitLeafToCard(outline: { x: number; y: number }[], margin = 0.06): PlacedLeaf {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const p of outline) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+  }
+  const widthExtent = Math.max(0.02, maxX - minX);
+  const vSpan = 1 - 2 * margin; // outline y is already 0..1
+  const uSpan = 1 - 2 * margin;
+  const scale = Math.min(vSpan, uSpan / widthExtent);
+  return { outline, baseU: 0.5, baseV: margin, scale, angle: 0 };
+}
+
+/** Build the placed-leaf set for a preset (a single blade, or a needle fan). */
+function placeLeavesForPreset(preset: LeafPreset): PlacedLeaf[] {
+  if (preset === "needle") {
+    // Symmetric fascicle: an odd count fanned about the vertical midrib so the
+    // spray fills enough of the card to read as foliage, not one hair.
+    const outline = superformulaOutline(LEAF_PRESETS.needle, 120);
+    const fitted = fitLeafToCard(outline, 0.05);
+    const count = 7;
+    return Array.from({ length: count }, (_, k) => {
+      const angle = (((k - (count - 1) / 2) / ((count - 1) / 2)) * 0.6); // ±0.6 rad fan
+      return { ...fitted, angle, baseV: 0.03 };
+    });
+  }
+  return [fitLeafToCard(superformulaOutline(LEAF_PRESETS[preset], 160))];
+}
+
 /**
  * Procedural alpha-cutout texture for foliage cards — zero assets shipped,
  * works on every venue (a DataTexture built from math; React Native has no
- * canvas to paint on). Deterministic per (kind, seed).
+ * canvas to paint on). Deterministic per (kind, seed, preset).
  *
  * "blades": tapered grass blades leaning off vertical — for tuft cards.
- * "leaves": scattered elliptical leaf blobs — for canopy cards.
+ * "leaves": a Gielis superformula leaf silhouette — for canopy cards. `preset`
+ *   selects the shape (broadleaf / needle fascicle / lobed maple). The cutout
+ *   is mirror-symmetric about the midrib, the correct model for a real leaf.
  * RGB is white so material `color` owns the tint; alpha carries the cutout.
  */
 export function foliageAlphaTexture(
   kind: "blades" | "leaves",
   seed = 1,
   size = 128,
+  preset: LeafPreset = "broadleaf",
 ): THREE.DataTexture {
   const rng = mulberry32(mix32(seed, kind === "blades" ? 0x9e3779b9 : 0x85ebca6b));
   const data = new Uint8Array(size * size * 4);
@@ -1449,29 +1597,39 @@ export function foliageAlphaTexture(
       }
     }
   } else {
-    // Leaf blobs: rotated ellipses, denser toward the card's upper body.
-    const leaves = Array.from({ length: 30 }, () => ({
-      cx: 0.08 + rng() * 0.84,
-      cy: 0.15 + rng() * 0.8,
-      rx: 0.05 + rng() * 0.09,
-      ry: 0.03 + rng() * 0.06,
-      rot: rng() * Math.PI,
-    }));
+    // Gielis superformula leaf silhouette. Rasterise the placed outline(s) by
+    // point-in-polygon per texel, then mirror-fold about the midrib so the
+    // cutout is exactly bilaterally symmetric (a real leaf is). The `rng` is
+    // spent (kept for signature parity with "blades") — the shape is fully
+    // determined by the preset, not the seed.
+    void rng;
+    const leaves = placeLeavesForPreset(preset);
+    const half = new Uint8Array(size * size);
     for (let j = 0; j < size; j++) {
-      const v = j / (size - 1);
+      const v = j / (size - 1); // 0 at bottom = card root
       for (let i = 0; i < size; i++) {
         const u = i / (size - 1);
-        let a = 0;
-        for (const l of leaves) {
-          const du = u - l.cx;
-          const dv = v - l.cy;
-          const lu = du * Math.cos(l.rot) + dv * Math.sin(l.rot);
-          const lv = dv * Math.cos(l.rot) - du * Math.sin(l.rot);
-          if ((lu / l.rx) ** 2 + (lv / l.ry) ** 2 < 1) { a = 255; break; }
+        let hit = false;
+        for (const leaf of leaves) {
+          // Card UV → leaf-local: undo base translate, tilt, and uniform scale.
+          const cu = (u - leaf.baseU) / leaf.scale;
+          const cv = (v - leaf.baseV) / leaf.scale;
+          const ca = Math.cos(-leaf.angle);
+          const sa = Math.sin(-leaf.angle);
+          const lx = cu * ca - cv * sa;
+          const ly = cu * sa + cv * ca;
+          if (pointInPolygon(lx, ly, leaf.outline)) { hit = true; break; }
         }
+        if (hit) half[j * size + i] = 1;
+      }
+    }
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const mirror = size - 1 - i;
+        const on = half[j * size + i] || half[j * size + mirror];
         const o = (j * size + i) * 4;
         data[o] = data[o + 1] = data[o + 2] = 255;
-        data[o + 3] = a;
+        data[o + 3] = on ? 255 : 0;
       }
     }
   }
