@@ -9,6 +9,7 @@ import {
   allometricPlant,
   placeSpecies,
   plantFrames,
+  branchSides,
   branchingPlant,
   simpleTree,
   crossQuads,
@@ -443,9 +444,22 @@ describe("plantFrames — rotation-minimizing frames by parallel transport (M1-0
   });
 });
 
-describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents (M1-07)", () => {
+describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents (M1-07 + M1-09)", () => {
   const options = { seed: 7, levels: 3, splits: 3, crook: 0.4 };
-  const RING = 6; // BRANCH_SIDES + 1
+  /** Vertex offset of each segment's tube and its ring size (M1-09 layout:
+   *  three rings of sides+1 plus one cap vertex, sides by depth). */
+  function layout(skeleton: ReturnType<typeof plantSegments>) {
+    const offsets: number[] = [];
+    const rings: number[] = [];
+    let at = 0;
+    for (const segment of skeleton.segments) {
+      const ring = branchSides(segment.depth) + 1;
+      offsets.push(at);
+      rings.push(ring);
+      at += ring * 3 + 1;
+    }
+    return { offsets, rings, total: at };
+  }
 
   it("carries a unit vec4 tangent perpendicular to the normal on every vertex, leaves included", () => {
     const geometry = branchingPlant(options);
@@ -463,26 +477,98 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
     }
   });
 
-  it("v is arc length from the root and continuous across forks; u wraps 0..1 with the seam doubled", () => {
+  it("v is arc length from the root, continuous across forks up to the buried base; u wraps 0..1 with the seam doubled", () => {
     const skeleton = plantSegments({ ...options, leafSize: 0 });
     const geometry = branchingPlant({ ...options, leafSize: 0 });
     const uv = geometry.attributes.uv;
-    expect(geometry.attributes.position.count).toBe(skeleton.segments.length * RING * 2);
+    const { offsets, rings, total } = layout(skeleton);
+    expect(geometry.attributes.position.count).toBe(total);
     const frames = plantFrames(skeleton);
     for (const segment of skeleton.segments) {
-      const base = segment.index * RING * 2;
-      const tip = base + RING;
-      expect(uv.getY(tip) - uv.getY(base)).toBeCloseTo(segment.length, 5);
-      expect(uv.getY(base)).toBeCloseTo(frames[segment.index].arcStart, 5);
-      if (segment.parentIndex >= 0) {
-        const parentTip = segment.parentIndex * RING * 2 + RING;
-        expect(uv.getY(base)).toBeCloseTo(uv.getY(parentTip), 5);
+      const ring = rings[segment.index];
+      const base = offsets[segment.index];
+      const collar = base + ring;
+      const tip = base + ring * 2;
+      const parent = segment.parentIndex >= 0 ? skeleton.segments[segment.parentIndex] : null;
+      const sink = parent ? parent.radius * skeleton.taper : 0;
+      expect(uv.getY(base)).toBeCloseTo(frames[segment.index].arcStart - sink, 5);
+      expect(uv.getY(tip) - uv.getY(base)).toBeCloseTo(segment.length + sink, 5);
+      expect(uv.getY(collar)).toBeGreaterThan(uv.getY(base));
+      expect(uv.getY(tip)).toBeGreaterThan(uv.getY(collar));
+      if (parent) {
+        const parentTip = offsets[parent.index] + rings[parent.index] * 2;
+        expect(uv.getY(base) + sink).toBeCloseTo(uv.getY(parentTip), 5);
       }
-      for (let i = 0; i < RING; i++) {
-        expect(uv.getX(base + i)).toBeCloseTo(i / (RING - 1), 6); // Float32 attribute
-        expect(uv.getX(tip + i)).toBeCloseTo(i / (RING - 1), 6);
+      for (let i = 0; i < ring; i++) {
+        for (const at of [base, collar, tip]) {
+          expect(uv.getX(at + i)).toBeCloseTo(i / (ring - 1), 6); // Float32 attribute
+        }
       }
     }
+  });
+
+  it("buries a child's base inside its parent, flares through a collar, and caps every tip (M1-09)", () => {
+    const skeleton = plantSegments({ ...options, leafSize: 0 });
+    const geometry = branchingPlant({ ...options, leafSize: 0 });
+    const position = geometry.attributes.position;
+    const normal = geometry.attributes.normal;
+    const { offsets, rings } = layout(skeleton);
+    const p = new THREE.Vector3();
+    const centre = new THREE.Vector3();
+    const toBase = new THREE.Vector3();
+    const ringCentre = (at: number, ring: number) => {
+      centre.set(0, 0, 0);
+      for (let i = 0; i < ring - 1; i++) centre.add(p.fromBufferAttribute(position, at + i));
+      return centre.divideScalar(ring - 1);
+    };
+    const ringRadius = (at: number, ring: number, c: THREE.Vector3) =>
+      p.fromBufferAttribute(position, at).distanceTo(c);
+    let children = 0;
+    for (const segment of skeleton.segments) {
+      const ring = rings[segment.index];
+      const base = offsets[segment.index];
+      const tipAt = base + ring * 2;
+      const cap = base + ring * 3;
+      const tipRadius = segment.radius * skeleton.taper;
+      const tipCentre = segment.from.clone().addScaledVector(segment.dir, segment.length);
+      // The cap is domed past the tip along the axis; its normal is the axis.
+      const capCentre = p.fromBufferAttribute(position, cap).clone();
+      const rise = capCentre.clone().sub(tipCentre);
+      expect(rise.length()).toBeGreaterThan(0);
+      expect(rise.normalize().distanceTo(segment.dir)).toBeLessThan(1e-4);
+      expect(p.fromBufferAttribute(normal, cap).distanceTo(segment.dir)).toBeLessThan(1e-5);
+      expect(ringCentre(tipAt, ring).distanceTo(tipCentre)).toBeLessThan(1e-5);
+      expect(ringRadius(tipAt, ring, tipCentre)).toBeCloseTo(tipRadius, 5);
+      if (segment.parentIndex < 0) continue;
+      const parent = skeleton.segments[segment.parentIndex];
+      const parentTip = parent.radius * skeleton.taper;
+      const baseCentre = ringCentre(base, ring).clone();
+      const baseRadius = ringRadius(base, ring, baseCentre);
+      expect(baseRadius).toBeLessThan(parentTip);
+      expect(baseRadius).toBeGreaterThan(segment.radius * 0.9); // still a flare, not a pin
+      // Inside the parent's wood: EVERY base-ring vertex is within the parent's
+      // radius of its axis and below its tip.
+      for (let i = 0; i < ring; i++) {
+        toBase.subVectors(p.fromBufferAttribute(position, base + i), parent.from);
+        const along = toBase.dot(parent.dir);
+        expect(along).toBeGreaterThan(0);
+        expect(along).toBeLessThan(parent.length);
+        const parentRadiusThere = parent.radius + (parentTip - parent.radius) * (along / parent.length);
+        const offAxis = toBase.addScaledVector(parent.dir, -along).length();
+        expect(offAxis).toBeLessThan(parentRadiusThere + 1e-6);
+      }
+      children++;
+    }
+    expect(children).toBeGreaterThan(10);
+  });
+
+  it("keeps the 16-bit index at the segment budget's worst case", () => {
+    const geometry = branchingPlant({ ...options, levels: 5, splits: 5, leafSize: 0.9 });
+    const index = geometry.index!;
+    let max = 0;
+    for (let k = 0; k < index.count; k++) max = Math.max(max, index.getX(k));
+    expect(max).toBeLessThan(65536);
+    expect(max).toBe(geometry.attributes.position.count - 1);
   });
 
   it("winds every bark triangle outward and keeps the 16-bit index ceiling", () => {

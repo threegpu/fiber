@@ -1310,17 +1310,18 @@ export function allometricPlant(size: number, base: BranchingPlantOptions = {}):
  */
 const MAX_PLANT_SEGMENTS = 512;
 
-/** How many sides a branch cylinder has. Five reads as round on a trunk at
- *  arm's length and costs 12 vertices a segment; a forest is instanced, so this
- *  number is multiplied by every plant on screen.
+/** How many sides a TWIG has; the trunk and first orders get more (see
+ *  `branchSides`). Five reads as round three metres away and costs 19 vertices
+ *  a segment (three rings and a cap); a forest is instanced, so this number is
+ *  multiplied by every plant on screen.
  *
  *  COUPLED TO THE INDEX BUFFER, which nothing else says. `mergeGeometries`
  *  writes a `Uint16Array`, so vertex indices above 65,535 WRAP SILENTLY — no
- *  throw, just a corrupted mesh. Today's worst case is 512 segments ×
- *  (BRANCH_SIDES × 2 + 2) + 511 leaf cards × 8, about 10,200 vertices, so there
- *  is 6x headroom. Raising this constant or MAX_PLANT_SEGMENTS far enough
- *  spends it. Keep their product under ~5,000 vertices of margin, or widen the
- *  index buffer first. */
+ *  throw, just a corrupted mesh. Today's worst case is 512 segments × 19 (the
+ *  few thicker low-order segments add ~300) + 511 leaf cards × 8, about 14,000
+ *  vertices, so there is 4.6x headroom, and the worst case is pinned by a test.
+ *  Raising this constant or MAX_PLANT_SEGMENTS far enough spends it. Keep their
+ *  product under ~5,000 vertices of margin, or widen the index buffer first. */
 const BRANCH_SIDES = 5;
 
 interface Segment {
@@ -1553,37 +1554,110 @@ export function plantFrames(skeleton: PlantSkeleton): BranchFrame[] {
 }
 
 /**
- * One open tapered tube for a segment, built directly in its frame: two rings
- * of BRANCH_SIDES + 1 vertices (the seam vertex is doubled so U can wrap),
- * u = angle fraction, v = arc length from the root in metres, normals tilted by
- * the taper slope exactly as CylinderGeometry tilts them, and a vec4 tangent
- * along +U (circumferential, w = +1 since N × T points along the branch). Same
- * 12 vertices as the open CylinderGeometry it replaces, so the segment budget
- * and the 16-bit index ceiling are untouched.
+ * Tube resolution by branch depth. The trunk is one segment and its silhouette
+ * is the whole tree's; twigs are dozens and three metres away. Eight sides on
+ * the trunk costs less than one extra twig level of five.
  */
-function branchTube(segment: Segment, frame: BranchFrame, taper: number): THREE.BufferGeometry {
-  const sides = BRANCH_SIDES;
+const BRANCH_SIDES_BY_DEPTH = [8, 7, 6, BRANCH_SIDES];
+/** A child's buried base ring, as a fraction of the parent's tip radius. Under
+ *  1 so the ring stays inside the parent's wood at any lean. */
+const BURIED_RADIUS = 0.8;
+/** How far past the tip the cap centre rises, in tip radii. */
+const CAP_DOME = 0.6;
+export function branchSides(depth: number): number {
+  return BRANCH_SIDES_BY_DEPTH[Math.min(Math.max(0, depth | 0), BRANCH_SIDES_BY_DEPTH.length - 1)];
+}
+
+/**
+ * One tapered tube for a segment, built directly in its frame, shaped so a
+ * branch GROWS OUT of its parent instead of being glued to its tip.
+ *
+ * Three rings and a cap. For a child: the base ring is SUNK into the parent by
+ * the parent's tip radius, at the parent's tip radius, so it sits inside the
+ * parent's wood; the COLLAR ring a little way out is where the branch reaches
+ * its own radius, so the surface flares out of the parent the way a real branch
+ * collar does; the tip ring is the taper's end. The root has no parent, so its
+ * middle ring is a plain taper midpoint. The CAP closes the tip with a centre
+ * vertex, so looking down a fork never shows the inside of the tube.
+ *
+ * u = angle fraction (the seam vertex is doubled so U can wrap), v = arc length
+ * from the root in metres along the segment's axis, normals carry the taper
+ * slope of the bands they border (averaged at the shared ring), and a vec4
+ * tangent along +U rides every vertex (w = +1: N × T points along the branch).
+ * 3 × (sides + 1) + 1 vertices per segment — 28 on the trunk, 19 on a twig —
+ * against a 16-bit index and a 512-segment budget: under a quarter of the
+ * ceiling with the leaf cards on top.
+ */
+function branchTube(
+  segment: Segment,
+  frame: BranchFrame,
+  taper: number,
+  parent: Segment | null,
+): THREE.BufferGeometry {
+  const sides = branchSides(segment.depth);
   const ring = sides + 1;
-  const count = ring * 2;
+  const count = ring * 3 + 1;
   const position = new Float32Array(count * 3);
   const normal = new Float32Array(count * 3);
   const uv = new Float32Array(count * 2);
   const tangent = new Float32Array(count * 4);
-  const index = new Uint16Array(sides * 6);
+  const index = new Uint16Array(sides * 12 + sides * 3);
 
   const { normal: n, binormal: b } = frame;
   const d = segment.dir;
-  const r0 = segment.radius;
-  const r1 = segment.radius * taper;
-  const slope = (r0 - r1) / segment.length;
+  const own = segment.radius;
+  const tip = segment.radius * taper;
+  // The segment's own taper law, by distance along its axis.
+  const radiusAt = (along: number) => own + (tip - own) * (along / segment.length);
 
-  for (let end = 0; end < 2; end++) {
-    const r = end === 0 ? r0 : r1;
-    const along = end === 0 ? 0 : segment.length;
-    const cx = segment.from.x + d.x * along;
-    const cy = segment.from.y + d.y * along;
-    const cz = segment.from.z + d.z * along;
-    const v = frame.arcStart + along;
+  // A ring is a centre, a radius and a v. The base ring of a child sits ON THE
+  // PARENT'S AXIS, one tip-radius below the tip, at BURIED_RADIUS of the tip
+  // radius: every point of it is then inside the parent's wood whatever the
+  // lean, so nothing pokes out of the parent's flank. (Sinking it along the
+  // child's own axis instead put the ring's far side through the parent's side
+  // wall as a flat ledge at every fork.)
+  const onAxis = (along: number) => ({
+    x: segment.from.x + d.x * along,
+    y: segment.from.y + d.y * along,
+    z: segment.from.z + d.z * along,
+  });
+  let rings: { x: number; y: number; z: number; radius: number; v: number }[];
+  if (parent) {
+    const parentTip = parent.radius * taper;
+    const sink = parentTip;
+    const collar = Math.min(2 * parentTip, 0.5 * segment.length);
+    const p = parent.dir;
+    rings = [
+      {
+        x: segment.from.x - p.x * sink,
+        y: segment.from.y - p.y * sink,
+        z: segment.from.z - p.z * sink,
+        radius: parentTip * BURIED_RADIUS,
+        v: frame.arcStart - sink,
+      },
+      { ...onAxis(collar), radius: radiusAt(collar), v: frame.arcStart + collar },
+      { ...onAxis(segment.length), radius: tip, v: frame.arcStart + segment.length },
+    ];
+  } else {
+    const mid = segment.length / 2;
+    rings = [
+      { ...onAxis(0), radius: own, v: frame.arcStart },
+      { ...onAxis(mid), radius: radiusAt(mid), v: frame.arcStart + mid },
+      { ...onAxis(segment.length), radius: tip, v: frame.arcStart + segment.length },
+    ];
+  }
+  // Slope of each band (base→collar, collar→tip), positive when narrowing,
+  // over the distance between the ring centres.
+  const slopes = [0, 1].map((k) => {
+    const a = rings[k];
+    const b = rings[k + 1];
+    const run = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    return (a.radius - b.radius) / run;
+  });
+
+  for (let r = 0; r < 3; r++) {
+    const { x: cx, y: cy, z: cz, radius, v } = rings[r];
+    const slope = r === 0 ? slopes[0] : r === 2 ? slopes[1] : (slopes[0] + slopes[1]) / 2;
     for (let i = 0; i <= sides; i++) {
       const theta = (i / sides) * Math.PI * 2;
       const c = Math.cos(theta);
@@ -1591,10 +1665,10 @@ function branchTube(segment: Segment, frame: BranchFrame, taper: number): THREE.
       const rx = n.x * c + b.x * s;
       const ry = n.y * c + b.y * s;
       const rz = n.z * c + b.z * s;
-      const k = end * ring + i;
-      position[k * 3] = cx + rx * r;
-      position[k * 3 + 1] = cy + ry * r;
-      position[k * 3 + 2] = cz + rz * r;
+      const k = r * ring + i;
+      position[k * 3] = cx + rx * radius;
+      position[k * 3 + 1] = cy + ry * radius;
+      position[k * 3 + 2] = cz + rz * radius;
       let nx = rx + d.x * slope;
       let ny = ry + d.y * slope;
       let nz = rz + d.z * slope;
@@ -1613,19 +1687,44 @@ function branchTube(segment: Segment, frame: BranchFrame, taper: number): THREE.
       uv[k * 2 + 1] = v;
     }
   }
-  // Counter-clockwise seen from outside: (base_i, base_i+1, tip_i) has the
-  // geometric normal T × dir = radial.
+  // The cap centre: on the axis, DOMED past the tip by a fraction of the tip
+  // radius so a fork's top reads as a knuckle rather than a sawn face.
+  const cap = ring * 3;
+  const dome = segment.length + tip * CAP_DOME;
+  position[cap * 3] = segment.from.x + d.x * dome;
+  position[cap * 3 + 1] = segment.from.y + d.y * dome;
+  position[cap * 3 + 2] = segment.from.z + d.z * dome;
+  normal[cap * 3] = d.x;
+  normal[cap * 3 + 1] = d.y;
+  normal[cap * 3 + 2] = d.z;
+  tangent[cap * 4] = n.x;
+  tangent[cap * 4 + 1] = n.y;
+  tangent[cap * 4 + 2] = n.z;
+  tangent[cap * 4 + 3] = 1;
+  uv[cap * 2] = 0.5;
+  uv[cap * 2 + 1] = frame.arcStart + segment.length;
+
+  // Counter-clockwise seen from outside: (a_i, a_i+1, b_i) has the geometric
+  // normal T × dir = radial; the cap's (t_i, t_i+1, centre) has radial × T = dir.
+  let o = 0;
+  for (let band = 0; band < 2; band++) {
+    for (let i = 0; i < sides; i++) {
+      const a0 = band * ring + i;
+      const a1 = a0 + 1;
+      const b0 = a0 + ring;
+      const b1 = b0 + 1;
+      index[o++] = a0;
+      index[o++] = a1;
+      index[o++] = b0;
+      index[o++] = a1;
+      index[o++] = b1;
+      index[o++] = b0;
+    }
+  }
   for (let i = 0; i < sides; i++) {
-    const b0 = i;
-    const b1 = i + 1;
-    const t0 = ring + i;
-    const t1 = ring + i + 1;
-    index[i * 6] = b0;
-    index[i * 6 + 1] = b1;
-    index[i * 6 + 2] = t0;
-    index[i * 6 + 3] = b1;
-    index[i * 6 + 4] = t1;
-    index[i * 6 + 5] = t0;
+    index[o++] = ring * 2 + i;
+    index[o++] = ring * 2 + i + 1;
+    index[o++] = cap;
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -1658,9 +1757,8 @@ export function branchingPlant(options: BranchingPlantOptions = {}): THREE.Buffe
   const groups: number[] = [];
 
   for (const segment of segments) {
-    // Open-ended: caps are invisible inside a branching skeleton and cost a
-    // fifth of every segment's vertices.
-    const branch = branchTube(segment, frames[segment.index], taper);
+    const parent = segment.parentIndex >= 0 ? segments[segment.parentIndex] : null;
+    const branch = branchTube(segment, frames[segment.index], taper, parent);
     bakeFlex(branch, flexOfY);
     parts.push(branch);
     groups.push(0);
