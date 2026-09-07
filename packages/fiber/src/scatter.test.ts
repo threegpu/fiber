@@ -8,8 +8,10 @@ import {
   plantSegments,
   allometricPlant,
   placeSpecies,
+  placeSphereCell,
   type LeafPreset,
   type ScatterSpecies,
+  type SphereCell,
 } from "./scatter";
 import { NoiseProvider } from "./noise";
 import { poissonRadius } from "./poisson";
@@ -258,6 +260,91 @@ describe("placeSpecies — Bridson blue-noise placement (M1-06a)", () => {
           expect(dx * dx + dz * dz).toBeGreaterThanOrEqual(min2);
         }
       }
+    }
+  });
+
+  it("holds the minimum distance ACROSS chunk seams, at mixed tiers (M1-06b)", () => {
+    const density = 20; // trees: the density where a seam overlap is visible
+    const r = poissonRadius(density) * CHUNK;
+    const min2 = r * r - 1e-6;
+    for (const [ox, oz] of [[0, 0], [1, 1], [-4, 3], [6, -7]]) {
+      // Every chunk at its own tier: the guarantee must not depend on the
+      // neighbours' LOD, or an LOD ring would break it at every step.
+      const plants: [number, number][] = [];
+      for (let cx = ox - 1; cx <= ox + 1; cx++) {
+        for (let cz = oz - 1; cz <= oz + 1; cz++) {
+          const tier = (cx + cz + 100) % 3;
+          for (const m of placeSpecies(base({ density }), flat, cx, cz, CHUNK, tier)) {
+            plants.push(xzOf(m));
+          }
+        }
+      }
+      expect(plants.length).toBeGreaterThan(9 * (density >> 2));
+      let minimum2 = Infinity;
+      for (let i = 0; i < plants.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const dx = plants[i][0] - plants[j][0];
+          const dz = plants[i][1] - plants[j][1];
+          minimum2 = Math.min(minimum2, dx * dx + dz * dz);
+        }
+      }
+      expect(minimum2, `block at (${ox},${oz})`).toBeGreaterThanOrEqual(min2);
+    }
+  });
+
+  it("a chunk's plants do not change when a neighbour changes tier", () => {
+    const key = (cx: number, cz: number, tier: number) =>
+      placeSpecies(base({ density: 20 }), flat, cx, cz, CHUNK, tier).map((m) => m.elements.join(","));
+    const centre = key(1, 1, 0);
+    for (const tier of [0, 1, 2]) {
+      key(0, 1, tier);
+      key(2, 1, tier);
+      key(1, 0, tier);
+      key(1, 2, tier);
+    }
+    expect(key(1, 1, 0)).toEqual(centre);
+  });
+});
+
+describe("placeSphereCell — seam-aware tiling within a face (M1-06b)", () => {
+  it("holds the minimum distance across cell seams, at mixed tiers", () => {
+    // A huge planet and metre cells near the face centre: the gnomonic
+    // distortion is O(u²) ≈ 1e-11, so face space IS world space here and the
+    // unit-cell radius scales by cellSize exactly.
+    const density = 20;
+    const cellSize = 1;
+    const provider = { radius: 1e6, heightAt: () => 0 };
+    const tree = makeSpecies("tree", density);
+    const speciesAt = () => [tree];
+    const r = poissonRadius(density) * cellSize;
+    const min2 = r * r - 1e-6;
+    for (const [oi, oj] of [[0, 0], [1, 1], [-3, 2], [4, -5]]) {
+      const plants: [number, number, number][] = [];
+      for (let ci = oi - 1; ci <= oi + 1; ci++) {
+        for (let cj = oj - 1; cj <= oj + 1; cj++) {
+          const cell: SphereCell = { face: 0, ci, cj, ring: 0, tier: (ci + cj + 100) % 3, key: `0:${ci}:${cj}` };
+          for (const batch of placeSphereCell(cell, provider, cellSize, speciesAt)) {
+            for (const m of batch.matrices) {
+              plants.push([
+                batch.origin[0] + m.elements[12],
+                batch.origin[1] + m.elements[13],
+                batch.origin[2] + m.elements[14],
+              ]);
+            }
+          }
+        }
+      }
+      expect(plants.length).toBeGreaterThan(9 * (density >> 2));
+      let minimum2 = Infinity;
+      for (let i = 0; i < plants.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const dx = plants[i][0] - plants[j][0];
+          const dy = plants[i][1] - plants[j][1];
+          const dz = plants[i][2] - plants[j][2];
+          minimum2 = Math.min(minimum2, dx * dx + dy * dy + dz * dz);
+        }
+      }
+      expect(minimum2, `block at (${oi},${oj})`).toBeGreaterThanOrEqual(min2);
     }
   });
 });

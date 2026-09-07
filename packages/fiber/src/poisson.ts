@@ -1,5 +1,10 @@
-// Calibrated against 500 seeds at counts 20, 100, and 400 with oversample 1.35.
-const K = 0.7;
+// Packing constant: a pool holds about K / r² points. Calibrated on the fully
+// TILED cell (phase 3, all eight neighbours as ghosts — poisson-tiling.ts) so
+// that the pool never under-fills `count` at counts 20, 100, and 400 with
+// oversample 1.35. A free square packs ~0.7 because nothing pushes back at its
+// borders; the continuous process behind a tiled world packs ~0.5, and the
+// smaller cells on the boundary-dominated end (count 20) are what set it.
+const K = 0.5;
 const ATTEMPTS = 30;
 
 // Bridson sampling in generation order. Ghosts obstruct but never grow the pool.
@@ -59,35 +64,45 @@ export function poissonUnitSquare(
 
   for (const ghost of ghosts) occupy(ghost);
 
-  // Bound initialization too: ghosts can cover the entire domain.
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const u = rng();
-    const v = rng();
-    if (available(u, v)) {
-      add(u, v);
-      break;
-    }
-  }
-
-  while (active.length > 0) {
-    const index = Math.floor(rng() * active.length);
-    const origin = active[index];
-    let found = false;
+  // Seed, grow until the active list drains, then try to seed AGAIN. Plain
+  // Bridson seeds once, and a seed that lands in a pocket — a corner walled in
+  // by ghosts, say — can have all of its annulus rejected and strand the whole
+  // square with one point. Reseeding from the drained state costs at most
+  // ATTEMPTS draws per round and ends when a round finds nothing, which also
+  // bounds the run when ghosts cover the entire domain.
+  for (;;) {
+    let seeded = false;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const dx = (rng() * 4 - 2) * radius;
-      const dy = (rng() * 4 - 2) * radius;
-      const distanceSquared = dx * dx + dy * dy;
-      if (!(radiusSquared <= distanceSquared && distanceSquared < 4 * radiusSquared)) continue;
-      const u = origin[0] + dx;
-      const v = origin[1] + dy;
-      if (!available(u, v)) continue;
-      add(u, v);
-      found = true;
-      break;
+      const u = rng();
+      const v = rng();
+      if (available(u, v)) {
+        add(u, v);
+        seeded = true;
+        break;
+      }
     }
-    if (!found) {
-      active[index] = active[active.length - 1];
-      active.pop();
+    if (!seeded) break;
+
+    while (active.length > 0) {
+      const index = Math.floor(rng() * active.length);
+      const origin = active[index];
+      let found = false;
+      for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        const dx = (rng() * 4 - 2) * radius;
+        const dy = (rng() * 4 - 2) * radius;
+        const distanceSquared = dx * dx + dy * dy;
+        if (!(radiusSquared <= distanceSquared && distanceSquared < 4 * radiusSquared)) continue;
+        const u = origin[0] + dx;
+        const v = origin[1] + dy;
+        if (!available(u, v)) continue;
+        add(u, v);
+        found = true;
+        break;
+      }
+      if (!found) {
+        active[index] = active[active.length - 1];
+        active.pop();
+      }
     }
   }
   return points;

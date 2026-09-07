@@ -72,12 +72,13 @@ describe("poissonUnitSquare", () => {
 
   it("retains every obstacle when ghosts share a cell", () => {
     // The second ghost is far enough from the first draw; the first ghost is not.
+    // The trailing 0.5 draws then reseed (0.5, 0.5) once the active list drains.
     const draws = [0.215, 0.1, 0.9, 0.9];
     let index = 0;
     const points = poissonUnitSquare(() => draws[index++] ?? 0.5, 0.1, [
       [0.13, 0.1], [0.08, 0.1],
     ]);
-    expect(points).toEqual([[0.9, 0.9]]);
+    expect(points).toEqual([[0.9, 0.9], [0.5, 0.5]]);
   });
 
   it("retries obstructed seeds and terminates when ghosts cover the square", () => {
@@ -89,9 +90,30 @@ describe("poissonUnitSquare", () => {
   });
 
   it("preserves the initial point and excludes candidates exactly on the upper boundary", () => {
+    // (1.0, 0.5) is exactly on the upper boundary and is excluded; the reseed
+    // round afterwards admits (0.5, 0.5), which sits exactly r from the seed.
     const draws = [0.75, 0.5, 0, 0.75, 0.5];
     let index = 0;
-    expect(poissonUnitSquare(() => draws[index++] ?? 0.5, 0.25)).toEqual([[0.75, 0.5]]);
+    expect(poissonUnitSquare(() => draws[index++] ?? 0.5, 0.25)).toEqual([[0.75, 0.5], [0.5, 0.5]]);
+  });
+
+  it("reseeds after the active list drains instead of stranding a pocketed seed", () => {
+    // A ring of eight ghosts at 1.6r around the seed leaves the seed legal but
+    // puts every point of its annulus [r, 2r) within r of a ghost, so the first
+    // grow round drains with one point. Single-seed Bridson returns exactly that
+    // one; a reseed in the open region beyond the ring must fill the square.
+    const radius = 0.1;
+    const ghosts: [number, number][] = [];
+    for (let k = 0; k < 8; k++) {
+      const angle = (k * Math.PI) / 4;
+      ghosts.push([0.5 + 1.6 * radius * Math.cos(angle), 0.5 + 1.6 * radius * Math.sin(angle)]);
+    }
+    const draws = [0.5, 0.5];
+    let index = 0;
+    const rng = mulberry32(7);
+    const points = poissonUnitSquare(() => draws[index++] ?? rng(), radius, ghosts);
+    expect(points[0]).toEqual([0.5, 0.5]);
+    expect(points.length).toBeGreaterThan(10);
   });
 
   it("rejects invalid radii", () => {

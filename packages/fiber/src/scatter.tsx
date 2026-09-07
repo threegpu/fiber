@@ -24,7 +24,8 @@ import { type HeightProvider } from "./noise";
 import { useChannel, useOptionalRegistry } from "./plugin";
 import { planetFrame } from "./planet";
 import { mix32, mulberry32 } from "./detmath";
-import { poissonUnitSquare, poissonRadius, shuffled } from "./poisson";
+import { poissonRadius } from "./poisson";
+import { PoolCache, tiledPool } from "./poisson-tiling";
 import {
   bladeColorNode,
   currentInstanceMatrixNode,
@@ -84,6 +85,17 @@ function speciesSalt(name: string): number {
   return h >>> 0;
 }
 
+// One pool memo per (species name, density, face): exactly what a cell's pool
+// depends on, so a stale entry is impossible. Each cache is bounded; the map of
+// caches is as big as the set of species ever placed, which is authored.
+const poolCaches = new Map<string, PoolCache>();
+function poolCache(name: string, density: number, face: number): PoolCache {
+  const key = `${name}|${density}|${face}`;
+  let cache = poolCaches.get(key);
+  if (!cache) poolCaches.set(key, (cache = new PoolCache()));
+  return cache;
+}
+
 /**
  * Ground slope from provider finite differences — same approach <Terrain> uses
  * for normals, at a fixed epsilon so it does not change with chunk resolution.
@@ -131,9 +143,16 @@ export function placeSpecies(
   // Stream A seeds only the sampler; per-point attributes come off an
   // index-keyed stream B below, so neither the pool size nor the tier can shift
   // a surviving plant. Tier truncates the same ordered candidate list, so tier N
-  // stays a strict prefix-subset of tier 0.
-  const streamA = mulberry32(cellSeed);
-  const pool = shuffled(poissonUnitSquare(streamA, poissonRadius(attempts)), streamA);
+  // stays a strict prefix-subset of tier 0. The pool is tiled: lower-phase
+  // neighbours' pools obstruct this cell near the shared border, so the
+  // min-distance holds ACROSS chunk seams too (poisson-tiling.ts).
+  const pool = tiledPool(
+    poolCache(species.name, attempts, 0),
+    (x, z) => mix32(mix32(x, z), speciesSalt(species.name)),
+    poissonRadius(attempts),
+    cx,
+    cz,
+  );
   const tries = Math.min(attempts, pool.length);
   for (let i = 0; i < tries && out.length < keep; i++) {
     const [u, v] = pool[i];
@@ -721,10 +740,17 @@ export function placeSphereCell(
     // model as the flat path. Stream A seeds the sampler; per-point attributes
     // come off an index-keyed stream B, so the pool size and tier shift nothing.
     // Discipline 2 holds: tier N is the first survivors of the same ordered list.
-    // Min-distance is guaranteed in (u,v) space; the cube→sphere map distorts it
-    // up to ~2x toward a face corner (world-space seam handling is M1-06b).
-    const streamA = mulberry32(cellSeed);
-    const pool = shuffled(poissonUnitSquare(streamA, poissonRadius(attempts)), streamA);
+    // Min-distance is guaranteed in (u,v) space, across cell seams WITHIN a face
+    // (the pool is tiled by poisson-tiling.ts); the cube→sphere map distorts it
+    // up to ~2x toward a face corner, and the twelve cube-edge seams are not
+    // tiled — a cross-face ghost would need a frame map on the accept path.
+    const pool = tiledPool(
+      poolCache(species.name, attempts, cell.face),
+      (ci, cj) => mix32(mix32(mix32(cell.face, ci), cj), speciesSalt(species.name)),
+      poissonRadius(attempts),
+      cell.ci,
+      cell.cj,
+    );
     const tries = Math.min(attempts, pool.length);
     for (let i = 0; i < tries && matrices.length < keep; i++) {
       const [u01, v01] = pool[i];
