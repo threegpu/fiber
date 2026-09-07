@@ -8,6 +8,10 @@ import {
   plantSegments,
   allometricPlant,
   placeSpecies,
+  plantFrames,
+  branchingPlant,
+  simpleTree,
+  crossQuads,
   placeSphereCell,
   type LeafPreset,
   type ScatterSpecies,
@@ -383,5 +387,130 @@ describe("pool cache isolation between the flat and sphere paths (M1-06b)", () =
     warm.placeSphereCell(cell, provider, 1, () => [species]);
     const actual = warm.placeSpecies(species, flat, 5, 5, 64, 0).map((m) => m.elements.join(","));
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("plantFrames — rotation-minimizing frames by parallel transport (M1-07)", () => {
+  const options = { seed: 11, levels: 4, splits: 3, crook: 0.5, spread: 45 };
+
+  it("is orthonormal per segment, roots on world X, and accumulates arc length", () => {
+    const skeleton = plantSegments(options);
+    const frames = plantFrames(skeleton);
+    expect(frames.length).toBe(skeleton.segments.length);
+    for (const segment of skeleton.segments) {
+      const { normal, binormal, arcStart } = frames[segment.index];
+      expect(normal.length()).toBeCloseTo(1, 9);
+      expect(binormal.length()).toBeCloseTo(1, 9);
+      expect(Math.abs(normal.dot(segment.dir))).toBeLessThan(1e-9);
+      expect(binormal.distanceTo(new THREE.Vector3().crossVectors(segment.dir, normal))).toBeLessThan(1e-9);
+      if (segment.parentIndex < 0) {
+        expect(arcStart).toBe(0);
+        expect(normal.x).toBeCloseTo(1, 9);
+      } else {
+        const parent = skeleton.segments[segment.parentIndex];
+        expect(arcStart).toBeCloseTo(frames[parent.index].arcStart + parent.length, 9);
+      }
+    }
+  });
+
+  it("transports without twist: the normal's component along the rotation axis is preserved", () => {
+    const skeleton = plantSegments(options);
+    const frames = plantFrames(skeleton);
+    let checked = 0;
+    for (const child of skeleton.segments) {
+      if (child.parentIndex < 0) continue;
+      const parent = skeleton.segments[child.parentIndex];
+      const axis = new THREE.Vector3().crossVectors(parent.dir, child.dir);
+      if (axis.length() < 1e-6) continue; // straight continuation, tested below
+      axis.normalize();
+      const n0 = frames[parent.index].normal;
+      const n1 = frames[child.index].normal;
+      expect(n1.dot(axis)).toBeCloseTo(n0.dot(axis), 6);
+      expect(n1.dot(n0)).toBeGreaterThan(0); // continuity: never flips across a fork
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+
+  it("a straight child keeps its parent's frame exactly", () => {
+    const skeleton = plantSegments({ seed: 1, levels: 2, splits: 1, spread: 0, crook: 0 });
+    const frames = plantFrames(skeleton);
+    expect(skeleton.segments.length).toBe(3);
+    for (let i = 1; i < 3; i++) {
+      expect(frames[i].normal.distanceTo(frames[0].normal)).toBeLessThan(1e-9);
+      expect(frames[i].binormal.distanceTo(frames[0].binormal)).toBeLessThan(1e-9);
+    }
+  });
+});
+
+describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents (M1-07)", () => {
+  const options = { seed: 7, levels: 3, splits: 3, crook: 0.4 };
+  const RING = 6; // BRANCH_SIDES + 1
+
+  it("carries a unit vec4 tangent perpendicular to the normal on every vertex, leaves included", () => {
+    const geometry = branchingPlant(options);
+    const position = geometry.attributes.position;
+    const normal = geometry.attributes.normal;
+    const tangent = geometry.attributes.tangent;
+    expect(tangent).toBeDefined();
+    expect(tangent.itemSize).toBe(4);
+    expect(tangent.count).toBe(position.count);
+    for (let i = 0; i < position.count; i++) {
+      const tx = tangent.getX(i), ty = tangent.getY(i), tz = tangent.getZ(i);
+      expect(Math.hypot(tx, ty, tz)).toBeCloseTo(1, 5);
+      expect(tangent.getW(i)).toBe(1);
+      expect(Math.abs(tx * normal.getX(i) + ty * normal.getY(i) + tz * normal.getZ(i))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("v is arc length from the root and continuous across forks; u wraps 0..1 with the seam doubled", () => {
+    const skeleton = plantSegments({ ...options, leafSize: 0 });
+    const geometry = branchingPlant({ ...options, leafSize: 0 });
+    const uv = geometry.attributes.uv;
+    expect(geometry.attributes.position.count).toBe(skeleton.segments.length * RING * 2);
+    const frames = plantFrames(skeleton);
+    for (const segment of skeleton.segments) {
+      const base = segment.index * RING * 2;
+      const tip = base + RING;
+      expect(uv.getY(tip) - uv.getY(base)).toBeCloseTo(segment.length, 5);
+      expect(uv.getY(base)).toBeCloseTo(frames[segment.index].arcStart, 5);
+      if (segment.parentIndex >= 0) {
+        const parentTip = segment.parentIndex * RING * 2 + RING;
+        expect(uv.getY(base)).toBeCloseTo(uv.getY(parentTip), 5);
+      }
+      for (let i = 0; i < RING; i++) {
+        expect(uv.getX(base + i)).toBeCloseTo(i / (RING - 1), 6); // Float32 attribute
+        expect(uv.getX(tip + i)).toBeCloseTo(i / (RING - 1), 6);
+      }
+    }
+  });
+
+  it("winds every bark triangle outward and keeps the 16-bit index ceiling", () => {
+    const geometry = branchingPlant({ ...options, levels: 4 });
+    const position = geometry.attributes.position;
+    const normal = geometry.attributes.normal;
+    const index = geometry.index!;
+    const bark = geometry.groups[0];
+    expect(bark.materialIndex).toBe(0);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const n = new THREE.Vector3(), face = new THREE.Vector3();
+    for (let k = bark.start; k < bark.start + bark.count; k += 3) {
+      const ia = index.getX(k), ib = index.getX(k + 1), ic = index.getX(k + 2);
+      a.fromBufferAttribute(position, ia);
+      b.fromBufferAttribute(position, ib);
+      c.fromBufferAttribute(position, ic);
+      face.crossVectors(b.sub(a), c.sub(a));
+      n.fromBufferAttribute(normal, ia);
+      expect(face.dot(n)).toBeGreaterThan(0);
+    }
+    let max = 0;
+    for (let k = 0; k < index.count; k++) max = Math.max(max, index.getX(k));
+    expect(max).toBeLessThan(65536);
+    expect(max).toBe(position.count - 1);
+  });
+
+  it("simpleTree and crossQuads gain no tangent attribute", () => {
+    expect(simpleTree().attributes.tangent).toBeUndefined();
+    expect(crossQuads(1, 1, 3).attributes.tangent).toBeUndefined();
   });
 });

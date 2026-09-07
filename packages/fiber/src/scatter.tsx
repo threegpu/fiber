@@ -1100,6 +1100,11 @@ function mergeGeometries(
   const uv = new Float32Array(vertexCount * 2);
   const hasFlex = parts.every((g) => g.attributes.aFlex);
   const flex = hasFlex ? new Float32Array(vertexCount) : null;
+  // A tangent on ANY part means a tangent on every vertex: an attribute is
+  // whole-geometry, and a part without one (a leaf card) gets a unit vector
+  // perpendicular to its normal so a tangent-reading shader stays finite.
+  const hasTangent = parts.some((g) => g.attributes.tangent);
+  const tangent = hasTangent ? new Float32Array(vertexCount * 4) : null;
   const index = new Uint16Array(indexCount);
 
   const out = new THREE.BufferGeometry();
@@ -1116,6 +1121,33 @@ function mergeGeometries(
     normal.set(n, vo * 3);
     uv.set(t, vo * 2);
     if (flex) flex.set(g.attributes.aFlex.array as ArrayLike<number>, vo);
+    if (tangent) {
+      if (g.attributes.tangent) {
+        tangent.set(g.attributes.tangent.array as ArrayLike<number>, vo * 4);
+      } else {
+        for (let k = 0; k < count; k++) {
+          const nx = n[k * 3];
+          const ny = n[k * 3 + 1];
+          const nz = n[k * 3 + 2];
+          // Reference axis off the normal, projected onto its plane.
+          const ry = Math.abs(ny) < 0.9 ? 1 : 0;
+          const rx = 1 - ry;
+          const dot = rx * nx + ry * ny;
+          let tx = rx - nx * dot;
+          let ty = ry - ny * dot;
+          let tz = -nz * dot;
+          const inv = 1 / Math.sqrt(tx * tx + ty * ty + tz * tz);
+          tx *= inv;
+          ty *= inv;
+          tz *= inv;
+          const o = (vo + k) * 4;
+          tangent[o] = tx;
+          tangent[o + 1] = ty;
+          tangent[o + 2] = tz;
+          tangent[o + 3] = 1;
+        }
+      }
+    }
     const gi = g.index!;
     for (let k = 0; k < gi.count; k++) index[io + k] = gi.getX(k) + vo;
     if (materialIndices) {
@@ -1135,6 +1167,7 @@ function mergeGeometries(
   out.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
   out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   if (flex) out.setAttribute("aFlex", new THREE.BufferAttribute(flex, 1));
+  if (tangent) out.setAttribute("tangent", new THREE.BufferAttribute(tangent, 4));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.computeBoundingSphere();
   return out;
@@ -1468,13 +1501,157 @@ export function plantSegments({
   return { segments, tips, taper, totalHeight, leafCard };
 }
 
+/** The frame a branch tube is built in. See `plantFrames`. */
+export interface BranchFrame {
+  /** Unit vector perpendicular to the segment; the tube's U seam (u = 0) sits here. */
+  normal: THREE.Vector3;
+  /** `dir × normal`, completing the right-handed frame. */
+  binormal: THREE.Vector3;
+  /** Arc length from the root to this segment's base, metres. */
+  arcStart: number;
+}
+
+/**
+ * A ROTATION-MINIMIZING FRAME along every limb, by parallel transport.
+ *
+ * A tube needs a bearing for its U seam. Taking it from the segment direction
+ * alone (the minimal rotation from world Y, which is what aiming a
+ * CylinderGeometry does) makes the seam swing to a new bearing at every fork,
+ * so any texture twists there. Transporting the PARENT's frame instead — rotate
+ * it by the minimal rotation from the parent direction to the child direction —
+ * keeps the component of the normal along the rotation axis unchanged, which is
+ * what "no twist" means for a polyline. The root takes world X.
+ *
+ * `arcStart` accumulates the same way, so V can be metres from the root.
+ * Segments are indexed breadth-first with every parent before its children, so
+ * one pass suffices.
+ */
+export function plantFrames(skeleton: PlantSkeleton): BranchFrame[] {
+  const { segments } = skeleton;
+  const frames: BranchFrame[] = new Array(segments.length);
+  const rotation = new THREE.Quaternion();
+  for (const segment of segments) {
+    const normal = new THREE.Vector3();
+    let arcStart = 0;
+    if (segment.parentIndex < 0) {
+      normal.set(Math.abs(segment.dir.x) > 0.9 ? 0 : 1, 0, Math.abs(segment.dir.x) > 0.9 ? 1 : 0);
+    } else {
+      const parent = segments[segment.parentIndex];
+      const parentFrame = frames[segment.parentIndex];
+      rotation.setFromUnitVectors(parent.dir, segment.dir);
+      normal.copy(parentFrame.normal).applyQuaternion(rotation);
+      arcStart = parentFrame.arcStart + parent.length;
+    }
+    // Re-project: a quaternion rotation of a unit vector drifts by an ulp or
+    // two per step, and a frame five levels deep should still be exact enough
+    // for the tangent test below to hold at 1e-6.
+    normal.addScaledVector(segment.dir, -normal.dot(segment.dir)).normalize();
+    const binormal = new THREE.Vector3().crossVectors(segment.dir, normal);
+    frames[segment.index] = { normal, binormal, arcStart };
+  }
+  return frames;
+}
+
+/**
+ * One open tapered tube for a segment, built directly in its frame: two rings
+ * of BRANCH_SIDES + 1 vertices (the seam vertex is doubled so U can wrap),
+ * u = angle fraction, v = arc length from the root in metres, normals tilted by
+ * the taper slope exactly as CylinderGeometry tilts them, and a vec4 tangent
+ * along +U (circumferential, w = +1 since N × T points along the branch). Same
+ * 12 vertices as the open CylinderGeometry it replaces, so the segment budget
+ * and the 16-bit index ceiling are untouched.
+ */
+function branchTube(segment: Segment, frame: BranchFrame, taper: number): THREE.BufferGeometry {
+  const sides = BRANCH_SIDES;
+  const ring = sides + 1;
+  const count = ring * 2;
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2);
+  const tangent = new Float32Array(count * 4);
+  const index = new Uint16Array(sides * 6);
+
+  const { normal: n, binormal: b } = frame;
+  const d = segment.dir;
+  const r0 = segment.radius;
+  const r1 = segment.radius * taper;
+  const slope = (r0 - r1) / segment.length;
+
+  for (let end = 0; end < 2; end++) {
+    const r = end === 0 ? r0 : r1;
+    const along = end === 0 ? 0 : segment.length;
+    const cx = segment.from.x + d.x * along;
+    const cy = segment.from.y + d.y * along;
+    const cz = segment.from.z + d.z * along;
+    const v = frame.arcStart + along;
+    for (let i = 0; i <= sides; i++) {
+      const theta = (i / sides) * Math.PI * 2;
+      const c = Math.cos(theta);
+      const s = Math.sin(theta);
+      const rx = n.x * c + b.x * s;
+      const ry = n.y * c + b.y * s;
+      const rz = n.z * c + b.z * s;
+      const k = end * ring + i;
+      position[k * 3] = cx + rx * r;
+      position[k * 3 + 1] = cy + ry * r;
+      position[k * 3 + 2] = cz + rz * r;
+      let nx = rx + d.x * slope;
+      let ny = ry + d.y * slope;
+      let nz = rz + d.z * slope;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      nx *= inv;
+      ny *= inv;
+      nz *= inv;
+      normal[k * 3] = nx;
+      normal[k * 3 + 1] = ny;
+      normal[k * 3 + 2] = nz;
+      tangent[k * 4] = -n.x * s + b.x * c;
+      tangent[k * 4 + 1] = -n.y * s + b.y * c;
+      tangent[k * 4 + 2] = -n.z * s + b.z * c;
+      tangent[k * 4 + 3] = 1;
+      uv[k * 2] = i / sides;
+      uv[k * 2 + 1] = v;
+    }
+  }
+  // Counter-clockwise seen from outside: (base_i, base_i+1, tip_i) has the
+  // geometric normal T × dir = radial.
+  for (let i = 0; i < sides; i++) {
+    const b0 = i;
+    const b1 = i + 1;
+    const t0 = ring + i;
+    const t1 = ring + i + 1;
+    index[i * 6] = b0;
+    index[i * 6 + 1] = b1;
+    index[i * 6 + 2] = t0;
+    index[i * 6 + 3] = b1;
+    index[i * 6 + 4] = t1;
+    index[i * 6 + 5] = t0;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geometry.setAttribute("tangent", new THREE.BufferAttribute(tangent, 4));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  return geometry;
+}
+
 /**
  * A PROCEDURAL PLANT — the branching skeleton from `plantSegments` turned into
  * one merged, wind-flexed geometry. See `plantSegments` for the growth and the
- * pipe-model fork radii, and `branchingPlant` overview above for the contract.
+ * pipe-model fork radii, `plantFrames` for the twist-free frame each tube is
+ * built in, and `branchingPlant` overview above for the contract.
+ *
+ * Bark UVs: u is the angle fraction around the branch, v is metres from the
+ * root along the limb — continuous across forks, and a texture tiles at the
+ * same scale on a long trunk and a short twig. A vec4 `tangent` attribute
+ * (along +u) is on every vertex, leaf cards included, for normal perturbation.
  */
 export function branchingPlant(options: BranchingPlantOptions = {}): THREE.BufferGeometry {
-  const { segments, tips, taper, totalHeight, leafCard } = plantSegments(options);
+  const skeleton = plantSegments(options);
+  const { segments, tips, taper, totalHeight, leafCard } = skeleton;
+  const frames = plantFrames(skeleton);
 
   const flexOfY = (y: number) => (y / totalHeight) ** 2;
   const parts: THREE.BufferGeometry[] = [];
@@ -1483,21 +1660,7 @@ export function branchingPlant(options: BranchingPlantOptions = {}): THREE.Buffe
   for (const segment of segments) {
     // Open-ended: caps are invisible inside a branching skeleton and cost a
     // fifth of every segment's vertices.
-    const branch = new THREE.CylinderGeometry(
-      segment.radius * taper,
-      segment.radius,
-      segment.length,
-      BRANCH_SIDES,
-      1,
-      true,
-    );
-    // CylinderGeometry is built Y-up around its own centre. Stand it on its
-    // base, aim it along the segment, then move it into place.
-    branch.translate(0, segment.length / 2, 0);
-    branch.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), segment.dir),
-    );
-    branch.translate(segment.from.x, segment.from.y, segment.from.z);
+    const branch = branchTube(segment, frames[segment.index], taper);
     bakeFlex(branch, flexOfY);
     parts.push(branch);
     groups.push(0);
