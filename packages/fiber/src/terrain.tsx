@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import type * as CANNON from "cannon-es";
 
 import { useChunkGrid, type ChunkDescriptor } from "./chunks";
+import { definePlugin, Plugin, useOptionalRegistry, type ChannelValue } from "./plugin";
 
 // Terrain system: a HeightProvider is the single source of truth, and both
 // the render mesh and the (optional) cannon-es Heightfield are built by
@@ -34,6 +35,60 @@ export const GROUND_GROUP = 2;
 // is their long-standing public home.
 export { NoiseProvider, quantileHeight, type HeightProvider } from "./noise";
 import { type HeightProvider } from "./noise";
+
+// ── Plugin channels: terrain publishes height + normal ──────────────────────
+// Terrain is the canonical `height` provider. Consumers (scatter placement,
+// water shore, grass later) read the capability by token instead of taking a
+// HeightProvider prop, so swapping terrain for planet re-wires them for free.
+// Registered only inside a <PluginScope> (useOptionalRegistry) — a standalone
+// <ChunkedTerrain> still renders, it just publishes no channel.
+
+/** TSL displacement is a later item; v1.0 consumers are all CPU. */
+export const TerrainPlugin = definePlugin({
+  name: "terrain",
+  provides: {
+    height: { cpu: "(x: number, z: number) => number", required: true },
+    normal: { cpu: "(x: number, z: number) => Vector3" },
+  },
+  renderPass: "opaque",
+});
+
+// Provider-derivative normal, central differences at the SAME fixed epsilon the
+// chunk mesh uses (buildTerrainChunkGeometry), so the channel normal is the mesh
+// normal — a consumer orienting to it sits flush on the ground, not on a subtly
+// different slope.
+export function terrainNormalAt(provider: HeightProvider, x: number, z: number): THREE.Vector3 {
+  const eps = 0.75;
+  const dhdx = (provider.heightAt(x + eps, z) - provider.heightAt(x - eps, z)) / (2 * eps);
+  const dhdz = (provider.heightAt(x, z + eps) - provider.heightAt(x, z - eps)) / (2 * eps);
+  const inv = 1 / Math.hypot(dhdx, 1, dhdz);
+  return new THREE.Vector3(-dhdx * inv, inv, -dhdz * inv);
+}
+
+/** The bound channel values for a provider. Pure and exported so the height ↔
+ *  provider agreement is checkable without a renderer. */
+export function terrainChannelValues(provider: HeightProvider): Record<string, ChannelValue> {
+  // Cast at this boundary: ChannelValue.cpu is (...args: unknown[]) => unknown,
+  // and a typed (x, z) => number is not assignable under strict variance. The
+  // functions stay typed; only the container is widened. Same friction Ocean's
+  // no-arg height() sidesteps.
+  return {
+    height: { cpu: (x: number, z: number) => provider.heightAt(x, z) },
+    normal: { cpu: (x: number, z: number) => terrainNormalAt(provider, x, z) },
+  } as Record<string, ChannelValue>;
+}
+
+/**
+ * Publishes terrain's height + normal channels when composed inside a
+ * <PluginScope>. Mount it beside any terrain mesh — <ChunkedTerrain> already
+ * does. Standalone (no scope) it renders nothing and registers nothing.
+ */
+export function TerrainHeightChannel({ provider }: { provider: HeightProvider }) {
+  const registry = useOptionalRegistry();
+  const values = useMemo(() => terrainChannelValues(provider), [provider]);
+  if (!registry) return null;
+  return <Plugin def={TerrainPlugin} values={values} />;
+}
 
 // ── <Terrain>: one chunk, render mesh + physics heightfield from the provider ──
 export interface TerrainProps {
@@ -395,6 +450,7 @@ export function ChunkedTerrain({
 
   return (
     <>
+      <TerrainHeightChannel provider={provider} />
       {chunks.map((descriptor) => (
         <TerrainChunk
           key={`${descriptor.key}:${descriptor.tier}`}
