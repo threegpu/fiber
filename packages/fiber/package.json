@@ -114,6 +114,7 @@
     "@callstack/react-native-draco": ">=0.3.0",
     "@react-three/fiber": ">=9.4.0",
     "cannon-es": ">=0.20.0",
+    "expo-asset": ">=9.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.81.0",
     "react-native-webgpu": ">=0.5.0",
@@ -172,11 +173,16 @@
     "cannon-es": {
       "optional": true
     },
+    "expo-asset": {
+      "optional": true
+    },
     "react-native-worklets": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@types/react": "19.2.18",
+    "expo-asset": "57.0.12",
     "react-native-worklets": "0.10.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
