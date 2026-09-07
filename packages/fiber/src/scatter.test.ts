@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import * as THREE from "three/webgpu";
 import {
   cellAt,
@@ -346,5 +346,42 @@ describe("placeSphereCell — seam-aware tiling within a face (M1-06b)", () => {
       }
       expect(minimum2, `block at (${oi},${oj})`).toBeGreaterThanOrEqual(min2);
     }
+  });
+});
+
+describe("pool cache isolation between the flat and sphere paths (M1-06b)", () => {
+  // The memo is module state. A fresh module is the only honest "cold" — and
+  // the bug this pins (one cache for flat chunk (x,z) AND sphere face-0 cell
+  // (x,z) of the same species) only shows when the other path ran first.
+  async function fresh() {
+    vi.resetModules();
+    return import("./scatter");
+  }
+  const provider = { radius: 1e6, heightAt: () => 0 };
+  const flat = { heightAt: () => 0 } as unknown as Parameters<typeof placeSpecies>[1];
+  const cell: SphereCell = { face: 0, ci: 5, cj: 5, ring: 0, tier: 0, key: "0:5:5" };
+  const shape = (batches: ReturnType<typeof placeSphereCell>) =>
+    batches.flatMap((b) => b.matrices.map((m) => m.elements.join(",")));
+
+  it("a sphere cell places the same plants whether or not the flat chunk with its coords ran first", async () => {
+    const cold = await fresh();
+    const species = makeSpecies("tree", 20);
+    const expected = shape(cold.placeSphereCell(cell, provider, 1, () => [species]));
+
+    const warm = await fresh();
+    warm.placeSpecies(species, flat, 5, 5, 64, 0);
+    const actual = shape(warm.placeSphereCell(cell, provider, 1, () => [species]));
+    expect(actual).toEqual(expected);
+  });
+
+  it("a flat chunk places the same plants whether or not the sphere cell with its coords ran first", async () => {
+    const cold = await fresh();
+    const species = makeSpecies("tree", 20);
+    const expected = cold.placeSpecies(species, flat, 5, 5, 64, 0).map((m) => m.elements.join(","));
+
+    const warm = await fresh();
+    warm.placeSphereCell(cell, provider, 1, () => [species]);
+    const actual = warm.placeSpecies(species, flat, 5, 5, 64, 0).map((m) => m.elements.join(","));
+    expect(actual).toEqual(expected);
   });
 });

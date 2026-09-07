@@ -85,12 +85,16 @@ function speciesSalt(name: string): number {
   return h >>> 0;
 }
 
-// One pool memo per (species name, density, face): exactly what a cell's pool
-// depends on, so a stale entry is impossible. Each cache is bounded; the map of
-// caches is as big as the set of species ever placed, which is authored.
+// One pool memo per (species name, density, domain): exactly what a cell's
+// pool depends on, so a stale entry is impossible. The domain is the seed
+// formula's namespace — "flat" for chunks, "face:N" for a cube face — because
+// flat chunk (x, z) and sphere cell (N, x, z) are different pools under the
+// same cell key, and sharing one map hands the second caller the first one's
+// points. Each cache is bounded; the map of caches is as big as the set of
+// species ever placed, which is authored.
 const poolCaches = new Map<string, PoolCache>();
-function poolCache(name: string, density: number, face: number): PoolCache {
-  const key = `${name}|${density}|${face}`;
+function poolCache(name: string, density: number, domain: string): PoolCache {
+  const key = `${name}|${density}|${domain}`;
   let cache = poolCaches.get(key);
   if (!cache) poolCaches.set(key, (cache = new PoolCache()));
   return cache;
@@ -147,7 +151,7 @@ export function placeSpecies(
   // neighbours' pools obstruct this cell near the shared border, so the
   // min-distance holds ACROSS chunk seams too (poisson-tiling.ts).
   const pool = tiledPool(
-    poolCache(species.name, attempts, 0),
+    poolCache(species.name, attempts, "flat"),
     (x, z) => mix32(mix32(x, z), speciesSalt(species.name)),
     poissonRadius(attempts),
     cx,
@@ -745,7 +749,7 @@ export function placeSphereCell(
     // up to ~2x toward a face corner, and the twelve cube-edge seams are not
     // tiled — a cross-face ghost would need a frame map on the accept path.
     const pool = tiledPool(
-      poolCache(species.name, attempts, cell.face),
+      poolCache(species.name, attempts, `face:${cell.face}`),
       (ci, cj) => mix32(mix32(mix32(cell.face, ci), cj), speciesSalt(species.name)),
       poissonRadius(attempts),
       cell.ci,
