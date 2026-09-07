@@ -10,6 +10,7 @@ import {
   placeSpecies,
   plantFrames,
   branchSides,
+  branchRings,
   branchingPlant,
   simpleTree,
   crossQuads,
@@ -394,16 +395,22 @@ describe("pool cache isolation between the flat and sphere paths (M1-06b)", () =
 describe("plantFrames — rotation-minimizing frames by parallel transport (M1-07)", () => {
   const options = { seed: 11, levels: 4, splits: 3, crook: 0.5, spread: 45 };
 
-  it("is orthonormal per segment, roots on world X, and accumulates arc length", () => {
+  it("is orthonormal per segment at both ends, roots on world X, and accumulates arc length", () => {
     const skeleton = plantSegments(options);
     const frames = plantFrames(skeleton);
     expect(frames.length).toBe(skeleton.segments.length);
     for (const segment of skeleton.segments) {
-      const { normal, binormal, arcStart } = frames[segment.index];
+      const { normal, binormal, arcStart, endNormal, endBinormal } = frames[segment.index];
       expect(normal.length()).toBeCloseTo(1, 9);
       expect(binormal.length()).toBeCloseTo(1, 9);
       expect(Math.abs(normal.dot(segment.dir))).toBeLessThan(1e-9);
       expect(binormal.distanceTo(new THREE.Vector3().crossVectors(segment.dir, normal))).toBeLessThan(1e-9);
+      expect(endNormal.length()).toBeCloseTo(1, 9);
+      expect(Math.abs(endNormal.dot(segment.endDir))).toBeLessThan(1e-9);
+      expect(endBinormal.distanceTo(new THREE.Vector3().crossVectors(segment.endDir, endNormal))).toBeLessThan(1e-9);
+      // Along the arc the frame turns about the bend axis and never about the
+      // tangent: its component along the bend axis is preserved.
+      expect(endNormal.dot(segment.turnAxis)).toBeCloseTo(normal.dot(segment.turnAxis), 6);
       if (segment.parentIndex < 0) {
         expect(arcStart).toBe(0);
         expect(normal.x).toBeCloseTo(1, 9);
@@ -414,17 +421,17 @@ describe("plantFrames — rotation-minimizing frames by parallel transport (M1-0
     }
   });
 
-  it("transports without twist: the normal's component along the rotation axis is preserved", () => {
+  it("transports without twist across a fork: the normal's component along the rotation axis is preserved", () => {
     const skeleton = plantSegments(options);
     const frames = plantFrames(skeleton);
     let checked = 0;
     for (const child of skeleton.segments) {
       if (child.parentIndex < 0) continue;
       const parent = skeleton.segments[child.parentIndex];
-      const axis = new THREE.Vector3().crossVectors(parent.dir, child.dir);
+      const axis = new THREE.Vector3().crossVectors(parent.endDir, child.dir);
       if (axis.length() < 1e-6) continue; // straight continuation, tested below
       axis.normalize();
-      const n0 = frames[parent.index].normal;
+      const n0 = frames[parent.index].endNormal;
       const n1 = frames[child.index].normal;
       expect(n1.dot(axis)).toBeCloseTo(n0.dot(axis), 6);
       expect(n1.dot(n0)).toBeGreaterThan(0); // continuity: never flips across a fork
@@ -434,13 +441,65 @@ describe("plantFrames — rotation-minimizing frames by parallel transport (M1-0
   });
 
   it("a straight child keeps its parent's frame exactly", () => {
-    const skeleton = plantSegments({ seed: 1, levels: 2, splits: 1, spread: 0, crook: 0 });
+    const skeleton = plantSegments({ seed: 1, levels: 2, splits: 1, spread: 0, crook: 0, curvature: 0 });
     const frames = plantFrames(skeleton);
     expect(skeleton.segments.length).toBe(3);
     for (let i = 1; i < 3; i++) {
       expect(frames[i].normal.distanceTo(frames[0].normal)).toBeLessThan(1e-9);
       expect(frames[i].binormal.distanceTo(frames[0].binormal)).toBeLessThan(1e-9);
+      expect(frames[i].endNormal.distanceTo(frames[0].normal)).toBeLessThan(1e-9);
     }
+  });
+});
+
+describe("plantSegments — curved branches (M1-10)", () => {
+  it("curvature 0 is the straight rod: end == from + dir·length, endDir == dir", () => {
+    const skeleton = plantSegments({ seed: 4, levels: 3, splits: 3, curvature: 0 });
+    for (const segment of skeleton.segments) {
+      expect(segment.turn).toBe(0);
+      const straight = segment.from.clone().addScaledVector(segment.dir, segment.length);
+      expect(segment.end.distanceTo(straight)).toBeLessThan(1e-9);
+      expect(segment.endDir.distanceTo(segment.dir)).toBeLessThan(1e-9);
+    }
+  });
+
+  it("curvature bends without reshuffling the fork structure", () => {
+    const straight = plantSegments({ seed: 4, levels: 3, splits: 3, curvature: 0 });
+    const curved = plantSegments({ seed: 4, levels: 3, splits: 3, curvature: 1 });
+    expect(curved.segments.length).toBe(straight.segments.length);
+    let bent = 0;
+    for (let i = 0; i < curved.segments.length; i++) {
+      const a = straight.segments[i];
+      const b = curved.segments[i];
+      expect(b.radius).toBeCloseTo(a.radius, 12);
+      expect(b.length).toBeCloseTo(a.length, 12);
+      expect(b.depth).toBe(a.depth);
+      expect(b.parentIndex).toBe(a.parentIndex);
+      expect(b.turn).toBeGreaterThan(0);
+      expect(Math.abs(b.turnAxis.dot(b.dir))).toBeLessThan(1e-9);
+      expect(b.turnAxis.length()).toBeCloseTo(1, 9);
+      // The arc really turns: the end direction leaves the start direction by `turn`.
+      expect(Math.acos(Math.min(1, b.endDir.dot(b.dir)))).toBeCloseTo(b.turn, 6);
+      if (b.parentIndex >= 0) {
+        expect(b.from.distanceTo(curved.segments[b.parentIndex].end)).toBeLessThan(1e-9);
+      }
+      bent++;
+    }
+    expect(bent).toBeGreaterThan(10);
+    // The trunk bends a third as hard as a twig.
+    const trunk = curved.segments[0];
+    const twig = curved.segments[curved.segments.length - 1];
+    expect(trunk.turn).toBeLessThan(0.6 * 0.35 + 1e-9);
+    expect(twig.turn).toBeLessThanOrEqual(0.6 + 1e-9);
+  });
+
+  it("nine seeds give nine different trunks", () => {
+    const ends = new Set<string>();
+    for (let seed = 0; seed < 9; seed++) {
+      const { segments } = plantSegments({ seed, levels: 1 });
+      ends.add(segments[0].end.toArray().map((v) => v.toFixed(6)).join(","));
+    }
+    expect(ends.size).toBe(9);
   });
 });
 
@@ -450,15 +509,18 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
    *  three rings of sides+1 plus one cap vertex, sides by depth). */
   function layout(skeleton: ReturnType<typeof plantSegments>) {
     const offsets: number[] = [];
-    const rings: number[] = [];
+    const rings: number[] = []; // vertices per ring
+    const counts: number[] = []; // rings per segment
     let at = 0;
     for (const segment of skeleton.segments) {
       const ring = branchSides(segment.depth) + 1;
+      const count = branchRings(segment.depth);
       offsets.push(at);
       rings.push(ring);
-      at += ring * 3 + 1;
+      counts.push(count);
+      at += ring * count + 1;
     }
-    return { offsets, rings, total: at };
+    return { offsets, rings, counts, total: at };
   }
 
   it("carries a unit vec4 tangent perpendicular to the normal on every vertex, leaves included", () => {
@@ -481,30 +543,62 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
     const skeleton = plantSegments({ ...options, leafSize: 0 });
     const geometry = branchingPlant({ ...options, leafSize: 0 });
     const uv = geometry.attributes.uv;
-    const { offsets, rings, total } = layout(skeleton);
+    const { offsets, rings, counts, total } = layout(skeleton);
     expect(geometry.attributes.position.count).toBe(total);
     const frames = plantFrames(skeleton);
     for (const segment of skeleton.segments) {
       const ring = rings[segment.index];
+      const count = counts[segment.index];
       const base = offsets[segment.index];
-      const collar = base + ring;
-      const tip = base + ring * 2;
+      const tip = base + ring * (count - 1);
       const parent = segment.parentIndex >= 0 ? skeleton.segments[segment.parentIndex] : null;
       const sink = parent ? parent.radius * skeleton.taper : 0;
       expect(uv.getY(base)).toBeCloseTo(frames[segment.index].arcStart - sink, 5);
       expect(uv.getY(tip) - uv.getY(base)).toBeCloseTo(segment.length + sink, 5);
-      expect(uv.getY(collar)).toBeGreaterThan(uv.getY(base));
-      expect(uv.getY(tip)).toBeGreaterThan(uv.getY(collar));
+      for (let r = 1; r < count; r++) {
+        expect(uv.getY(base + ring * r)).toBeGreaterThan(uv.getY(base + ring * (r - 1)));
+      }
       if (parent) {
-        const parentTip = offsets[parent.index] + rings[parent.index] * 2;
+        const parentTip = offsets[parent.index] + rings[parent.index] * (counts[parent.index] - 1);
         expect(uv.getY(base) + sink).toBeCloseTo(uv.getY(parentTip), 5);
       }
       for (let i = 0; i < ring; i++) {
-        for (const at of [base, collar, tip]) {
-          expect(uv.getX(at + i)).toBeCloseTo(i / (ring - 1), 6); // Float32 attribute
+        for (let r = 0; r < count; r++) {
+          expect(uv.getX(base + ring * r + i)).toBeCloseTo(i / (ring - 1), 6); // Float32 attribute
         }
       }
     }
+  });
+
+  it("samples the arc: ring centres chord the segment's length, and a twig is visibly curved (M1-10)", () => {
+    const skeleton = plantSegments({ ...options, leafSize: 0, curvature: 1 });
+    const geometry = branchingPlant({ ...options, leafSize: 0, curvature: 1 });
+    const position = geometry.attributes.position;
+    const { offsets, rings, counts } = layout(skeleton);
+    const p = new THREE.Vector3();
+    const centre = (at: number, ring: number) => {
+      const c = new THREE.Vector3();
+      for (let i = 0; i < ring - 1; i++) c.add(p.fromBufferAttribute(position, at + i));
+      return c.divideScalar(ring - 1);
+    };
+    const root = skeleton.segments[0];
+    const ring = rings[0];
+    const count = counts[0];
+    expect(count).toBe(5);
+    let chords = 0;
+    let previous = centre(offsets[0], ring);
+    for (let r = 1; r < count; r++) {
+      const next = centre(offsets[0] + ring * r, ring);
+      chords += next.distanceTo(previous);
+      previous = next;
+    }
+    // Chords of an arc: never longer than it, and within half a percent at this bend.
+    expect(chords).toBeLessThanOrEqual(root.length + 1e-6);
+    expect(chords).toBeGreaterThan(root.length * 0.995);
+    expect(previous.distanceTo(root.end)).toBeLessThan(1e-5);
+    // A whole tree at curvature 1 is not a tree of straight rods.
+    const straight = root.from.clone().addScaledVector(root.dir, root.length);
+    expect(root.end.distanceTo(straight)).toBeGreaterThan(0.01);
   });
 
   it("buries a child's base inside its parent, flares through a collar, and caps every tip (M1-09)", () => {
@@ -512,7 +606,7 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
     const geometry = branchingPlant({ ...options, leafSize: 0 });
     const position = geometry.attributes.position;
     const normal = geometry.attributes.normal;
-    const { offsets, rings } = layout(skeleton);
+    const { offsets, rings, counts } = layout(skeleton);
     const p = new THREE.Vector3();
     const centre = new THREE.Vector3();
     const toBase = new THREE.Vector3();
@@ -526,17 +620,19 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
     let children = 0;
     for (const segment of skeleton.segments) {
       const ring = rings[segment.index];
+      const count = counts[segment.index];
       const base = offsets[segment.index];
-      const tipAt = base + ring * 2;
-      const cap = base + ring * 3;
+      const tipAt = base + ring * (count - 1);
+      const cap = base + ring * count;
       const tipRadius = segment.radius * skeleton.taper;
-      const tipCentre = segment.from.clone().addScaledVector(segment.dir, segment.length);
-      // The cap is domed past the tip along the axis; its normal is the axis.
+      const tipCentre = segment.end;
+      // The cap is domed past the arc's end along its end tangent, which is
+      // also its normal.
       const capCentre = p.fromBufferAttribute(position, cap).clone();
       const rise = capCentre.clone().sub(tipCentre);
       expect(rise.length()).toBeGreaterThan(0);
-      expect(rise.normalize().distanceTo(segment.dir)).toBeLessThan(1e-4);
-      expect(p.fromBufferAttribute(normal, cap).distanceTo(segment.dir)).toBeLessThan(1e-5);
+      expect(rise.normalize().distanceTo(segment.endDir)).toBeLessThan(1e-4);
+      expect(p.fromBufferAttribute(normal, cap).distanceTo(segment.endDir)).toBeLessThan(1e-5);
       expect(ringCentre(tipAt, ring).distanceTo(tipCentre)).toBeLessThan(1e-5);
       expect(ringRadius(tipAt, ring, tipCentre)).toBeCloseTo(tipRadius, 5);
       if (segment.parentIndex < 0) continue;
@@ -547,15 +643,18 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
       expect(baseRadius).toBeLessThan(parentTip);
       expect(baseRadius).toBeGreaterThan(segment.radius * 0.9); // still a flare, not a pin
       // Inside the parent's wood: EVERY base-ring vertex is within the parent's
-      // radius of its axis and below its tip.
+      // radius of its end tangent line and below its end. (The parent is an
+      // arc; this close to its end the tangent line is its axis to well under
+      // a thousandth of a radius.)
       for (let i = 0; i < ring; i++) {
-        toBase.subVectors(p.fromBufferAttribute(position, base + i), parent.from);
-        const along = toBase.dot(parent.dir);
-        expect(along).toBeGreaterThan(0);
-        expect(along).toBeLessThan(parent.length);
-        const parentRadiusThere = parent.radius + (parentTip - parent.radius) * (along / parent.length);
-        const offAxis = toBase.addScaledVector(parent.dir, -along).length();
-        expect(offAxis).toBeLessThan(parentRadiusThere + 1e-6);
+        toBase.subVectors(p.fromBufferAttribute(position, base + i), parent.end);
+        const along = toBase.dot(parent.endDir); // negative: below the end
+        expect(along).toBeLessThan(0);
+        expect(along).toBeGreaterThan(-parent.length);
+        const depthBelow = -along;
+        const parentRadiusThere = parentTip + (parent.radius - parentTip) * (depthBelow / parent.length);
+        const offAxis = toBase.addScaledVector(parent.endDir, -along).length();
+        expect(offAxis).toBeLessThan(parentRadiusThere + 1e-3 * parent.radius);
       }
       children++;
     }

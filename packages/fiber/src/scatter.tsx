@@ -1258,6 +1258,12 @@ export interface BranchingPlantOptions {
    *  every plant of a given (levels, splits) is the same regular fan, whatever
    *  the seed — which is the vacuous case, and the gate asserts against it. */
   crook?: number;
+  /** How much each branch CURVES along its own length, 0..1. Every segment is
+   *  a planar arc with a seeded bend direction and magnitude; twigs bend up to
+   *  about 35° at 1, the trunk a third of that. 0 is straight rods. The
+   *  curvature draws come from their own rng stream, so changing this never
+   *  reshuffles a plant's fork structure. */
+  curvature?: number;
 }
 
 // ALLOMETRY — one growth driver shapes the whole plant by power laws, so a big
@@ -1326,7 +1332,9 @@ const BRANCH_SIDES = 5;
 
 interface Segment {
   from: THREE.Vector3;
+  /** Growth direction at the base. */
   dir: THREE.Vector3;
+  /** Arc length of the segment. */
   length: number;
   /** Base (thick) radius of this branch; the tip is `radius * taper`. */
   radius: number;
@@ -1335,6 +1343,53 @@ interface Segment {
   index: number;
   /** Index of the parent branch this one forks off, or -1 for the root. */
   parentIndex: number;
+  /** The segment is a planar arc turning by `turn` radians about `turnAxis`
+   *  (unit, perpendicular to `dir`). 0 is a straight rod. */
+  turn: number;
+  turnAxis: THREE.Vector3;
+  /** Where the arc ends and which way it points there — the base and reference
+   *  direction of the children. */
+  end: THREE.Vector3;
+  endDir: THREE.Vector3;
+}
+
+/** Most a twig turns over its length at `curvature` 1, radians. */
+const MAX_TURN = 0.6;
+/** The trunk's share of that: a trunk is a column, a twig is a whip. */
+const TRUNK_TURN = 0.35;
+
+/** Two unit vectors perpendicular to `dir` and to each other. The reference is
+ *  only a reference; when `dir` is already vertical, X supplies a substitute. */
+function perpendicularPair(dir: THREE.Vector3): [THREE.Vector3, THREE.Vector3] {
+  const reference = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const side = new THREE.Vector3().crossVectors(dir, reference).normalize();
+  const other = new THREE.Vector3().crossVectors(dir, side).normalize();
+  return [side, other];
+}
+
+/** The point and tangent `s` metres along a segment's arc. Closed form for a
+ *  planar arc of radius length/turn; the straight segment is its limit. */
+function alongArc(segment: Segment, s: number, point: THREE.Vector3, tangent: THREE.Vector3): void {
+  const { from, dir, length, turn, turnAxis } = segment;
+  if (turn < 1e-6) {
+    point.copy(from).addScaledVector(dir, s);
+    tangent.copy(dir);
+    return;
+  }
+  const theta = (turn * s) / length;
+  const radius = length / turn;
+  // The bend direction: turning `dir` about the axis swings it toward this.
+  const bx = turnAxis.y * dir.z - turnAxis.z * dir.y;
+  const by = turnAxis.z * dir.x - turnAxis.x * dir.z;
+  const bz = turnAxis.x * dir.y - turnAxis.y * dir.x;
+  const sin = Math.sin(theta);
+  const cos = Math.cos(theta);
+  point.set(
+    from.x + dir.x * radius * sin + bx * radius * (1 - cos),
+    from.y + dir.y * radius * sin + by * radius * (1 - cos),
+    from.z + dir.z * radius * sin + bz * radius * (1 - cos),
+  );
+  tangent.set(dir.x * cos + bx * sin, dir.y * cos + by * sin, dir.z * cos + bz * sin).normalize();
 }
 
 /** The grown skeleton, before it becomes geometry. Pure and testable. */
@@ -1396,6 +1451,7 @@ export function plantSegments({
   trunkRadius = 0.18,
   leafSize = 0.9,
   crook = 0.35,
+  curvature = 0.5,
 }: BranchingPlantOptions = {}): PlantSkeleton {
   // EVERY PARAMETER THROUGH ONE DOOR, and NaN is why. `Math.round(NaN)` is NaN,
   // `Math.min(5, NaN)` is NaN, and `depth >= NaN` is false forever — so a single
@@ -1416,9 +1472,26 @@ export function plantSegments({
     value < low ? low : value > high ? high : value;
 
   const rng = mulberry32(mix32(number(seed, 0), 0x5bf03635));
+  // ITS OWN STREAM, drawn once per segment in index order: the fork draws above
+  // stay exactly where they were, so turning curvature up or down bends the
+  // plant you have rather than growing a different one.
+  const curve = mulberry32(mix32(number(seed, 0), 0x0c3a7e5d));
+  const bendAmount = clamp(number(curvature, 0.5), 0, 1);
+  const bend = (segment: Segment): void => {
+    const bearing = curve() * Math.PI * 2;
+    const share = 0.4 + 0.6 * curve();
+    const [side, other] = perpendicularPair(segment.dir);
+    segment.turnAxis
+      .copy(side)
+      .multiplyScalar(Math.cos(bearing))
+      .addScaledVector(other, Math.sin(bearing))
+      .normalize();
+    segment.turn = bendAmount * MAX_TURN * (segment.depth === 0 ? TRUNK_TURN : 1) * share;
+    alongArc(segment, segment.length, segment.end, segment.endDir);
+  };
   const levelCount = clamp(Math.round(number(levels, 3)), 0, 5);
   const splitCount = clamp(Math.round(number(splits, 3)), 1, 5);
-  const bend = clamp(number(crook, 0.35), 0, 1);
+  const crookAmount = clamp(number(crook, 0.35), 0, 1);
   // Below 0.05 a generation is a nub; at or above 1 a plant grows outward
   // forever and the series stops converging.
   const taper = clamp(number(falloff, 0.7), 0.05, 0.95);
@@ -1441,7 +1514,7 @@ export function plantSegments({
   // LEVEL BY LEVEL. The queue holds the current generation; each pass grows the
   // next one whole, or not at all. See MAX_PLANT_SEGMENTS: depth-first spends
   // the budget down one limb and returns a one-armed tree.
-  let frontier: Segment[] = [{
+  const root: Segment = {
     from: new THREE.Vector3(0, 0, 0),
     dir: new THREE.Vector3(0, 1, 0),
     length: rootLength,
@@ -1449,8 +1522,14 @@ export function plantSegments({
     depth: 0,
     index: 0,
     parentIndex: -1,
-  }];
-  segments.push(frontier[0]);
+    turn: 0,
+    turnAxis: new THREE.Vector3(1, 0, 0),
+    end: new THREE.Vector3(),
+    endDir: new THREE.Vector3(),
+  };
+  bend(root);
+  let frontier: Segment[] = [root];
+  segments.push(root);
 
   for (let depth = 0; depth < levelCount && frontier.length > 0; depth++) {
     const next: Segment[] = [];
@@ -1458,29 +1537,24 @@ export function plantSegments({
     // back in the business of deciding which limbs a plant keeps.
     if (segments.length + frontier.length * splitCount > MAX_PLANT_SEGMENTS) break;
     for (const parent of frontier) {
-      const to = parent.from.clone().addScaledVector(parent.dir, parent.length);
-      // An orthonormal frame around the parent direction, so a child can lean
-      // off it in any bearing. The reference is only a reference; when the
-      // parent is already vertical, X supplies a valid substitute.
-      const reference = Math.abs(parent.dir.y) > 0.9
-        ? new THREE.Vector3(1, 0, 0)
-        : new THREE.Vector3(0, 1, 0);
-      const side = new THREE.Vector3().crossVectors(parent.dir, reference).normalize();
-      const other = new THREE.Vector3().crossVectors(parent.dir, side).normalize();
+      // Children grow from where the parent's ARC ends, fanned around the
+      // direction it points there — an orthonormal frame around that direction
+      // lets a child lean off it in any bearing.
+      const [side, other] = perpendicularPair(parent.endDir);
       for (let i = 0; i < splitCount; i++) {
         // Children fan evenly around the parent, then the seed bends each one
         // off that ideal. `crook` 0 leaves the fan perfectly regular.
-        const bearing = (i / splitCount) * Math.PI * 2 + (rng() - 0.5) * bend * Math.PI;
-        const lean = ((spreadDegrees * Math.PI) / 180) * (1 + (rng() - 0.5) * bend);
-        const childDir = parent.dir
+        const bearing = (i / splitCount) * Math.PI * 2 + (rng() - 0.5) * crookAmount * Math.PI;
+        const lean = ((spreadDegrees * Math.PI) / 180) * (1 + (rng() - 0.5) * crookAmount);
+        const childDir = parent.endDir
           .clone()
           .multiplyScalar(Math.cos(lean))
           .addScaledVector(side, Math.sin(lean) * Math.cos(bearing))
           .addScaledVector(other, Math.sin(lean) * Math.sin(bearing))
           .normalize();
-        const jitter = 1 + (rng() - 0.5) * bend * 0.6;
+        const jitter = 1 + (rng() - 0.5) * crookAmount * 0.6;
         const child: Segment = {
-          from: to.clone(),
+          from: parent.end.clone(),
           dir: childDir,
           length: parent.length * taper * jitter,
           // Pipe model: the parent's tip cross-section (radius·taper)² is split
@@ -1489,7 +1563,12 @@ export function plantSegments({
           depth: depth + 1,
           index: segments.length,
           parentIndex: parent.index,
+          turn: 0,
+          turnAxis: new THREE.Vector3(1, 0, 0),
+          end: new THREE.Vector3(),
+          endDir: new THREE.Vector3(),
         };
+        bend(child);
         segments.push(child);
         next.push(child);
       }
@@ -1510,6 +1589,10 @@ export interface BranchFrame {
   binormal: THREE.Vector3;
   /** Arc length from the root to this segment's base, metres. */
   arcStart: number;
+  /** The same frame carried along the arc to its end (perpendicular to
+   *  `endDir`); the children transport from this one. */
+  endNormal: THREE.Vector3;
+  endBinormal: THREE.Vector3;
 }
 
 /**
@@ -1539,8 +1622,8 @@ export function plantFrames(skeleton: PlantSkeleton): BranchFrame[] {
     } else {
       const parent = segments[segment.parentIndex];
       const parentFrame = frames[segment.parentIndex];
-      rotation.setFromUnitVectors(parent.dir, segment.dir);
-      normal.copy(parentFrame.normal).applyQuaternion(rotation);
+      rotation.setFromUnitVectors(parent.endDir, segment.dir);
+      normal.copy(parentFrame.endNormal).applyQuaternion(rotation);
       arcStart = parentFrame.arcStart + parent.length;
     }
     // Re-project: a quaternion rotation of a unit vector drifts by an ulp or
@@ -1548,7 +1631,13 @@ export function plantFrames(skeleton: PlantSkeleton): BranchFrame[] {
     // for the tangent test below to hold at 1e-6.
     normal.addScaledVector(segment.dir, -normal.dot(segment.dir)).normalize();
     const binormal = new THREE.Vector3().crossVectors(segment.dir, normal);
-    frames[segment.index] = { normal, binormal, arcStart };
+    // Along the arc, parallel transport IS rotation about the bend axis: a
+    // planar curve's rotation-minimizing frame turns with the tangent and
+    // never about it.
+    const endNormal = normal.clone().applyAxisAngle(segment.turnAxis, segment.turn);
+    endNormal.addScaledVector(segment.endDir, -endNormal.dot(segment.endDir)).normalize();
+    const endBinormal = new THREE.Vector3().crossVectors(segment.endDir, endNormal);
+    frames[segment.index] = { normal, binormal, arcStart, endNormal, endBinormal };
   }
   return frames;
 }
@@ -1564,6 +1653,12 @@ const BRANCH_SIDES_BY_DEPTH = [8, 7, 6, BRANCH_SIDES];
 const BURIED_RADIUS = 0.8;
 /** How far past the tip the cap centre rises, in tip radii. */
 const CAP_DOME = 0.6;
+/** Rings along a segment's arc by depth: a curved trunk needs the samples, a
+ *  twig is a short chord anyway. Includes the base and tip rings. */
+const BRANCH_RINGS_BY_DEPTH = [5, 4, 3, 3];
+export function branchRings(depth: number): number {
+  return BRANCH_RINGS_BY_DEPTH[Math.min(Math.max(0, depth | 0), BRANCH_RINGS_BY_DEPTH.length - 1)];
+}
 export function branchSides(depth: number): number {
   return BRANCH_SIDES_BY_DEPTH[Math.min(Math.max(0, depth | 0), BRANCH_SIDES_BY_DEPTH.length - 1)];
 }
@@ -1596,79 +1691,92 @@ function branchTube(
 ): THREE.BufferGeometry {
   const sides = branchSides(segment.depth);
   const ring = sides + 1;
-  const count = ring * 3 + 1;
+  const ringCount = branchRings(segment.depth);
+  const count = ring * ringCount + 1;
   const position = new Float32Array(count * 3);
   const normal = new Float32Array(count * 3);
   const uv = new Float32Array(count * 2);
   const tangent = new Float32Array(count * 4);
-  const index = new Uint16Array(sides * 12 + sides * 3);
+  const index = new Uint16Array((ringCount - 1) * sides * 6 + sides * 3);
 
-  const { normal: n, binormal: b } = frame;
-  const d = segment.dir;
   const own = segment.radius;
   const tip = segment.radius * taper;
-  // The segment's own taper law, by distance along its axis.
-  const radiusAt = (along: number) => own + (tip - own) * (along / segment.length);
+  // The segment's own taper law, by arc length along it.
+  const radiusAt = (s: number) => own + (tip - own) * (s / segment.length);
 
-  // A ring is a centre, a radius and a v. The base ring of a child sits ON THE
-  // PARENT'S AXIS, one tip-radius below the tip, at BURIED_RADIUS of the tip
-  // radius: every point of it is then inside the parent's wood whatever the
-  // lean, so nothing pokes out of the parent's flank. (Sinking it along the
-  // child's own axis instead put the ring's far side through the parent's side
-  // wall as a flat ledge at every fork.)
-  const onAxis = (along: number) => ({
-    x: segment.from.x + d.x * along,
-    y: segment.from.y + d.y * along,
-    z: segment.from.z + d.z * along,
-  });
-  let rings: { x: number; y: number; z: number; radius: number; v: number }[];
+  // A ring: its centre, the arc's tangent there, its frame (transported along
+  // the arc by rotation about the bend axis), its radius and its v.
+  interface Ring {
+    c: THREE.Vector3;
+    d: THREE.Vector3;
+    n: THREE.Vector3;
+    b: THREE.Vector3;
+    radius: number;
+    v: number;
+  }
+  const ringAt = (s: number): Ring => {
+    const c = new THREE.Vector3();
+    const d = new THREE.Vector3();
+    alongArc(segment, s, c, d);
+    const theta = segment.turn < 1e-6 ? 0 : (segment.turn * s) / segment.length;
+    const n = frame.normal.clone().applyAxisAngle(segment.turnAxis, theta);
+    n.addScaledVector(d, -n.dot(d)).normalize();
+    const b = new THREE.Vector3().crossVectors(d, n);
+    return { c, d, n, b, radius: radiusAt(s), v: frame.arcStart + s };
+  };
+
+  // The base ring of a child sits ON THE PARENT'S AXIS, one tip-radius below
+  // the parent's end, at BURIED_RADIUS of the tip radius: every point of it is
+  // then inside the parent's wood whatever the lean, so nothing pokes out of
+  // the parent's flank. (Sinking it along the child's own axis instead put the
+  // ring's far side through the parent's side wall as a flat ledge at every
+  // fork.) The collar ring is where the branch reaches its own radius; the
+  // rest are spaced evenly along the arc to the tip.
+  const rings: Ring[] = [];
   if (parent) {
     const parentTip = parent.radius * taper;
     const sink = parentTip;
     const collar = Math.min(2 * parentTip, 0.5 * segment.length);
-    const p = parent.dir;
-    rings = [
-      {
-        x: segment.from.x - p.x * sink,
-        y: segment.from.y - p.y * sink,
-        z: segment.from.z - p.z * sink,
-        radius: parentTip * BURIED_RADIUS,
-        v: frame.arcStart - sink,
-      },
-      { ...onAxis(collar), radius: radiusAt(collar), v: frame.arcStart + collar },
-      { ...onAxis(segment.length), radius: tip, v: frame.arcStart + segment.length },
-    ];
+    rings.push({
+      c: parent.end.clone().addScaledVector(parent.endDir, -sink),
+      d: segment.dir,
+      n: frame.normal,
+      b: frame.binormal,
+      radius: parentTip * BURIED_RADIUS,
+      v: frame.arcStart - sink,
+    });
+    const rest = ringCount - 1;
+    for (let k = 0; k < rest; k++) {
+      rings.push(ringAt(collar + ((segment.length - collar) * k) / (rest - 1)));
+    }
   } else {
-    const mid = segment.length / 2;
-    rings = [
-      { ...onAxis(0), radius: own, v: frame.arcStart },
-      { ...onAxis(mid), radius: radiusAt(mid), v: frame.arcStart + mid },
-      { ...onAxis(segment.length), radius: tip, v: frame.arcStart + segment.length },
-    ];
+    for (let k = 0; k < ringCount; k++) {
+      rings.push(ringAt((segment.length * k) / (ringCount - 1)));
+    }
   }
-  // Slope of each band (base→collar, collar→tip), positive when narrowing,
-  // over the distance between the ring centres.
-  const slopes = [0, 1].map((k) => {
-    const a = rings[k];
-    const b = rings[k + 1];
-    const run = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-    return (a.radius - b.radius) / run;
-  });
+  // Slope of each band, positive when narrowing, over the chord between the
+  // ring centres. A ring's normal tilts by the mean slope of its two bands.
+  const slopes: number[] = [];
+  for (let k = 0; k < ringCount - 1; k++) {
+    const run = rings[k].c.distanceTo(rings[k + 1].c);
+    slopes.push((rings[k].radius - rings[k + 1].radius) / run);
+  }
 
-  for (let r = 0; r < 3; r++) {
-    const { x: cx, y: cy, z: cz, radius, v } = rings[r];
-    const slope = r === 0 ? slopes[0] : r === 2 ? slopes[1] : (slopes[0] + slopes[1]) / 2;
+  for (let r = 0; r < ringCount; r++) {
+    const { c: centre, d, n, b, radius, v } = rings[r];
+    const slope =
+      r === 0 ? slopes[0] : r === ringCount - 1 ? slopes[r - 1] : (slopes[r - 1] + slopes[r]) / 2;
     for (let i = 0; i <= sides; i++) {
       const theta = (i / sides) * Math.PI * 2;
-      const c = Math.cos(theta);
-      const s = Math.sin(theta);
-      const rx = n.x * c + b.x * s;
-      const ry = n.y * c + b.y * s;
-      const rz = n.z * c + b.z * s;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      const rx = n.x * cos + b.x * sin;
+      const ry = n.y * cos + b.y * sin;
+      const rz = n.z * cos + b.z * sin;
       const k = r * ring + i;
-      position[k * 3] = cx + rx * radius;
-      position[k * 3 + 1] = cy + ry * radius;
-      position[k * 3 + 2] = cz + rz * radius;
+      position[k * 3] = centre.x + rx * radius;
+      position[k * 3 + 1] = centre.y + ry * radius;
+      position[k * 3 + 2] = centre.z + rz * radius;
       let nx = rx + d.x * slope;
       let ny = ry + d.y * slope;
       let nz = rz + d.z * slope;
@@ -1679,27 +1787,29 @@ function branchTube(
       normal[k * 3] = nx;
       normal[k * 3 + 1] = ny;
       normal[k * 3 + 2] = nz;
-      tangent[k * 4] = -n.x * s + b.x * c;
-      tangent[k * 4 + 1] = -n.y * s + b.y * c;
-      tangent[k * 4 + 2] = -n.z * s + b.z * c;
+      tangent[k * 4] = -n.x * sin + b.x * cos;
+      tangent[k * 4 + 1] = -n.y * sin + b.y * cos;
+      tangent[k * 4 + 2] = -n.z * sin + b.z * cos;
       tangent[k * 4 + 3] = 1;
       uv[k * 2] = i / sides;
       uv[k * 2 + 1] = v;
     }
   }
-  // The cap centre: on the axis, DOMED past the tip by a fraction of the tip
-  // radius so a fork's top reads as a knuckle rather than a sawn face.
-  const cap = ring * 3;
-  const dome = segment.length + tip * CAP_DOME;
-  position[cap * 3] = segment.from.x + d.x * dome;
-  position[cap * 3 + 1] = segment.from.y + d.y * dome;
-  position[cap * 3 + 2] = segment.from.z + d.z * dome;
-  normal[cap * 3] = d.x;
-  normal[cap * 3 + 1] = d.y;
-  normal[cap * 3 + 2] = d.z;
-  tangent[cap * 4] = n.x;
-  tangent[cap * 4 + 1] = n.y;
-  tangent[cap * 4 + 2] = n.z;
+  // The cap centre: on the arc's end tangent, DOMED past the tip by a fraction
+  // of the tip radius so a fork's top reads as a knuckle rather than a sawn face.
+  const cap = ring * ringCount;
+  const e = segment.end;
+  const ed = segment.endDir;
+  const domeRise = tip * CAP_DOME;
+  position[cap * 3] = e.x + ed.x * domeRise;
+  position[cap * 3 + 1] = e.y + ed.y * domeRise;
+  position[cap * 3 + 2] = e.z + ed.z * domeRise;
+  normal[cap * 3] = ed.x;
+  normal[cap * 3 + 1] = ed.y;
+  normal[cap * 3 + 2] = ed.z;
+  tangent[cap * 4] = frame.endNormal.x;
+  tangent[cap * 4 + 1] = frame.endNormal.y;
+  tangent[cap * 4 + 2] = frame.endNormal.z;
   tangent[cap * 4 + 3] = 1;
   uv[cap * 2] = 0.5;
   uv[cap * 2 + 1] = frame.arcStart + segment.length;
@@ -1707,7 +1817,7 @@ function branchTube(
   // Counter-clockwise seen from outside: (a_i, a_i+1, b_i) has the geometric
   // normal T × dir = radial; the cap's (t_i, t_i+1, centre) has radial × T = dir.
   let o = 0;
-  for (let band = 0; band < 2; band++) {
+  for (let band = 0; band < ringCount - 1; band++) {
     for (let i = 0; i < sides; i++) {
       const a0 = band * ring + i;
       const a1 = a0 + 1;
@@ -1721,9 +1831,10 @@ function branchTube(
       index[o++] = b0;
     }
   }
+  const last = ring * (ringCount - 1);
   for (let i = 0; i < sides; i++) {
-    index[o++] = ring * 2 + i;
-    index[o++] = ring * 2 + i + 1;
+    index[o++] = last + i;
+    index[o++] = last + i + 1;
     index[o++] = cap;
   }
 
@@ -1766,7 +1877,7 @@ export function branchingPlant(options: BranchingPlantOptions = {}): THREE.Buffe
 
   if (leafCard > 0) {
     for (const tip of tips) {
-      const at = tip.from.clone().addScaledVector(tip.dir, tip.length);
+      const at = tip.end;
       const leaf = crossQuads(leafCard, leafCard, 2);
       // crossQuads roots its cards at y=0 and baked flex against its OWN
       // height; move it to the tip and rebake against the whole plant, the same
