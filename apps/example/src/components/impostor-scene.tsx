@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import * as THREE from "three/webgpu";
+import { positionGeometry, texture, uv, vec4, uniform } from "three/tsl";
+import { useFrame, useThree } from "@react-three/fiber";
+import { Canvas, Sky } from "@react-native-three/fiber";
+import { branchingPlant, barkMaterial, foliageAlphaTexture } from "@react-native-three/fiber/scatter";
+import { bakeImpostorAtlas, impostorMaterial, type ImpostorAtlas } from "@react-native-three/fiber/impostor";
+import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
+
+const SUN: [number, number, number] = [30, 50, 20];
+const SPACING = 5;
+interface Controls { showAtlas: boolean; elevation: number }
+
+function Rig({ controls }: { controls: Controls }) {
+  useFrame(({ camera, clock }) => {
+    const angle = Math.PI / 2 + clock.elapsedTime * 0.06;
+    const elevation = controls.elevation * Math.PI / 180;
+    camera.position.set(Math.cos(angle) * 26 * Math.cos(elevation), 4 + 26 * Math.sin(elevation), Math.sin(angle) * 26 * Math.cos(elevation));
+    camera.lookAt(0, 4, 0);
+  });
+  return null;
+}
+
+/** Clip-space quad: no DOM/canvas texture and no second renderer pass. */
+function AtlasPreview({ atlas, controls }: { atlas: ImpostorAtlas; controls: Controls }) {
+  const mesh = useRef<THREE.Mesh>(null);
+  const size = useThree((state) => state.size);
+  const aspect = useMemo(() => uniform(new THREE.Vector2(1, 1)), []);
+  const material = useMemo(() => {
+    const result = new THREE.MeshBasicNodeMaterial({ map: atlas.color, depthTest: false, depthWrite: false, toneMapped: false });
+    result.colorNode = texture(atlas.color, uv().flipY());
+    // A square in screen pixels, centred above the ground comparison. Keep
+    // the full atlas visible on both portrait phones and landscape browsers.
+    result.vertexNode = vec4(positionGeometry.xy.mul(1.6).mul(aspect), 0, 1);
+    return result;
+  }, [atlas, aspect]);
+  useFrame(() => {
+    const width = Math.max(1, size.width), height = Math.max(1, size.height);
+    const shortSide = Math.min(width, height);
+    aspect.value.set(shortSide / width, shortSide / height);
+    if (mesh.current) mesh.current.visible = controls.showAtlas;
+  });
+  useEffect(() => () => material.dispose(), [material]);
+  return <mesh ref={mesh} material={material} frustumCulled={false} renderOrder={1000} visible={false}>
+    <planeGeometry args={[1, 1]} />
+  </mesh>;
+}
+
+interface Ready { tree: THREE.Mesh; atlas: ImpostorAtlas; material: THREE.MeshStandardNodeMaterial; plane: THREE.PlaneGeometry }
+
+function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (message: string) => void }) {
+  const renderer = useThree((state) => state.gl) as unknown as THREE.WebGPURenderer;
+  const [ready, setReady] = useState<Ready | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let dispose: (() => void) | undefined;
+    // Defer allocation by one microtask: StrictMode's discarded mount does no
+    // GPU work. All later state is local to this child, never the Canvas owner.
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      const geometry = branchingPlant({ seed: 0, splits: 3, crook: 0.4 });
+      const bark = barkMaterial({ color: "#5d4037" });
+      const leaves = foliageAlphaTexture("leaves", 1, 128, "broadleaf");
+      const leaf = new THREE.MeshStandardMaterial({
+        color: "#3a6b22", roughness: 0.9, side: THREE.DoubleSide, map: leaves, alphaTest: 0.4,
+      });
+      const tree = new THREE.Mesh(geometry, [bark, leaf]);
+      const plane = new THREE.PlaneGeometry(1, 1);
+      let atlas: ImpostorAtlas | undefined;
+      let material: THREE.MeshStandardNodeMaterial | undefined;
+      const release = () => {
+        material?.dispose(); atlas?.dispose(); geometry.dispose(); plane.dispose(); bark.dispose(); leaf.dispose(); leaves.dispose();
+      };
+      try {
+        atlas = await bakeImpostorAtlas(renderer, tree);
+        if (cancelled) { release(); return; }
+        material = impostorMaterial(atlas);
+        // Both centres lie on the same z plane. Keep the real roots at y=0;
+        // the card's centre/scale reproduce the bake's padded square exactly.
+        tree.position.set(-SPACING - atlas.meta.centre.x, 0, -atlas.meta.centre.z);
+        dispose = release;
+        setReady({ tree, atlas, material, plane });
+        onStatus("Mesh left · impostor right");
+      } catch (error) {
+        release();
+        if (!cancelled) onStatus(`Bake failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+    return () => { cancelled = true; dispose?.(); };
+  }, [renderer, onStatus]);
+  if (!ready) return null;
+  const { tree, atlas, material, plane } = ready;
+  const extent = atlas.meta.halfExtent * 2;
+  return <>
+    <primitive object={tree} dispose={null} />
+    <mesh geometry={plane} material={material} position={[SPACING, atlas.meta.centre.y, 0]} scale={[extent, extent, 1]} frustumCulled={false} dispose={null} />
+    <AtlasPreview atlas={atlas} controls={controls} />
+  </>;
+}
+
+function Settings({ controls }: { controls: Controls }) {
+  const [showAtlas, setShowAtlas] = useState(false);
+  const [elevation, setElevation] = useState(15);
+  return <ControlPanel title="IMPOSTOR">
+    <Group title="Compare">
+      <Toggle label="Show atlas" value={showAtlas} onChange={(v) => { controls.showAtlas = v; setShowAtlas(v); }} />
+      <Slider label="Elevation" value={elevation} min={1} max={89} step={1} digits={0}
+        onChange={(v) => { controls.elevation = v; setElevation(v); }} />
+    </Group>
+  </ControlPanel>;
+}
+
+function Status({ message }: { message: string }) {
+  return <View pointerEvents="none" style={{ position: "absolute", top: 55, left: 16, right: 16 }}>
+    <Text style={{ color: "#fff", textAlign: "center", backgroundColor: "#0008", padding: 6 }}>{message}</Text>
+  </View>;
+}
+
+// Bake/status updates live below this stable Canvas owner. A small child holds
+// the status text so the async init path is never re-entered by our setState.
+function Comparison({ controls }: { controls: Controls }) {
+  const [message, setMessage] = useState("Baking 64 views…");
+  const canvas = useMemo(() => <Canvas camera={{ position: [0, 11, 26], fov: 50, near: 0.5, far: 200 }}>
+    <StatsProbe />
+    <color attach="background" args={["#aac4d6"]} />
+    <Sky sunPosition={SUN} environment />
+    <directionalLight position={SUN} intensity={3} />
+    <hemisphereLight args={["#d8ecff", "#26351f", 1]} />
+    <Rig controls={controls} />
+    <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[120, 120]} />
+      <meshStandardMaterial color="#6b6141" roughness={1} />
+    </mesh>
+    <Specimens controls={controls} onStatus={setMessage} />
+  </Canvas>, [controls]);
+  return <>{canvas}<Status message={message} /></>;
+}
+
+export default function ImpostorScene() {
+  const controls = useMemo<Controls>(() => ({ showAtlas: false, elevation: 15 }), []);
+  return <PerformanceHud>
+    <Comparison controls={controls} />
+    <Settings controls={controls} />
+  </PerformanceHud>;
+}

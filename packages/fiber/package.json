@@ -58,6 +58,10 @@
       "types": "./scatter.d.ts",
       "default": "./scatter.js"
     },
+    "./impostor": {
+      "types": "./impostor.d.ts",
+      "default": "./impostor.js"
+    },
     "./lighting": {
       "types": "./lighting.d.ts",
       "default": "./lighting.js"
@@ -145,6 +149,8 @@
     "voxel-offload.d.ts",
     "scatter.js",
     "scatter.d.ts",
+    "impostor.js",
+    "impostor.d.ts",
     "gpu-grass.js",
     "gpu-grass.d.ts",
     "grass.js",
