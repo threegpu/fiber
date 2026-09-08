@@ -1,0 +1,221 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement, StrictMode } from "react";
+import { act, create } from "react-test-renderer";
+import * as THREE from "three/webgpu";
+import { bakeImpostorAtlas, type ImpostorAtlas } from "./impostor";
+import { ScatterImpostorCache } from "./scatter-impostor";
+import { Scatter, SCATTER_IMPOSTOR_TIER, placeSpecies, type ScatterSpecies } from "./scatter";
+import type { ChunkDescriptor } from "./chunks";
+
+vi.mock("./impostor", async (original) => ({
+  ...await original<typeof import("./impostor")>(),
+  bakeImpostorAtlas: vi.fn(),
+}));
+const scene = vi.hoisted(() => ({ renderer: {}, chunks: [] as ChunkDescriptor[] }));
+vi.mock("@react-three/fiber", async (original) => ({
+  ...await original<typeof import("@react-three/fiber")>(),
+  useThree: (select: (state: { gl: unknown }) => unknown) => select({ gl: scene.renderer }),
+}));
+vi.mock("./chunks", async (original) => ({
+  ...await original<typeof import("./chunks")>(),
+  useChunkGrid: () => scene.chunks,
+}));
+
+beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { vi.mocked(bakeImpostorAtlas).mockReset(); });
+
+function speciesFixture(): ScatterSpecies {
+  return {
+    name: "tree", geometry: new THREE.BoxGeometry(2, 6, 2),
+    material: [new THREE.MeshStandardNodeMaterial(), new THREE.MeshStandardNodeMaterial({ alphaTest: 0.4 })],
+    density: 30, maxTier: 6, impostor: true, scale: [0.7, 1.3],
+  };
+}
+function atlasFixture(): ImpostorAtlas {
+  return {
+    color: new THREE.Texture({ width: 2048, height: 2048 }), normal: new THREE.Texture(), depth: new THREE.Texture(),
+    grid: 8, meta: { atlasSize: 2048, centre: new THREE.Vector3(1, 3, -2), radius: 4, halfExtent: 4.2 },
+    dispose: vi.fn(),
+  };
+}
+function deferredBake() {
+  let resolve!: (atlas: ImpostorAtlas) => void;
+  vi.mocked(bakeImpostorAtlas).mockReturnValue(new Promise((done) => { resolve = done; }));
+  return resolve;
+}
+const renderer = () => scene.renderer as THREE.WebGPURenderer;
+
+describe("Scatter's renderer-bound impostor owner", () => {
+  it("shares an in-flight and ready bake by species recipe, using the actual near geometry and material groups", async () => {
+    const finish = deferredBake();
+    const owner = new ScatterImpostorCache(renderer());
+    const species = speciesFixture();
+    const first = owner.request(species);
+    // A new species/material-array wrapper and changed density do not rebake.
+    const second = owner.request({ ...species, density: 500, material: [...species.material as THREE.Material[]] });
+    expect(second).toBe(first);
+    expect(owner.peek(species)).toBeUndefined();
+    await Promise.resolve();
+    expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
+    const [actualRenderer, source] = vi.mocked(bakeImpostorAtlas).mock.calls[0];
+    expect(actualRenderer).toBe(renderer());
+    expect((source as THREE.Mesh).geometry).toBe(species.geometry);
+    expect((source as THREE.Mesh).material).toBe(species.material);
+    expect(source.matrix.equals(new THREE.Matrix4())).toBe(true);
+    finish(atlasFixture());
+    const value = (await first)!;
+    expect(await second).toBe(value);
+    expect(await owner.request(species)).toBe(value);
+    expect(owner.peek(species)).toBe(value);
+    expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
+    expect(value.material.uniforms.parallaxScale.value).toBe(0);
+    expect(value.material.uniforms.blendMode.value).toBe(0);
+    const disposeMaterial = vi.spyOn(value.material, "dispose");
+    const disposeGeometry = vi.spyOn(value.geometry, "dispose");
+    const disposeSource = vi.spyOn(species.geometry, "dispose");
+    owner.dispose(); owner.dispose();
+    expect(value.atlas.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeMaterial).toHaveBeenCalledTimes(1);
+    expect(disposeGeometry).toHaveBeenCalledTimes(1);
+    expect(disposeSource).not.toHaveBeenCalled();
+  });
+
+  it("separates renderers and changed visual recipes; releases replaced recipes", async () => {
+    vi.mocked(bakeImpostorAtlas).mockImplementation(async () => atlasFixture());
+    const owner = new ScatterImpostorCache(renderer());
+    const other = new ScatterImpostorCache({} as THREE.WebGPURenderer);
+    const species = speciesFixture();
+    const original = (await owner.request(species))!;
+    expect(await other.request(species)).not.toBe(original);
+    const replacement = { ...species, geometry: new THREE.BoxGeometry() };
+    const replaced = (await owner.request(replacement))!;
+    expect(replaced).not.toBe(original);
+    const changedMaterial = { ...replacement, material: new THREE.MeshStandardNodeMaterial() };
+    await owner.request(changedMaterial);
+    changedMaterial.material.needsUpdate = true;
+    await owner.request(changedMaterial);
+    expect(bakeImpostorAtlas).toHaveBeenCalledTimes(5);
+    owner.retain([changedMaterial]);
+    expect(original.atlas.dispose).toHaveBeenCalledTimes(1);
+    expect(replaced.atlas.dispose).toHaveBeenCalledTimes(1);
+    expect(owner.peek(species)).toBeUndefined();
+    owner.dispose(); other.dispose();
+  });
+
+  it("skips discarded owners and disposes late bake results after unload or recipe removal", async () => {
+    const species = speciesFixture();
+    const discarded = new ScatterImpostorCache(renderer());
+    const skipped = discarded.request(species);
+    discarded.dispose();
+    expect(await skipped).toBeNull();
+    expect(bakeImpostorAtlas).not.toHaveBeenCalled();
+    for (const remove of [false, true]) {
+      const finish = deferredBake();
+      const owner = new ScatterImpostorCache(renderer());
+      const pending = owner.request(species);
+      await Promise.resolve();
+      if (remove) owner.retain([]); else owner.dispose();
+      const atlas = atlasFixture();
+      finish(atlas);
+      expect(await pending).toBeNull();
+      expect(atlas.dispose).toHaveBeenCalledTimes(1);
+      expect(owner.peek(species)).toBeUndefined();
+      owner.dispose();
+    }
+  });
+
+  it("caches a failed request instead of retrying with every far chunk", async () => {
+    vi.mocked(bakeImpostorAtlas).mockRejectedValue(new Error("capture failed"));
+    const owner = new ScatterImpostorCache(renderer());
+    const species = speciesFixture();
+    await expect(owner.request(species)).rejects.toThrow("capture failed");
+    await expect(owner.request(species)).rejects.toThrow("capture failed");
+    expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
+    expect(owner.peek(species)).toBeUndefined();
+    owner.dispose();
+  });
+});
+
+it("keeps thinning and maxTier filtering for species without impostors", async () => {
+  const species = { ...speciesFixture(), impostor: false, maxTier: 1 };
+  const provider = { heightAt: () => 0 };
+  scene.chunks = [0, 1, 2].map((tier) => ({ key: `${tier},0`, cx: tier, cz: 0, tier, physics: false }));
+  let root!: ReturnType<typeof create>;
+  await act(async () => {
+    root = create(createElement(Scatter, { species: [species], provider, getFocus: () => ({ x: 0, z: 0 }) }));
+  });
+  const batches = root.root.findAllByType("instancedMesh");
+  expect(batches).toHaveLength(2);
+  batches.forEach((batch, tier) => {
+    expect(batch.props.args[0]).toBe(species.geometry);
+    expect(batch.props.args[2]).toBe(placeSpecies(species, provider, tier, 0, 64, tier).length);
+  });
+  expect(bakeImpostorAtlas).not.toHaveBeenCalled();
+  await act(async () => { root.unmount(); });
+});
+
+it("remounts far chunks at full density from one bake, preserves placements, and survives a tier crossing", async () => {
+  const finish = deferredBake();
+  const species = speciesFixture();
+  const provider = { heightAt: (x: number, z: number) => 0.01 * x + 0.02 * z };
+  scene.chunks = [
+    { key: "0,0", cx: 0, cz: 0, tier: 0, physics: true },
+    { key: "1,0", cx: 1, cz: 0, tier: SCATTER_IMPOSTOR_TIER, physics: false },
+    { key: "2,0", cx: 2, cz: 0, tier: 5, physics: false },
+  ];
+  const meshes: THREE.InstancedMesh[] = [];
+  const props = { species: [species], provider, getFocus: () => ({ x: 0, z: 0 }), chunkSize: 64 };
+  const element = () => createElement(StrictMode, null, createElement(Scatter, props));
+  let root!: ReturnType<typeof create>;
+  await act(async () => {
+    root = create(element(), { createNodeMock: (element) => {
+      if (element.type !== "instancedMesh") return null;
+      const [geometry, material, count] = element.props.args;
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      meshes.push(mesh);
+      return mesh;
+    } });
+  });
+  expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1); // Including StrictMode's effect replay.
+  const before = root.root.findAllByType("instancedMesh");
+  expect(before).toHaveLength(3);
+  before.forEach((batch) => expect(batch.props.args[0]).toBe(species.geometry));
+  const atlas = atlasFixture();
+  await act(async () => { finish(atlas); });
+  const batches = root.root.findAllByType("instancedMesh");
+  expect(batches[0].props.args[0]).toBe(species.geometry);
+  const farGeometry = batches[1].props.args[0] as THREE.PlaneGeometry;
+  const farMaterial = batches[1].props.args[1] as THREE.Material;
+  expect(farGeometry).toBeInstanceOf(THREE.PlaneGeometry);
+  expect(batches[2].props.args[0]).toBe(farGeometry);
+  expect(batches[2].props.args[1]).toBe(farMaterial);
+  const expectedLocal = new THREE.Matrix4().makeTranslation(atlas.meta.centre)
+    .scale(new THREE.Vector3().setScalar(2 * atlas.meta.halfExtent));
+  for (let chunk = 0; chunk < batches.length; chunk++) {
+    const placements = placeSpecies(species, provider, chunk, 0, 64, 0);
+    expect(placements.length).toBeGreaterThan(0);
+    expect(batches[chunk].props.args[2]).toBe(placements.length);
+    if (chunk === 0) continue;
+    expect(batches[chunk].props.frustumCulled).toBe(false);
+    expect(batches[chunk].props.dispose).toBeNull();
+    const mesh = meshes.filter((m) => m.geometry === farGeometry).at(chunk - 1)!;
+    placements.forEach((placement, index) => {
+      const actual = new THREE.Matrix4();
+      mesh.getMatrixAt(index, actual);
+      const expected = placement.clone().multiply(expectedLocal);
+      expect(actual.elements).toEqual(Array.from(new Float32Array(expected.elements)));
+      // The padded scale changes only the card, never the placed tree's centre.
+      const centre = new THREE.Vector3().setFromMatrixPosition(actual);
+      expect(centre.distanceTo(atlas.meta.centre.clone().applyMatrix4(placement))).toBeLessThan(1e-4);
+    });
+  }
+  const disposeMaterial = vi.spyOn(farMaterial, "dispose");
+  scene.chunks = scene.chunks.map((c) => ({ ...c, tier: c.cx === 1 ? 0 : SCATTER_IMPOSTOR_TIER }));
+  await act(async () => { root.update(element()); });
+  expect(root.root.findAllByType("instancedMesh")[1].props.args[0]).toBe(species.geometry);
+  expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
+  expect(disposeMaterial).not.toHaveBeenCalled();
+  await act(async () => { root.unmount(); });
+  expect(disposeMaterial).toHaveBeenCalledTimes(1);
+  expect(atlas.dispose).toHaveBeenCalledTimes(1);
+});

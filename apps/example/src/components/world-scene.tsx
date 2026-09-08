@@ -163,8 +163,9 @@ function WorldVegetation() {
           seed: 0, splits: 3, crook: 0.4,
         })),
         material: [bark, canopy],
-        density: 260, maxTier: 2, scale: [0.7, 1.4],
-        slopeMax: 0.6, heightRange: [WATER_LEVEL + 0.5, Infinity], tilt: 0.08,
+        density: 260, maxTier: 6, impostor: true, scale: [0.7, 1.4],
+        // The cylindrical impostor shares this upright pose and random yaw.
+        slopeMax: 0.6, heightRange: [WATER_LEVEL + 0.5, Infinity], tilt: 0,
       },
       {
         name: "shrub",
@@ -177,7 +178,7 @@ function WorldVegetation() {
   }, []);
 
   // Match terrain's chunkSize so the two streaming grids stay in step.
-  return <Scatter species={species} getFocus={() => FOCUS} chunkSize={128} radius={3} tiers={[1, 2]} />;
+  return <Scatter species={species} getFocus={() => FOCUS} chunkSize={128} radius={6} tiers={[1, 2, 3, 4, 5]} />;
 }
 
 export default function WorldScene() {
@@ -187,7 +188,7 @@ export default function WorldScene() {
         <PluginScope>
           <StatsProbe />
           <color attach="background" args={["#bcd6e8"]} />
-          <fog attach="fog" args={["#bcd6e8", 180, 470]} />
+          <fog attach="fog" args={["#bcd6e8", 220, 720]} />
           <ambientLight intensity={0.55} />
           <directionalLight position={[120, 180, 60]} intensity={2.2} />
           <FlyRig />
@@ -196,7 +197,7 @@ export default function WorldScene() {
             getFocus={() => FOCUS}
             chunkSize={128}
             segments={64}
-            radius={4}
+            radius={6}
             waterLevel={WATER_LEVEL}
           />
           <WorldVegetation />

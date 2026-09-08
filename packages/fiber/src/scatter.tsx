@@ -4,6 +4,7 @@ import * as THREE from "three";
 import {
   MeshStandardNodeMaterial,
   type Node,
+  type WebGPURenderer,
 } from "three/webgpu";
 import {
   attribute,
@@ -18,7 +19,8 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useThree } from "@react-three/fiber";
 import { useChunkGrid, tierForRing, type ChunkDescriptor } from "./chunks";
 import { type HeightProvider } from "./noise";
 import { useChannel, useOptionalRegistry } from "./plugin";
@@ -33,6 +35,10 @@ import {
   GrassLightingModel,
 } from "./grass-shading";
 import { windFoliagePositionNode, type WindBus } from "./wind";
+import { ScatterImpostorCache, scatterImpostorRecipeKey, type ScatterImpostor } from "./scatter-impostor";
+
+/** First flat Scatter tier drawn as an impostor for opted-in species. */
+export const SCATTER_IMPOSTOR_TIER = 1;
 
 // Scatter system: dense instanced vegetation (or rocks, or debris) placed on a
 // HeightProvider. Provider-agnostic like <Terrain> — the height field decides
@@ -56,7 +62,7 @@ export interface ScatterSpecies {
   /** Stable identity. Also salts the RNG, so renaming a species reshuffles it. */
   name: string;
   geometry: THREE.BufferGeometry;
-  /** One material, or an array matched to the geometry's groups (simpleTree). */
+  /** One material, or an array matched to the geometry's bark/leaf groups. */
   material: THREE.Material | THREE.Material[];
   /** Instances per chunk at tier 0, before slope/height rejection. */
   density: number;
@@ -66,6 +72,14 @@ export interface ScatterSpecies {
    * instance count. Trees want the full range.
    */
   maxTier?: number;
+  /**
+   * Flat Scatter only: bake this near mesh once per visual recipe and draw
+   * full-density impostors from SCATTER_IMPOSTOR_TIER. Requires tilt=0 and
+   * positive uniform scale (including the Scatter's parents). Keep geometry
+   * and materials stable; replace them or mark material.needsUpdate to rebake.
+   * Wind is captured as a static snapshot. SphereScatter ignores this option.
+   */
+  impostor?: boolean;
   /** Uniform scale range, [min, max]. Default [1, 1]. */
   scale?: [number, number];
   /** Max ground slope that still accepts an instance (rise/run). Default 1e9. */
@@ -186,6 +200,7 @@ interface ScatterChunkProps {
   species: ScatterSpecies[];
   provider: HeightProvider;
   chunkSize: number;
+  impostors: ScatterImpostorCache | null;
 }
 
 /**
@@ -193,25 +208,56 @@ interface ScatterChunkProps {
  * parent, so a tier change REMOUNTS rather than resizing a live InstancedMesh
  * — catalog #41: never mutate geometry/count on a live mesh under WebGPU.
  */
-function ScatterChunk({ descriptor, species, provider, chunkSize }: ScatterChunkProps) {
+function ScatterChunk({ descriptor, species, provider, chunkSize, impostors }: ScatterChunkProps) {
   const { cx, cz, tier } = descriptor;
 
   const batches = useMemo(
     () =>
       species
         .filter((s) => tier <= (s.maxTier ?? Infinity))
-        .map((s) => ({ species: s, matrices: placeSpecies(s, provider, cx, cz, chunkSize, tier) }))
+        // Opted-in trees keep identical placements/counts on BOTH sides of the
+        // representation boundary. Other species retain their tier thinning.
+        .map((s) => ({ species: s, matrices: placeSpecies(s, provider, cx, cz, chunkSize, s.impostor ? 0 : tier) }))
         .filter((b) => b.matrices.length > 0),
     [species, provider, cx, cz, chunkSize, tier],
   );
 
   return (
     <>
-      {batches.map((b) => (
-        <ScatterBatch key={b.species.name} species={b.species} matrices={b.matrices} />
-      ))}
+      {batches.map((b) => {
+        const far = b.species.impostor && tier >= SCATTER_IMPOSTOR_TIER
+          ? impostors?.peek(b.species) : undefined;
+        // While baking, keep the full mesh. Readiness remounts the batch with a
+        // different key; never replace geometry on a live WebGPU mesh.
+        return far
+          ? <ScatterImpostorBatch key={`${b.species.name}:impostor:${far.material.uuid}`} impostor={far} matrices={b.matrices} />
+          : <ScatterBatch key={`${b.species.name}:mesh:${b.species.geometry.uuid}`} species={b.species} matrices={b.matrices} />;
+      })}
     </>
   );
+}
+
+function ScatterImpostorBatch({ impostor, matrices }: {
+  impostor: ScatterImpostor;
+  matrices: THREE.Matrix4[];
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < matrices.length; i++) {
+      // P * T(baked centre) * S(padded extent). Preserve root, yaw and scale;
+      // the local correction accounts for off-axis as well as raised centres.
+      mesh.setMatrixAt(i, matrix.multiplyMatrices(matrices[i], impostor.localMatrix));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    return () => mesh.dispose(); // Only per-batch buffers; the owner holds the atlas/material/quad.
+  }, [impostor, matrices]);
+
+  return <instancedMesh ref={ref}
+    args={[impostor.geometry, impostor.material, matrices.length]}
+    frustumCulled={false} dispose={null} receiveShadow />;
 }
 
 function ScatterBatch({
@@ -317,6 +363,40 @@ function ScatterStreaming({
   budget = 1,
 }: ScatterProps & { provider: HeightProvider }) {
   const chunks = useChunkGrid({ chunkSize, radius, tiers, budget, getFocus });
+  const renderer = useThree((state) => state.gl) as unknown as WebGPURenderer;
+  const [cache, setCache] = useState<ScatterImpostorCache | null>(null);
+  const [, setReadyVersion] = useState(0);
+  const impostors = cache?.renderer === renderer ? cache : null;
+  // Material.needsUpdate changes its recipe even if the species array is stable.
+  const recipes = JSON.stringify(species.filter((s) => s.impostor).map(scatterImpostorRecipeKey));
+
+  useEffect(() => {
+    const owner = new ScatterImpostorCache(renderer);
+    setCache(owner);
+    return () => owner.dispose();
+  }, [renderer]);
+
+  useEffect(() => {
+    if (!impostors) return;
+    let cancelled = false;
+    const enabled = species.filter((s) => s.impostor);
+    impostors.retain(enabled);
+    for (const s of enabled) {
+      void impostors.request(s).then((result) => {
+        if (!cancelled && result) setReadyVersion((version) => version + 1);
+      }).catch((error: unknown) => {
+        if (!cancelled) warnOnce(`impostor:${s.name}:${String(error)}`,
+          `[@react-native-three/fiber] Impostor bake failed for ${s.name}; keeping meshes: ${String(error)}`);
+      });
+    }
+    return () => { cancelled = true; };
+  }, [impostors, species, recipes]);
+
+  for (const s of species) {
+    if (s.impostor && ((s.tilt ?? 0) !== 0 || s.scale?.some((v) => !Number.isFinite(v) || v <= 0))) {
+      throw new Error(`[@react-native-three/fiber] Impostor species ${s.name} requires tilt=0 and positive uniform scale.`);
+    }
+  }
 
   return (
     <>
@@ -329,6 +409,7 @@ function ScatterStreaming({
           species={species}
           provider={provider}
           chunkSize={chunkSize}
+          impostors={impostors}
         />
       ))}
     </>

@@ -50,8 +50,9 @@ function ScatterVegetation({
           seed: 0, splits: 3, crook: 0.4, spread: branchSpread,
         })),
         material: [bark, canopyMat],
-        density: treeDensity, maxTier: 3, scale: [0.7, 1.3],
-        slopeMax: 0.6, heightRange: [WATER_Y + 0.5, Infinity], tilt: 0.08,
+        density: treeDensity, maxTier: 6, impostor: true, scale: [0.7, 1.3],
+        // The cylindrical impostor shares this upright pose and random yaw.
+        slopeMax: 0.6, heightRange: [WATER_Y + 0.5, Infinity], tilt: 0,
       },
       {
         name: "shrub",
@@ -65,7 +66,7 @@ function ScatterVegetation({
 
   return (
     <Scatter species={species} provider={provider} getFocus={() => FOCUS}
-      chunkSize={64} radius={3} tiers={[1, 2]} />
+      chunkSize={64} radius={6} tiers={[1, 2, 3, 4, 5]} />
   );
 }
 
@@ -86,19 +87,18 @@ export default function ScatterScene() {
   const [treeHeight, setTreeHeight] = useState(6);
   const [branchSpread, setBranchSpread] = useState(38);
   const [windResponse, setWindResponse] = useState(0.6);
-  const [chunkRadius, setChunkRadius] = useState(3);
 
   return (
     <PerformanceHud>
-      <Canvas camera={{ position: [50, 20, 0], fov: 50, near: 0.5, far: 300 }}>
+      <Canvas camera={{ position: [50, 20, 0], fov: 50, near: 0.5, far: 650 }}>
         <StatsProbe />
         <color attach="background" args={["#91aec2"]} />
-        <fog attach="fog" args={["#91aec2", 80, 200]} />
+        <fog attach="fog" args={["#91aec2", 120, 420]} />
         <Sky sunPosition={SUN} environment />
         <directionalLight position={SUN} intensity={3} />
         <hemisphereLight args={["#d8ecff", "#26351f", 1]} />
         <Rig />
-        <Terrain provider={provider} size={220} segments={120} waterLevel={WATER_Y} />
+        <Terrain provider={provider} size={900} segments={240} waterLevel={WATER_Y} />
         <ScatterVegetation
           key={`${treeDensity}-${shrubDensity}-${treeHeight}-${branchSpread}-${windResponse}`}
           treeDensity={treeDensity} shrubDensity={shrubDensity}
