@@ -11,7 +11,8 @@ import {
 } from "@react-native-three/fiber/terrain";
 import {
   Scatter,
-  simpleTree,
+  branchingPlant,
+  allometricPlant,
   crossQuads,
   barkMaterial,
   foliageMaterial,
@@ -147,6 +148,8 @@ function WorldVegetation() {
     const canopy = foliageMaterial({
       color: "#3a6b22", alphaTest: 0.4,
       map: foliageAlphaTexture("leaves", 1, 128, "broadleaf"),
+      // Rounded normals are baked into the leaves; no instance-matrix lookup.
+      canopyBias: 0,
     });
     const shrub = foliageMaterial({
       color: "#4a7a2e", alphaTest: 0.3,
@@ -155,7 +158,10 @@ function WorldVegetation() {
     return [
       {
         name: "tree",
-        geometry: simpleTree({ height: 7, trunkRadius: 0.24, canopyWidth: 4 }),
+        // Same growth and leaf settings as /plant, at a seven-metre size.
+        geometry: branchingPlant(allometricPlant(7 / 6, {
+          seed: 0, splits: 3, crook: 0.4,
+        })),
         material: [bark, canopy],
         density: 260, maxTier: 2, scale: [0.7, 1.4],
         slopeMax: 0.6, heightRange: [WATER_LEVEL + 0.5, Infinity], tilt: 0.08,
