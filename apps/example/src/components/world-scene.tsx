@@ -13,6 +13,7 @@ import {
   Scatter,
   simpleTree,
   crossQuads,
+  barkMaterial,
   foliageMaterial,
   foliageAlphaTexture,
   type ScatterSpecies,
@@ -139,7 +140,8 @@ function Hud() {
 // still here; wind-driven sway is the next milestone (the wind channel).
 function WorldVegetation() {
   const species = useMemo<ScatterSpecies[]>(() => {
-    const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
+    // TSL FBM bark (M1-08): seamless value noise on the trunk's metric UV.
+    const bark = barkMaterial({ color: "#5d4037" });
     // Gielis superformula leaf cutouts (M1-02): the alpha map carries the leaf
     // silhouette, foliageMaterial's colour tints it. Broadleaf canopy, lobed shrub.
     const canopy = foliageMaterial({

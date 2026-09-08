@@ -8,6 +8,7 @@ import { NoiseProvider, Terrain, quantileHeight } from "@react-native-three/fibe
 import {
   Scatter,
   simpleTree,
+  barkMaterial,
   foliageMaterial,
   crossQuads,
   type ScatterSpecies,
@@ -27,7 +28,9 @@ function ScatterVegetation({
   canopyWidth: number; windResponse: number;
 }) {
   const species = useMemo<ScatterSpecies[]>(() => {
-    const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
+    // Bark and canopy share one windResponse: simpleTree bakes ONE flex curve
+    // across both parts, so two responses would slide the crown off the trunk.
+    const bark = barkMaterial({ color: "#5d4037", wind: WIND, windResponse });
     const canopyMat = foliageMaterial({
       color: "#3a6b22", alphaTest: 0.4, wind: WIND, windResponse,
     });

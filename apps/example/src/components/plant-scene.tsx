@@ -7,6 +7,7 @@ import { ControlPanel, Group, Slider } from "./control-panel";
 import {
   branchingPlant,
   allometricPlant,
+  barkMaterial,
   foliageAlphaTexture,
   type BranchingPlantOptions,
 } from "@react-native-three/fiber/scatter";
@@ -21,7 +22,9 @@ const SPACING = 9;
 
 function Specimens({ seed }: { seed: number }) {
   const trees = useMemo(() => {
-    const bark = new THREE.MeshStandardMaterial({ color: "#5d4037", roughness: 0.95 });
+    // TSL FBM bark (M1-08) on the arc-length branch UV. Three's own nodes only,
+    // so it draws on these plain (non-instanced) meshes as well as on Scatter.
+    const bark = barkMaterial({ color: "#5d4037" });
     // Plain material + the Gielis alpha cutout — these specimens are single
     // (non-instanced) meshes, so foliageMaterial's instanced-attribute path
     // does not apply. The white RGB map is tinted by `color`; alpha is the leaf.

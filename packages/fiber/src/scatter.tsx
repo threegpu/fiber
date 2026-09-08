@@ -1205,6 +1205,12 @@ export function simpleTree({
   const trunk = new THREE.CylinderGeometry(trunkRadius * 0.55, trunkRadius, trunkHeight, 5, 1);
   trunk.translate(0, trunkHeight / 2, 0);
   bakeFlex(trunk, flexOfY);
+  // Bark v in METRES from the ground, the same convention branchingPlant bakes,
+  // so barkMaterial tiles at one physical scale on both. CylinderGeometry bakes
+  // v as 0..1 over its height; u (the angle fraction) is kept.
+  const trunkUv = trunk.attributes.uv;
+  const trunkPos = trunk.attributes.position;
+  for (let i = 0; i < trunkUv.count; i++) trunkUv.setY(i, trunkPos.getY(i));
 
   const canopyBase = height * 0.3;
   const canopy = crossQuads(canopyWidth, height - canopyBase, 3);

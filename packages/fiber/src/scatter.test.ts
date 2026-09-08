@@ -698,4 +698,26 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
     expect(simpleTree().attributes.tangent).toBeUndefined();
     expect(crossQuads(1, 1, 3).attributes.tangent).toBeUndefined();
   });
+
+  it("simpleTree bakes bark v in metres (uv.y == position.y on every trunk vertex), canopy untouched (M1-08)", () => {
+    const tree = simpleTree({ height: 6, trunkRadius: 0.22, canopyWidth: 3.6 });
+    const index = tree.index!;
+    const uv = tree.attributes.uv;
+    const position = tree.attributes.position;
+    const [trunk, canopy] = tree.groups;
+    const trunkVerts = new Set<number>();
+    for (let k = trunk.start; k < trunk.start + trunk.count; k++) trunkVerts.add(index.getX(k));
+    expect(trunkVerts.size).toBeGreaterThan(0);
+    for (const v of trunkVerts) {
+      expect(uv.getY(v)).toBeCloseTo(position.getY(v), 6);
+      expect(uv.getX(v)).toBeGreaterThanOrEqual(0);
+      expect(uv.getX(v)).toBeLessThanOrEqual(1);
+    }
+    // Canopy cards keep the 0..1 UV the leaf alpha map is authored in.
+    for (let k = canopy.start; k < canopy.start + canopy.count; k++) {
+      const v = index.getX(k);
+      expect(uv.getY(v)).toBeGreaterThanOrEqual(0);
+      expect(uv.getY(v)).toBeLessThanOrEqual(1);
+    }
+  });
 });
