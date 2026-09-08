@@ -1257,9 +1257,15 @@ export interface BranchingPlantOptions {
   falloff?: number;
   /** Trunk radius at the root, in metres. */
   trunkRadius?: number;
-  /** Leaf card size at the tips, in metres. 0 grows a bare winter skeleton and
-   *  emits no second material group at all. */
+  /** Blade LENGTH of one leaf, in metres — real leaves are grown as placed
+   *  geometry along the terminal twigs (phyllotaxis), not billboard cards, so
+   *  this is a leaf (~0.05–0.2 m), not a canopy card. 0 grows a bare winter
+   *  skeleton and emits no second material group at all. */
   leafSize?: number;
+  /** Internode spacing along a terminal twig, in metres — the distance between
+   *  successive leaves on a shoot. Smaller is denser foliage. Default 0.035. The
+   *  total leaf count is still capped by the index-buffer budget. */
+  leafSpacing?: number;
   /** How hard the seed bends each branch off its ideal direction, 0..1. At 0
    *  every plant of a given (levels, splits) is the same regular fan, whatever
    *  the seed — which is the vacuous case, and the gate asserts against it. */
@@ -1282,7 +1288,7 @@ export interface BranchingPlantOptions {
 // through. Same principle as dryad's deriveTraits, one physical law not an
 // archetype.
 const GIRTH_EXP = 1.3; // trunk girth ∝ size^1.3 — stout, not spindly
-const LEAF_AREA_EXP = 0.5; // leaf card size ∝ size^0.5 — leaves lag the trunk
+const LEAF_AREA_EXP = 0.5; // leaf blade length ∝ size^0.5 — leaves lag the trunk
 const BRANCH_ORDER_GAIN = 2; // extra branch orders per decade (log10) of size
 
 /**
@@ -1298,7 +1304,7 @@ export function allometricPlant(size: number, base: BranchingPlantOptions = {}):
     height: (base.height ?? 6) * s,
     trunkRadius: (base.trunkRadius ?? 0.18) * Math.pow(s, GIRTH_EXP),
     levels: (base.levels ?? 3) + Math.round(Math.log10(s) * BRANCH_ORDER_GAIN),
-    leafSize: (base.leafSize ?? 0.9) * Math.pow(s, LEAF_AREA_EXP),
+    leafSize: (base.leafSize ?? 0.16) * Math.pow(s, LEAF_AREA_EXP),
   };
 }
 
@@ -1455,7 +1461,7 @@ export function plantSegments({
   spread = 38,
   falloff = 0.7,
   trunkRadius = 0.18,
-  leafSize = 0.9,
+  leafSize = 0.16,
   crook = 0.35,
   curvature = 0.5,
 }: BranchingPlantOptions = {}): PlantSkeleton {
@@ -1882,15 +1888,22 @@ export function branchingPlant(options: BranchingPlantOptions = {}): THREE.Buffe
   }
 
   if (leafCard > 0) {
-    for (const tip of tips) {
-      const at = tip.end;
-      const leaf = crossQuads(leafCard, leafCard, 2);
-      // crossQuads roots its cards at y=0 and baked flex against its OWN
-      // height; move it to the tip and rebake against the whole plant, the same
-      // correction `simpleTree` makes for its canopy.
-      leaf.translate(at.x, at.y - leafCard / 2, at.z);
-      bakeFlex(leaf, flexOfY);
-      parts.push(leaf);
+    // Leaves are REAL geometry grown along the terminal twigs by phyllotaxis,
+    // not billboard cards. Cap the leaf count by what is left under the Uint16
+    // index ceiling once the bark has taken its share, so a bushy plant can
+    // never wrap the index (a 256-tip 4×4 tree at full density would).
+    const barkVerts = parts.reduce((sum, p) => sum + p.attributes.position.count, 0);
+    const budget = Math.max(0, Math.floor((LEAF_INDEX_CEILING - barkVerts) / LEAF_VERTS));
+    const nodes = leafNodes(skeleton, frames, {
+      seed: options.seed,
+      size: leafCard,
+      spacing: options.leafSpacing,
+      maxLeaves: budget,
+    });
+    if (nodes.length > 0) {
+      const leaves = buildLeaves(nodes);
+      bakeFlex(leaves, flexOfY);
+      parts.push(leaves);
       groups.push(1);
     }
   }
@@ -1898,6 +1911,210 @@ export function branchingPlant(options: BranchingPlantOptions = {}): THREE.Buffe
   const merged = mergeGeometries(parts, groups);
   parts.forEach((part) => part.dispose());
   return merged;
+}
+
+// ---------------------------------------------------------------------------
+// Real leaves — placed geometry grown by phyllotaxis, sized by allometry,
+// drooped by gravitropism. Replaces the billboard cards. See leaves plan L1/L2.
+// ---------------------------------------------------------------------------
+
+/** The golden angle, π(3−√5) ≈ 137.5°: the divergence between successive leaves
+ *  on a shoot. The irrational turn is why a phyllotactic spiral never lines its
+ *  leaves up into shadowing rows. */
+export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+/** Vertices per leaf: a 3-column × 2-row card folded along the midrib. */
+const LEAF_VERTS = 6;
+/** Triangles per leaf: one quad either side of the midrib crease. */
+const LEAF_TRIS = 4;
+/** Uint16 index ceiling with headroom, so bark + leaves never wrap silently. */
+const LEAF_INDEX_CEILING = 65535 - 1024;
+/** Blade width as a fraction of blade length (at the base). */
+const LEAF_WIDTH_RATIO = 0.68;
+/** Blade half-width at the tip as a fraction of the base half-width. */
+const LEAF_TIP_NARROW = 0.35;
+/** Midrib ridge height as a fraction of length — the fold that catches light on
+ *  two planes so a leaf is never dead flat. */
+const LEAF_FOLD = 0.16;
+/** How much the leaf leans toward the twig tip (petiole angle), 0 = straight out. */
+const LEAF_PETIOLE_LIFT = 0.5;
+/** Gravitropism: how far the leaf droops toward the ground. */
+const LEAF_DROOP = 0.45;
+/** Bounded blade-length variation, ±this fraction, seeded. */
+const LEAF_SIZE_JITTER = 0.4;
+/** Canopy volume: blend each leaf normal this far toward outward-from-centre,
+ *  baked at build time so the mass shades round with no instance-matrix access
+ *  (see the canopybias guardrail). */
+const LEAF_CANOPY_BIAS = 0.5;
+
+/** One placed leaf: where it attaches and how it is oriented. Plant-local metres. */
+export interface LeafNode {
+  /** Attachment point on the twig surface. */
+  position: THREE.Vector3;
+  /** Unit midrib direction, base→tip (after petiole lift and gravitropism droop). */
+  midrib: THREE.Vector3;
+  /** Unit vector across the blade (midrib → right edge). */
+  across: THREE.Vector3;
+  /** Blade length in metres; the tip is `position + midrib × length`. */
+  length: number;
+  /** Metres from the root along the limb at the attachment, for wind flex. */
+  arcV: number;
+}
+
+/**
+ * Place leaves along the terminal twigs by golden-angle phyllotaxis.
+ *
+ * Each shoot carries its own spiral: leaf k sits at azimuth k·GOLDEN_ANGLE
+ * (plus a seeded per-twig phase) around the twig, spaced `spacing` metres up its
+ * arc, in the twig's rotation-minimizing frame — so the arrangement rides the
+ * curve without twisting. Count is capped by `maxLeaves` (the index budget)
+ * distributed evenly across tips, never an unbounded formula. Its own rng
+ * stream, so leaves change nothing about the branch skeleton.
+ *
+ * The skeleton carries no seed or size, so both come in through `opts`.
+ */
+export function leafNodes(
+  skeleton: PlantSkeleton,
+  frames: BranchFrame[],
+  opts: {
+    seed?: number;
+    size?: number;
+    spacing?: number;
+    maxLeaves?: number;
+    /** Gravitropism: how far the blade droops toward the ground. Default LEAF_DROOP. */
+    droop?: number;
+  } = {},
+): LeafNode[] {
+  const { tips, taper } = skeleton;
+  const size = Math.max(1e-3, opts.size ?? 0.12);
+  const spacing = Math.max(5e-3, opts.spacing ?? 0.035);
+  const droop = Math.max(0, opts.droop ?? LEAF_DROOP);
+  const maxLeaves = Math.max(0, Math.floor(opts.maxLeaves ?? 1e9));
+  const nodes: LeafNode[] = [];
+  if (tips.length === 0 || maxLeaves === 0) return nodes;
+
+  const rng = mulberry32(mix32(Math.trunc(opts.seed ?? 0) || 0, 0x1eaf5eed));
+  const perTip = Math.max(1, Math.floor(maxLeaves / tips.length));
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  const c = new THREE.Vector3();
+  const d = new THREE.Vector3();
+
+  for (const tip of tips) {
+    const frame = frames[tip.index];
+    const own = tip.radius;
+    const tipR = tip.radius * taper;
+    const phase = rng() * Math.PI * 2;
+    const fit = Math.max(0, Math.floor((tip.length - spacing * 0.5) / spacing) + 1);
+    const count = Math.min(perTip, fit);
+    for (let k = 0; k < count; k++) {
+      const s = Math.min(tip.length, spacing * (k + 0.5));
+      // The frame `s` metres along the arc: transport the base normal by the
+      // arc's own rotation, exactly as branchTube's ringAt does.
+      alongArc(tip, s, c, d);
+      const theta = tip.turn < 1e-6 ? 0 : (tip.turn * s) / tip.length;
+      const n = frame.normal.clone().applyAxisAngle(tip.turnAxis, theta);
+      n.addScaledVector(d, -n.dot(d)).normalize();
+      const b = new THREE.Vector3().crossVectors(d, n);
+      const radiusAtS = own + (tipR - own) * (s / tip.length);
+      const az = k * GOLDEN_ANGLE + phase;
+      const radial = n
+        .clone()
+        .multiplyScalar(Math.cos(az))
+        .addScaledVector(b, Math.sin(az))
+        .normalize();
+      const position = c.clone().addScaledVector(radial, radiusAtS);
+      // Petiole lifts the leaf toward the twig tip; gravitropism then droops it.
+      const midrib = radial.clone().addScaledVector(d, LEAF_PETIOLE_LIFT).normalize();
+      midrib.addScaledVector(DOWN, droop).normalize();
+      const across = new THREE.Vector3().crossVectors(midrib, DOWN);
+      if (across.lengthSq() < 1e-8) across.copy(b);
+      across.normalize();
+      const length = size * (1 - LEAF_SIZE_JITTER * 0.5 + LEAF_SIZE_JITTER * rng());
+      nodes.push({ position, midrib, across, length, arcV: frame.arcStart + s });
+    }
+  }
+  return nodes;
+}
+
+/**
+ * One BufferGeometry for all leaves: each a 3×2 card folded along its midrib
+ * into a shallow V (the crease catches light on two planes). The vertex normal
+ * is the fold's face normal blended toward outward-from-canopy-centre and baked
+ * in, so the whole crown shades as a rounded volume under three's own instance
+ * normal transform — no per-instance matrix is ever reconstructed.
+ *
+ * No tangent attribute: `mergeGeometries` synthesises one, and the leaf material
+ * does not read it. `aFlex` is baked by the caller against the plant's height.
+ */
+export function buildLeaves(nodes: LeafNode[]): THREE.BufferGeometry {
+  const n = nodes.length;
+  const position = new Float32Array(n * LEAF_VERTS * 3);
+  const normal = new Float32Array(n * LEAF_VERTS * 3);
+  const uv = new Float32Array(n * LEAF_VERTS * 2);
+  const index = new Uint16Array(n * LEAF_TRIS * 3);
+
+  const centre = new THREE.Vector3();
+  for (const nd of nodes) centre.add(nd.position);
+  if (n > 0) centre.multiplyScalar(1 / n);
+
+  const faceN = new THREE.Vector3();
+  const ridge = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const outward = new THREE.Vector3();
+  const UVS = [0, 0, 0.5, 0, 1, 0, 0, 1, 0.5, 1, 1, 1];
+
+  let vo = 0;
+  let io = 0;
+  for (const nd of nodes) {
+    const { position: base, midrib, across, length } = nd;
+    const halfW = length * LEAF_WIDTH_RATIO * 0.5;
+    const tipHalf = halfW * LEAF_TIP_NARROW;
+    faceN.crossVectors(across, midrib).normalize();
+    ridge.copy(faceN).multiplyScalar(length * LEAF_FOLD);
+    along.copy(midrib).multiplyScalar(length);
+    // baseL, baseM(ridge), baseR, tipL, tipM(ridge), tipR
+    const verts = [
+      base.clone().addScaledVector(across, -halfW),
+      base.clone().add(ridge),
+      base.clone().addScaledVector(across, halfW),
+      base.clone().add(along).addScaledVector(across, -tipHalf),
+      base.clone().add(along).add(ridge),
+      base.clone().add(along).addScaledVector(across, tipHalf),
+    ];
+    for (let i = 0; i < LEAF_VERTS; i++) {
+      const v = verts[i];
+      const o3 = (vo + i) * 3;
+      position[o3] = v.x;
+      position[o3 + 1] = v.y;
+      position[o3 + 2] = v.z;
+      outward.copy(v).sub(centre);
+      if (outward.lengthSq() < 1e-10) outward.copy(faceN);
+      else outward.normalize();
+      let nx = faceN.x + (outward.x - faceN.x) * LEAF_CANOPY_BIAS;
+      let ny = faceN.y + (outward.y - faceN.y) * LEAF_CANOPY_BIAS;
+      let nz = faceN.z + (outward.z - faceN.z) * LEAF_CANOPY_BIAS;
+      const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+      normal[o3] = nx * inv;
+      normal[o3 + 1] = ny * inv;
+      normal[o3 + 2] = nz * inv;
+      uv[(vo + i) * 2] = UVS[i * 2];
+      uv[(vo + i) * 2 + 1] = UVS[i * 2 + 1];
+    }
+    const bL = vo, bM = vo + 1, bR = vo + 2, tL = vo + 3, tM = vo + 4, tR = vo + 5;
+    // Left half then right half; wound so the geometric normal agrees with faceN.
+    index[io++] = bL; index[io++] = bM; index[io++] = tL;
+    index[io++] = bM; index[io++] = tM; index[io++] = tL;
+    index[io++] = bM; index[io++] = bR; index[io++] = tM;
+    index[io++] = bR; index[io++] = tR; index[io++] = tM;
+    vo += LEAF_VERTS;
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
 }
 
 // ---------------------------------------------------------------------------

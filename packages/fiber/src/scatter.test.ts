@@ -14,6 +14,9 @@ import {
   branchingPlant,
   simpleTree,
   crossQuads,
+  leafNodes,
+  buildLeaves,
+  GOLDEN_ANGLE,
   placeSphereCell,
   type LeafPreset,
   type ScatterSpecies,
@@ -718,6 +721,142 @@ describe("branchingPlant — frame-built tubes: angle U, arc-length V, tangents 
       const v = index.getX(k);
       expect(uv.getY(v)).toBeGreaterThanOrEqual(0);
       expect(uv.getY(v)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("leafNodes — phyllotaxis leaf attachment (L1)", () => {
+  it("places consecutive leaves a golden angle apart around a straight twig", () => {
+    // One straight terminal twig so the transported frame is constant along it:
+    // consecutive leaf radials then differ by exactly the golden angle.
+    const opts = { seed: 2, levels: 1, splits: 1, spread: 0, crook: 0, curvature: 0, height: 4 };
+    const skeleton = plantSegments(opts);
+    const frames = plantFrames(skeleton);
+    expect(skeleton.tips.length).toBe(1);
+    const twig = skeleton.tips[0];
+    const nodes = leafNodes(skeleton, frames, { seed: 2, size: 0.1, spacing: 0.15 });
+    expect(nodes.length).toBeGreaterThan(6);
+
+    const axis = twig.dir.clone().normalize();
+    const radialOf = (pos: THREE.Vector3) => {
+      const rel = pos.clone().sub(twig.from);
+      return rel.addScaledVector(axis, -rel.dot(axis)).normalize();
+    };
+    const expected = GOLDEN_ANGLE % (2 * Math.PI);
+    for (let i = 1; i < nodes.length; i++) {
+      const a = radialOf(nodes[i - 1].position);
+      const b = radialOf(nodes[i].position);
+      let ang = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1)); // unsigned 0..π
+      const wrapped = Math.min(ang, 2 * Math.PI - ang);
+      const target = Math.min(expected, 2 * Math.PI - expected);
+      expect(wrapped).toBeCloseTo(target, 2); // EACH increment, not the mean
+    }
+  });
+
+  it("caps the leaf count at the budget and scales with tip count", () => {
+    const small = plantSegments({ seed: 1, levels: 2, splits: 2 });
+    const big = plantSegments({ seed: 1, levels: 4, splits: 3 });
+    const nSmall = leafNodes(small, plantFrames(small), { seed: 1, spacing: 0.05 }).length;
+    const nBig = leafNodes(big, plantFrames(big), { seed: 1, spacing: 0.05 }).length;
+    expect(big.tips.length).toBeGreaterThan(small.tips.length);
+    expect(nBig).toBeGreaterThan(nSmall); // ∝ tip count
+
+    const capped = leafNodes(big, plantFrames(big), { seed: 1, spacing: 0.01, maxLeaves: 100 });
+    expect(capped.length).toBeLessThanOrEqual(100);
+  });
+
+  it("is deterministic per seed and distinct across seeds (skeleton held fixed)", () => {
+    const skeleton = plantSegments({ seed: 7, levels: 3, splits: 3 });
+    const frames = plantFrames(skeleton);
+    const hash = (seed: number) =>
+      leafNodes(skeleton, frames, { seed, spacing: 0.06 })
+        .map((nd) => `${nd.position.x.toFixed(4)},${nd.position.y.toFixed(4)},${nd.position.z.toFixed(4)}`)
+        .join("|");
+    expect(hash(3)).toBe(hash(3)); // deterministic
+    const seen = new Set<string>();
+    for (let s = 0; s < 9; s++) seen.add(hash(s));
+    expect(seen.size).toBe(9); // 9 seeds → 9 distinct leaf sets, same skeleton
+  });
+
+  it("droops the blade tips as gravitropism rises", () => {
+    const skeleton = plantSegments({ seed: 5, levels: 3, splits: 3 });
+    const frames = plantFrames(skeleton);
+    const meanTipY = (droop: number) => {
+      const nodes = leafNodes(skeleton, frames, { seed: 5, size: 0.12, spacing: 0.06, droop });
+      let sum = 0;
+      for (const nd of nodes) sum += nd.position.y + nd.midrib.y * nd.length; // blade tip y
+      return sum / nodes.length;
+    };
+    expect(meanTipY(1.2)).toBeLessThan(meanTipY(0)); // tips fall, tested by displacement
+  });
+
+  it("leaves change nothing about the skeleton or bark buffers", () => {
+    const opts = { seed: 8, levels: 3, splits: 3 };
+    const bare = branchingPlant({ ...opts, leafSize: 0 });
+    const leafy = branchingPlant({ ...opts, leafSize: 0.12 });
+    // group 0 is bark on both; its vertices must be byte-identical.
+    const barkVerts = bare.attributes.position.count;
+    const a = bare.attributes.position.array as Float32Array;
+    const b = leafy.attributes.position.array as Float32Array;
+    for (let i = 0; i < barkVerts * 3; i++) expect(b[i]).toBe(a[i]);
+    // leafSize 0 emits ONE group (bark only); leafy emits two (bark + leaves).
+    expect(bare.groups.length).toBe(1);
+    expect(leafy.groups.length).toBe(2);
+  });
+});
+
+describe("buildLeaves — folded leaf geometry (L2)", () => {
+  const skeleton = plantSegments({ seed: 4, levels: 3, splits: 3 });
+  const frames = plantFrames(skeleton);
+  const nodes = leafNodes(skeleton, frames, { seed: 4, size: 0.12, spacing: 0.06 });
+
+  it("emits 6 verts / 4 triangles per leaf with finite unit normals", () => {
+    const g = buildLeaves(nodes);
+    expect(g.attributes.position.count).toBe(nodes.length * 6);
+    expect(g.index!.count).toBe(nodes.length * 12);
+    const n = g.attributes.normal;
+    for (let i = 0; i < n.count; i++) {
+      const len = Math.hypot(n.getX(i), n.getY(i), n.getZ(i));
+      expect(Number.isFinite(len)).toBe(true);
+      expect(len).toBeCloseTo(1, 4);
+    }
+  });
+
+  it("every triangle has nonzero area", () => {
+    const g = buildLeaves(nodes);
+    const pos = g.attributes.position;
+    const idx = g.index!;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let k = 0; k < idx.count; k += 3) {
+      a.fromBufferAttribute(pos, idx.getX(k));
+      b.fromBufferAttribute(pos, idx.getX(k + 1));
+      c.fromBufferAttribute(pos, idx.getX(k + 2));
+      const area = b.sub(a).cross(c.sub(a)).length() * 0.5;
+      expect(area).toBeGreaterThan(0);
+    }
+  });
+
+  it("index never wraps across every supported levels/splits, and maxIndex === count-1", () => {
+    for (let levels = 0; levels <= 5; levels++) {
+      for (let splits = 1; splits <= 5; splits++) {
+        const g = branchingPlant({ seed: 1, levels, splits, leafSize: 0.12, leafSpacing: 0.04 });
+        const idx = g.index!;
+        let max = 0;
+        for (let i = 0; i < idx.count; i++) max = Math.max(max, idx.getX(i));
+        expect(max).toBeLessThan(65536);
+        expect(max).toBe(g.attributes.position.count - 1); // wrap detector
+      }
+    }
+  });
+
+  it("the merged tree carries a leaf group and unit tangents", () => {
+    const g = branchingPlant({ seed: 4, levels: 3, splits: 3, leafSize: 0.12 });
+    expect(g.groups.length).toBe(2); // bark + leaves, one draw call each
+    const t = g.attributes.tangent;
+    expect(t).toBeTruthy();
+    for (let i = 0; i < t.count; i++) {
+      const len = Math.hypot(t.getX(i), t.getY(i), t.getZ(i));
+      expect(len).toBeCloseTo(1, 3); // synthesised for the leaf part by the merge
     }
   });
 });
