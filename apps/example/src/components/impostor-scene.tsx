@@ -11,7 +11,7 @@ import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
 
 const SUN: [number, number, number] = [30, 50, 20];
 const SPACING = 5;
-interface Controls { showAtlas: boolean; elevation: number }
+interface Controls { showAtlas: boolean; showDepth: boolean; elevation: number; parallax: number; blend: boolean }
 
 function Rig({ controls }: { controls: Controls }) {
   useFrame(({ camera, clock }) => {
@@ -30,16 +30,18 @@ function AtlasPreview({ atlas, controls }: { atlas: ImpostorAtlas; controls: Con
   const aspect = useMemo(() => uniform(new THREE.Vector2(1, 1)), []);
   const material = useMemo(() => {
     const result = new THREE.MeshBasicNodeMaterial({ map: atlas.color, depthTest: false, depthWrite: false, toneMapped: false });
-    result.colorNode = texture(atlas.color, uv().flipY());
+    const showDepth = uniform(0);
+    result.colorNode = showDepth.equal(1).select(texture(atlas.depth, uv().flipY()), texture(atlas.color, uv().flipY()));
     // A square in screen pixels, centred above the ground comparison. Keep
     // the full atlas visible on both portrait phones and landscape browsers.
     result.vertexNode = vec4(positionGeometry.xy.mul(1.6).mul(aspect), 0, 1);
-    return result;
+    return Object.assign(result, { showDepth });
   }, [atlas, aspect]);
   useFrame(() => {
     const width = Math.max(1, size.width), height = Math.max(1, size.height);
     const shortSide = Math.min(width, height);
     aspect.value.set(shortSide / width, shortSide / height);
+    material.showDepth.value = controls.showDepth ? 1 : 0;
     if (mesh.current) mesh.current.visible = controls.showAtlas;
   });
   useEffect(() => () => material.dispose(), [material]);
@@ -48,11 +50,16 @@ function AtlasPreview({ atlas, controls }: { atlas: ImpostorAtlas; controls: Con
   </mesh>;
 }
 
-interface Ready { tree: THREE.Mesh; atlas: ImpostorAtlas; material: THREE.MeshStandardNodeMaterial; plane: THREE.PlaneGeometry }
+interface Ready { tree: THREE.Mesh; atlas: ImpostorAtlas; material: ReturnType<typeof impostorMaterial>; plane: THREE.PlaneGeometry }
 
 function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (message: string) => void }) {
   const renderer = useThree((state) => state.gl) as unknown as THREE.WebGPURenderer;
   const [ready, setReady] = useState<Ready | null>(null);
+  useFrame(() => {
+    if (!ready) return;
+    ready.material.uniforms.parallaxScale.value = controls.parallax;
+    ready.material.uniforms.blendMode.value = controls.blend ? 1 : 0;
+  });
   useEffect(() => {
     let cancelled = false;
     let dispose: (() => void) | undefined;
@@ -69,7 +76,7 @@ function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (mess
       const tree = new THREE.Mesh(geometry, [bark, leaf]);
       const plane = new THREE.PlaneGeometry(1, 1);
       let atlas: ImpostorAtlas | undefined;
-      let material: THREE.MeshStandardNodeMaterial | undefined;
+      let material: ReturnType<typeof impostorMaterial> | undefined;
       const release = () => {
         material?.dispose(); atlas?.dispose(); geometry.dispose(); plane.dispose(); bark.dispose(); leaf.dispose(); leaves.dispose();
       };
@@ -103,11 +110,18 @@ function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (mess
 function Settings({ controls }: { controls: Controls }) {
   const [showAtlas, setShowAtlas] = useState(false);
   const [elevation, setElevation] = useState(15);
+  const [showDepth, setShowDepth] = useState(false);
+  const [parallax, setParallax] = useState(0);
+  const [blend, setBlend] = useState(false);
   return <ControlPanel title="IMPOSTOR">
     <Group title="Compare">
       <Toggle label="Show atlas" value={showAtlas} onChange={(v) => { controls.showAtlas = v; setShowAtlas(v); }} />
+      <Toggle label="Depth atlas" value={showDepth} onChange={(v) => { controls.showDepth = v; setShowDepth(v); }} />
       <Slider label="Elevation" value={elevation} min={1} max={89} step={1} digits={0}
         onChange={(v) => { controls.elevation = v; setElevation(v); }} />
+      <Slider label="Parallax" value={parallax} min={0} max={1} step={0.01} digits={2}
+        onChange={(v) => { controls.parallax = v; setParallax(v); }} />
+      <Toggle label="Blend" value={blend} onChange={(v) => { controls.blend = v; setBlend(v); }} />
     </Group>
   </ControlPanel>;
 }
@@ -139,7 +153,11 @@ function Comparison({ controls }: { controls: Controls }) {
 }
 
 export default function ImpostorScene() {
-  const controls = useMemo<Controls>(() => ({ showAtlas: false, elevation: 15 }), []);
+  // DEFAULT = nearest-cell (parallax 0, blend off): the known-good look. The
+  // depth-parallax + cell-blending are PARKED RESEARCH behind the sliders —
+  // they don't yet align the taps (parallax shears the trunk, blend erodes thin
+  // foliage below the alpha cutout). See impostor.ts and the impostor memory.
+  const controls = useMemo<Controls>(() => ({ showAtlas: false, showDepth: false, elevation: 15, parallax: 0, blend: false }), []);
   return <PerformanceHud>
     <Comparison controls={controls} />
     <Settings controls={controls} />

@@ -4,7 +4,7 @@
 import * as THREE from "three/webgpu";
 import {
   abs, billboarding, cameraPosition, cameraViewMatrix, materialColor,
-  materialNormal, modelPosition, normalWorld, texture, uv, vec2, vec4,
+  materialNormal, modelPosition, normalWorld, positionView, texture, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 
 export const IMPOSTOR_GRID = 8;
@@ -82,6 +82,7 @@ export function fitOrtho(bounds: { min: Direction; max: Direction }, margin = FI
 interface Chain {
   readonly x: Chain; readonly y: Chain; readonly z: Chain;
   readonly rgb: Chain; readonly a: Chain;
+  readonly xy: Chain;
   add(v: Chain | number): Chain;
   sub(v: Chain | number): Chain;
   mul(v: Chain | number): Chain;
@@ -90,6 +91,8 @@ interface Chain {
   floor(): Chain;
   clamp(low: number, high: number): Chain;
   normalize(): Chain;
+  equal(v: number): Chain;
+  select(yes: Chain, no: Chain): Chain;
 }
 const chain = (node: unknown) => node as Chain;
 const node = (value: Chain) => value as unknown as THREE.Node;
@@ -107,9 +110,11 @@ export function octEncodeHemiNode(direction: THREE.Node): THREE.Node {
 export interface ImpostorAtlas {
   color: THREE.Texture;
   normal: THREE.Texture;
+  /** Linear view depth: front of the fit sphere = 0, back = 1; cutout alpha. */
+  depth: THREE.Texture;
   grid: number;
   meta: { atlasSize: number; centre: THREE.Vector3; radius: number; halfExtent: number };
-  /** Owns BOTH render targets, including their depth attachments. */
+  /** Owns all three render targets, including their depth attachments. */
   dispose(): void;
 }
 
@@ -121,7 +126,8 @@ class CaptureMaterial extends THREE.MeshBasicNodeMaterial {
   setupNormal() { return this.normalNode ?? materialNormal; }
 }
 
-function captureMaterial(source: THREE.Material, normals: boolean): CaptureMaterial {
+type CapturePass = "color" | "normal" | "depth";
+function captureMaterial(source: THREE.Material, pass: CapturePass, distance: Chain, radius: Chain): CaptureMaterial {
   const original = source as THREE.MeshStandardNodeMaterial;
   const result = new CaptureMaterial();
   result.color.copy(original.color);
@@ -139,12 +145,14 @@ function captureMaterial(source: THREE.Material, normals: boolean): CaptureMater
   result.toneMapped = false;
   result.fog = false;
   result.colorNode = original.colorNode ?? null;
-  if (normals) {
-    // Keep precisely the same alpha test in both passes, including the leaf
+  if (pass !== "color") {
+    // Keep precisely the same alpha test in all passes, including the leaf
     // map's cutout. An override normal material without this bakes solid leaves.
     const alpha = chain(vec4((original.colorNode ?? materialColor) as never)).a;
-    result.colorNode = vec4(node(chain(normalWorld).mul(0.5).add(0.5)) as never, node(alpha) as never);
-    // Vertex colours tint albedo, never the encoded normal.
+    const d = chain(positionView).z.mul(-1).sub(distance.sub(radius)).div(radius.mul(2)).clamp(0, 1);
+    const channels = pass === "normal" ? chain(normalWorld).mul(0.5).add(0.5) : chain(vec3(node(d) as never));
+    result.colorNode = vec4(node(channels) as never, node(alpha) as never);
+    // Vertex colours tint albedo, never the encoded normal or depth.
     result.vertexColors = false;
   }
   return result;
@@ -190,15 +198,20 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
   capture.matrixAutoUpdate = false;
   const scene = new THREE.Scene();
   scene.add(capture);
-  const replacements: Array<{ mesh: THREE.Mesh; original: THREE.Material | THREE.Material[]; color: THREE.Material[]; normal: THREE.Material[] }> = [];
+  const replacements: Array<{ mesh: THREE.Mesh; original: THREE.Material | THREE.Material[] } & Record<CapturePass, THREE.Material[]>> = [];
   const temporary: THREE.Material[] = [];
   const makeTarget = () => new THREE.RenderTarget(atlasSize, atlasSize, {
     depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
   const colorRT = makeTarget();
   const normalRT = makeTarget();
+  const depthRT = makeTarget();
   colorRT.texture.colorSpace = THREE.LinearSRGBColorSpace;
   normalRT.texture.colorSpace = THREE.NoColorSpace;
+  depthRT.texture.colorSpace = THREE.NoColorSpace;
+  const distance = radius * 3;
+  const depthDistance = chain(uniform(distance));
+  const depthRadius = chain(uniform(radius));
   const previous = {
     target: renderer.getRenderTarget(), face: renderer.getActiveCubeFace(), mip: renderer.getActiveMipmapLevel(),
     scissorTest: renderer.getScissorTest(), clear: renderer.getClearColor(new THREE.Color()),
@@ -210,19 +223,18 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
       const mesh = child as THREE.Mesh;
       const original = mesh.material;
       const materials = Array.isArray(original) ? original : [original];
-      const make = (normals: boolean) => materials.map((material) => {
-        const replacement = captureMaterial(material, normals);
+      const make = (pass: CapturePass) => materials.map((material) => {
+        const replacement = captureMaterial(material, pass, depthDistance, depthRadius);
         temporary.push(replacement);
         return replacement;
       });
-      replacements.push({ mesh, original, color: make(false), normal: make(true) });
+      replacements.push({ mesh, original, color: make("color"), normal: make("normal"), depth: make("depth") });
     });
     // Orbit outside the sphere; identical near/far and projection for every cell.
-    const distance = radius * 3;
     const camera = new THREE.OrthographicCamera(-halfExtent, halfExtent, halfExtent, -halfExtent, radius, radius * 5);
     renderer.autoClear = false;
     renderer.setClearColor(0x000000, 0);
-    for (const [pass, target] of [["color", colorRT], ["normal", normalRT]] as const) {
+    for (const [pass, target] of [["color", colorRT], ["normal", normalRT], ["depth", depthRT]] as const) {
       for (const entry of replacements) {
         entry.mesh.material = Array.isArray(entry.original) ? entry[pass] : entry[pass][0];
       }
@@ -250,13 +262,14 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
       }
     }
     return {
-      color: colorRT.texture, normal: normalRT.texture, grid,
+      color: colorRT.texture, normal: normalRT.texture, depth: depthRT.texture, grid,
       meta: { atlasSize, centre, radius, halfExtent },
-      dispose() { colorRT.dispose(); normalRT.dispose(); },
+      dispose() { colorRT.dispose(); normalRT.dispose(); depthRT.dispose(); },
     };
   } catch (error) {
     colorRT.dispose();
     normalRT.dispose();
+    depthRT.dispose();
     throw error;
   } finally {
     for (const entry of replacements) entry.mesh.material = entry.original;
@@ -273,37 +286,93 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * 2*meta.halfExtent. The padding is part of the orthographic projection; using
  * just the AABB's width/height would shrink and stretch the reconstructed tree.
  * Translation is supported; rotation and instancing are outside this spike.
+ *
+ * DEFAULT is nearest-cell (parallaxScale 0, blendMode 0): the known-good look.
+ * uniforms.parallaxScale (0..1) and uniforms.blendMode (0 nearest, 1 bilinear)
+ * drive PARKED RESEARCH — depth-parallax + 4-cell blending meant to remove the
+ * orbit pop. Verified on device 2026-09-08: they do NOT yet align the taps.
+ * Parallax > 0 shears the trunk into a double image; blend at any parallax
+ * averages thin leaves below the alpha cutout and erodes the foliage. So both
+ * stay OFF by default until the depth-corrected-billboard math is right; the
+ * depth channel is baked and ready for that work. See the impostor memory.
+ * Both zero selects the original nearest-cell sampling graph exactly.
  */
-export function impostorMaterial({ color, normal, grid }: Pick<ImpostorAtlas, "color" | "normal" | "grid">): THREE.MeshStandardNodeMaterial {
+export function impostorMaterial({ color, normal, depth, grid, meta }: ImpostorAtlas) {
   checkGrid(grid);
   // Physical is a Standard subclass. Standard itself has no specularIntensity
   // control; setting a made-up property there does NOT suppress its highlights.
-  const material = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.9, metalness: 0, specularIntensity: 0 });
+  const uniforms = { parallaxScale: uniform(0), blendMode: uniform(0) };
+  const material = Object.assign(
+    new THREE.MeshPhysicalNodeMaterial({ roughness: 0.9, metalness: 0, specularIntensity: 0 }),
+    { uniforms },
+  );
   material.vertexNode = billboarding({ horizontal: true, vertical: true });
   const centre = chain(modelPosition);
   const direction = chain(cameraPosition).sub(centre).normalize();
-  const cell = chain(octEncodeHemiNode(node(direction))).mul(grid).floor().clamp(0, grid - 1);
+  const encoded = chain(octEncodeHemiNode(node(direction)));
+  const cell = encoded.mul(grid).floor().clamp(0, grid - 1);
   // Clamp INSIDE this cell's edge texels. No mipmaps: mip generation across
   // neighbouring directions would leak unrelated silhouettes into the card.
   const size = (color.image as { width: number }).width;
   const inset = 0.5 * grid / size;
   const localUV = chain(uv()).clamp(inset, 1 - inset);
-  const logicalUV = chain(cell.add(localUV).div(grid));
   // WGSLNodeBuilder.isFlipY() is false: unlike the WebGL backend, WebGPU
   // does NOT flip render-target samples for us. PlaneGeometry's top is v=1,
   // whereas a rendered attachment's top row is v=0. Convert once, explicitly.
-  const atlasUV = vec2(node(logicalUV.x) as never, node(logicalUV.y.mul(-1).add(1)) as never);
-  const sample = texture(color, atlasUV);
+  const atlasUV = (cell: Chain, local: Chain) => {
+    const logicalUV = cell.add(local).div(grid);
+    return vec2(node(logicalUV.x) as never, node(logicalUV.y.mul(-1).add(1)) as never);
+  };
+  const tap = (cell: Chain) => {
+    const baseUV = atlasUV(cell, localUV);
+    const centreUV = cell.add(0.5).div(grid);
+    // EXACT inverse of octEncodeHemiNode, including the horizon edges.
+    const x = centreUV.x.add(centreUV.y).sub(1);
+    const z = centreUV.y.sub(centreUV.x);
+    const y = chain(abs(node(x) as never)).add(chain(abs(node(z) as never))).mul(-1).add(1).max(0);
+    const cdir = chain(vec3(node(x) as never, node(y) as never, node(z) as never)).normalize();
+    // Billboarding maps the plane's axes to camera-right/up. Applying the view
+    // rotation with w=0 projects the direction difference into that same basis;
+    // camera translation must never enter this vector calculation.
+    const delta = chain(cameraViewMatrix.mul(vec4(node(direction.sub(cdir)) as never, 0))).xy;
+    const h = chain(texture(depth, baseUV)).x.sub(0.5).mul(2 * meta.radius);
+    // h is in world units. One local UV spans the padded card's full width.
+    // Offset BEFORE the native-V flip and re-clamp INSIDE this cell's texels.
+    const offset = delta.mul(h).mul(chain(uniforms.parallaxScale)).div(2 * meta.halfExtent);
+    const correctedUV = atlasUV(cell, localUV.add(offset).clamp(inset, 1 - inset));
+    // Select the old UV expression directly at zero, rather than adding zero
+    // through depth arithmetic. This also skips the depth lookup when disabled.
+    const sampleUV = node(chain(uniforms.parallaxScale).equal(0).select(chain(baseUV), chain(correctedUV)));
+    return { color: chain(texture(color, sampleUV as never)), normal: chain(texture(normal, sampleUV as never)) };
+  };
+  const nearest = tap(cell);
+  const g = encoded.mul(grid).sub(0.5);
+  const base = g.floor();
+  const frac = g.sub(base);
+  const oneMinus = frac.mul(-1).add(1);
+  // Clamp EACH neighbour, not the lattice coordinate: weights still sum to
+  // one at the hemisphere boundary, with repeated edge cells as needed.
+  const neighbours = [
+    { offset: vec2(0, 0), weight: oneMinus.x.mul(oneMinus.y) },
+    { offset: vec2(1, 0), weight: frac.x.mul(oneMinus.y) },
+    { offset: vec2(0, 1), weight: oneMinus.x.mul(frac.y) },
+    { offset: vec2(1, 1), weight: frac.x.mul(frac.y) },
+  ].map(({ offset, weight }) => ({ ...tap(base.add(chain(offset)).clamp(0, grid - 1)), weight }));
+  const blended = (channel: "color" | "normal") => neighbours
+    .map((tap) => tap[channel].mul(tap.weight)).reduce((sum, value) => sum.add(value));
+  const choose = (channel: "color" | "normal") => chain(uniforms.blendMode).equal(0)
+    .select(nearest[channel], blended(channel));
+  // Blend RGBA only AFTER each view has its own depth correction. The material
+  // applies the cutout to the resulting alpha; normals decode/normalize once.
+  const sample = choose("color");
   material.colorNode = node(chain(sample).rgb) as THREE.MeshStandardNodeMaterial["colorNode"];
   material.opacityNode = node(chain(sample).a);
   material.alphaTest = 0.5;
   material.alphaToCoverage = true;
-  const worldNormal = chain(texture(normal, atlasUV)).rgb.mul(2).sub(1).normalize();
+  const worldNormal = choose("normal").rgb.mul(2).sub(1).normalize();
   // normalNode consumes VIEW space. transformNormalToView would also apply the
   // card's model normal matrix (including its artificial scale). These texels
   // already contain world normals: apply the view rotation once, with w=0.
   material.normalNode = node(chain(cameraViewMatrix.mul(vec4(node(worldNormal) as never, 0))).rgb.normalize());
-  // TODO: bilinear cell blending (four directions, before alpha/normal decode).
-  // TODO: depth/parallax channel to align silhouettes between baked views.
   return material;
 }

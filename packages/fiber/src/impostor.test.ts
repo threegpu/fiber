@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Box3, Vector3 } from "three/webgpu";
-import { vec3 } from "three/tsl";
+import { Box3, BoxGeometry, Color, Matrix4, Mesh, MeshStandardNodeMaterial, Texture, Vector3, type RenderTarget, type Scene, type WebGPURenderer } from "three/webgpu";
+import { cameraPosition, cameraViewMatrix, modelPosition, positionView, vec3, vec4 } from "three/tsl";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
-  octEncodeHemi, octEncodeHemiNode, orbitCamPos,
+  octEncodeHemi, octEncodeHemiNode, orbitCamPos, bakeImpostorAtlas, impostorMaterial,
 } from "./impostor";
 
 describe("hemi-octahedral directions", () => {
@@ -111,21 +111,45 @@ describe("atlas packing and orthographic fit", () => {
 interface MathGraph {
   isConstNode?: boolean; isJoinNode?: boolean; isSplitNode?: boolean;
   isOperatorNode?: boolean; isMathNode?: boolean; isVarNode?: boolean;
-  value?: number | { toArray(): number[] };
+  isUniformNode?: boolean; isTextureNode?: boolean;
+  value?: number | { toArray(): number[] } | Texture;
   node?: MathGraph; nodes?: MathGraph[]; components?: string;
-  aNode?: MathGraph; bNode?: MathGraph; op?: string; method?: string;
+  aNode?: MathGraph; bNode?: MathGraph; cNode?: MathGraph; op?: string; method?: string;
+  condNode?: MathGraph; ifNode?: MathGraph; elseNode?: MathGraph;
+  uvNode?: MathGraph; _attributeName?: string; convertTo?: string;
 }
-function evaluate(n: MathGraph): number[] {
-  if (n.isConstNode) return typeof n.value === "number" ? [n.value] : n.value!.toArray();
-  if (n.constructor.name === "JoinNode") return n.nodes!.flatMap(evaluate);
+interface GraphInputs {
+  nodes?: Map<unknown, number[]>;
+  uv?: number[];
+  sample?: (texture: Texture, uv: number[]) => number[];
+}
+function evaluate(n: MathGraph, inputs: GraphInputs = {}): number[] {
+  const ev = (n: MathGraph) => evaluate(n, inputs);
+  const input = inputs.nodes?.get(n);
+  if (input) return input;
+  if (n.isTextureNode) return inputs.sample!(n.value as Texture, ev(n.uvNode!));
+  if (n.isConstNode || n.isUniformNode) return typeof n.value === "number" ? [n.value] : (n.value as Vector3).toArray();
+  if (n._attributeName === "uv") return inputs.uv!;
+  if (n.constructor.name === "ConditionalNode") return ev(ev(n.condNode!)[0] ? n.ifNode! : n.elseNode!);
+  if (n.constructor.name === "ConvertNode") {
+    const value = ev(n.node!);
+    const size = Number(n.convertTo?.match(/vec(\d)/)?.[1] ?? 1);
+    return Array.from({ length: size }, (_, i) => value[i % value.length]);
+  }
+  if (n.constructor.name === "JoinNode") return n.nodes!.flatMap(ev);
   if (n.constructor.name === "SplitNode") {
-    const value = evaluate(n.node!);
+    const value = ev(n.node!);
     return [...n.components!].map((component) => value["xyzw".indexOf(component)]);
   }
-  if (n.isVarNode) return evaluate(n.node!);
+  if (n.isVarNode) return ev(n.node!);
   if (n.isOperatorNode || n.isMathNode) {
-    const a = evaluate(n.aNode!);
-    const b = n.bNode ? evaluate(n.bNode) : [0];
+    const a = ev(n.aNode!);
+    const b = n.bNode ? ev(n.bNode) : [0];
+    const c = n.cNode ? ev(n.cNode) : [0];
+    if (n.method === "normalize") return a.map((v) => v / Math.hypot(...a));
+    if (n.op === "*" && a.length === 16 && b.length === 4) {
+      return b.map((_, row) => b.reduce((sum, v, col) => sum + a[col * 4 + row] * v, 0));
+    }
     return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
       const x = a[i % a.length], y = b[i % b.length];
       switch (n.op ?? n.method) {
@@ -135,6 +159,9 @@ function evaluate(n: MathGraph): number[] {
         case "/": return x / y;
         case "abs": return Math.abs(x);
         case "max": return Math.max(x, y);
+        case "floor": return Math.floor(x);
+        case "clamp": return Math.max(y, Math.min(x, c[i % c.length]));
+        case "==": return Number(x === y);
         default: throw new Error(`Unrecognized TSL math: ${n.op ?? n.method}`);
       }
     });
@@ -154,4 +181,145 @@ it("numerically matches the TSL encode graph to JS across hemisphere and horizon
       expect(actual[1]).toBeCloseTo(expected.v, 6);
     }
   }
+});
+
+function atlasFixture(grid = 8) {
+  const color = new Texture({ width: 2048, height: 2048 });
+  return { color, normal: new Texture(), depth: new Texture(), grid,
+    meta: { atlasSize: 2048, centre: new Vector3(), radius: 2, halfExtent: 2.1 }, dispose() {} };
+}
+function viewInputs(direction: Vector3, localUV: number[], sample: GraphInputs["sample"], view = new Matrix4()): GraphInputs {
+  return { uv: localUV, sample, nodes: new Map<unknown, number[]>([
+    [cameraPosition, direction.toArray()], [modelPosition, [0, 0, 0]], [cameraViewMatrix, view.toArray()],
+  ]) };
+}
+
+it("zero controls preserve the committed nearest UV, RGBA and normal graph without reading depth", () => {
+  for (const grid of [1, 3, 8]) {
+    const atlas = atlasFixture(grid);
+    const material = impostorMaterial(atlas);
+    // Default is nearest-cell (parallax 0, blend 0): the known-good look, with
+    // depth-parallax and blending parked OFF behind the sliders.
+    expect(material.uniforms.parallaxScale.value).toBe(0);
+    expect(material.uniforms.blendMode.value).toBe(0);
+    expect(material.alphaTest).toBe(0.5);
+    expect(material.alphaToCoverage).toBe(true);
+    expect(material.specularIntensity).toBe(0);
+    for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++) {
+      const direction = new Vector3().copy(octDecodeHemi(x / 8, y / 8));
+      // The committed shader normalizes cameraPosition - modelPosition again
+      // before encoding. Preserve that rounding at exact cell boundaries too.
+      const length = Math.hypot(direction.x, direction.y, direction.z);
+      const { cellX, cellY } = dirToCell({ x: direction.x / length, y: direction.y / length, z: direction.z / length }, grid);
+      for (const localUV of [[0, 1], [0.2, 0.7], [0.5, 0.5], [1, 0]]) {
+        const inset = 0.5 * grid / 2048;
+        const clamped = localUV.map((v) => Math.max(inset, Math.min(1 - inset, v)));
+        const expected = [(cellX + clamped[0]) / grid, 1 - (cellY + clamped[1]) / grid];
+        const inputs = viewInputs(direction, localUV, (texture, uv) => {
+          expect(texture).not.toBe(atlas.depth);
+          expect(uv).toEqual(expected);
+          return texture === atlas.color ? [...uv, 0.25, 0.75] : [0.5, 0.5, 1, 1];
+        });
+        expect(evaluate(material.colorNode as MathGraph, inputs)).toEqual([...expected, 0.25]);
+        expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([0.75]);
+        expect(evaluate(material.normalNode as MathGraph, inputs)).toEqual([0, 0, 1]);
+      }
+    }
+    material.dispose();
+  }
+});
+
+it("aligns each bilinear tap using its own depth and direction, in camera UV axes", () => {
+  const atlas = atlasFixture();
+  const material = impostorMaterial(atlas);
+  material.uniforms.parallaxScale.value = 0.7;
+  material.uniforms.blendMode.value = 1;
+  // A rolled view makes world XY an incorrect substitute for camera-right/up.
+  const view = new Matrix4().makeRotationZ(0.6);
+  for (const encoded of [[0.43, 0.61], [0, 0], [1, 1]]) {
+    const direction = new Vector3().copy(octDecodeHemi(...encoded as [number, number]));
+    const encodedAgain = octEncodeHemi(direction);
+    const g = [encodedAgain.u * 8 - 0.5, encodedAgain.v * 8 - 0.5];
+    const base = g.map(Math.floor), frac = g.map((v, i) => v - base[i]);
+    const expected = [0, 0, 0, 0];
+    for (const localUV of [[0.5, 0.5], [0, 1]]) {
+      expected.fill(0);
+      const reads: number[][] = [];
+      const inputs = viewInputs(direction, localUV, (texture, uv) => {
+        const cx = Math.floor(uv[0] * 8), cy = Math.floor((1 - uv[1]) * 8);
+        if (texture === atlas.depth) return [(cx + 1) / 9, 0, 0, 1];
+        reads.push(uv);
+        return [...uv, 0.25, 0.8];
+      }, view);
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const cx = Math.max(0, Math.min(7, base[0] + dx));
+        const cy = Math.max(0, Math.min(7, base[1] + dy));
+        const cdir = new Vector3().copy(octDecodeHemi((cx + 0.5) / 8, (cy + 0.5) / 8));
+        const delta = direction.clone().sub(cdir).applyMatrix4(view);
+        const h = ((cx + 1) / 9 - 0.5) * 4;
+        const inset = 4 / 2048;
+        const clamp = (v: number) => Math.max(inset, Math.min(1 - inset, v));
+        const u = (cx + clamp(clamp(localUV[0]) + delta.x * h * 0.7 / 4.2)) / 8;
+        const v = 1 - (cy + clamp(clamp(localUV[1]) + delta.y * h * 0.7 / 4.2)) / 8;
+        const weight = (dx ? frac[0] : 1 - frac[0]) * (dy ? frac[1] : 1 - frac[1]);
+        [u, v, 0.25, 0.8].forEach((value, i) => { expected[i] += value * weight; });
+      }
+      const actual = [...evaluate(material.colorNode as MathGraph, inputs), ...evaluate(material.opacityNode as MathGraph, inputs)];
+      actual.forEach((v, i) => expect(v).toBeCloseTo(expected[i], 12));
+      expect(reads).toHaveLength(8); // Four taps for each independently evaluated output.
+    }
+  }
+  material.dispose();
+});
+
+it("records three clear-once passes, cutout depth remapping, and disposal of every target", async () => {
+  const source = new MeshStandardNodeMaterial({ alphaTest: 0.4 });
+  source.colorNode = vec4(0.2, 0.3, 0.4, 0.7);
+  source.map = new Texture();
+  source.alphaMap = new Texture();
+  source.opacity = 0.6;
+  const geometry = new BoxGeometry(2, 2, 2);
+  const object = new Mesh(geometry, source);
+  const targets: RenderTarget[] = [], clears: RenderTarget[] = [];
+  const captures: Array<{ target: RenderTarget; material: MeshStandardNodeMaterial; viewport: number[] }> = [];
+  let current: RenderTarget | null = null;
+  const renderer = {
+    initialized: true, autoClear: true,
+    getRenderTarget: () => current, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    getScissorTest: () => false, getClearColor: () => new Color(), getClearAlpha: () => 1,
+    setClearColor() {}, setScissorTest() {},
+    setRenderTarget(target: RenderTarget | null) { current = target; if (target) targets.push(target); },
+    clear() { clears.push(current!); },
+    render(scene: Scene) {
+      captures.push({ target: current!, material: (scene.children[0] as Mesh).material as MeshStandardNodeMaterial, viewport: current!.viewport.toArray() });
+    },
+  };
+  const atlas = await bakeImpostorAtlas(renderer as unknown as WebGPURenderer, object, { grid: 2, atlasSize: 16 });
+  expect(clears).toEqual(targets);
+  expect(targets).toHaveLength(3);
+  expect(captures).toHaveLength(12);
+  for (let pass = 0; pass < 3; pass++) {
+    expect(captures.slice(pass * 4, pass * 4 + 4).map((c) => c.viewport)).toEqual([
+      [0, 8, 8, 8], [8, 8, 8, 8], [0, 0, 8, 8], [8, 0, 8, 8],
+    ]);
+    expect(captures[pass * 4].material.alphaTest).toBe(0.4);
+    expect(captures[pass * 4].material.map).toBe(source.map);
+    expect(captures[pass * 4].material.alphaMap).toBe(source.alphaMap);
+    expect(captures[pass * 4].material.opacity).toBe(0.6);
+  }
+  const depth = captures[8].material;
+  for (const [distanceInRadii, expected] of [[1, 0], [2, 0], [3, 0.5], [4, 1], [5, 1]]) {
+    const value = evaluate(depth.colorNode as MathGraph, { nodes: new Map([[positionView, [0, 0, -distanceInRadii * atlas.meta.radius]]]) });
+    value.slice(0, 3).forEach((d) => expect(d).toBeCloseTo(expected, 12));
+    expect(value[3]).toBe(0.7);
+  }
+  expect(atlas.depth).toBe(targets[2].texture);
+  expect(object.material).toBe(source);
+  expect(current).toBeNull();
+  expect(renderer.autoClear).toBe(true);
+  const disposed: RenderTarget[] = [];
+  targets.forEach((target) => target.addEventListener("dispose", () => disposed.push(target)));
+  atlas.dispose();
+  expect(disposed).toEqual(targets);
+  geometry.dispose(); source.map.dispose(); source.alphaMap.dispose(); source.dispose();
 });
