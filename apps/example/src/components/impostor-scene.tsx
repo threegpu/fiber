@@ -11,14 +11,16 @@ import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
 
 const SUN: [number, number, number] = [30, 50, 20];
 const SPACING = 5;
+const FIELD_SIDE = 10;
+const FIELD_SPACING = 7;
 interface Controls { showAtlas: boolean; showDepth: boolean; elevation: number; parallax: number; blend: boolean }
 
 function Rig({ controls }: { controls: Controls }) {
   useFrame(({ camera, clock }) => {
     const angle = Math.PI / 2 + clock.elapsedTime * 0.06;
     const elevation = controls.elevation * Math.PI / 180;
-    camera.position.set(Math.cos(angle) * 26 * Math.cos(elevation), 4 + 26 * Math.sin(elevation), Math.sin(angle) * 26 * Math.cos(elevation));
-    camera.lookAt(0, 4, 0);
+    camera.position.set(Math.cos(angle) * 110 * Math.cos(elevation), 4 + 110 * Math.sin(elevation), -38 + Math.sin(angle) * 110 * Math.cos(elevation));
+    camera.lookAt(0, 4, -38);
   });
   return null;
 }
@@ -50,7 +52,10 @@ function AtlasPreview({ atlas, controls }: { atlas: ImpostorAtlas; controls: Con
   </mesh>;
 }
 
-interface Ready { tree: THREE.Mesh; atlas: ImpostorAtlas; material: ReturnType<typeof impostorMaterial>; plane: THREE.PlaneGeometry }
+interface Ready {
+  tree: THREE.Mesh; atlas: ImpostorAtlas; material: ReturnType<typeof impostorMaterial>;
+  plane: THREE.PlaneGeometry; instances: THREE.InstancedMesh;
+}
 
 function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (message: string) => void }) {
   const renderer = useThree((state) => state.gl) as unknown as THREE.WebGPURenderer;
@@ -77,19 +82,39 @@ function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (mess
       const plane = new THREE.PlaneGeometry(1, 1);
       let atlas: ImpostorAtlas | undefined;
       let material: ReturnType<typeof impostorMaterial> | undefined;
+      let instancedMaterial: ReturnType<typeof impostorMaterial> | undefined;
+      let instances: THREE.InstancedMesh | undefined;
       const release = () => {
+        instances?.dispose(); instancedMaterial?.dispose();
         material?.dispose(); atlas?.dispose(); geometry.dispose(); plane.dispose(); bark.dispose(); leaf.dispose(); leaves.dispose();
       };
       try {
         atlas = await bakeImpostorAtlas(renderer, tree);
         if (cancelled) { release(); return; }
         material = impostorMaterial(atlas);
+        instancedMaterial = impostorMaterial(atlas, { instanced: true });
+        instances = new THREE.InstancedMesh(plane, instancedMaterial, FIELD_SIDE * FIELD_SIDE);
+        // Plane bounds before billboarding cannot describe every camera-facing
+        // card. Keep the whole comparison visible while orbiting the field.
+        instances.frustumCulled = false;
+        const transform = new THREE.Object3D();
+        const extent = atlas.meta.halfExtent * 2;
+        for (let z = 0; z < FIELD_SIDE; z++) for (let x = 0; x < FIELD_SIDE; x++) {
+          const index = z * FIELD_SIDE + x;
+          const scale = 0.65 + ((index * 37) % 101) / 100 * 0.7;
+          transform.position.set((x - (FIELD_SIDE - 1) / 2) * FIELD_SPACING, atlas.meta.centre.y * scale, -12 - z * FIELD_SPACING);
+          transform.rotation.set(0, index * 2.399963229728653, 0);
+          transform.scale.setScalar(extent * scale);
+          transform.updateMatrix();
+          instances.setMatrixAt(index, transform.matrix);
+        }
+        instances.instanceMatrix.needsUpdate = true;
         // Both centres lie on the same z plane. Keep the real roots at y=0;
         // the card's centre/scale reproduce the bake's padded square exactly.
         tree.position.set(-SPACING - atlas.meta.centre.x, 0, -atlas.meta.centre.z);
         dispose = release;
-        setReady({ tree, atlas, material, plane });
-        onStatus("Mesh left · impostor right");
+        setReady({ tree, atlas, material, plane, instances });
+        onStatus("Front: mesh left · single impostor right · 100 instanced trees behind");
       } catch (error) {
         release();
         if (!cancelled) onStatus(`Bake failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -98,11 +123,12 @@ function Specimens({ controls, onStatus }: { controls: Controls; onStatus: (mess
     return () => { cancelled = true; dispose?.(); };
   }, [renderer, onStatus]);
   if (!ready) return null;
-  const { tree, atlas, material, plane } = ready;
+  const { tree, atlas, material, plane, instances } = ready;
   const extent = atlas.meta.halfExtent * 2;
   return <>
     <primitive object={tree} dispose={null} />
     <mesh geometry={plane} material={material} position={[SPACING, atlas.meta.centre.y, 0]} scale={[extent, extent, 1]} frustumCulled={false} dispose={null} />
+    <primitive object={instances} dispose={null} />
     <AtlasPreview atlas={atlas} controls={controls} />
   </>;
 }
@@ -119,9 +145,9 @@ function Settings({ controls }: { controls: Controls }) {
       <Toggle label="Depth atlas" value={showDepth} onChange={(v) => { controls.showDepth = v; setShowDepth(v); }} />
       <Slider label="Elevation" value={elevation} min={1} max={89} step={1} digits={0}
         onChange={(v) => { controls.elevation = v; setElevation(v); }} />
-      <Slider label="Parallax" value={parallax} min={0} max={1} step={0.01} digits={2}
+      <Slider label="Single parallax (research)" value={parallax} min={0} max={1} step={0.01} digits={2}
         onChange={(v) => { controls.parallax = v; setParallax(v); }} />
-      <Toggle label="Blend" value={blend} onChange={(v) => { controls.blend = v; setBlend(v); }} />
+      <Toggle label="Single blend (research)" value={blend} onChange={(v) => { controls.blend = v; setBlend(v); }} />
     </Group>
   </ControlPanel>;
 }
@@ -136,15 +162,15 @@ function Status({ message }: { message: string }) {
 // the status text so the async init path is never re-entered by our setState.
 function Comparison({ controls }: { controls: Controls }) {
   const [message, setMessage] = useState("Baking 64 views…");
-  const canvas = useMemo(() => <Canvas camera={{ position: [0, 11, 26], fov: 50, near: 0.5, far: 200 }}>
+  const canvas = useMemo(() => <Canvas camera={{ position: [0, 32, 68], fov: 50, near: 0.5, far: 300 }}>
     <StatsProbe />
     <color attach="background" args={["#aac4d6"]} />
     <Sky sunPosition={SUN} environment />
     <directionalLight position={SUN} intensity={3} />
     <hemisphereLight args={["#d8ecff", "#26351f", 1]} />
     <Rig controls={controls} />
-    <mesh rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[120, 120]} />
+    <mesh position={[0, 0, -38]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[180, 180]} />
       <meshStandardMaterial color="#6b6141" roughness={1} />
     </mesh>
     <Specimens controls={controls} onStatus={setMessage} />

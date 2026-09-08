@@ -3,9 +3,11 @@
 // full-octahedron lower-face fold. Every point in the square has one inverse.
 import * as THREE from "three/webgpu";
 import {
-  abs, billboarding, cameraPosition, cameraViewMatrix, materialColor,
-  materialNormal, modelPosition, normalWorld, positionView, texture, uniform, uv, vec2, vec3, vec4,
+  abs, billboarding, cameraPosition, cameraViewMatrix, Fn, materialColor,
+  materialNormal, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld,
+  positionGeometry, positionView, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from "three/tsl";
+import { currentInstanceMatrixNode } from "./grass-shading";
 
 export const IMPOSTOR_GRID = 8;
 export const IMPOSTOR_ATLAS_SIZE = 2048;
@@ -91,6 +93,7 @@ interface Chain {
   floor(): Chain;
   clamp(low: number, high: number): Chain;
   normalize(): Chain;
+  length(): Chain;
   equal(v: number): Chain;
   select(yes: Chain, no: Chain): Chain;
 }
@@ -165,8 +168,8 @@ let rendererBakeBarrier: Promise<void> = Promise.resolve();
  * Colour is linear, UNLIT albedo: baking scene lighting would light it twice.
  * World normals include the source normalNode. Clone the hierarchy, share its
  * geometry/textures, and replace only the clone's materials; the caller's tree
- * never leaves its parent. Translate the resulting card freely, but do not
- * rotate it relative to this bake's world frame in this spike.
+ * never leaves its parent. The default card supports translation; the
+ * instanced material option also supports yaw relative to this bake's frame.
  *
  * No await occurs while renderer state is changed: the animation loop cannot
  * render into an atlas halfway through a bake. The promise chain serializes
@@ -285,7 +288,14 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * One 1x1 PlaneGeometry, centred at meta.centre and scaled on BOTH axes by
  * 2*meta.halfExtent. The padding is part of the orthographic projection; using
  * just the AABB's width/height would shrink and stretch the reconstructed tree.
- * Translation is supported; rotation and instancing are outside this spike.
+ * The default path supports translation and keeps camera-right/up billboarding.
+ * With `{ instanced: true }`, each instance matrix places the card's CENTRE
+ * (not the tree's root), with yaw about +Y and positive UNIFORM scale equal to
+ * 2*meta.halfExtent times the desired tree scale. The mesh and its parents must
+ * also use only translation, yaw and positive uniform scale. Cards face each
+ * instance's camera direction about world +Y. Disable frustum culling or supply
+ * bounds that enclose every rotated card. A plain Mesh also works in this mode.
+ * Keep both parked research uniforms at zero for instanced cards.
  *
  * DEFAULT is nearest-cell (parallaxScale 0, blendMode 0): the known-good look.
  * uniforms.parallaxScale (0..1) and uniforms.blendMode (0 nearest, 1 bilinear)
@@ -297,7 +307,10 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * depth channel is baked and ready for that work. See the impostor memory.
  * Both zero selects the original nearest-cell sampling graph exactly.
  */
-export function impostorMaterial({ color, normal, depth, grid, meta }: ImpostorAtlas) {
+export function impostorMaterial(
+  { color, normal, depth, grid, meta }: ImpostorAtlas,
+  { instanced = false }: { instanced?: boolean } = {},
+) {
   checkGrid(grid);
   // Physical is a Standard subclass. Standard itself has no specularIntensity
   // control; setting a made-up property there does NOT suppress its highlights.
@@ -306,9 +319,42 @@ export function impostorMaterial({ color, normal, depth, grid, meta }: ImpostorA
     new THREE.MeshPhysicalNodeMaterial({ roughness: 0.9, metalness: 0, specularIntensity: 0 }),
     { uniforms },
   );
-  material.vertexNode = billboarding({ horizontal: true, vertical: true });
-  const centre = chain(modelPosition);
-  const direction = chain(cameraPosition).sub(centre).normalize();
+  let centre = chain(modelPosition);
+  let yaw: Chain | undefined;
+  if (instanced) {
+    // Read instance attributes in the VERTEX stage only. The varyings are
+    // constant across each card, including on the large-batch attribute path.
+    const world = chain(Fn((builder) => {
+      const object = builder.object as THREE.InstancedMesh;
+      return object.isInstancedMesh
+        ? modelWorldMatrix.mul(currentInstanceMatrixNode(object, builder))
+        : modelWorldMatrix;
+    })());
+    centre = chain(varying(node(world.mul(chain(vec4(0, 0, 0, 1))).rgb) as never));
+    const axisX = world.mul(chain(vec4(1, 0, 0, 0))).rgb;
+    const scale = axisX.length();
+    // The first column of R_y is (cos(yaw), 0, -sin(yaw)). Strip scale.
+    yaw = chain(varying(vec2(node(axisX.x) as never, node(axisX.z) as never).normalize()));
+    const toCamera = chain(cameraPosition).sub(centre);
+    const right = chain(vec3(node(toCamera.z) as never, 0, node(toCamera.x.mul(-1)) as never));
+    const horizontalLength = right.length();
+    // Directly overhead the azimuth is undefined; choose +X without NaNs.
+    const safeRight = horizontalLength.equal(0).select(chain(vec3(1, 0, 0)), right.div(horizontalLength.max(DIRECTION_EPSILON)));
+    const offset = safeRight.mul(chain(positionGeometry).x)
+      .add(chain(vec3(0, 1, 0)).mul(chain(positionGeometry).y)).mul(scale);
+    const worldPosition = centre.add(offset);
+    // positionNode runs AFTER Three's instance transform. Replace that result
+    // in mesh-local space, so projection AND PBR positions use the actual card.
+    material.positionNode = node(chain(modelWorldMatrixInverse).mul(chain(vec4(node(worldPosition) as never, 1))).rgb);
+  } else {
+    material.vertexNode = billboarding({ horizontal: true, vertical: true });
+  }
+  const worldDirection = chain(cameraPosition).sub(centre).normalize();
+  const direction = yaw ? chain(vec3(
+    node(yaw.x.mul(worldDirection.x).add(yaw.y.mul(worldDirection.z))) as never,
+    node(worldDirection.y) as never,
+    node(yaw.x.mul(worldDirection.z).sub(yaw.y.mul(worldDirection.x))) as never,
+  )) : worldDirection;
   const encoded = chain(octEncodeHemiNode(node(direction)));
   const cell = encoded.mul(grid).floor().clamp(0, grid - 1);
   // Clamp INSIDE this cell's edge texels. No mipmaps: mip generation across
@@ -369,7 +415,13 @@ export function impostorMaterial({ color, normal, depth, grid, meta }: ImpostorA
   material.opacityNode = node(chain(sample).a);
   material.alphaTest = 0.5;
   material.alphaToCoverage = true;
-  const worldNormal = choose("normal").rgb.mul(2).sub(1).normalize();
+  const bakedNormal = choose("normal").rgb.mul(2).sub(1).normalize();
+  // Inverse yaw selected the cell; forward yaw restores its baked world normal.
+  const worldNormal = yaw ? chain(vec3(
+    node(yaw.x.mul(bakedNormal.x).sub(yaw.y.mul(bakedNormal.z))) as never,
+    node(bakedNormal.y) as never,
+    node(yaw.y.mul(bakedNormal.x).add(yaw.x.mul(bakedNormal.z))) as never,
+  )) : bakedNormal;
   // normalNode consumes VIEW space. transformNormalToView would also apply the
   // card's model normal matrix (including its artificial scale). These texels
   // already contain world normals: apply the view rotation once, with w=0.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Box3, BoxGeometry, Color, Matrix4, Mesh, MeshStandardNodeMaterial, Texture, Vector3, type RenderTarget, type Scene, type WebGPURenderer } from "three/webgpu";
-import { cameraPosition, cameraViewMatrix, modelPosition, positionView, vec3, vec4 } from "three/tsl";
+import { Box3, BoxGeometry, Color, DirectionalLight, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
+import { cameraPosition, cameraViewMatrix, instanceIndex, lights, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
   octEncodeHemi, octEncodeHemiNode, orbitCamPos, bakeImpostorAtlas, impostorMaterial,
@@ -112,6 +112,9 @@ interface MathGraph {
   isConstNode?: boolean; isJoinNode?: boolean; isSplitNode?: boolean;
   isOperatorNode?: boolean; isMathNode?: boolean; isVarNode?: boolean;
   isUniformNode?: boolean; isTextureNode?: boolean;
+  isVaryingNode?: boolean; isSubBuildNode?: boolean; isArrayElementNode?: boolean;
+  isShaderCallNodeInternal?: boolean;
+  shaderNode?: { jsFunc(builder: unknown): MathGraph }; indexNode?: MathGraph;
   value?: number | { toArray(): number[] } | Texture;
   node?: MathGraph; nodes?: MathGraph[]; components?: string;
   aNode?: MathGraph; bNode?: MathGraph; cNode?: MathGraph; op?: string; method?: string;
@@ -122,12 +125,29 @@ interface GraphInputs {
   nodes?: Map<unknown, number[]>;
   uv?: number[];
   sample?: (texture: Texture, uv: number[]) => number[];
+  object?: Mesh;
 }
-function evaluate(n: MathGraph, inputs: GraphInputs = {}): number[] {
-  const ev = (n: MathGraph) => evaluate(n, inputs);
+function evaluate(n: MathGraph, inputs: GraphInputs = {}, cache = new Map<MathGraph, number[]>()): number[] {
+  const cached = cache.get(n);
+  if (cached) return cached;
+  const result = evaluateMathGraph(n, inputs, cache);
+  cache.set(n, result);
+  return result;
+}
+function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGraph, number[]>): number[] {
+  const ev = (n: MathGraph) => evaluate(n, inputs, cache);
   const input = inputs.nodes?.get(n);
   if (input) return input;
+  if (n.isShaderCallNodeInternal) return ev(n.shaderNode!.jsFunc({
+    object: inputs.object, getUniformBufferLimit: () => 65536,
+  }));
+  if (n.isVaryingNode || n.isSubBuildNode) return ev(n.node!);
+  if (n.isArrayElementNode) {
+    const index = ev(n.indexNode!)[0];
+    return ev(n.node!).slice(index * 16, (index + 1) * 16);
+  }
   if (n.isTextureNode) return inputs.sample!(n.value as Texture, ev(n.uvNode!));
+  if (n.isUniformNode && ArrayBuffer.isView(n.value)) return Array.from(n.value as unknown as Float32Array);
   if (n.isConstNode || n.isUniformNode) return typeof n.value === "number" ? [n.value] : (n.value as Vector3).toArray();
   if (n._attributeName === "uv") return inputs.uv!;
   if (n.constructor.name === "ConditionalNode") return ev(ev(n.condNode!)[0] ? n.ifNode! : n.elseNode!);
@@ -147,6 +167,10 @@ function evaluate(n: MathGraph, inputs: GraphInputs = {}): number[] {
     const b = n.bNode ? ev(n.bNode) : [0];
     const c = n.cNode ? ev(n.cNode) : [0];
     if (n.method === "normalize") return a.map((v) => v / Math.hypot(...a));
+    if (n.method === "length") return [Math.hypot(...a)];
+    if (n.op === "*" && a.length === 16 && b.length === 16) {
+      return b.map((_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + a[k * 4 + i % 4] * b[Math.floor(i / 4) * 4 + k], 0));
+    }
     if (n.op === "*" && a.length === 16 && b.length === 4) {
       return b.map((_, row) => b.reduce((sum, v, col) => sum + a[col * 4 + row] * v, 0));
     }
@@ -193,6 +217,105 @@ function viewInputs(direction: Vector3, localUV: number[], sample: GraphInputs["
     [cameraPosition, direction.toArray()], [modelPosition, [0, 0, 0]], [cameraViewMatrix, view.toArray()],
   ]) };
 }
+
+it("billboards each instance at its own centre and scale, with yaw-correct atlas cells and normals", () => {
+  const atlas = atlasFixture();
+  const material = impostorMaterial(atlas, { instanced: true });
+  const geometry = new PlaneGeometry();
+  const object = new InstancedMesh(geometry, material, 100);
+  // Include a parent transform; neither translation nor scale belongs in normals.
+  const model = new Matrix4().makeRotationY(0.37).scale(new Vector3(1.5, 1.5, 1.5)).setPosition(8, 2, -5);
+  const view = new Matrix4().makeRotationX(-0.3).setPosition(9, 2, 4);
+  const camera = new Vector3(13, 17, 25);
+  const bakedNormal = new Vector3(0.3, 0.4, 0.5).normalize();
+  const cells = new Set<string>();
+  expect(material.uniforms.parallaxScale.value).toBe(0);
+  expect(material.uniforms.blendMode.value).toBe(0);
+  for (let index = 0; index < 100; index++) {
+    const scale = 2 + index / 40;
+    const instance = new Matrix4().makeRotationY(index * 0.61).scale(new Vector3(scale, scale, scale))
+      .setPosition(index % 10 * 5 - 25, 3, Math.floor(index / 10) * 6 - 30);
+    object.setMatrixAt(index, instance);
+    // Use the actual Float32 instance values for both graph and reference.
+    object.getMatrixAt(index, instance);
+    const world = model.clone().multiply(instance);
+    const centre = new Vector3().setFromMatrixPosition(world);
+    const direction = camera.clone().sub(centre).normalize();
+    const rotation = new Matrix4().extractRotation(world);
+    const localDirection = direction.clone().transformDirection(rotation.clone().invert());
+    const cell = dirToCell(localDirection, atlas.grid);
+    cells.add(`${cell.cellX},${cell.cellY}`);
+    const expectedUV = [(cell.cellX + 0.5) / 8, 1 - (cell.cellY + 0.5) / 8];
+    const inputs: GraphInputs = {
+      object, uv: [0.5, 0.5], nodes: new Map<unknown, number[]>([
+        [modelWorldMatrix, model.toArray()], [modelWorldMatrixInverse, model.clone().invert().toArray()],
+        [cameraViewMatrix, view.toArray()], [cameraPosition, camera.toArray()], [instanceIndex, [index]],
+      ]),
+      sample: (texture, uv) => {
+        expect(texture).not.toBe(atlas.depth);
+        uv.forEach((value, i) => expect(value).toBeCloseTo(expectedUV[i], 10));
+        return texture === atlas.color ? [0.2, 0.5, 0.1, 0.8] : [...bakedNormal.toArray().map((v) => v * 0.5 + 0.5), 1];
+      },
+    };
+    expect(evaluate(material.colorNode as MathGraph, inputs)).toEqual([0.2, 0.5, 0.1]);
+    expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([0.8]);
+    const expectedNormal = bakedNormal.clone().transformDirection(rotation).transformDirection(view);
+    evaluate(material.normalNode as MathGraph, inputs).forEach((v, i) => expect(v).toBeCloseTo(expectedNormal.getComponent(i), 7));
+    const right = new Vector3(direction.z, 0, -direction.x).normalize();
+    const worldScale = new Vector3().setFromMatrixColumn(world, 0).length();
+    for (const corner of [[0, 0, 0], [-0.5, -0.5, 0], [0.5, 0.5, 0]]) {
+      inputs.nodes!.set(positionGeometry, corner);
+      const actual = new Vector3().fromArray(evaluate(material.positionNode as MathGraph, inputs)).applyMatrix4(model);
+      const expected = centre.clone().addScaledVector(right, corner[0] * worldScale)
+        .add(new Vector3(0, corner[1] * worldScale, 0));
+      expect(actual.distanceTo(expected)).toBeLessThan(1e-8);
+    }
+  }
+  expect(cells.size).toBeGreaterThan(8);
+  object.dispose(); geometry.dispose(); material.dispose();
+});
+
+it("keeps instanced-mode plain meshes finite for directly overhead views", () => {
+  const material = impostorMaterial(atlasFixture(), { instanced: true });
+  const geometry = new PlaneGeometry();
+  const object = new Mesh(geometry, material);
+  const model = new Matrix4().makeTranslation(4, 3, 2);
+  const inputs: GraphInputs = { object, nodes: new Map<unknown, number[]>([
+    [modelWorldMatrix, model.toArray()], [modelWorldMatrixInverse, model.clone().invert().toArray()],
+    [cameraPosition, [4, 20, 2]], [positionGeometry, [0.5, 0.5, 0]],
+  ]) };
+  expect(evaluate(material.positionNode as MathGraph, inputs)).toEqual([0.5, 0.5, 0]);
+  geometry.dispose(); material.dispose();
+});
+
+it("builds WebGPU shaders for single cards and both instance matrix storage paths", () => {
+  // Real Three node builder, no GPU/device or rendered-pixel claim. Supply only
+  // the device limit and an empty set of optional GPU features.
+  const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+  (renderer.backend as unknown as { capabilities: { getUniformBufferLimit(): number } })
+    .capabilities.getUniformBufferLimit = () => 65536;
+  renderer.hasFeature = () => false;
+  for (const count of [0, 100, 2048]) {
+    const material = impostorMaterial(atlasFixture(), { instanced: count > 0 });
+    const geometry = new PlaneGeometry();
+    const object = count ? new InstancedMesh(geometry, material, count) : new Mesh(geometry, material);
+    // @types/three exposes only a small part of NodeBuilder's runtime API.
+    const builder = new WGSLNodeBuilder(object, renderer) as unknown as {
+      camera: PerspectiveCamera; scene: Scene; lightsNode: ReturnType<typeof lights>;
+      build(): void; vertexShader: string; fragmentShader: string;
+    };
+    builder.camera = new PerspectiveCamera();
+    builder.scene = new Scene();
+    builder.lightsNode = lights([new DirectionalLight()]);
+    builder.build();
+    expect(builder.vertexShader).toContain("@vertex");
+    expect(builder.fragmentShader).toContain("@fragment");
+    // instance_index and instance attributes must never leak into fragments.
+    expect(builder.fragmentShader).not.toContain("instance_index");
+    if (object instanceof InstancedMesh) object.dispose();
+    geometry.dispose(); material.dispose();
+  }
+});
 
 it("zero controls preserve the committed nearest UV, RGBA and normal graph without reading depth", () => {
   for (const grid of [1, 3, 8]) {
