@@ -3,7 +3,7 @@
 // full-octahedron lower-face fold. Every point in the square has one inverse.
 import * as THREE from "three/webgpu";
 import {
-  abs, billboarding, cameraPosition, cameraViewMatrix, Fn, materialColor,
+  abs, billboarding, cameraPosition, cameraViewMatrix, Fn, fwidth, materialColor,
   materialNormal, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld,
   positionGeometry, positionView, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from "three/tsl";
@@ -13,6 +13,8 @@ export const IMPOSTOR_GRID = 8;
 export const IMPOSTOR_ATLAS_SIZE = 2048;
 const FIT_MARGIN = 1.05;
 const DIRECTION_EPSILON = 1e-12;
+const IMPOSTOR_ALPHA_CUTOFF = 0.25;
+const IMPOSTOR_ALPHA_FLOOR = 0.125;
 export interface Direction { x: number; y: number; z: number }
 export interface UV { u: number; v: number }
 
@@ -297,7 +299,13 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * bounds that enclose every rotated card. A plain Mesh also works in this mode.
  * Keep both parked research uniforms at zero for instanced cards.
  *
- * DEFAULT is nearest-cell (parallaxScale 0, blendMode 0): the known-good look.
+ * Nearest-cell sampling uses a 0.25 alpha cutoff, reduced by half fwidth(alpha)
+ * down to 0.125 to retain small leaves. Three supplies the alpha-to-coverage
+ * smoothstep; adding a second opacity sharpening would filter edges twice.
+ * Filtered RGB/encoded normals are divided by their coverage before shading,
+ * removing the transparent-black atlas background from partially covered taps.
+ *
+ * DEFAULT is nearest-cell (parallaxScale 0, blendMode 0).
  * uniforms.parallaxScale (0..1) and uniforms.blendMode (0 nearest, 1 bilinear)
  * drive PARKED RESEARCH — depth-parallax + 4-cell blending meant to remove the
  * orbit pop. Verified on device 2026-09-08: they do NOT yet align the taps.
@@ -408,14 +416,21 @@ export function impostorMaterial(
     .map((tap) => tap[channel].mul(tap.weight)).reduce((sum, value) => sum.add(value));
   const choose = (channel: "color" | "normal") => chain(uniforms.blendMode).equal(0)
     .select(nearest[channel], blended(channel));
-  // Blend RGBA only AFTER each view has its own depth correction. The material
-  // applies the cutout to the resulting alpha; normals decode/normalize once.
+  // Captures write opaque covered texels and clear uncovered texels to (0,0,0,0).
+  // Linear filtering therefore associates RGB with coverage. Unassociate AFTER
+  // any tap blend, or lowering the cutout exposes dark fringes and bent normals.
   const sample = choose("color");
-  material.colorNode = node(chain(sample).rgb) as THREE.MeshStandardNodeMaterial["colorNode"];
-  material.opacityNode = node(chain(sample).a);
-  material.alphaTest = 0.5;
+  material.colorNode = node(sample.rgb.div(sample.a.max(1e-6))) as THREE.MeshStandardNodeMaterial["colorNode"];
+  material.opacityNode = node(sample.a);
+  material.alphaTest = IMPOSTOR_ALPHA_CUTOFF;
+  // Three's coverage ramp starts at the cutoff, rather than centring on it.
+  // Shift it back half a pixel, but keep a positive floor: transparent padding
+  // must always discard, even when distant leaf samples have large derivatives.
+  material.alphaTestNode = node(chain(fwidth(node(sample.a) as never)).mul(-0.5)
+    .add(IMPOSTOR_ALPHA_CUTOFF).max(IMPOSTOR_ALPHA_FLOOR));
   material.alphaToCoverage = true;
-  const bakedNormal = choose("normal").rgb.mul(2).sub(1).normalize();
+  const normalSample = choose("normal");
+  const bakedNormal = normalSample.rgb.div(normalSample.a.max(1e-6)).mul(2).sub(1).normalize();
   // Inverse yaw selected the cell; forward yaw restores its baked world normal.
   const worldNormal = yaw ? chain(vec3(
     node(yaw.x.mul(bakedNormal.x).sub(yaw.y.mul(bakedNormal.z))) as never,

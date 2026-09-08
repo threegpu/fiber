@@ -126,6 +126,8 @@ interface GraphInputs {
   uv?: number[];
   sample?: (texture: Texture, uv: number[]) => number[];
   object?: Mesh;
+  /** Supplied screen-space alpha derivative for fragment-only coverage math. */
+  alphaWidth?: number;
 }
 function evaluate(n: MathGraph, inputs: GraphInputs = {}, cache = new Map<MathGraph, number[]>()): number[] {
   const cached = cache.get(n);
@@ -163,6 +165,10 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
   }
   if (n.isVarNode) return ev(n.node!);
   if (n.isOperatorNode || n.isMathNode) {
+    if (n.method === "fwidth") {
+      if (inputs.alphaWidth === undefined) throw new Error("An alpha derivative is required");
+      return [inputs.alphaWidth];
+    }
     const a = ev(n.aNode!);
     const b = n.bNode ? ev(n.bNode) : [0];
     const c = n.cNode ? ev(n.cNode) : [0];
@@ -218,6 +224,67 @@ function viewInputs(direction: Vector3, localUV: number[], sample: GraphInputs["
   ]) };
 }
 
+// Three's NodeMaterial.setupDiffuseColor applies this smoothstep when
+// alphaToCoverage is true. Shader-build coverage below checks that path too.
+function alphaCoverage(alpha: number, cutoff: number, width: number): number {
+  if (width === 0) return alpha > cutoff ? 1 : 0;
+  const t = Math.max(0, Math.min(1, (alpha - cutoff) / width));
+  return t * t * (3 - 2 * t);
+}
+
+it("retains a minified leaf through the actual alpha-cutoff graph without admitting transparent padding", () => {
+  const atlas = atlasFixture();
+  const material = impostorMaterial(atlas);
+  const inputs = viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => [0, 0, 0, 0]);
+  expect(material.alphaTest).toBe(0.25);
+  expect(material.alphaToCoverage).toBe(true);
+  for (const [width, expected] of [[0, 0.25], [0.1, 0.2], [0.25, 0.125], [0.5, 0.125], [2, 0.125]]) {
+    inputs.alphaWidth = width;
+    const cutoff = evaluate(material.alphaTestNode as MathGraph, inputs)[0];
+    expect(cutoff).toBeCloseTo(expected, 12);
+    expect(alphaCoverage(0, cutoff, width)).toBe(0);
+    expect(alphaCoverage(0.12, cutoff, width)).toBe(0); // Tiny fringes still discard.
+    // No formerly surviving branch/leaf loses coverage under the new cutoff.
+    for (let i = 0; i <= 100; i++) {
+      expect(alphaCoverage(i / 100, cutoff, width)).toBeGreaterThanOrEqual(alphaCoverage(i / 100, 0.5, width));
+    }
+    if (width <= 0.5) expect(alphaCoverage(1, cutoff, width)).toBe(1);
+  }
+  // A filtered leaf covering 30% of the tap, with strong screen-space change:
+  // the old path discards it. Lowering only the constant still gives near-zero
+  // MSAA coverage; recentering the ramp gives more than one of four samples.
+  inputs.alphaWidth = 0.5;
+  const cutoff = evaluate(material.alphaTestNode as MathGraph, inputs)[0];
+  expect(alphaCoverage(0.3, 0.5, 0.5)).toBe(0);
+  expect(alphaCoverage(0.3, 0.25, 0.5)).toBeLessThan(0.03);
+  expect(alphaCoverage(0.3, cutoff, 0.5)).toBeCloseTo(0.28175, 12);
+  material.dispose();
+});
+
+it("removes filtered black borders from leaf green and normals, while opaque bark stays unchanged", () => {
+  const atlas = atlasFixture();
+  const material = impostorMaterial(atlas);
+  const green = new Color("#3a6b22").toArray();
+  const bark = new Color("#5d4037").toArray();
+  const normal = new Vector3(0.3, 0.4, 0.5).normalize();
+  for (const albedo of [green, bark]) for (const alpha of [0, 0.15, 0.3, 0.6, 1]) {
+    // A bilinear tap between a covered texel and the atlas's (0,0,0,0) clear.
+    const inputs = viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], (texture) => {
+      expect(texture).not.toBe(atlas.depth);
+      const rgb = texture === atlas.color ? albedo : normal.toArray().map((n) => n * 0.5 + 0.5);
+      return [...rgb.map((v) => v * alpha), alpha];
+    });
+    const actualColor = evaluate(material.colorNode as MathGraph, inputs);
+    expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([alpha]);
+    actualColor.forEach((v, i) => expect(v).toBeCloseTo(alpha ? albedo[i] : 0, 12));
+    const actualNormal = evaluate(material.normalNode as MathGraph, inputs);
+    expect(actualNormal.every(Number.isFinite)).toBe(true);
+    if (alpha) actualNormal.forEach((v, i) => expect(v).toBeCloseTo(normal.getComponent(i), 12));
+    if (alpha === 1) expect(actualColor).toEqual(albedo); // Solid branches are bit-for-bit unchanged.
+  }
+  material.dispose();
+});
+
 it("billboards each instance at its own centre and scale, with yaw-correct atlas cells and normals", () => {
   const atlas = atlasFixture();
   const material = impostorMaterial(atlas, { instanced: true });
@@ -254,10 +321,10 @@ it("billboards each instance at its own centre and scale, with yaw-correct atlas
       sample: (texture, uv) => {
         expect(texture).not.toBe(atlas.depth);
         uv.forEach((value, i) => expect(value).toBeCloseTo(expectedUV[i], 10));
-        return texture === atlas.color ? [0.2, 0.5, 0.1, 0.8] : [...bakedNormal.toArray().map((v) => v * 0.5 + 0.5), 1];
+        return texture === atlas.color ? [0.16, 0.4, 0.08, 0.8] : [...bakedNormal.toArray().map((v) => v * 0.5 + 0.5), 1];
       },
     };
-    expect(evaluate(material.colorNode as MathGraph, inputs)).toEqual([0.2, 0.5, 0.1]);
+    evaluate(material.colorNode as MathGraph, inputs).forEach((v, i) => expect(v).toBeCloseTo([0.2, 0.5, 0.1][i], 12));
     expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([0.8]);
     const expectedNormal = bakedNormal.clone().transformDirection(rotation).transformDirection(view);
     evaluate(material.normalNode as MathGraph, inputs).forEach((v, i) => expect(v).toBeCloseTo(expectedNormal.getComponent(i), 7));
@@ -310,6 +377,9 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
     builder.build();
     expect(builder.vertexShader).toContain("@vertex");
     expect(builder.fragmentShader).toContain("@fragment");
+    // NodeMaterial supplies ONE derivative-based smoothstep for coverage.
+    expect(builder.fragmentShader).toContain("smoothstep(");
+    expect(builder.fragmentShader).toContain("fwidth(");
     // instance_index and instance attributes must never leak into fragments.
     expect(builder.fragmentShader).not.toContain("instance_index");
     if (object instanceof InstancedMesh) object.dispose();
@@ -317,7 +387,7 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
   }
 });
 
-it("zero controls preserve the committed nearest UV, RGBA and normal graph without reading depth", () => {
+it("zero controls preserve nearest UVs and recover albedo/normal without reading depth", () => {
   for (const grid of [1, 3, 8]) {
     const atlas = atlasFixture(grid);
     const material = impostorMaterial(atlas);
@@ -325,7 +395,7 @@ it("zero controls preserve the committed nearest UV, RGBA and normal graph witho
     // depth-parallax and blending parked OFF behind the sliders.
     expect(material.uniforms.parallaxScale.value).toBe(0);
     expect(material.uniforms.blendMode.value).toBe(0);
-    expect(material.alphaTest).toBe(0.5);
+    expect(material.alphaTest).toBe(0.25);
     expect(material.alphaToCoverage).toBe(true);
     expect(material.specularIntensity).toBe(0);
     for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++) {
@@ -341,9 +411,9 @@ it("zero controls preserve the committed nearest UV, RGBA and normal graph witho
         const inputs = viewInputs(direction, localUV, (texture, uv) => {
           expect(texture).not.toBe(atlas.depth);
           expect(uv).toEqual(expected);
-          return texture === atlas.color ? [...uv, 0.25, 0.75] : [0.5, 0.5, 1, 1];
+          return texture === atlas.color ? [uv[0] * 0.75, uv[1] * 0.75, 0.25 * 0.75, 0.75] : [0.5, 0.5, 1, 1];
         });
-        expect(evaluate(material.colorNode as MathGraph, inputs)).toEqual([...expected, 0.25]);
+        evaluate(material.colorNode as MathGraph, inputs).forEach((v, i) => expect(v).toBeCloseTo([...expected, 0.25][i], 12));
         expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([0.75]);
         expect(evaluate(material.normalNode as MathGraph, inputs)).toEqual([0, 0, 1]);
       }
@@ -372,7 +442,7 @@ it("aligns each bilinear tap using its own depth and direction, in camera UV axe
         const cx = Math.floor(uv[0] * 8), cy = Math.floor((1 - uv[1]) * 8);
         if (texture === atlas.depth) return [(cx + 1) / 9, 0, 0, 1];
         reads.push(uv);
-        return [...uv, 0.25, 0.8];
+        return [uv[0] * 0.8, uv[1] * 0.8, 0.25 * 0.8, 0.8];
       }, view);
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const cx = Math.max(0, Math.min(7, base[0] + dx));
@@ -397,6 +467,7 @@ it("aligns each bilinear tap using its own depth and direction, in camera UV axe
 
 it("records three clear-once passes, cutout depth remapping, and disposal of every target", async () => {
   const source = new MeshStandardNodeMaterial({ alphaTest: 0.4 });
+  source.color.set("#3a6b22");
   source.colorNode = vec4(0.2, 0.3, 0.4, 0.7);
   source.map = new Texture();
   source.alphaMap = new Texture();
@@ -421,6 +492,10 @@ it("records three clear-once passes, cutout depth remapping, and disposal of eve
   expect(clears).toEqual(targets);
   expect(targets).toHaveLength(3);
   expect(captures).toHaveLength(12);
+  expect(captures[0].material.color.equals(source.color)).toBe(true);
+  expect(captures[0].material.colorNode).toBe(source.colorNode);
+  expect(captures[0].material.toneMapped).toBe(false);
+  expect(captures[0].material.fog).toBe(false);
   for (let pass = 0; pass < 3; pass++) {
     expect(captures.slice(pass * 4, pass * 4 + 4).map((c) => c.viewport)).toEqual([
       [0, 8, 8, 8], [8, 8, 8, 8], [0, 0, 8, 8], [8, 0, 8, 8],
