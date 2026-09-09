@@ -2025,7 +2025,7 @@ const LEAF_SIZE_JITTER = 0.4;
 /** Canopy volume: blend each leaf normal this far toward outward-from-centre,
  *  baked at build time so the mass shades round with no instance-matrix access
  *  (see the canopybias guardrail). */
-const LEAF_CANOPY_BIAS = 0.5;
+const LEAF_CANOPY_BIAS = 0.65;
 
 /** One placed leaf: where it attaches and how it is oriented. Plant-local metres. */
 export interface LeafNode {
