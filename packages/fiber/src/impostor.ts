@@ -3,9 +3,9 @@
 // full-octahedron lower-face fold. Every point in the square has one inverse.
 import * as THREE from "three/webgpu";
 import {
-  abs, billboarding, cameraPosition, cameraViewMatrix, Fn, fwidth, materialColor,
-  materialNormal, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld,
-  positionGeometry, positionView, texture, uniform, uv, varying, vec2, vec3, vec4,
+  abs, billboarding, cameraPosition, cameraViewMatrix, float, Fn, fwidth, materialColor,
+  materialNormal, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld,
+  positionGeometry, positionView, texture, uniform, uv, varying, vec2, vec3, vec4, vertexColor,
 } from "three/tsl";
 import { currentInstanceMatrixNode } from "./grass-shading";
 
@@ -149,8 +149,16 @@ function captureMaterial(source: THREE.Material, pass: CapturePass, distance: Ch
   result.alphaTestNode = original.alphaTestNode ?? null;
   result.toneMapped = false;
   result.fog = false;
-  result.colorNode = original.colorNode ?? null;
-  if (pass !== "color") {
+  if (pass === "color") {
+    const color = chain(vec4((original.colorNode ?? materialColor) as never));
+    let alpha = color.a.mul(chain(float((original.opacityNode ?? materialOpacity) as never)));
+    if (original.vertexColors) alpha = alpha.mul(chain(vertexColor()).a);
+    // Filtering and sample-time recovery require premultiplied atlas RGB.
+    // Three still applies vertex tint and opacity to the output once below.
+    result.colorNode = vec4(node(color.rgb.mul(alpha)) as never, node(color.a) as never);
+    // Keep fractional alpha without blending; the opaque shortcut forces it to 1.
+    result.blending = THREE.NoBlending;
+  } else {
     // Keep precisely the same alpha test in all passes, including the leaf
     // map's cutout. An override normal material without this bakes solid leaves.
     const alpha = chain(vec4((original.colorNode ?? materialColor) as never)).a;

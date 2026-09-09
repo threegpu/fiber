@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Box3, BoxGeometry, Color, DirectionalLight, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
-import { cameraPosition, cameraViewMatrix, instanceIndex, lights, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
+import { Box3, BoxGeometry, Color, DirectionalLight, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NoBlending, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
+import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
   octEncodeHemi, octEncodeHemiNode, orbitCamPos, bakeImpostorAtlas, impostorMaterial,
@@ -114,6 +114,8 @@ interface MathGraph {
   isUniformNode?: boolean; isTextureNode?: boolean;
   isVaryingNode?: boolean; isSubBuildNode?: boolean; isArrayElementNode?: boolean;
   isShaderCallNodeInternal?: boolean;
+  isMaterialReferenceNode?: boolean; isVertexColorNode?: boolean;
+  property?: string; setup?(builder: unknown): MathGraph;
   shaderNode?: { jsFunc(builder: unknown): MathGraph }; indexNode?: MathGraph;
   value?: number | { toArray(): number[] } | Texture;
   node?: MathGraph; nodes?: MathGraph[]; components?: string;
@@ -126,6 +128,8 @@ interface GraphInputs {
   uv?: number[];
   sample?: (texture: Texture, uv: number[]) => number[];
   object?: Mesh;
+  material?: MeshStandardNodeMaterial;
+  vertexColor?: number[];
   /** Supplied screen-space alpha derivative for fragment-only coverage math. */
   alphaWidth?: number;
 }
@@ -140,6 +144,13 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
   const ev = (n: MathGraph) => evaluate(n, inputs, cache);
   const input = inputs.nodes?.get(n);
   if (input) return input;
+  if (n.constructor.name === "MaterialNode") return ev(n.setup!({ context: { material: inputs.material } }));
+  if (n.isMaterialReferenceNode) {
+    const value = (inputs.material as unknown as Record<string, number | Color | Texture>)[n.property!];
+    if (value instanceof Texture) return inputs.sample!(value, inputs.uv!);
+    return typeof value === "number" ? [value] : value.toArray();
+  }
+  if (n.isVertexColorNode) return inputs.vertexColor ?? [1, 1, 1, 1];
   if (n.isShaderCallNodeInternal) return ev(n.shaderNode!.jsFunc({
     object: inputs.object, getUniformBufferLimit: () => 65536,
   }));
@@ -156,7 +167,7 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
   if (n.constructor.name === "ConvertNode") {
     const value = ev(n.node!);
     const size = Number(n.convertTo?.match(/vec(\d)/)?.[1] ?? 1);
-    return Array.from({ length: size }, (_, i) => value[i % value.length]);
+    return Array.from({ length: size }, (_, i) => value.length === 1 ? value[0] : (value[i] ?? (i === 3 ? 1 : 0)));
   }
   if (n.constructor.name === "JoinNode") return n.nodes!.flatMap(ev);
   if (n.constructor.name === "SplitNode") {
@@ -181,7 +192,8 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
       return b.map((_, row) => b.reduce((sum, v, col) => sum + a[col * 4 + row] * v, 0));
     }
     return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
-      const x = a[i % a.length], y = b[i % b.length];
+      const x = a.length === 3 && i === 3 ? 1 : a[i % a.length];
+      const y = b.length === 3 && i === 3 ? 1 : b[i % b.length];
       switch (n.op ?? n.method) {
         case "+": return x + y;
         case "-": return x - y;
@@ -465,6 +477,86 @@ it("aligns each bilinear tap using its own depth and direction, in camera UV axe
   material.dispose();
 });
 
+it.each(["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha", "node overrides", "opaque bark"])(
+  "bakes premultiplied color with unchanged cutouts: %s", async (kind) => {
+    const source = new MeshStandardNodeMaterial({ alphaTest: 0.1 });
+    source.color.setRGB(0.5, 0.75, 0.5);
+    const texel = [0.4, 0.8, 0.2, 0.5];
+    const tint = [0.5, 0.8, 0.75, kind === "vertex alpha" ? 0.8 : 1];
+    const geometry = new PlaneGeometry();
+    if (kind !== "opaque bark") source.map = new Texture();
+    if (kind === "opacity" || kind === "alpha map") source.opacity = 0.8;
+    if (kind === "alpha map") source.alphaMap = new Texture();
+    if (kind.startsWith("vertex")) {
+      source.vertexColors = true;
+      const size = kind === "vertex alpha" ? 4 : 3;
+      geometry.setAttribute("color", new Float32BufferAttribute(Array(4).fill(tint.slice(0, size)).flat(), size));
+    }
+    if (kind === "node overrides") {
+      source.colorNode = vec4(0.2, 0.6, 0.1, 0.5);
+      source.opacityNode = vec4(0.8, 0, 0, 0).x;
+      source.alphaTestNode = vec4(0.1, 0, 0, 0).x;
+    }
+    const object = new Mesh(geometry, source);
+    const captures: MeshStandardNodeMaterial[] = [];
+    const renderer = {
+      initialized: true, autoClear: true,
+      getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+      getScissorTest: () => false, getClearColor: () => new Color(), getClearAlpha: () => 1,
+      setClearColor() {}, setScissorTest() {}, setRenderTarget() {}, clear() {},
+      render(scene: Scene) { captures.push((scene.children[0] as Mesh).material as MeshStandardNodeMaterial); },
+    };
+    const atlas = await bakeImpostorAtlas(renderer as unknown as WebGPURenderer, object, { grid: 1, atlasSize: 4 });
+    const capture = captures[0];
+    const inputs: GraphInputs = { material: capture, uv: [0.5, 0.5], vertexColor: tint,
+      sample: (texture) => texture === source.alphaMap ? [0.75, 0.75, 0.75, 1] : texel };
+    // Evaluate the actual capture graph and Three's later vertex/opacity factors.
+    // This proves pre-storage arithmetic; attachment writes still need a GPU check.
+    const color = evaluate((capture.colorNode ?? materialColor) as MathGraph, inputs);
+    const opacity = evaluate((capture.opacityNode ?? materialOpacity) as MathGraph, inputs)[0];
+    const stored = Array.from({ length: 4 }, (_, i) =>
+      (color[i] ?? 1) * (capture.vertexColors ? tint[i] : 1) * (i === 3 ? opacity : 1));
+    const albedo = kind === "opaque bark" ? source.color.toArray() : [0.2, 0.6, 0.1];
+    if (source.vertexColors) albedo.forEach((v, i) => { albedo[i] = v * tint[i]; });
+    const alpha = (kind === "opaque bark" ? 1 : 0.5)
+      * (kind === "node overrides" ? 0.8 : source.opacity)
+      * (source.alphaMap ? 0.75 : 1) * (source.vertexColors ? tint[3] : 1);
+    expect(stored[3]).toBeCloseTo(alpha, 12);
+    stored.slice(0, 3).forEach((v, i) => {
+      expect(v).toBeCloseTo(albedo[i] * alpha, 12);
+      expect(v).toBeLessThanOrEqual(alpha);
+    });
+    if (alpha === 1) expect(stored.slice(0, 3)).toEqual(albedo);
+    expect(capture.alphaTest).toBe(source.alphaTest);
+    expect(capture.alphaTestNode).toBe(source.alphaTestNode);
+    expect(capture.vertexColors).toBe(source.vertexColors);
+    expect(captures.slice(1).every((m) => !m.vertexColors)).toBe(true);
+    expect(capture.transparent).toBe(false);
+    expect(capture.blending).toBe(NoBlending);
+    // Compile the real fragment path: cutouts remain hard discards, and Three
+    // must not overwrite surviving fractional alpha with its opaque shortcut.
+    const gpu = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    gpu.hasFeature = () => false;
+    const builder = new WGSLNodeBuilder(new Mesh(geometry, capture), gpu) as unknown as {
+      camera: PerspectiveCamera; scene: Scene; build(): void; fragmentShader: string;
+    };
+    builder.camera = new PerspectiveCamera(); builder.scene = new Scene(); builder.build();
+    expect(builder.fragmentShader).toContain("discard;");
+    expect(builder.fragmentShader).not.toContain("smoothstep(");
+    expect(builder.fragmentShader).toMatch(/DiffuseColor\.w <=/);
+    expect(builder.fragmentShader).not.toMatch(/DiffuseColor\.w\s*=\s*1\.0/);
+    if (source.vertexColors) expect(builder.fragmentShader).toMatch(/DiffuseColor = .* \* nodeVarying\d+ \);/);
+    const billboard = impostorMaterial(atlas);
+    for (const coverage of [0.6, 1]) {
+      const recovered = evaluate(billboard.colorNode as MathGraph,
+        viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => stored.map((v) => v * coverage)));
+      recovered.forEach((v, i) => expect(v).toBeCloseTo(albedo[i], 12));
+    }
+    billboard.dispose();
+    atlas.dispose(); geometry.dispose(); source.map?.dispose(); source.alphaMap?.dispose(); source.dispose();
+  },
+);
+
 it("records three clear-once passes, cutout depth remapping, and disposal of every target", async () => {
   const source = new MeshStandardNodeMaterial({ alphaTest: 0.4 });
   source.color.set("#3a6b22");
@@ -493,7 +585,10 @@ it("records three clear-once passes, cutout depth remapping, and disposal of eve
   expect(targets).toHaveLength(3);
   expect(captures).toHaveLength(12);
   expect(captures[0].material.color.equals(source.color)).toBe(true);
-  expect(captures[0].material.colorNode).toBe(source.colorNode);
+  const bakedColor = evaluate(captures[0].material.colorNode as MathGraph, {
+    material: captures[0].material, uv: [0.5, 0.5], sample: () => [1, 1, 1, 1],
+  });
+  bakedColor.forEach((v, i) => expect(v).toBeCloseTo([0.084, 0.126, 0.168, 0.7][i], 12));
   expect(captures[0].material.toneMapped).toBe(false);
   expect(captures[0].material.fog).toBe(false);
   for (let pass = 0; pass < 3; pass++) {
