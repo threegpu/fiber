@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Box3, BoxGeometry, Color, DirectionalLight, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NoBlending, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
-import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
+import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
   octEncodeHemi, octEncodeHemiNode, orbitCamPos, bakeImpostorAtlas, impostorMaterial,
@@ -477,8 +477,10 @@ it("aligns each bilinear tap using its own depth and direction, in camera UV axe
   material.dispose();
 });
 
-it.each(["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha", "node overrides", "opaque bark"])(
-  "bakes premultiplied color with unchanged cutouts: %s", async (kind) => {
+it.each((["color", "normal"] as const).flatMap((pass) =>
+  ["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha", "node overrides", "opaque bark"]
+    .map((kind) => ({ pass, kind }))))(
+  "bakes premultiplied $pass with unchanged cutouts: $kind", async ({ pass, kind }) => {
     const source = new MeshStandardNodeMaterial({ alphaTest: 0.1 });
     source.color.setRGB(0.5, 0.75, 0.5);
     const texel = [0.4, 0.8, 0.2, 0.5];
@@ -507,8 +509,11 @@ it.each(["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha",
       render(scene: Scene) { captures.push((scene.children[0] as Mesh).material as MeshStandardNodeMaterial); },
     };
     const atlas = await bakeImpostorAtlas(renderer as unknown as WebGPURenderer, object, { grid: 1, atlasSize: 4 });
-    const capture = captures[0];
+    const capture = captures[pass === "color" ? 0 : 1];
+    const worldNormal = [-0.6, 0, 0.8];
+    const encodedNormal = worldNormal.map((v) => v * 0.5 + 0.5);
     const inputs: GraphInputs = { material: capture, uv: [0.5, 0.5], vertexColor: tint,
+      nodes: new Map([[normalWorld, worldNormal]]),
       sample: (texture) => texture === source.alphaMap ? [0.75, 0.75, 0.75, 1] : texel };
     // Evaluate the actual capture graph and Three's later vertex/opacity factors.
     // This proves pre-storage arithmetic; attachment writes still need a GPU check.
@@ -518,18 +523,19 @@ it.each(["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha",
       (color[i] ?? 1) * (capture.vertexColors ? tint[i] : 1) * (i === 3 ? opacity : 1));
     const albedo = kind === "opaque bark" ? source.color.toArray() : [0.2, 0.6, 0.1];
     if (source.vertexColors) albedo.forEach((v, i) => { albedo[i] = v * tint[i]; });
+    const channels = pass === "color" ? albedo : encodedNormal;
     const alpha = (kind === "opaque bark" ? 1 : 0.5)
       * (kind === "node overrides" ? 0.8 : source.opacity)
       * (source.alphaMap ? 0.75 : 1) * (source.vertexColors ? tint[3] : 1);
     expect(stored[3]).toBeCloseTo(alpha, 12);
     stored.slice(0, 3).forEach((v, i) => {
-      expect(v).toBeCloseTo(albedo[i] * alpha, 12);
+      expect(v).toBeCloseTo(channels[i] * alpha, 12);
       expect(v).toBeLessThanOrEqual(alpha);
     });
-    if (alpha === 1) expect(stored.slice(0, 3)).toEqual(albedo);
+    if (alpha === 1) expect(stored.slice(0, 3)).toEqual(channels);
     expect(capture.alphaTest).toBe(source.alphaTest);
     expect(capture.alphaTestNode).toBe(source.alphaTestNode);
-    expect(capture.vertexColors).toBe(source.vertexColors);
+    expect(capture.vertexColors).toBe(pass === "color" && source.vertexColors);
     expect(captures.slice(1).every((m) => !m.vertexColors)).toBe(true);
     expect(capture.transparent).toBe(false);
     expect(capture.blending).toBe(NoBlending);
@@ -545,12 +551,36 @@ it.each(["feathered map", "opacity", "alpha map", "vertex tint", "vertex alpha",
     expect(builder.fragmentShader).not.toContain("smoothstep(");
     expect(builder.fragmentShader).toMatch(/DiffuseColor\.w <=/);
     expect(builder.fragmentShader).not.toMatch(/DiffuseColor\.w\s*=\s*1\.0/);
-    if (source.vertexColors) expect(builder.fragmentShader).toMatch(/DiffuseColor = .* \* nodeVarying\d+ \);/);
+    if (capture.vertexColors) expect(builder.fragmentShader).toMatch(/DiffuseColor = .* \* nodeVarying\d+ \);/);
     const billboard = impostorMaterial(atlas);
     for (const coverage of [0.6, 1]) {
-      const recovered = evaluate(billboard.colorNode as MathGraph,
+      const recovered = evaluate((pass === "color" ? billboard.colorNode : billboard.normalNode) as MathGraph,
         viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => stored.map((v) => v * coverage)));
-      recovered.forEach((v, i) => expect(v).toBeCloseTo(albedo[i], 12));
+      recovered.forEach((v, i) => expect(v).toBeCloseTo(pass === "color" ? albedo[i] : worldNormal[i], 12));
+      if (pass === "normal" && alpha === 1 && coverage === 1) {
+        // Exact old opaque decode, including its two normalization steps.
+        const decoded = encodedNormal.map((v) => v * 2 - 1);
+        const unit = decoded.map((v) => v / Math.hypot(...decoded));
+        expect(recovered).toEqual(unit.map((v) => v / Math.hypot(...unit)));
+      }
+    }
+    if (pass === "normal") {
+      // Filtering across two leaves must weight their different normals by
+      // their own coverage, just as the albedo atlas weights their colors.
+      const neighbour = [0, 1, 0];
+      inputs.nodes!.set(normalWorld, neighbour);
+      inputs.nodes!.set(source.colorNode ?? materialColor, [1, 1, 1, 1]);
+      const neighbourColor = evaluate(capture.colorNode as MathGraph, inputs);
+      const neighbourStored = [...neighbourColor.slice(0, 3), neighbourColor[3] * opacity];
+      const neighbourAlpha = alpha / (kind === "opaque bark" ? 1 : 0.5);
+      expect(neighbourStored[3]).toBeCloseTo(neighbourAlpha, 12);
+      // The neighbour has full map alpha. Include transparent padding so
+      // recovery must handle both differing intrinsic alpha and filter weights.
+      const filtered = stored.map((v, i) => v * 0.25 + neighbourStored[i] * 0.5);
+      const recovered = evaluate(billboard.normalNode as MathGraph,
+        viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => filtered));
+      const expected = worldNormal.map((v, i) => v * 0.25 * alpha + neighbour[i] * 0.5 * neighbourAlpha);
+      recovered.forEach((v, i) => expect(v).toBeCloseTo(expected[i] / Math.hypot(...expected), 12));
     }
     billboard.dispose();
     atlas.dispose(); geometry.dispose(); source.map?.dispose(); source.alphaMap?.dispose(); source.dispose();

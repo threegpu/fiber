@@ -161,10 +161,19 @@ function captureMaterial(source: THREE.Material, pass: CapturePass, distance: Ch
   } else {
     // Keep precisely the same alpha test in all passes, including the leaf
     // map's cutout. An override normal material without this bakes solid leaves.
-    const alpha = chain(vec4((original.colorNode ?? materialColor) as never)).a;
+    let alpha = chain(vec4((original.colorNode ?? materialColor) as never)).a;
     const d = chain(positionView).z.mul(-1).sub(distance.sub(radius)).div(radius.mul(2)).clamp(0, 1);
     const channels = pass === "normal" ? chain(normalWorld).mul(0.5).add(0.5) : chain(vec3(node(d) as never));
-    result.colorNode = vec4(node(channels) as never, node(alpha) as never);
+    if (pass === "normal") {
+      // Keep vertex alpha for coverage without tinting the encoded normal.
+      if (original.vertexColors) alpha = alpha.mul(chain(vertexColor()).a);
+      const coverage = alpha.mul(chain(float((original.opacityNode ?? materialOpacity) as never)));
+      // Match the color atlas's weights before filtering and normal recovery.
+      result.colorNode = vec4(node(channels.mul(coverage)) as never, node(alpha) as never);
+      result.blending = THREE.NoBlending;
+    } else {
+      result.colorNode = vec4(node(channels) as never, node(alpha) as never);
+    }
     // Vertex colours tint albedo, never the encoded normal or depth.
     result.vertexColors = false;
   }
@@ -424,8 +433,8 @@ export function impostorMaterial(
     .map((tap) => tap[channel].mul(tap.weight)).reduce((sum, value) => sum.add(value));
   const choose = (channel: "color" | "normal") => chain(uniforms.blendMode).equal(0)
     .select(nearest[channel], blended(channel));
-  // Captures write opaque covered texels and clear uncovered texels to (0,0,0,0).
-  // Linear filtering therefore associates RGB with coverage. Unassociate AFTER
+  // Color and normal captures write premultiplied texels over a (0,0,0,0) clear.
+  // Linear filtering keeps RGB associated with coverage. Unassociate AFTER
   // any tap blend, or lowering the cutout exposes dark fringes and bent normals.
   const sample = choose("color");
   material.colorNode = node(sample.rgb.div(sample.a.max(1e-6))) as THREE.MeshStandardNodeMaterial["colorNode"];
