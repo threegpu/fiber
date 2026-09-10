@@ -3,9 +3,9 @@
 // full-octahedron lower-face fold. Every point in the square has one inverse.
 import * as THREE from "three/webgpu";
 import {
-  abs, billboarding, cameraPosition, cameraViewMatrix, float, Fn, fwidth, materialColor,
+  abs, billboarding, cameraPosition, cameraViewMatrix, dFdx, dFdy, float, Fn, fwidth, materialColor,
   materialNormal, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld,
-  positionGeometry, positionView, texture, uniform, uv, varying, vec2, vec3, vec4, vertexColor,
+  positionGeometry, positionView, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, vertexColor,
 } from "three/tsl";
 import { currentInstanceMatrixNode } from "./grass-shading";
 
@@ -91,9 +91,12 @@ interface Chain {
   sub(v: Chain | number): Chain;
   mul(v: Chain | number): Chain;
   div(v: Chain | number): Chain;
-  max(v: number): Chain;
+  max(v: Chain | number): Chain;
   floor(): Chain;
-  clamp(low: number, high: number): Chain;
+  ceil(): Chain;
+  log2(): Chain;
+  exp2(): Chain;
+  clamp(low: Chain | number, high: Chain | number): Chain;
   normalize(): Chain;
   length(): Chain;
   equal(v: number): Chain;
@@ -101,6 +104,17 @@ interface Chain {
 }
 const chain = (node: unknown) => node as Chain;
 const node = (value: Chain) => value as unknown as THREE.Node;
+
+// Only levels that keep every cell boundary on an integer texel are isolated.
+// E.g. 256px cells allow LOD 8; 6px cells allow only LOD 1, not floor(log2(6)).
+function isolatedMipLevel(cellSize: number): number {
+  let level = 0;
+  while (Number.isInteger(cellSize) && cellSize > 1 && cellSize % 2 === 0) {
+    level++;
+    cellSize /= 2;
+  }
+  return level;
+}
 
 /** EXACT mirror of octEncodeHemi: L1 projection, then (x-z,x+z)*0.5+0.5. */
 export function octEncodeHemiNode(direction: THREE.Node): THREE.Node {
@@ -222,12 +236,16 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
   scene.add(capture);
   const replacements: Array<{ mesh: THREE.Mesh; original: THREE.Material | THREE.Material[] } & Record<CapturePass, THREE.Material[]>> = [];
   const temporary: THREE.Material[] = [];
-  const makeTarget = () => new THREE.RenderTarget(atlasSize, atlasSize, {
-    depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+  const makeTarget = (filtered: boolean) => new THREE.RenderTarget(atlasSize, atlasSize, {
+    depthBuffer: true, magFilter: THREE.LinearFilter,
+    // Mip levels store very small premultiplied values. RGBA8 loses their hue.
+    type: filtered ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    generateMipmaps: filtered,
+    minFilter: filtered ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter,
   });
-  const colorRT = makeTarget();
-  const normalRT = makeTarget();
-  const depthRT = makeTarget();
+  const colorRT = makeTarget(true);
+  const normalRT = makeTarget(true);
+  const depthRT = makeTarget(false);
   colorRT.texture.colorSpace = THREE.LinearSRGBColorSpace;
   normalRT.texture.colorSpace = THREE.NoColorSpace;
   depthRT.texture.colorSpace = THREE.NoColorSpace;
@@ -280,6 +298,9 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
         // Leave the canvas rectangles (and their depth range) untouched.
         target.viewport.set(rect.x, top, rect.w, rect.h);
         target.scissor.copy(target.viewport);
+        // clear() allocated the full mip chain. Three regenerates it after
+        // render(), so defer that work until the final cell of each atlas.
+        target.texture.generateMipmaps = pass !== "depth" && cx === grid - 1 && cy === grid - 1;
         renderer.render(scene, camera);
       }
     }
@@ -316,9 +337,11 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * bounds that enclose every rotated card. A plain Mesh also works in this mode.
  * Keep both parked research uniforms at zero for instanced cards.
  *
- * Nearest-cell sampling uses a 0.25 alpha cutoff, reduced by half fwidth(alpha)
- * down to 0.125 to retain small leaves. Three supplies the alpha-to-coverage
- * smoothstep; adding a second opacity sharpening would filter edges twice.
+ * At 1:1, use the existing derivative-smoothed 0.25 alpha cutoff (floor 0.125).
+ * Over the first mip level, transition to the mip's actual average coverage;
+ * thresholding that average would erase sparse trees at forest distances.
+ * Alpha-to-coverage maps that opacity to the renderer's MSAA samples.
+ * Without MSAA, retain cutoffs: opaque draws cannot represent fractional alpha.
  * Filtered RGB/encoded normals are divided by their coverage before shading,
  * removing the transparent-black atlas background from partially covered taps.
  *
@@ -330,7 +353,7 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * averages thin leaves below the alpha cutout and erodes the foliage. So both
  * stay OFF by default until the depth-corrected-billboard math is right; the
  * depth channel is baked and ready for that work. See the impostor memory.
- * Both zero selects the original nearest-cell sampling graph exactly.
+ * Both zero selects the nearest view without reading the depth atlas.
  */
 export function impostorMaterial(
   { color, normal, depth, grid, meta }: ImpostorAtlas,
@@ -382,9 +405,15 @@ export function impostorMaterial(
   )) : worldDirection;
   const encoded = chain(octEncodeHemiNode(node(direction)));
   const cell = encoded.mul(grid).floor().clamp(0, grid - 1);
-  // Clamp INSIDE this cell's edge texels. No mipmaps: mip generation across
-  // neighbouring directions would leak unrelated silhouettes into the card.
   const size = (color.image as { width: number }).width;
+  const cellSize = size / grid;
+  const maxMip = color.generateMipmaps && normal.generateMipmaps ? isolatedMipLevel(cellSize) : 0;
+  // Derive the footprint from the continuous card UV, BEFORE view selection,
+  // clamping or parked parallax. Atlas-cell jumps must not affect the LOD.
+  const footprint = chain(dFdx(uv())).length().max(chain(dFdy(uv())).length()).mul(cellSize);
+  const lod = maxMip ? footprint.max(1).log2().clamp(0, maxMip) : chain(float(0));
+  // Trilinear filtering also reads ceil(LOD). Keep BOTH levels inside the cell.
+  const mipInset = lod.ceil().exp2().mul(0.5 / cellSize);
   const inset = 0.5 * grid / size;
   const localUV = chain(uv()).clamp(inset, 1 - inset);
   // WGSLNodeBuilder.isFlipY() is false: unlike the WebGL backend, WebGPU
@@ -414,7 +443,12 @@ export function impostorMaterial(
     // Select the old UV expression directly at zero, rather than adding zero
     // through depth arithmetic. This also skips the depth lookup when disabled.
     const sampleUV = node(chain(uniforms.parallaxScale).equal(0).select(chain(baseUV), chain(correctedUV)));
-    return { color: chain(texture(color, sampleUV as never)), normal: chain(texture(normal, sampleUV as never)) };
+    const filteredUV = maxMip ? atlasUV(cell, chain(uniforms.parallaxScale).equal(0)
+      .select(localUV, localUV.add(offset)).clamp(mipInset, mipInset.mul(-1).add(1))) : sampleUV;
+    return {
+      color: chain(texture(color, filteredUV as never).level(node(lod) as never)),
+      normal: chain(texture(normal, filteredUV as never).level(node(lod) as never)),
+    };
   };
   const nearest = tap(cell);
   const g = encoded.mul(grid).sub(0.5);
@@ -446,8 +480,28 @@ export function impostorMaterial(
   material.alphaTestNode = node(chain(fwidth(node(sample.a) as never)).mul(-0.5)
     .add(IMPOSTOR_ALPHA_CUTOFF).max(IMPOSTOR_ALPHA_FLOOR));
   material.alphaToCoverage = true;
+  if (maxMip) {
+    const width = chain(fwidth(node(sample.a) as never)).max(1e-6);
+    const cutoff = chain(material.alphaTestNode);
+    const sharp = chain(smoothstep(node(cutoff) as never, node(cutoff.add(width)) as never, node(sample.a) as never));
+    const blend = lod.clamp(0, 1);
+    const filteredCoverage = sharp.mul(blend.mul(-1).add(1)).add(sample.a.mul(blend));
+    const coverage = chain(Fn((builder) => node(builder.renderer.currentSamples > 1 ? filteredCoverage : sharp))());
+    // This graph supplies the one edge ramp. Disable Three's second ramp;
+    // it would turn prefiltered coverage back into thresholded sparkle.
+    material.alphaTest = 0;
+    material.alphaTestNode = null;
+    material.opacityNode = float(node(coverage) as never).bypass(Fn(() => {
+      // Also discard empty pixels when MSAA is absent, preserving depth holes.
+      float(node(coverage) as never).lessThanEqual(0).discard();
+    })());
+  }
   const normalSample = choose("normal");
-  const bakedNormal = normalSample.rgb.div(normalSample.a.max(1e-6)).mul(2).sub(1).normalize();
+  const decodedNormal = normalSample.rgb.div(normalSample.a.max(1e-6)).mul(2).sub(1);
+  // Opposite leaf normals can cancel exactly in a mip texel. normalize(0)
+  // is undefined; use +Y only for that degenerate average.
+  const normalLength = decodedNormal.length();
+  const bakedNormal = normalLength.equal(0).select(chain(vec3(0, 1, 0)), decodedNormal.div(normalLength.max(1e-6)));
   // Inverse yaw selected the cell; forward yaw restores its baked world normal.
   const worldNormal = yaw ? chain(vec3(
     node(yaw.x.mul(bakedNormal.x).sub(yaw.y.mul(bakedNormal.z))) as never,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Box3, BoxGeometry, Color, DirectionalLight, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NoBlending, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
 import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
+import { DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, UnsignedByteType } from "three/webgpu";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
   octEncodeHemi, octEncodeHemiNode, orbitCamPos, bakeImpostorAtlas, impostorMaterial,
@@ -115,6 +116,7 @@ interface MathGraph {
   isVaryingNode?: boolean; isSubBuildNode?: boolean; isArrayElementNode?: boolean;
   isShaderCallNodeInternal?: boolean;
   isMaterialReferenceNode?: boolean; isVertexColorNode?: boolean;
+  isBypassNode?: boolean; outputNode?: MathGraph; levelNode?: MathGraph;
   property?: string; setup?(builder: unknown): MathGraph;
   shaderNode?: { jsFunc(builder: unknown): MathGraph }; indexNode?: MathGraph;
   value?: number | { toArray(): number[] } | Texture;
@@ -126,12 +128,14 @@ interface MathGraph {
 interface GraphInputs {
   nodes?: Map<unknown, number[]>;
   uv?: number[];
-  sample?: (texture: Texture, uv: number[]) => number[];
+  sample?: (texture: Texture, uv: number[], level?: number) => number[];
   object?: Mesh;
   material?: MeshStandardNodeMaterial;
   vertexColor?: number[];
   /** Supplied screen-space alpha derivative for fragment-only coverage math. */
   alphaWidth?: number;
+  uvDx?: number[]; uvDy?: number[];
+  samples?: number;
 }
 function evaluate(n: MathGraph, inputs: GraphInputs = {}, cache = new Map<MathGraph, number[]>()): number[] {
   const cached = cache.get(n);
@@ -153,13 +157,16 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
   if (n.isVertexColorNode) return inputs.vertexColor ?? [1, 1, 1, 1];
   if (n.isShaderCallNodeInternal) return ev(n.shaderNode!.jsFunc({
     object: inputs.object, getUniformBufferLimit: () => 65536,
+    renderer: { currentSamples: inputs.samples ?? 4 },
   }));
   if (n.isVaryingNode || n.isSubBuildNode) return ev(n.node!);
   if (n.isArrayElementNode) {
     const index = ev(n.indexNode!)[0];
     return ev(n.node!).slice(index * 16, (index + 1) * 16);
   }
-  if (n.isTextureNode) return inputs.sample!(n.value as Texture, ev(n.uvNode!));
+  if (n.isTextureNode) return inputs.sample!(n.value as Texture, ev(n.uvNode!), n.levelNode ? ev(n.levelNode)[0] : undefined);
+  // The bypass only discards zero coverage; verify that side effect in WGSL.
+  if (n.isBypassNode) return ev(n.outputNode!);
   if (n.isUniformNode && ArrayBuffer.isView(n.value)) return Array.from(n.value as unknown as Float32Array);
   if (n.isConstNode || n.isUniformNode) return typeof n.value === "number" ? [n.value] : (n.value as Vector3).toArray();
   if (n._attributeName === "uv") return inputs.uv!;
@@ -179,6 +186,11 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
     if (n.method === "fwidth") {
       if (inputs.alphaWidth === undefined) throw new Error("An alpha derivative is required");
       return [inputs.alphaWidth];
+    }
+    if (n.method === "dFdx" || n.method === "dFdy") {
+      const derivative = n.method === "dFdx" ? inputs.uvDx : inputs.uvDy;
+      if (!derivative) throw new Error("A UV derivative is required");
+      return derivative;
     }
     const a = ev(n.aNode!);
     const b = n.bNode ? ev(n.bNode) : [0];
@@ -202,6 +214,10 @@ function evaluateMathGraph(n: MathGraph, inputs: GraphInputs, cache: Map<MathGra
         case "abs": return Math.abs(x);
         case "max": return Math.max(x, y);
         case "floor": return Math.floor(x);
+        case "ceil": return Math.ceil(x);
+        case "log2": return Math.log2(x);
+        case "exp2": return 2 ** x;
+        case "smoothstep": return alphaCoverage(c[i % c.length], x, y - x);
         case "clamp": return Math.max(y, Math.min(x, c[i % c.length]));
         case "==": return Number(x === y);
         default: throw new Error(`Unrecognized TSL math: ${n.op ?? n.method}`);
@@ -225,13 +241,14 @@ it("numerically matches the TSL encode graph to JS across hemisphere and horizon
   }
 });
 
-function atlasFixture(grid = 8) {
+function atlasFixture(grid = 8, mipmaps = false) {
   const color = new Texture({ width: 2048, height: 2048 });
+  color.generateMipmaps = mipmaps;
   return { color, normal: new Texture(), depth: new Texture(), grid,
     meta: { atlasSize: 2048, centre: new Vector3(), radius: 2, halfExtent: 2.1 }, dispose() {} };
 }
 function viewInputs(direction: Vector3, localUV: number[], sample: GraphInputs["sample"], view = new Matrix4()): GraphInputs {
-  return { uv: localUV, sample, nodes: new Map<unknown, number[]>([
+  return { uv: localUV, uvDx: [0, 0], uvDy: [0, 0], sample, nodes: new Map<unknown, number[]>([
     [cameraPosition, direction.toArray()], [modelPosition, [0, 0, 0]], [cameraViewMatrix, view.toArray()],
   ]) };
 }
@@ -243,6 +260,154 @@ function alphaCoverage(alpha: number, cutoff: number, width: number): number {
   const t = Math.max(0, Math.min(1, (alpha - cutoff) / width));
   return t * t * (3 - 2 * t);
 }
+
+const unorm8 = (v: number) => Math.round(v * 255) / 255;
+const half = (v: number) => DataUtils.fromHalfFloat(DataUtils.toHalfFloat(v));
+
+it("separates stored low-alpha quantization from post-storage bilinear coverage", () => {
+  const green = [0.04, 0.16, 0.015], alpha = 0.02;
+  const premultiplied = [...green.map((v) => v * alpha), alpha];
+  const byte = premultiplied.map(unorm8), fp16 = premultiplied.map(half);
+  expect(byte.slice(0, 3).map((v) => v / byte[3])).toEqual([0, 0.2, 0]);
+  fp16.slice(0, 3).forEach((v, i) => expect(Math.abs(v / fp16[3] - green[i])).toBeLessThan(0.0001));
+  // Bilinear weights apply AFTER storage. They neither re-quantize the tap
+  // nor amplify its existing ratio error as the sample moves into padding.
+  for (const weight of [1, 0.1, 0.001]) {
+    byte.slice(0, 3).forEach((v, i) => expect(v * weight / (byte[3] * weight))
+      .toBeCloseTo(byte[i] / byte[3], 12));
+  }
+  // UNORM rounding is monotone: valid premultiplied RGB cannot exceed alpha.
+  for (let a = 1; a <= 255; a++) for (const channel of green) {
+    expect(unorm8(channel * a / 255)).toBeLessThanOrEqual(unorm8(a / 255));
+  }
+});
+
+it("reproduces sparse minification aliasing and loss of green in an 8-bit mip chain", () => {
+  const green = [0.04, 0.16, 0.015];
+  // One opaque leaf texel per 16x16 tile: 0.39% coverage. A 16x16 footprint
+  // translated within this periodic field always contains exactly one leaf.
+  // Base-level bilinear reads at texel centres instead see 255 holes and a spike.
+  const pointCoverage = Array.from({ length: 256 }, (_, i) => Number(i === 0));
+  expect(pointCoverage.filter((v) => v === 0)).toHaveLength(255);
+  expect(Math.max(...pointCoverage) - Math.min(...pointCoverage)).toBe(1);
+  const mip = (store: (v: number) => number) => {
+    let pixel = [...green, 1].map(store);
+    for (let level = 1; level <= 4; level++) pixel = pixel.map((v) => store(v / 4));
+    return pixel;
+  };
+  const byte = mip(unorm8), fp16 = mip(half);
+  expect(byte).toEqual([0, 0, 0, 1 / 255]);
+  expect(fp16[3]).toBe(1 / 256);
+  fp16.slice(0, 3).forEach((v, i) => expect(Math.abs(v / fp16[3] - green[i])).toBeLessThan(0.0001));
+  // Merely turning on mipmaps still kills the averaged leaf at the old floor.
+  expect(alphaCoverage(fp16[3], 0.125, 0)).toBe(0);
+});
+
+it("selects isolated mip levels from card derivatives and clamps both trilinear footprints inside each view", () => {
+  for (const [grid, cellSize, limit] of [[8, 256, 8], [3, 8, 3], [3, 6, 1], [3, 5, 0]]) {
+    const atlas = atlasFixture(grid, true);
+    atlas.color.image.width = atlas.meta.atlasSize = grid * cellSize;
+    const material = impostorMaterial(atlas);
+    for (const desired of [0, 0.5, 1, 1.5, 4, 7.5, 12]) {
+      const level = Math.min(limit, desired), upperSize = cellSize / 2 ** Math.ceil(level);
+      for (const blendMode of [0, 1]) for (const localUV of [[0, 0], [0.5, 0.5], [1, 1]]) {
+        material.uniforms.blendMode.value = blendMode;
+        const inputs = viewInputs(new Vector3(0, 1, 1), localUV, (_texture, uv, lod) => {
+          expect(lod).toBeCloseTo(level, 12);
+          const local = [uv[0] * grid % 1, (1 - uv[1]) * grid % 1];
+          for (const coordinate of local) {
+            expect(coordinate * upperSize).toBeGreaterThanOrEqual(0.5 - 1e-10);
+            expect(coordinate * upperSize).toBeLessThanOrEqual(upperSize - 0.5 + 1e-10);
+          }
+          return [0.02, 0.08, 0.01, 0.5];
+        });
+        // Rotate the footprint axes; scalar component maxima would underfilter.
+        const d = 2 ** desired / cellSize / Math.sqrt(2);
+        inputs.uvDx = [d, d]; inputs.uvDy = [-d, d];
+        evaluate(material.colorNode as MathGraph, inputs).forEach((v, i) => expect(v).toBeCloseTo([0.04, 0.16, 0.02][i], 12));
+        evaluate(material.normalNode as MathGraph, inputs).forEach((v) => expect(Number.isFinite(v)).toBe(true));
+      }
+    }
+    material.dispose();
+  }
+});
+
+it("keeps mip-averaged coverage instead of erasing sparse foliage or sharpening it back to spikes", () => {
+  const atlas = atlasFixture(8, true), material = impostorMaterial(atlas);
+  expect(material.alphaToCoverage).toBe(true);
+  expect(material.alphaTest).toBe(0);
+  expect(material.alphaTestNode).toBeNull(); // No second Three smoothstep.
+  for (const alpha of [0, 1 / 256, 0.02, 0.3, 1]) for (const width of [0, 0.1, 0.5]) {
+    for (const lod of [0, 0.5, 1, 4, 8]) {
+      const inputs = viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => [0.04 * alpha, 0.16 * alpha, 0.015 * alpha, alpha]);
+      inputs.uvDx = [2 ** lod / 256, 0]; inputs.uvDy = [0, 2 ** lod / 256];
+      inputs.alphaWidth = width;
+      const actual = evaluate(material.opacityNode as MathGraph, inputs)[0];
+      const near = alphaCoverage(alpha, Math.max(0.125, 0.25 - width / 2), Math.max(width, 1e-6));
+      expect(actual).toBeCloseTo(near * (1 - Math.min(lod, 1)) + alpha * Math.min(lod, 1), 12);
+      if (lod >= 1) expect(actual).toBe(alpha);
+      if (alpha === 0) expect(actual).toBe(0);
+      // Without MSAA the opaque pipeline ignores fractional alpha. Keep the
+      // old cutoff, or a mostly empty mip texel would draw a solid rectangle.
+      inputs.samples = 1;
+      expect(evaluate(material.opacityNode as MathGraph, inputs)[0]).toBeCloseTo(near, 12);
+    }
+  }
+  material.dispose();
+});
+
+it("keeps a finite normal when equally covered opposite leaf normals cancel in a mip", () => {
+  const atlas = atlasFixture(8, true), material = impostorMaterial(atlas);
+  const alpha = 1 / 256;
+  const inputs = viewInputs(new Vector3(0, 1, 1), [0.5, 0.5], () => [alpha / 2, alpha / 2, alpha / 2, alpha]);
+  inputs.uvDx = [1 / 16, 0]; inputs.uvDy = [0, 1 / 16];
+  expect(evaluate(material.normalNode as MathGraph, inputs)).toEqual([0, 1, 0]);
+  material.dispose();
+});
+
+it("samples a CPU-prefiltered sparse atlas without adjacent-view color bleed or phase-dependent spikes", () => {
+  const atlas = atlasFixture(2, true);
+  atlas.color.image.width = atlas.meta.atlasSize = 32;
+  const material = impostorMaterial(atlas);
+  // Four 16px views, one leaf texel per view. Neighbours are deliberately
+  // different colors. Generate a real box-filtered half-float pyramid.
+  const green = [0.04, 0.16, 0.015];
+  let pixels = Array.from({ length: 32 * 32 }, () => [0, 0, 0, 0]);
+  for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 2; cx++) {
+    pixels[(cy * 16 + 7) * 32 + cx * 16 + 7] = [...(cx === 1 && cy === 0 ? green : [1, 0, 1]), 1].map(half);
+  }
+  const levels = [pixels];
+  for (let size = 32; size > 1; size /= 2) {
+    const nextSize = size / 2;
+    pixels = Array.from({ length: nextSize ** 2 }, (_, index) => {
+      const x = index % nextSize * 2, y = Math.floor(index / nextSize) * 2;
+      return [0, 1, 2, 3].map((c) => half((pixels[y * size + x][c] + pixels[y * size + x + 1][c]
+        + pixels[(y + 1) * size + x][c] + pixels[(y + 1) * size + x + 1][c]) / 4));
+    });
+    levels.push(pixels);
+  }
+  const sample = (_texture: Texture, uv: number[], lod = 0) => {
+    const bilinear = (level: number) => {
+      const size = 32 / 2 ** level;
+      const [x, y] = uv.map((v) => v * size - 0.5), ix = Math.floor(x), iy = Math.floor(y);
+      const read = (x: number, y: number, c: number) => levels[level][Math.max(0, Math.min(size - 1, y)) * size + Math.max(0, Math.min(size - 1, x))][c];
+      return [0, 1, 2, 3].map((c) => (read(ix, iy, c) * (1 - (x - ix)) + read(ix + 1, iy, c) * (x - ix)) * (1 - (y - iy))
+        + (read(ix, iy + 1, c) * (1 - (x - ix)) + read(ix + 1, iy + 1, c) * (x - ix)) * (y - iy));
+    };
+    const low = Math.floor(lod), weight = lod - low, a = bilinear(low), b = bilinear(Math.ceil(lod));
+    return a.map((v, i) => v * (1 - weight) + b[i] * weight);
+  };
+  // +Y selects logical cell (1,1), native top-right: the green view.
+  // At and beyond one whole-cell footprint, every subpixel phase reads its
+  // average, never the neighbouring magenta views or the atlas-wide mip.
+  for (const footprint of [16, 32, 256]) for (let phase = 0; phase <= 16; phase++) {
+    const inputs = viewInputs(new Vector3(0, 1, 0), [phase / 16, 1 - phase / 16], sample);
+    inputs.uvDx = [footprint / 16, 0]; inputs.uvDy = [0, footprint / 16]; inputs.alphaWidth = 0;
+    evaluate(material.colorNode as MathGraph, inputs).forEach((v, i) => expect(Math.abs(v - green[i])).toBeLessThan(0.0001));
+    expect(evaluate(material.opacityNode as MathGraph, inputs)).toEqual([1 / 256]);
+  }
+  material.dispose();
+});
 
 it("retains a minified leaf through the actual alpha-cutoff graph without admitting transparent padding", () => {
   const atlas = atlasFixture();
@@ -374,8 +539,9 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
   (renderer.backend as unknown as { capabilities: { getUniformBufferLimit(): number } })
     .capabilities.getUniformBufferLimit = () => 65536;
   renderer.hasFeature = () => false;
-  for (const count of [0, 100, 2048]) {
-    const material = impostorMaterial(atlasFixture(), { instanced: count > 0 });
+  for (const samples of [1, 4]) for (const mipmaps of [false, true]) for (const count of [0, 100, 2048]) {
+    Object.defineProperty(renderer, "currentSamples", { configurable: true, value: samples });
+    const material = impostorMaterial(atlasFixture(8, mipmaps), { instanced: count > 0 });
     const geometry = new PlaneGeometry();
     const object = count ? new InstancedMesh(geometry, material, count) : new Mesh(geometry, material);
     // @types/three exposes only a small part of NodeBuilder's runtime API.
@@ -389,9 +555,18 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
     builder.build();
     expect(builder.vertexShader).toContain("@vertex");
     expect(builder.fragmentShader).toContain("@fragment");
-    // NodeMaterial supplies ONE derivative-based smoothstep for coverage.
+    // ONE derivative-based smoothstep, supplied by us for mipmapped atlases.
     expect(builder.fragmentShader).toContain("smoothstep(");
     expect(builder.fragmentShader).toContain("fwidth(");
+    expect(builder.fragmentShader).toContain("textureSampleLevel(");
+    if (mipmaps) {
+      expect(builder.fragmentShader).toContain("dpdx(");
+      expect(builder.fragmentShader).toContain("dpdy(");
+      expect(builder.fragmentShader).toContain("log2(");
+      expect(builder.fragmentShader).toContain("discard;");
+      expect(builder.fragmentShader).not.toMatch(/DiffuseColor\.w = smoothstep/);
+      expect(builder.fragmentShader).not.toMatch(/DiffuseColor\.w\s*=\s*1\.0/);
+    }
     // instance_index and instance attributes must never leak into fragments.
     expect(builder.fragmentShader).not.toContain("instance_index");
     if (object instanceof InstancedMesh) object.dispose();
@@ -597,6 +772,7 @@ it("records three clear-once passes, cutout depth remapping, and disposal of eve
   const geometry = new BoxGeometry(2, 2, 2);
   const object = new Mesh(geometry, source);
   const targets: RenderTarget[] = [], clears: RenderTarget[] = [];
+  const mipAllocations: boolean[] = [], mipRenders: boolean[] = [];
   const captures: Array<{ target: RenderTarget; material: MeshStandardNodeMaterial; viewport: number[] }> = [];
   let current: RenderTarget | null = null;
   const renderer = {
@@ -605,14 +781,26 @@ it("records three clear-once passes, cutout depth remapping, and disposal of eve
     getScissorTest: () => false, getClearColor: () => new Color(), getClearAlpha: () => 1,
     setClearColor() {}, setScissorTest() {},
     setRenderTarget(target: RenderTarget | null) { current = target; if (target) targets.push(target); },
-    clear() { clears.push(current!); },
+    clear() { clears.push(current!); mipAllocations.push(current!.texture.generateMipmaps); },
     render(scene: Scene) {
+      mipRenders.push(current!.texture.generateMipmaps);
       captures.push({ target: current!, material: (scene.children[0] as Mesh).material as MeshStandardNodeMaterial, viewport: current!.viewport.toArray() });
     },
   };
   const atlas = await bakeImpostorAtlas(renderer as unknown as WebGPURenderer, object, { grid: 2, atlasSize: 16 });
   expect(clears).toEqual(targets);
   expect(targets).toHaveLength(3);
+  expect(mipAllocations).toEqual([true, true, false]);
+  expect(mipRenders).toEqual([false, false, false, true, false, false, false, true, false, false, false, false]);
+  for (const target of targets.slice(0, 2)) {
+    expect(target.texture.type).toBe(HalfFloatType);
+    expect(target.texture.generateMipmaps).toBe(true);
+    expect(target.texture.minFilter).toBe(LinearMipmapLinearFilter);
+    expect(target.texture.magFilter).toBe(LinearFilter);
+  }
+  expect(targets[2].texture.type).toBe(UnsignedByteType);
+  expect(targets[2].texture.generateMipmaps).toBe(false);
+  expect(targets[2].texture.minFilter).toBe(LinearFilter);
   expect(captures).toHaveLength(12);
   expect(captures[0].material.color.equals(source.color)).toBe(true);
   const bakedColor = evaluate(captures[0].material.colorNode as MathGraph, {
