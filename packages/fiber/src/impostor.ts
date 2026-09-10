@@ -344,6 +344,9 @@ function bake(renderer: THREE.WebGPURenderer, object3D: THREE.Object3D, opts: Im
  * Without MSAA, retain cutoffs: opaque draws cannot represent fractional alpha.
  * Filtered RGB/encoded normals are divided by their coverage before shading,
  * removing the transparent-black atlas background from partially covered taps.
+ * Lambert lighting uses the baked normals with scene lights, without specular
+ * highlights or scene-environment lighting. Environment-only scenes need a light.
+ * Runtime fog stays enabled, matching near-mesh foliage.
  *
  * DEFAULT is nearest-cell (parallaxScale 0, blendMode 0).
  * uniforms.parallaxScale (0..1) and uniforms.blendMode (0 nearest, 1 bilinear)
@@ -360,11 +363,15 @@ export function impostorMaterial(
   { instanced = false }: { instanced?: boolean } = {},
 ) {
   checkGrid(grid);
-  // Physical is a Standard subclass. Standard itself has no specularIntensity
-  // control; setting a made-up property there does NOT suppress its highlights.
+  // Physical was chosen because Standard has no specularIntensity control;
+  // setting a made-up property there does NOT suppress its highlights. But r185's
+  // PhysicalLightingModel.direct hardcodes f90=1, even with specularIntensity=0
+  // and black specularColor. envMapIntensity also cannot disable a SCENE
+  // environment (MaterialProperties uses scene.environmentIntensity instead).
+  // Lambert expresses the intended diffuse-only response without those paths.
   const uniforms = { parallaxScale: uniform(0), blendMode: uniform(0) };
   const material = Object.assign(
-    new THREE.MeshPhysicalNodeMaterial({ roughness: 0.9, metalness: 0, specularIntensity: 0 }),
+    new THREE.MeshLambertNodeMaterial(),
     { uniforms },
   );
   let centre = chain(modelPosition);

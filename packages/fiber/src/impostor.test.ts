@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Box3, BoxGeometry, Color, DirectionalLight, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NoBlending, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
-import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld, positionGeometry, positionView, vec3, vec4 } from "three/tsl";
+import { AmbientLight, Box3, BoxGeometry, Color, DirectionalLight, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, NoBlending, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, WGSLNodeBuilder, type RenderTarget } from "three/webgpu";
+import { cameraPosition, cameraViewMatrix, instanceIndex, lights, materialColor, materialOpacity, modelPosition, modelWorldMatrix, modelWorldMatrixInverse, normalWorld, positionGeometry, positionView, uniform, vec3, vec4 } from "three/tsl";
 import { DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, UnsignedByteType } from "three/webgpu";
 import {
   cellRect, cellUV, dirToCell, fitOrtho, octDecodeHemi,
@@ -547,14 +547,27 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
     // @types/three exposes only a small part of NodeBuilder's runtime API.
     const builder = new WGSLNodeBuilder(object, renderer) as unknown as {
       camera: PerspectiveCamera; scene: Scene; lightsNode: ReturnType<typeof lights>;
+      environmentNode: ReturnType<typeof uniform>;
       build(): void; vertexShader: string; fragmentShader: string;
     };
     builder.camera = new PerspectiveCamera();
     builder.scene = new Scene();
-    builder.lightsNode = lights([new DirectionalLight()]);
+    builder.lightsNode = lights([new DirectionalLight(), new AmbientLight()]);
+    // A fixed bright scene environment exercises the same inherited-environment
+    // path as Sky without needing a GPU to bake a PMREM texture.
+    builder.environmentNode = uniform(new Color(10, 10, 10)).setName("impostorTestEnvironment");
     builder.build();
     expect(builder.vertexShader).toContain("@vertex");
     expect(builder.fragmentShader).toContain("@fragment");
+    // Check the actual lighting graph, not properties that Physical can bypass.
+    const specularWrites = builder.fragmentShader.match(/^\s*(?:directSpecular|indirectSpecular)\s*[^;\n]*;/gm);
+    expect(specularWrites?.map((line) => line.trim())).toEqual([
+      "directSpecular = vec3<f32>( 0.0, 0.0, 0.0 );",
+      "indirectSpecular = vec3<f32>( 0.0, 0.0, 0.0 );",
+    ]);
+    expect(builder.fragmentShader).not.toContain("impostorTestEnvironment");
+    expect(builder.fragmentShader).toContain("directDiffuse =");
+    expect(builder.fragmentShader).toContain("indirectDiffuse =");
     // ONE derivative-based smoothstep, supplied by us for mipmapped atlases.
     expect(builder.fragmentShader).toContain("smoothstep(");
     expect(builder.fragmentShader).toContain("fwidth(");
@@ -574,6 +587,14 @@ it("builds WebGPU shaders for single cards and both instance matrix storage path
   }
 });
 
+it("keeps runtime fog enabled like both near-foliage material classes", () => {
+  const materials = [impostorMaterial(atlasFixture()), new MeshStandardMaterial(), new MeshStandardNodeMaterial()];
+  for (const material of materials) {
+    expect(material.fog).toBe(true);
+    material.dispose();
+  }
+});
+
 it("zero controls preserve nearest UVs and recover albedo/normal without reading depth", () => {
   for (const grid of [1, 3, 8]) {
     const atlas = atlasFixture(grid);
@@ -584,7 +605,6 @@ it("zero controls preserve nearest UVs and recover albedo/normal without reading
     expect(material.uniforms.blendMode.value).toBe(0);
     expect(material.alphaTest).toBe(0.25);
     expect(material.alphaToCoverage).toBe(true);
-    expect(material.specularIntensity).toBe(0);
     for (let y = 0; y <= 8; y++) for (let x = 0; x <= 8; x++) {
       const direction = new Vector3().copy(octDecodeHemi(x / 8, y / 8));
       // The committed shader normalizes cameraPosition - modelPosition again

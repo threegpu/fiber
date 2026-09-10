@@ -272,6 +272,17 @@ upstream, not yet reproduced here.
     mode is visually immaterial. `.level(0)` is not required — three's TSL
     builder emits the explicit-LOD form by itself.
 
+62. **[V] three r185 WebGPU Physical lighting retains direct specular at
+    `specularIntensity: 0`.** `PhysicalLightingModel.direct` passes `f90: 1`
+    to GGX; black `specularColor` does not remove that grazing reflection.
+    `envMapIntensity: 0` also leaves scene environments active because
+    `MaterialProperties` selects `scene.environmentIntensity` without a
+    material `envMap`. For diffuse-only impostors, use `MeshLambertNodeMaterial`:
+    scene lights still illuminate the baked normals, but automatic scene
+    environment lighting is excluded. The compiled WGSL regression in
+    `packages/fiber/src/impostor.test.ts` checks zero specular and no environment
+    contribution.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
