@@ -210,9 +210,14 @@ it("remounts far chunks at full density from one bake, preserves placements, and
     });
   }
   const disposeMaterial = vi.spyOn(farMaterial, "dispose");
+  const beforeCrossing = batches.map((batch) => batch.instance as THREE.InstancedMesh);
   scene.chunks = scene.chunks.map((c) => ({ ...c, tier: c.cx === 1 ? 0 : SCATTER_IMPOSTOR_TIER }));
   await act(async () => { root.update(element()); });
-  expect(root.root.findAllByType("instancedMesh")[1].props.args[0]).toBe(species.geometry);
+  const afterCrossing = root.root.findAllByType("instancedMesh");
+  expect(afterCrossing[1].props.args[0]).toBe(species.geometry);
+  // ScatterStreaming keys each chunk by `${chunk}:${tier}`. Every changed tier
+  // must create a new host mesh instead of changing a live WebGPU mesh in place.
+  afterCrossing.forEach((batch, index) => expect(batch.instance).not.toBe(beforeCrossing[index]));
   expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
   expect(disposeMaterial).not.toHaveBeenCalled();
   await act(async () => { root.unmount(); });
