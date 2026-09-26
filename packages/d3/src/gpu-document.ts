@@ -1,8 +1,10 @@
+import { matchesSelector, selectAll } from "./selector";
+
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /**
  * Minimal DOM surface exercised by d3-selection's keyed join.
- * It deliberately supports direct tag-name queries only; unsupported calls fail loudly.
+ * It deliberately supports the small selector surface d3-axis and d3-selection exercise.
  */
 export class GpuDocument {
   readonly documentElement: GpuElement;
@@ -64,15 +66,32 @@ export class GpuElement {
     return child;
   }
 
-  querySelectorAll(selector: string): GpuElement[] {
-    if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(selector)) {
-      throw new Error(`GpuElement.querySelectorAll(${selector}) is not implemented in @react-native-three/d3`);
-    }
-    return this.children.filter((child) => child.tagName === selector);
+  get classList(): GpuClassList {
+    return new GpuClassList(this);
   }
 
-  querySelector(selector: string): never {
-    throw new Error(`GpuElement.querySelector(${selector}) is not implemented in @react-native-three/d3`);
+  querySelectorAll(selector: string): GpuElement[] {
+    try {
+      return selectAll(this, selector) as GpuElement[];
+    } catch {
+      throw this.unsupported("querySelectorAll", selector);
+    }
+  }
+
+  querySelector(selector: string): GpuElement | null {
+    try {
+      return this.querySelectorAll(selector)[0] ?? null;
+    } catch {
+      throw this.unsupported("querySelector", selector);
+    }
+  }
+
+  matches(selector: string): boolean {
+    try {
+      return matchesSelector(this, selector);
+    } catch {
+      throw this.unsupported("matches", selector);
+    }
   }
 
   setAttribute(name: string, value: unknown): void {
@@ -121,5 +140,45 @@ export class GpuElement {
 
   private attributeKey(namespaceURI: string, name: string): string {
     return `${namespaceURI}:${name}`;
+  }
+
+  private unsupported(method: string, selector: string): Error {
+    return new Error(`GpuElement.${method}(${selector}) is not implemented in @react-native-three/d3`);
+  }
+}
+
+class GpuClassList {
+  constructor(private readonly element: GpuElement) {}
+
+  add(...names: string[]): void {
+    const classes = new Set(this.names());
+    names.forEach((name) => classes.add(name));
+    this.write(classes);
+  }
+
+  remove(...names: string[]): void {
+    const classes = new Set(this.names());
+    names.forEach((name) => classes.delete(name));
+    this.write(classes);
+  }
+
+  contains(name: string): boolean {
+    return this.names().includes(name);
+  }
+
+  toggle(name: string, force?: boolean): boolean {
+    const present = this.contains(name);
+    const next = force ?? !present;
+    if (next) this.add(name);
+    else this.remove(name);
+    return next;
+  }
+
+  private names(): string[] {
+    return (this.element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+  }
+
+  private write(classes: Set<string>): void {
+    this.element.setAttribute("class", [...classes].join(" "));
   }
 }

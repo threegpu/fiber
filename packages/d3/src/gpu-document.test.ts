@@ -69,7 +69,7 @@ describe("GpuDocument with d3-selection", () => {
 
   it("fails loudly for unsupported selectors", () => {
     const root = new GpuDocument().documentElement;
-    expect(() => root.querySelectorAll("circle.hot")).toThrow(/not implemented in @react-native-three\/d3/);
+    expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @react-native-three\/d3/);
   });
 });
 
