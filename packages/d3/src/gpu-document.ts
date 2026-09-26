@@ -26,6 +26,8 @@ export class GpuElement {
   readonly ownerDocument: GpuDocument;
   readonly namespaceURI: string;
   readonly tagName: string;
+  dirty = true;
+  childrenDirty = true;
   private readonly attributes = new Map<string, string>();
 
   constructor(ownerDocument: GpuDocument, tagName: string, namespaceURI: string) {
@@ -49,6 +51,7 @@ export class GpuElement {
     if (index === -1) throw new Error("GpuElement.insertBefore reference is not implemented in @react-native-three/d3");
     this.children.splice(index, 0, child);
     child.parentNode = this;
+    this.childrenDirty = true;
     return child;
   }
 
@@ -57,6 +60,7 @@ export class GpuElement {
     if (index === -1) throw new Error("GpuElement.removeChild target is not a child of this element");
     this.children.splice(index, 1);
     child.parentNode = null;
+    this.childrenDirty = true;
     return child;
   }
 
@@ -73,6 +77,7 @@ export class GpuElement {
 
   setAttribute(name: string, value: unknown): void {
     this.attributes.set(name, String(value));
+    this.dirty = true;
   }
 
   getAttribute(name: string): string | null {
@@ -81,10 +86,12 @@ export class GpuElement {
 
   removeAttribute(name: string): void {
     this.attributes.delete(name);
+    this.dirty = true;
   }
 
   setAttributeNS(namespaceURI: string, name: string, value: unknown): void {
     this.attributes.set(this.attributeKey(namespaceURI, name), String(value));
+    this.dirty = true;
   }
 
   getAttributeNS(namespaceURI: string, name: string): string | null {
@@ -93,6 +100,15 @@ export class GpuElement {
 
   removeAttributeNS(namespaceURI: string, name: string): void {
     this.attributes.delete(this.attributeKey(namespaceURI, name));
+    this.dirty = true;
+  }
+
+  clearDirty(): void {
+    this.dirty = false;
+  }
+
+  clearChildrenDirty(): void {
+    this.childrenDirty = false;
   }
 
   compareDocumentPosition(other: GpuElement): number {
