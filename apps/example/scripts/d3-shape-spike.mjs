@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { arc, line, curveLinear, curveNatural } from "d3-shape";
 
+// Mutation audit: CURVE_SEGMENTS = 1 made the natural and quadratic checks fail.
 // Use the app's existing compiler to run the real adapter, without a test runner.
 const source = readFileSync(new URL("../src/lib/gpu-path-context.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
