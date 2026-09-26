@@ -29,6 +29,9 @@ importers:
       cannon-es:
         specifier: ^0.20.0
         version: 0.20.0
+      d3-selection:
+        specifier: ^3.0.0
+        version: 3.0.0
       d3-shape:
         specifier: ^3.2.0
         version: 3.2.0
@@ -84,6 +87,9 @@ importers:
         specifier: 0.185.1
         version: 0.185.1
     devDependencies:
+      '@types/d3-selection':
+        specifier: ^3.0.12
+        version: 3.0.12
       '@types/d3-shape':
         specifier: ^3.2.0
         version: 3.2.0
@@ -1428,6 +1434,9 @@ packages:
   '@types/d3-path@3.1.1':
     resolution: {integrity: sha512-VMZBYyQvbGmWyWVea0EHs/BwLgxc+MKi1zLDCONksozI4YJMcTt8ZEuIR4Sb1MMTE8MMW49v0IwI5+b7RmfWlg==}
 
+  '@types/d3-selection@3.0.12':
+    resolution: {integrity: sha512-Qe/KWYhEiIIxGs7HrAAjMfShxKldx19SJtr5zu53f3afPsdZNz7HHtdTLXo/kqeiWNXVycI24kSnfzBYkTzpgw==}
+
   '@types/d3-shape@3.2.0':
     resolution: {integrity: sha512-kVd74ta9eof3eJOvbNd1vGKS/XERRyQbT26Og63hIsvDO84cjD5gEOhsXf26w3FSoNlPVz84DOFcKv/oou+fMw==}
 
@@ -2089,6 +2098,10 @@ packages:
 
   d3-path@3.1.0:
     resolution: {integrity: sha512-p3KP5HCf/bvjBSSKuXid6Zqijx7wIfNW+J/maPs+iwR35at5JCbLUT0LzF1cnjbCHWhqzQTIN2Jpe8pRebIEFQ==}
+    engines: {node: '>=12'}
+
+  d3-selection@3.0.0:
+    resolution: {integrity: sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==}
     engines: {node: '>=12'}
 
   d3-shape@3.2.0:
@@ -6397,6 +6410,8 @@ snapshots:
 
   '@types/d3-path@3.1.1': {}
 
+  '@types/d3-selection@3.0.12': {}
+
   '@types/d3-shape@3.2.0':
     dependencies:
       '@types/d3-path': 3.1.1
@@ -7111,6 +7126,8 @@ snapshots:
   csstype@3.2.3: {}
 
   d3-path@3.1.0: {}
+
+  d3-selection@3.0.0: {}
 
   d3-shape@3.2.0:
     dependencies:
