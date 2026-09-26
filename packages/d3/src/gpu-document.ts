@@ -8,6 +8,7 @@ export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
  */
 export class GpuDocument {
   readonly documentElement: GpuElement;
+  readonly defaultView = new GpuWindow();
 
   constructor(namespaceURI = SVG_NAMESPACE) {
     this.documentElement = new GpuElement(this, "svg", namespaceURI);
@@ -30,12 +31,14 @@ export class GpuElement {
   readonly tagName: string;
   dirty = true;
   childrenDirty = true;
+  readonly style: GpuStyleDeclaration;
   private readonly attributes = new Map<string, string>();
 
   constructor(ownerDocument: GpuDocument, tagName: string, namespaceURI: string) {
     this.ownerDocument = ownerDocument;
     this.tagName = tagName;
     this.namespaceURI = namespaceURI;
+    this.style = new GpuStyleDeclaration(this);
   }
 
   appendChild(child: GpuElement): GpuElement {
@@ -180,5 +183,61 @@ class GpuClassList {
 
   private write(classes: Set<string>): void {
     this.element.setAttribute("class", [...classes].join(" "));
+  }
+}
+
+const COMPUTED_STYLE_PROPERTIES = new Set([
+  "fill",
+  "stroke",
+  "opacity",
+  "font-size",
+  "font-family",
+  "text-anchor",
+]);
+
+class GpuStyleDeclaration {
+  private readonly properties = new Map<string, string>();
+
+  constructor(private readonly element: GpuElement) {}
+
+  setProperty(name: string, value: string, _priority = ""): void {
+    this.properties.set(name, value);
+    this.element.dirty = true;
+  }
+
+  getPropertyValue(name: string): string {
+    return this.properties.get(name) ?? "";
+  }
+
+  removeProperty(name: string): string {
+    const value = this.getPropertyValue(name);
+    this.properties.delete(name);
+    this.element.dirty = true;
+    return value;
+  }
+}
+
+class GpuWindow {
+  getComputedStyle(node: GpuElement, _pseudoElement: string | null = null): GpuComputedStyle {
+    return new GpuComputedStyle(node);
+  }
+}
+
+class GpuComputedStyle {
+  constructor(private readonly element: GpuElement) {}
+
+  getPropertyValue(name: string): string {
+    if (!COMPUTED_STYLE_PROPERTIES.has(name)) {
+      throw new Error(`GpuElement computed style ${name} is not implemented in @react-native-three/d3`);
+    }
+    let current: GpuElement | null = this.element;
+    while (current) {
+      const inline = current.style.getPropertyValue(name);
+      if (inline) return inline;
+      const attribute = current.getAttribute(name);
+      if (attribute !== null) return attribute;
+      current = current.parentNode;
+    }
+    return "";
   }
 }
