@@ -1,6 +1,6 @@
 import type { GpuElement } from "@react-native-three/d3";
 
-export type GpuCircleInstance = { id: string; x: number; y: number; r: number };
+export type GpuCircleInstance = { id: string; x: number; y: number; r: number; fill: string };
 
 /** Reads GPU document circles into the data an instanced mesh consumes. */
 export function readGpuCircleInstances(root: GpuElement): GpuCircleInstance[] {
@@ -13,6 +13,7 @@ export function readGpuCircleInstances(root: GpuElement): GpuCircleInstance[] {
       x: readNumberAttribute(child, "cx"),
       y: readNumberAttribute(child, "cy"),
       r: readNumberAttribute(child, "r"),
+      fill: child.getAttribute("fill") ?? "#ffffff",
     };
   });
 }

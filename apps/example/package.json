@@ -10,6 +10,7 @@
     "android": "expo run:android",
     "check": "node scripts/check.mjs",
     "gpu-grass-gate": "node ../test/gpu-grass.browser.mjs",
+    "d3-twin-gate": "node ../../packages/d3/test/twin.browser.mjs",
     "test": "npm run check"
   },
   "dependencies": {
