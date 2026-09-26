@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { select } from "d3-selection";
 import { Canvas } from "@react-native-three/fiber";
-import { FakeDocument, readGpuCircleInstances } from "../lib/fake-dom";
+import { GpuDocument, type GpuElement } from "@react-native-three/d3";
+import { readGpuCircleInstances } from "../lib/read-gpu-circle-instances";
 
 type CircleDatum = { id: string; x: number; y: number; r: number };
 
@@ -20,7 +21,7 @@ const FRAMES: CircleDatum[][] = [
   [],
 ];
 
-function draw(root: FakeDocument["documentElement"], data: CircleDatum[]) {
+function draw(root: GpuElement, data: CircleDatum[]) {
   select(root as unknown as Element)
     .selectAll<Element, CircleDatum>("circle")
     .data(data, (d) => d.id)
@@ -32,7 +33,7 @@ function draw(root: FakeDocument["documentElement"], data: CircleDatum[]) {
 }
 
 function D3Instances() {
-  const root = useMemo(() => new FakeDocument().documentElement, []);
+  const root = useMemo(() => new GpuDocument().documentElement, []);
   const mesh = useRef<THREE.InstancedMesh>(null);
   const { geometry, material } = useMemo(() => ({
     geometry: new THREE.CircleGeometry(1, 24),

@@ -4,7 +4,8 @@ import { select } from "d3-selection";
 import "d3-transition";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
-import { FakeDocument, readGpuCircleInstances } from "../lib/fake-dom";
+import { GpuDocument } from "@react-native-three/d3";
+import { readGpuCircleInstances } from "../lib/read-gpu-circle-instances";
 
 const TARGETS = [
   { x: -3, y: -1.2, r: 0.35 },
@@ -14,7 +15,7 @@ const TARGETS = [
 
 function D3TransitionInstance() {
   const root = useMemo(() => {
-    const document = new FakeDocument();
+    const document = new GpuDocument();
     const circle = document.createElementNS(document.documentElement.namespaceURI, "circle");
     circle.setAttribute("id", "moving");
     circle.setAttribute("cx", TARGETS[0].x);

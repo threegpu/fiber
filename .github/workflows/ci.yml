@@ -35,3 +35,9 @@ jobs:
       - name: Test
         working-directory: packages/fiber
         run: pnpm test
+
+      - name: Typecheck d3
+        run: pnpm --filter @react-native-three/d3 check
+
+      - name: Test d3
+        run: pnpm --filter @react-native-three/d3 test
