@@ -4,7 +4,7 @@ import type { GpuElement } from "@react-native-three/d3";
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = "circles" | "circles-shifted";
+export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -19,10 +19,12 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  return name === "circles-shifted" ? name : "circles";
+  return name === "circles-shifted" || name === "shapes" || name === "groups" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "shapes") return drawShapes(root);
+  if (name === "groups") return drawGroups(root);
   const data = name === "circles-shifted" ? CIRCLES_SHIFTED : CIRCLES;
   select(root as unknown as Element)
     .selectAll<Element, CircleDatum>("circle")
@@ -33,4 +35,25 @@ export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
     .attr("cy", (datum) => datum.cy)
     .attr("r", (datum) => datum.r)
     .attr("fill", (datum) => datum.fill);
+}
+
+function drawShapes(root: TwinRoot): void {
+  const svg = select(root as unknown as Element);
+  svg.append("circle").attr("cx", 56).attr("cy", 58).attr("r", 30).attr("fill", "steelblue");
+  svg.append("ellipse").attr("cx", 170).attr("cy", 58).attr("rx", 48).attr("ry", 26).attr("fill", "#f97316");
+  svg.append("rect").attr("x", 250).attr("y", 28).attr("width", 112).attr("height", 60).attr("rx", 16).attr("fill", "#16a34a");
+  svg.append("circle").attr("cx", 70).attr("cy", 180).attr("r", 33).attr("fill", "none").attr("stroke", "#7c3aed").attr("stroke-width", 8);
+  svg.append("rect").attr("x", 145).attr("y", 146).attr("width", 94).attr("height", 68).attr("rx", 12).attr("fill", "#eab308").attr("stroke", "#0f172a").attr("stroke-width", 6);
+  svg.append("circle").attr("cx", 315).attr("cy", 180).attr("r", 44).attr("fill", "#2563eb");
+  svg.append("circle").attr("cx", 336).attr("cy", 180).attr("r", 32).attr("fill", "#ef4444").attr("fill-opacity", 0.5);
+}
+
+function drawGroups(root: TwinRoot): void {
+  const svg = select(root as unknown as Element);
+  const outer = svg.append("g").attr("fill", "steelblue").attr("transform", "translate(200 150)");
+  const rotated = outer.append("g").attr("transform", "rotate(30)");
+  const scaled = rotated.append("g").attr("transform", "scale(1.5)");
+  scaled.append("ellipse").attr("cx", -42).attr("cy", -20).attr("rx", 28).attr("ry", 16);
+  scaled.append("rect").attr("x", 8).attr("y", -30).attr("width", 42).attr("height", 42).attr("rx", 8).style("fill", "#ef4444");
+  scaled.append("circle").attr("cx", -4).attr("cy", 35).attr("r", 18).attr("fill", "none").attr("stroke", "#0f172a").attr("stroke-width", 4);
 }

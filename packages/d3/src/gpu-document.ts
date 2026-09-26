@@ -186,7 +186,10 @@ class GpuClassList {
 
 const COMPUTED_STYLE_PROPERTIES = new Set([
   "fill",
+  "fill-opacity",
   "stroke",
+  "stroke-width",
+  "stroke-opacity",
   "opacity",
   "font-size",
   "font-family",

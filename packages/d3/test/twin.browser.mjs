@@ -5,6 +5,9 @@
 // Calibration on local Chrome WebGPU: tolerance 128 gives 0 differing pixels
 // for circles and 134 for circles-shifted. The frozen 32-pixel limit passes the
 // matching render and leaves a 102-pixel margin before the shifted defect.
+// Product render: circles 0, shapes 0, groups 0, and circles-shifted 168 pixels.
+// Mutation audit: ignoring rx gives shapes 460; ignoring rotate gives groups 9,959.
+// Keep these constants frozen.
 
 import { existsSync } from "node:fs";
 import puppeteer from "puppeteer-core";
@@ -97,17 +100,33 @@ try {
   const svg = await screenshot(page, "circles", "svg");
   const gpu = await screenshot(page, "circles", "gpu");
   const shiftedGpu = await screenshot(page, "circles-shifted", "gpu");
+  const shapesSvg = await screenshot(page, "shapes", "svg");
+  const shapesGpu = await screenshot(page, "shapes", "gpu");
+  const groupsSvg = await screenshot(page, "groups", "svg");
+  const groupsGpu = await screenshot(page, "groups", "gpu");
   const matching = await compare(svg, gpu, MASKS);
   const shifted = await compare(svg, shiftedGpu, MASKS);
+  const shapes = await compare(shapesSvg, shapesGpu, MASKS);
+  const groups = await compare(groupsSvg, groupsGpu, MASKS);
   print("circles svg vs gpu", matching);
   print("circles svg vs shifted gpu", shifted);
+  print("shapes svg vs gpu", shapes);
+  print("groups svg vs gpu", groups);
 
-  if (errors.length > 0 || matching.differingPixels > MAX_DIFFERING_PIXELS || shifted.differingPixels <= MAX_DIFFERING_PIXELS) {
+  if (
+    errors.length > 0 ||
+    matching.differingPixels > MAX_DIFFERING_PIXELS ||
+    shapes.differingPixels > MAX_DIFFERING_PIXELS ||
+    groups.differingPixels > MAX_DIFFERING_PIXELS ||
+    shifted.differingPixels <= MAX_DIFFERING_PIXELS
+  ) {
     throw new Error(JSON.stringify({
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
       matching,
       shifted,
+      shapes,
+      groups,
       errors,
     }, null, 2));
   }

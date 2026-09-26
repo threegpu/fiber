@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Platform, Text } from "react-native";
-import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
-import { GpuDocument } from "@react-native-three/d3";
-import { readGpuCircleInstances } from "../lib/read-gpu-circle-instances";
+import { D3 } from "@react-native-three/d3";
 import {
   drawTwinFixture,
   TWIN_HEIGHT,
@@ -54,50 +52,6 @@ function ReadySignal() {
   return null;
 }
 
-function GpuCircles({ fixture }: { fixture: TwinFixtureName }) {
-  const root = useMemo(() => {
-    const document = new GpuDocument();
-    drawTwinFixture(fixture, document.documentElement);
-    return document.documentElement;
-  }, [fixture]);
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  const syncedRoot = useRef<typeof root | undefined>(undefined);
-  const { geometry, material } = useMemo(() => ({
-    geometry: new THREE.CircleGeometry(1, 64),
-    material: new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }),
-  }), []);
-
-  useEffect(() => () => {
-    geometry.dispose();
-    material.dispose();
-  }, [geometry, material]);
-
-  useFrame(() => {
-    if (syncedRoot.current === root) return;
-    const instances = readGpuCircleInstances(root);
-    const target = mesh.current;
-    if (!target) return;
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const scale = new THREE.Vector3();
-    const color = new THREE.Color();
-    target.count = instances.length;
-    for (let index = 0; index < instances.length; index++) {
-      const instance = instances[index];
-      position.set(instance.x - TWIN_WIDTH / 2, TWIN_HEIGHT / 2 - instance.y, 0);
-      scale.setScalar(instance.r);
-      matrix.compose(position, new THREE.Quaternion(), scale);
-      target.setMatrixAt(index, matrix);
-      target.setColorAt(index, color.set(instance.fill));
-    }
-    target.instanceMatrix.needsUpdate = true;
-    if (target.instanceColor) target.instanceColor.needsUpdate = true;
-    syncedRoot.current = root;
-  });
-
-  return <instancedMesh ref={mesh} args={[geometry, material, 3]} frustumCulled={false} />;
-}
-
 function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
   useEffect(() => {
     window.__d3TwinReady = false;
@@ -105,22 +59,12 @@ function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
 
   return (
     <Canvas
-      orthographic
       flat
       dpr={[1, 1]}
-      camera={{
-        position: [0, 0, 10],
-        left: -TWIN_WIDTH / 2,
-        right: TWIN_WIDTH / 2,
-        top: TWIN_HEIGHT / 2,
-        bottom: -TWIN_HEIGHT / 2,
-        near: 0.1,
-        far: 100,
-      }}
       style={canvasStyle}
     >
       <color attach="background" args={["white"]} />
-      <GpuCircles fixture={fixture} />
+      <D3 width={TWIN_WIDTH} height={TWIN_HEIGHT} draw={(svg) => drawTwinFixture(fixture, svg)} />
       <ReadySignal />
     </Canvas>
   );
