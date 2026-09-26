@@ -14,8 +14,12 @@
   },
   "dependencies": {
     "@callstack/react-native-draco": "0.3.0",
+    "@react-native-three/decoders": "workspace:*",
+    "@react-native-three/fiber": "workspace:*",
     "@react-three/fiber": "^9.4.0",
     "cannon-es": "^0.20.0",
+    "d3-selection": "^3.0.0",
+    "d3-transition": "^3.0.1",
     "expo": "^57.0.1",
     "expo-build-properties": "^57.0.3",
     "expo-constants": "~57.0.2",
@@ -29,14 +33,14 @@
     "react-native-nitro-modules": "0.36.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "4.25.2",
-    "@react-native-three/decoders": "workspace:*",
-    "@react-native-three/fiber": "workspace:*",
     "react-native-web": "^0.21.0",
     "react-native-webgpu": "0.5.16",
     "react-native-worklets": "0.10.0",
     "three": "0.185.1"
   },
   "devDependencies": {
+    "@types/d3-selection": "^3.0.12",
+    "@types/d3-transition": "^3.0.9",
     "@types/react": "~19.2.14",
     "@types/three": "0.185.0",
     "typescript": "~6.0.3"
