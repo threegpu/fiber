@@ -55,6 +55,6 @@ describe("GpuPathContext with d3-shape", () => {
       outerRadius: 1,
       startAngle: 0,
       endAngle: Math.PI,
-    })).toThrow(/GpuPathContext\.arc is not implemented in this spike/);
+    })).toThrow(/GpuPathContext\.arc is not implemented in @react-native-three\/d3/);
   });
 });

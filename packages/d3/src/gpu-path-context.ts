@@ -71,6 +71,6 @@ export class GpuPathContext {
   beginPath(): never { return this.unsupported("beginPath"); }
 
   private unsupported(method: string): never {
-    throw new Error(`GpuPathContext.${method} is not implemented in this spike`);
+    throw new Error(`GpuPathContext.${method} is not implemented in @react-native-three/d3`);
   }
 }
