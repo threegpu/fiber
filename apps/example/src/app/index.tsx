@@ -13,6 +13,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 // The subpath each scene covers is named, because the point of the list is
 // coverage. If a subpath ships with no route here, nothing proves it draws.
 const SCENES: { href: string; label: string; proves: string }[] = [
+  { href: "/d3-selection-spike", label: "🔵 d3 Selection (spike)", proves: "SPIKE — stock d3-selection .data().join() enter/update/exit drives a GPU instance count through a fake DOM, unmodified" },
   { href: "/heightfield", label: "⛰ Terrain", proves: "…/terrain — vertex heightfield, live-updated height texture in the VERTEX stage" },
   { href: "/world", label: "🌍 Chunked Terrain", proves: "…/terrain — ChunkedTerrain + NoiseProvider, chunk streaming with LOD tiers" },
   { href: "/voxel", label: "🧱 Voxels", proves: "…/voxels — greedy mesher, chunk streaming, edits" },
