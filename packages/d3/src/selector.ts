@@ -7,6 +7,14 @@ export type SelectorElement = {
 
 type SimpleSelector = { tagName?: string; className?: string; id?: string };
 
+/** A selector grammar outside the deliberately small GPU DOM surface. */
+export class UnsupportedSelectorError extends Error {
+  constructor() {
+    super("unsupported selector");
+    this.name = "UnsupportedSelectorError";
+  }
+}
+
 export function matchesSelector(element: SelectorElement, selector: string): boolean {
   const parts = parseSelector(selector);
   if (!matchesSimple(element, parts.at(-1)!)) return false;
@@ -51,7 +59,7 @@ function classNames(element: SelectorElement): string[] {
 
 function parseSelector(selector: string): SimpleSelector[] {
   const parts = selector.trim().split(/\s+/);
-  if (parts.length === 0 || parts[0] === "") throw new Error("unsupported selector");
+  if (parts.length === 0 || parts[0] === "") throw new UnsupportedSelectorError();
   return parts.map(parseSimpleSelector);
 }
 
@@ -60,5 +68,5 @@ function parseSimpleSelector(selector: string): SimpleSelector {
   if (/^\.[A-Za-z_][A-Za-z0-9_-]*$/.test(selector)) return { className: selector.slice(1) };
   const tagAndClass = /^([A-Za-z][A-Za-z0-9-]*)(?:\.([A-Za-z_][A-Za-z0-9_-]*))?$/.exec(selector);
   if (tagAndClass) return { tagName: tagAndClass[1], className: tagAndClass[2] };
-  throw new Error("unsupported selector");
+  throw new UnsupportedSelectorError();
 }

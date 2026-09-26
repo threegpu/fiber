@@ -71,6 +71,18 @@ describe("GpuDocument with d3-selection", () => {
     const root = new GpuDocument().documentElement;
     expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @react-native-three\/d3/);
   });
+
+  it("preserves non-parser selector failures", () => {
+    const root = new GpuDocument().documentElement;
+    const circle = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+    root.appendChild(circle);
+    circle.getAttribute = () => {
+      throw new Error("injected attribute failure");
+    };
+
+    expect(() => root.querySelectorAll(".hot")).toThrow("injected attribute failure");
+    expect(() => root.querySelectorAll(".hot")).not.toThrow(/not implemented in @react-native-three\/d3/);
+  });
 });
 
 describe("GpuDocument with d3-transition", () => {

@@ -1,4 +1,4 @@
-import { matchesSelector, selectAll } from "./selector";
+import { matchesSelector, selectAll, UnsupportedSelectorError } from "./selector";
 
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -76,23 +76,21 @@ export class GpuElement {
   querySelectorAll(selector: string): GpuElement[] {
     try {
       return selectAll(this, selector) as GpuElement[];
-    } catch {
+    } catch (error) {
+      if (!(error instanceof UnsupportedSelectorError)) throw error;
       throw this.unsupported("querySelectorAll", selector);
     }
   }
 
   querySelector(selector: string): GpuElement | null {
-    try {
-      return this.querySelectorAll(selector)[0] ?? null;
-    } catch {
-      throw this.unsupported("querySelector", selector);
-    }
+    return this.querySelectorAll(selector)[0] ?? null;
   }
 
   matches(selector: string): boolean {
     try {
       return matchesSelector(this, selector);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof UnsupportedSelectorError)) throw error;
       throw this.unsupported("matches", selector);
     }
   }
