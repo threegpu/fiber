@@ -19,6 +19,12 @@ function rendererStub() {
     toneMappingExposure: 0.7,
     outputColorSpace: THREE.SRGBColorSpace,
     autoClear: false,
+    opaque: false,
+    transparent: true,
+    get needsFrameBufferTarget() {
+      return this.toneMapping !== THREE.NoToneMapping ||
+        this.outputColorSpace !== THREE.LinearSRGBColorSpace;
+    },
     xr: { enabled: true },
     getContext: () => ({
       getCurrentTexture: () => ({ format: "rgba16float" }),
@@ -37,8 +43,14 @@ function rendererStub() {
     getActiveMipmapLevel: () => mipLevel,
     getDrawingBufferSize: (size: THREE.Vector2) => size.set(200, 160),
     getViewport: (value: THREE.Vector4) => value.copy(viewport),
+    setViewport: (value: THREE.Vector4 | number, y?: number, width?: number, height?: number) => {
+      if (typeof value === "number") viewport.set(value, y!, width!, height!);
+      else viewport.copy(value);
+    },
     getScissor: (value: THREE.Vector4) => value.copy(scissor),
-    getScissorTest: () => true,
+    scissorTest: true,
+    getScissorTest() { return this.scissorTest; },
+    setScissorTest(value: boolean) { this.scissorTest = value; },
     getPixelRatio: () => 2,
     getClearColor: (value: THREE.Color) => value.copy(clearColor),
     getClearAlpha: () => clearAlpha,
@@ -47,6 +59,7 @@ function rendererStub() {
       clearAlpha = alpha;
     },
     render: vi.fn((_scene: THREE.Object3D, _camera: THREE.Camera) => {}),
+    clear: vi.fn((_color?: boolean, _depth?: boolean, _stencil?: boolean) => {}),
     dispose: vi.fn(),
   };
   return renderer;
@@ -64,6 +77,8 @@ function settings(renderer: ReturnType<typeof rendererStub>) {
     exposure: renderer.toneMappingExposure,
     color: renderer.outputColorSpace,
     clear: renderer.autoClear,
+    opaque: renderer.opaque,
+    transparent: renderer.transparent,
     clearColor: renderer.getClearColor(new THREE.Color()).toArray(),
     clearAlpha: renderer.getClearAlpha(),
     xr: renderer.xr.enabled,
@@ -107,6 +122,7 @@ describe("Canvas completed output owner", () => {
         expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
         expect(renderer.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
         expect(renderer.autoClear).toBe(false);
+        expect(renderer.opaque).toBe(true);
         expect(renderer.xr.enabled).toBe(false);
         expect(present).not.toHaveBeenCalled();
       });
@@ -157,17 +173,64 @@ describe("Canvas completed output owner", () => {
       if (kind === "render") renderer.setRenderTarget(target, 2, 3);
       else renderer.setOutputRenderTarget(target);
       const original = renderer.render;
+      const originalClear = renderer.clear;
       const present = vi.fn();
       const owner = ownCanvasOutput(renderer as never, present);
       const before = settings(renderer);
       renderer.render(scene, camera);
+      renderer.clear(false, true, false);
       expect(original).toHaveBeenCalledTimes(1);
+      expect(originalClear).toHaveBeenCalledTimes(1);
       expect(settings(renderer)).toEqual(before);
       expect(present).not.toHaveBeenCalled();
       owner.dispose();
       target.dispose();
     },
   );
+
+  it.each([false, true])("clears retained output with conversion=%s", (converted) => {
+    const renderer = rendererStub();
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = converted ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+    const clear = renderer.clear;
+    const originalRender = renderer.render;
+    const owner = ownCanvasOutput(renderer as never, vi.fn());
+    const before = settings(renderer);
+    clear.mockImplementationOnce((color, depth, stencil) => {
+      expect([color, depth, stencil]).toEqual([true, false, false]);
+      expect(renderer.getOutputRenderTarget()).toBe(owner.image);
+      expect(renderer.getRenderTarget()).toBe(converted ? null : owner.image);
+    });
+    originalRender.mockImplementationOnce(() => {
+      expect(renderer.opaque).toBe(true);
+      expect(renderer.getRenderTarget()).toBe(null);
+      expect(renderer.getScissorTest()).toBe(converted);
+      expect(renderer.getViewport(new THREE.Vector4()).toArray()).toEqual(
+        converted ? [3, 4, 50, 40] : [0, 0, 100, 80],
+      );
+    });
+    renderer.clear(true, false, false);
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(settings(renderer)).toEqual(before);
+    owner.dispose();
+    expect(renderer.clear).toBe(clear);
+  });
+
+  it("restores all state if an explicit default-output clear throws", () => {
+    const renderer = rendererStub();
+    const clear = renderer.clear;
+    const present = vi.fn();
+    const owner = ownCanvasOutput(renderer as never, present);
+    const before = settings(renderer);
+    clear.mockImplementationOnce(() => {
+      renderer.setRenderTarget(owner.image);
+      throw new Error("clear failed");
+    });
+    expect(() => renderer.clear()).toThrow("clear failed");
+    expect(settings(renderer)).toEqual(before);
+    expect(present).not.toHaveBeenCalled();
+    owner.dispose();
+  });
 
   it.each([false, true])(
     "keeps overlay drawing scoped and restores state after failure=%s",
@@ -224,6 +287,7 @@ describe("Canvas completed output owner", () => {
   it("installs once and disposes its resources once before the renderer", () => {
     const renderer = rendererStub();
     const originalRender = renderer.render;
+    const originalClear = renderer.clear;
     const originalDispose = renderer.dispose;
     const disposeMaterial = vi.spyOn(THREE.NodeMaterial.prototype, "dispose");
     const owner = ownCanvasOutput(renderer as never, vi.fn());
@@ -237,6 +301,7 @@ describe("Canvas completed output owner", () => {
     renderer.dispose();
     owner.dispose();
     expect(renderer.render).toBe(originalRender);
+    expect(renderer.clear).toBe(originalClear);
     expect(renderer.dispose).toBe(originalDispose);
     expect(originalDispose).toHaveBeenCalledTimes(1);
     expect(disposeImage).toHaveBeenCalledTimes(1);

@@ -83,6 +83,10 @@ function state() {
     exposure: renderer.toneMappingExposure,
     color: renderer.outputColorSpace,
     clear: renderer.autoClear,
+    clearColor: renderer.getClearColor(new THREE.Color()).toArray(),
+    clearAlpha: renderer.getClearAlpha(),
+    opaque: renderer.opaque,
+    transparent: renderer.transparent,
     xr: renderer.xr.enabled,
     cube: renderer.getActiveCubeFace(),
     mip: renderer.getActiveMipmapLevel(),
@@ -94,6 +98,36 @@ const tick = () =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   );
 
+async function readSurface() {
+  // Read the physical WebGPU surface before the browser presents it. PNGs
+  // alone cannot prove exact half-float values or transparent RGB/alpha.
+  const surface = (renderer.getContext() as GPUCanvasContext).getCurrentTexture();
+  const device = (renderer.backend as unknown as { device: GPUDevice }).device;
+  const half = surface.format === "rgba16float";
+  const rowBytes = surface.width * (half ? 8 : 4);
+  const bytesPerRow = Math.ceil(rowBytes / 256) * 256;
+  const buffer = device.createBuffer({
+    size: bytesPerRow * surface.height,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  const encoder = device.createCommandEncoder();
+  encoder.copyTextureToBuffer(
+    { texture: surface },
+    { buffer, bytesPerRow },
+    { width: surface.width, height: surface.height },
+  );
+  device.queue.submit([encoder.finish()]);
+  await buffer.mapAsync(GPUMapMode.READ);
+  const bytes = new Uint8Array(buffer.getMappedRange());
+  const packed = new Uint8Array(rowBytes * surface.height);
+  for (let row = 0; row < surface.height; row++) {
+    packed.set(bytes.subarray(row * bytesPerRow, row * bytesPerRow + rowBytes), row * rowBytes);
+  }
+  buffer.unmap();
+  buffer.destroy();
+  return Array.from(half ? new Uint16Array(packed.buffer) : packed);
+}
+
 (window as any).canvasProof = {
   async render(options: {
     composed: boolean;
@@ -104,6 +138,8 @@ const tick = () =>
     height?: number;
     dpr?: number;
     partial?: boolean;
+    opaque?: boolean;
+    linear?: boolean;
   }) {
     owner?.dispose();
     graph?.dispose();
@@ -113,10 +149,14 @@ const tick = () =>
     renderer.setScissor(0, 0, options.width ?? 160, options.height ?? 120);
     renderer.setScissorTest(false);
     renderer.autoClear = true;
+    renderer.opaque = options.opaque ?? true;
+    renderer.transparent = true;
     renderer.toneMapping = options.flat
       ? THREE.NoToneMapping
       : THREE.AgXToneMapping;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.outputColorSpace = options.linear
+      ? THREE.LinearSRGBColorSpace
+      : THREE.SRGBColorSpace;
     renderer.setClearColor("#234b70", 0);
     scene.background = options.transparent ? null : new THREE.Color("#42566b");
     camera.aspect = (options.width ?? 160) / (options.height ?? 120);
@@ -161,14 +201,103 @@ const tick = () =>
       if (state() !== partialBefore)
         throw new Error("partial renderer state changed");
     }
+    const raw = await readSurface();
     await tick();
     return {
+      raw,
       image: canvas.toDataURL(),
       drawingSize: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
       targetSize: owner ? [owner.image.width, owner.image.height] : undefined,
       presents: presents - framePresentStart,
       events: [...events],
     };
+  },
+  async clears(options: { composed: boolean; linear?: boolean; alpha?: number; partial?: boolean }) {
+    await this.render({ ...options, flat: true, transparent: true });
+    graph?.dispose();
+    graph = undefined;
+    renderer.autoClear = false;
+    const frames = [];
+    // A depth-only clear must retain color. A color-only clear must remove
+    // the marks, including their alpha, without clearing the retained depth.
+    for (const [color, depth, stencil] of [
+      [false, true, false],
+      [true, false, false],
+      [false, false, true],
+      [true, true, true],
+    ]) {
+      mesh.visible = true;
+      translucent.visible = true;
+      renderer.autoClear = true;
+      renderer.render(scene, camera);
+      renderer.autoClear = false;
+      mesh.visible = false;
+      translucent.visible = false;
+      renderer.setClearColor("#386a9c", options.alpha ?? 0);
+      const before = state();
+      renderer.clear(color, depth, stencil);
+      if (state() !== before) throw new Error("clear changed renderer state");
+      const clearedRaw = await readSurface();
+      frames.push({ flags: [color, depth, stencil], raw: clearedRaw, image: canvas.toDataURL(), stage: "clear" });
+      renderer.render(scene, camera);
+      if (state() !== before) throw new Error("empty redraw changed renderer state");
+      const raw = await readSurface();
+      await tick();
+      frames.push({ flags: [color, depth, stencil], raw, image: canvas.toDataURL(), stage: "redraw" });
+      // A second empty frame must not resurrect pixels removed by clear.
+      renderer.render(scene, camera);
+      if (state() !== before) throw new Error("successive redraw changed state");
+      const nextRaw = await readSurface();
+      await tick();
+      frames.push({ flags: [color, depth, stencil], raw: nextRaw, image: canvas.toDataURL(), stage: "next-frame" });
+      // Draw behind the old opaque mark. This distinguishes depth retention
+      // during color-only clear from the release caused by depth-only clear.
+      const previousZ = translucent.position.z;
+      translucent.position.z = -2;
+      translucent.visible = true;
+      renderer.render(scene, camera);
+      if (state() !== before) throw new Error("depth probe changed state");
+      const depthRaw = await readSurface();
+      await tick();
+      frames.push({ flags: [color, depth, stencil], raw: depthRaw, image: canvas.toDataURL(), stage: "depth-probe" });
+      translucent.position.z = previousZ;
+    }
+    mesh.visible = true;
+    translucent.visible = true;
+    renderer.autoClear = true;
+    return frames;
+  },
+  async offscreenClears(options: { composed: boolean; linear?: boolean }) {
+    owner?.dispose();
+    graph?.dispose();
+    graph = undefined;
+    owner = options.composed ? ownCanvasOutput(renderer, () => presents++) : undefined;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = options.linear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
+    renderer.opaque = true;
+    renderer.transparent = true;
+    renderer.autoClear = false;
+    const start = presents;
+    const result = [];
+    for (const kind of ["render", "output"]) {
+      const target = new THREE.RenderTarget(32, 32, { type: THREE.HalfFloatType });
+      if (kind === "render") renderer.setRenderTarget(target);
+      else renderer.setOutputRenderTarget(target);
+      renderer.render(scene, camera);
+      for (const flags of [[false, true, false], [true, false, false], [false, false, true], [true, true, true]]) {
+        renderer.setClearColor("#386a9c", 0.35);
+        const before = state();
+        renderer.clear(...flags as [boolean, boolean, boolean]);
+        if (state() !== before) throw new Error("offscreen clear changed state");
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 32, 32);
+        result.push({ kind, flags, raw: Array.from(pixels) });
+      }
+      renderer.setRenderTarget(null);
+      renderer.setOutputRenderTarget(null);
+      target.dispose();
+    }
+    if (presents !== start) throw new Error("offscreen clear presented Canvas");
+    return result;
   },
   async overlays() {
     if (!owner) throw new Error("Missing output owner");

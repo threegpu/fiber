@@ -53,11 +53,24 @@ try {
     ["transparent", { transparent: true }],
     ["effects", { effect: true }],
     ["effects-transparent", { effect: true, transparent: true }],
+    ["transparent-only-linear", { opaque: false, flat: true, linear: true, transparent: true }],
     ["resize-dpr", { width: 137, height: 93, dpr: 2 }],
     ["fractional-dpr", { width: 161, height: 121, dpr: 1.5 }],
     ["partial", { partial: true }],
   ];
   const results = [];
+  const pixelFailures = [];
+  const compareRaw = (reference, composed) => {
+    assert.equal(reference.length, composed.length);
+    let rawMismatches = 0, rawAlphaMismatches = 0;
+    for (let index = 0; index < reference.length; index++) {
+      if (reference[index] !== composed[index]) {
+        rawMismatches++;
+        if (index % 4 === 3) rawAlphaMismatches++;
+      }
+    }
+    return { rawMismatches, rawAlphaMismatches };
+  };
   const lifecycle = [];
   for (const surface of ["half", "byte"]) {
     await page.goto(
@@ -104,13 +117,65 @@ try {
         name,
         differingChannels,
         maxDelta,
+        ...compareRaw(reference.raw, composed.raw),
         drawingSize: composed.drawingSize,
         events: composed.events,
       };
       console.log(JSON.stringify(result));
       results.push(result);
-      assert.equal(differingChannels, 0, `${name} pixels changed`);
+      if (differingChannels || result.rawMismatches) pixelFailures.push(name);
     }
+    const clearCases = [{}, { alpha: 0.35 }, { linear: true }];
+    // Run separately until the partial-frame output repair lands.
+    if (process.argv.includes("--partial-frames")) {
+      clearCases.push({ partial: true }, { linear: true, partial: true });
+    }
+    for (const options of clearCases) {
+      const reference = await page.evaluate(
+        (options) => window.canvasProof.clears({ ...options, composed: false }), options,
+      );
+      const composed = await page.evaluate(
+        (options) => window.canvasProof.clears({ ...options, composed: true }), options,
+      );
+      for (let index = 0; index < reference.length; index++) {
+        const name = `${surface}-clear-${JSON.stringify(options)}-${index}`;
+        const first = Buffer.from(reference[index].image.split(",")[1], "base64");
+        const second = Buffer.from(composed[index].image.split(",")[1], "base64");
+        writeFileSync(resolve(artifacts, `${name}-reference.png`), first);
+        writeFileSync(resolve(artifacts, `${name}-composed.png`), second);
+        const a = await sharp(first).ensureAlpha().raw().toBuffer();
+        const b = await sharp(second).ensureAlpha().raw().toBuffer();
+        let differingChannels = 0, alphaMismatches = 0, maxDelta = 0;
+        for (let channel = 0; channel < a.length; channel++) {
+          const delta = Math.abs(a[channel] - b[channel]);
+          if (delta) {
+            differingChannels++;
+            if (channel % 4 === 3) alphaMismatches++;
+          }
+          maxDelta = Math.max(maxDelta, delta);
+        }
+        const result = { name, flags: reference[index].flags, stage: reference[index].stage, differingChannels, alphaMismatches, maxDelta, ...compareRaw(reference[index].raw, composed[index].raw) };
+        console.log(JSON.stringify(result));
+        results.push(result);
+        if (differingChannels || result.rawMismatches) pixelFailures.push(name);
+      }
+    }
+    for (const options of [{}, { linear: true }]) {
+      const reference = await page.evaluate(
+        (options) => window.canvasProof.offscreenClears({ ...options, composed: false }), options,
+      );
+      const composed = await page.evaluate(
+        (options) => window.canvasProof.offscreenClears({ ...options, composed: true }), options,
+      );
+      for (let index = 0; index < reference.length; index++) {
+        const name = `${surface}-offscreen-clear-${JSON.stringify(options)}-${index}`;
+        const result = { name, kind: reference[index].kind, flags: reference[index].flags, ...compareRaw(reference[index].raw, composed[index].raw) };
+        results.push(result);
+        if (result.rawMismatches) pixelFailures.push(name);
+      }
+    }
+    // Restore a sized owner for the existing lifecycle proofs.
+    await page.evaluate(() => window.canvasProof.render({ composed: true }));
     assert.deepEqual(
       await page.evaluate(() => window.canvasProof.offscreen()),
       { preserved: true, presents: 0 },
@@ -215,8 +280,9 @@ try {
   assert.deepEqual(errors, []);
   writeFileSync(
     resolve(artifacts, "result.json"),
-    JSON.stringify({ cases: results, lifecycle, errors }, null, 2),
+    JSON.stringify({ cases: results, lifecycle, errors, pixelFailures }, null, 2),
   );
+  assert.deepEqual(pixelFailures, [], "Original and Canvas pixels/alpha changed");
   console.log(`Canvas output proof passed. Artifacts: ${artifacts}`);
 } finally {
   await browser?.close();

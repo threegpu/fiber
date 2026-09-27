@@ -52,6 +52,7 @@ export function ownCanvasOutput(
   const viewport = new THREE.Vector4();
   const scissor = new THREE.Vector4();
   const originalRender = renderer.render;
+  const originalClear = renderer.clear;
   const originalDispose = renderer.dispose;
   let rendering = false;
   let matchedSurface = false;
@@ -87,14 +88,12 @@ export function ownCanvasOutput(
     }
   });
 
-  renderer.render = function (scene, camera) {
-    if (
-      rendering ||
-      renderer.getRenderTarget() !== null ||
-      renderer.getOutputRenderTarget() !== null
-    ) {
-      return originalRender.call(renderer, scene, camera);
-    }
+  const isExplicitTarget = () =>
+    rendering ||
+    renderer.getRenderTarget() !== null ||
+    renderer.getOutputRenderTarget() !== null;
+
+  function capture(draw: () => void, compose: boolean, clearColor = false) {
     if (!matchedSurface) {
       // Context configuration is lazy in Three. Ask the renderer for its
       // public context only when the first sized frame is ready to render.
@@ -129,22 +128,32 @@ export function ownCanvasOutput(
     const toneMapping = renderer.toneMapping;
     const outputColorSpace = renderer.outputColorSpace;
     const autoClear = renderer.autoClear;
+    const opaque = renderer.opaque;
     const xrEnabled = renderer.xr.enabled;
+    const needsFrameBuffer = renderer.needsFrameBufferTarget;
     rendering = true;
     try {
       renderer.setOutputRenderTarget(image);
-      const result = originalRender.call(renderer, scene, camera);
-      const node = overlays.compose(
-        Object.freeze({
-          node: imageNode,
-          width: size.x,
-          height: size.y,
-          dpr: pixelRatio,
-          colorSpace: THREE.NoColorSpace,
-          alpha: "premultiplied" as const,
-        }),
-        image.texture.type,
-      );
+      // Without an output conversion, Three.clear() uses its render target
+      // directly. With one, leave that target null so Three clears the same
+      // retained conversion buffer that the preceding scene render used.
+      if (!compose && !needsFrameBuffer) renderer.setRenderTarget(image);
+      const result = draw();
+      const node = compose
+        ? overlays.compose(
+            Object.freeze({
+              node: imageNode,
+              width: size.x,
+              height: size.y,
+              dpr: pixelRatio,
+              colorSpace: THREE.NoColorSpace,
+              alpha: "premultiplied" as const,
+            }),
+            image.texture.type,
+          )
+        : clearColor
+          ? imageNode
+          : material.fragmentNode;
       if (material.fragmentNode !== node) {
         material.fragmentNode = node;
         material.needsUpdate = true;
@@ -155,7 +164,16 @@ export function ownCanvasOutput(
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
       renderer.autoClear = false;
+      // This is a copy of completed output, independent of which scene
+      // material lists the caller chose to render.
+      renderer.opaque = true;
       renderer.xr.enabled = false;
+      // A direct framebuffer clear ignores viewport and scissor. An output
+      // conversion uses them, just as the normal scene output pass does.
+      if (!compose && !needsFrameBuffer) {
+        renderer.setViewport(0, 0, size.x / pixelRatio, size.y / pixelRatio);
+        renderer.setScissorTest(false);
+      }
       originalRender.call(renderer, display, display.camera);
       present();
       return result;
@@ -165,9 +183,29 @@ export function ownCanvasOutput(
       renderer.toneMapping = toneMapping;
       renderer.outputColorSpace = outputColorSpace;
       renderer.autoClear = autoClear;
+      renderer.opaque = opaque;
       renderer.xr.enabled = xrEnabled;
+      if (!compose && !needsFrameBuffer) {
+        renderer.setViewport(viewport);
+        renderer.setScissorTest(scissorTest);
+      }
       rendering = false;
     }
+  }
+
+  renderer.render = function (scene, camera) {
+    if (isExplicitTarget()) return originalRender.call(renderer, scene, camera);
+    return capture(() => originalRender.call(renderer, scene, camera), true);
+  };
+
+  renderer.clear = function (color = true, depth = true, stencil = true) {
+    if (isExplicitTarget())
+      return originalClear.call(renderer, color, depth, stencil);
+    return capture(
+      () => originalClear.call(renderer, color, depth, stencil),
+      false,
+      color,
+    );
   };
 
   const owner: CanvasOutput = {
@@ -177,6 +215,7 @@ export function ownCanvasOutput(
       if (disposed) return;
       disposed = true;
       renderer.render = originalRender;
+      renderer.clear = originalClear;
       renderer.dispose = originalDispose;
       outputs.delete(renderer);
       const errors: unknown[] = [];
