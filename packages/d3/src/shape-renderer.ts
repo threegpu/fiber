@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
-import { attribute, select, texture, uniform, uv, vec2 } from "three/tsl";
+import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4, workingToColorSpace } from "three/tsl";
+import type { CanvasOverlayContext, CanvasOverlayImage } from "@react-native-three/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
 
 /** Renderer-private resources for the ordered SVG pass tree. */
@@ -8,11 +9,32 @@ export class ShapeRenderer {
   private runs: ReturnType<typeof createRun>[] = [];
   private passes: { element: ShapePass["element"]; scene: THREE.Scene; target: THREE.RenderTarget; geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial; opacity: ReturnType<typeof uniform<"float">> }[] = [];
   private readonly camera: THREE.OrthographicCamera;
+  readonly group = new THREE.Scene();
+  private readonly targets: THREE.RenderTarget[] = [];
+  private rootTarget?: THREE.RenderTarget;
+  private inputNode?: THREE.Node;
+  private outputNode?: THREE.Node;
 
-  constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, readonly group: THREE.Group) {
+  constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, private readonly context: CanvasOverlayContext) {
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
-    this.rebuild();
+  }
+
+  compose(input: CanvasOverlayImage): THREE.Node {
+    this.rootTarget ??= this.context.createTarget();
+    this.update(this.batch.sync([this.width / 2, this.height / 2]));
+    // Postorder keeps each subtree ready before its parent samples it.
+    for (const pass of this.passes) this.context.render(pass.scene, this.camera, pass.target);
+    this.context.render(this.group, this.camera, this.rootTarget);
+    if (this.inputNode !== input.node) {
+      const sampled = texture(this.rootTarget.texture, screenUV);
+      // Existing mark passes use linear RGB. Encode their completed image for
+      // the Canvas seam; exact SVG blend-space semantics are a separate check.
+      const rgb = workingToColorSpace(vec4(sampled.rgb.div(sampled.a.max(0.000001)), 1), THREE.SRGBColorSpace).rgb.mul(sampled.a);
+      this.outputNode = vec4(rgb, sampled.a).add(input.node.mul(sampled.a.oneMinus()));
+      this.inputNode = input.node;
+    }
+    return this.outputNode!;
   }
 
   update(result: ShapeBatchSync): void {
@@ -43,35 +65,15 @@ export class ShapeRenderer {
     updateOpacity(this.batch.pass);
   }
 
-  renderOpacityPasses(renderer: THREE.WebGPURenderer): void {
-    if (this.passes.length === 0) return;
-    const previousTarget = renderer.getRenderTarget();
-    const previousCubeFace = renderer.getActiveCubeFace();
-    const previousMipmapLevel = renderer.getActiveMipmapLevel();
-    const previousColor = renderer.getClearColor(new THREE.Color());
-    const previousAlpha = renderer.getClearAlpha();
-    const previousAutoClear = renderer.autoClear;
-    const previousAutoClearColor = renderer.autoClearColor;
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    try {
-      renderer.autoClear = true;
-      renderer.autoClearColor = true;
-      renderer.setClearColor(0, 0);
-      // Resources are postordered: each nested target is ready before its parent.
-      for (const pass of this.passes) {
-        pass.target.setSize(size.x, size.y);
-        renderer.setRenderTarget(pass.target);
-        renderer.render(pass.scene, this.camera);
-      }
-    } finally {
-      renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel);
-      renderer.setClearColor(previousColor, previousAlpha);
-      renderer.autoClear = previousAutoClear;
-      renderer.autoClearColor = previousAutoClearColor;
-    }
+  dispose(): void {
+    this.clearDrawResources();
+    this.targets.length = 0;
+    this.rootTarget = undefined;
+    this.inputNode = undefined;
+    this.outputNode = undefined;
   }
 
-  dispose(): void {
+  private clearDrawResources(): void {
     this.group.clear();
     for (const run of this.runs) {
       run.geometry.dispose();
@@ -79,7 +81,6 @@ export class ShapeRenderer {
       run.mesh.dispose();
     }
     for (const pass of this.passes) {
-      pass.target.dispose();
       pass.geometry.dispose();
       pass.material.dispose();
       pass.scene.clear();
@@ -89,7 +90,8 @@ export class ShapeRenderer {
   }
 
   private rebuild(): void {
-    this.dispose();
+    this.clearDrawResources();
+    let targetIndex = 0;
     const build = (pass: ShapePass, parent: THREE.Group | THREE.Scene) => {
       pass.operations.forEach((operation, order) => {
         if (operation.kind === "run") {
@@ -100,9 +102,14 @@ export class ShapeRenderer {
         } else {
           const scene = new THREE.Scene();
           build(operation.pass, scene);
-          const target = new THREE.RenderTarget(this.width, this.height, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
+          // Canvas owns targets for the registration lifetime. Reuse the pool
+          // on structural edits instead of leaking one target per DOM revision.
+          const index = targetIndex++;
+          const target = this.targets[index] ??= this.context.createTarget();
           const opacity = uniform(operation.pass.opacity);
-          const sampled = texture(target.texture);
+          // Every subtree spans the same viewport. Screen coordinates avoid
+          // the vertical flip from sampling a WebGPU target with plane UVs.
+          const sampled = texture(target.texture, screenUV);
           const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
           // Source-over stores premultiplied RGB in transparent targets. Convert
           // back to straight RGB before Three's normal blending applies alpha.

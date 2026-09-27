@@ -272,6 +272,13 @@ upstream, not yet reproduced here.
     mode is visually immaterial. `.level(0)` is not required — three's TSL
     builder emits the explicit-LOD form by itself.
 
+62. **[V] Sampling a full-viewport WebGPU target with plane UVs flips each
+    D3 opacity group vertically.** Nested groups alternate orientation.
+    Fix: sample every group and root target with TSL `screenUV`. The D3
+    overlay check covers zero through three groups at DPR 1 and 2.
+    Restoring plane UVs fails the depth-one circle probe: black instead of
+    `[128, 128, 128]`.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web

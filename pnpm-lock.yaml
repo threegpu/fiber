@@ -114,10 +114,22 @@ importers:
 
   packages/d3:
     dependencies:
+      '@react-three/fiber':
+        specifier: '>=9'
+        version: 9.7.0(@types/react@19.2.18)(expo-asset@57.0.12(expo@57.0.14)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))(expo-file-system@57.0.4(expo@57.0.14)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3)))(expo@57.0.14)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(three@0.185.1)
       d3-color:
         specifier: ^3.1.0
         version: 3.1.0
+      react:
+        specifier: '>=19'
+        version: 19.2.3
+      three:
+        specifier: '>=0.185'
+        version: 0.185.1
     devDependencies:
+      '@react-native-three/fiber':
+        specifier: workspace:*
+        version: link:../fiber
       '@types/d3-axis':
         specifier: ^3.0.6
         version: 3.0.6
