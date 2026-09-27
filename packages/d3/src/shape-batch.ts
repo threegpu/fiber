@@ -5,13 +5,13 @@ import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type Affine
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
-  | "a" | "b" | "c" | "d" | "e" | "f"
+  | "isRect" | "a" | "b" | "c" | "d" | "e" | "f"
   | "halfX" | "halfY" | "shapeX" | "shapeY" | "cornerX" | "cornerY" | "outerCornerX" | "outerCornerY"
   | "fillR" | "fillG" | "fillB" | "fillA"
   | "strokeR" | "strokeG" | "strokeB" | "strokeA" | "strokeWidth";
 
 const MARK_CHANNELS: MarkChannel[] = [
-  "a", "b", "c", "d", "e", "f",
+  "isRect", "a", "b", "c", "d", "e", "f",
   "halfX", "halfY", "shapeX", "shapeY", "cornerX", "cornerY", "outerCornerX", "outerCornerY",
   "fillR", "fillG", "fillB", "fillA",
   "strokeR", "strokeG", "strokeB", "strokeA", "strokeWidth",
@@ -24,10 +24,12 @@ export class ShapeBatch {
   readonly buffer = new InstanceBuffer(MARK_CHANNELS, 1);
   private slots = new Map<GpuElement, number>();
 
-  constructor(readonly root: GpuElement, readonly type: MarkType) {}
+  constructor(readonly root: GpuElement, readonly type?: MarkType) {}
 
-  sync(): ShapeBatchSync {
-    const marks = collectMarks(this.root, this.type);
+  // SVG roots rotate and scale about the viewport center by default. Groups
+  // and standalone CPU batches retain the SVG user-space origin.
+  sync(rootTransformOrigin: readonly [number, number] = [0, 0]): ShapeBatchSync {
+    const marks = collectMarks(this.root, this.type, rootTransformOrigin);
     const structureChanged = marks.length !== this.slots.size || marks.some((mark, index) => this.slots.get(mark.element) !== index);
     let capacityChanged = false;
     if (structureChanged) {
@@ -52,14 +54,20 @@ export class ShapeBatch {
 
 type Mark = { element: GpuElement; transform: AffineTransform };
 
-function collectMarks(root: GpuElement, type: MarkType): Mark[] {
+function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number]): Mark[] {
   const marks: Mark[] = [];
   const visit = (element: GpuElement, inherited: AffineTransform) => {
     const transform = multiplyTransforms(inherited, parseTransformList(element.getAttribute("transform")));
-    if (element.tagName === type) marks.push({ element, transform });
+    if ((type === undefined && ["circle", "ellipse", "rect"].includes(element.tagName)) || element.tagName === type) {
+      marks.push({ element, transform });
+    }
     for (const child of element.children) visit(child, transform);
   };
-  for (const child of root.children) visit(child, IDENTITY_TRANSFORM);
+  const rootTransform = multiplyTransforms(
+    multiplyTransforms({ ...IDENTITY_TRANSFORM, e: originX, f: originY }, parseTransformList(root.getAttribute("transform"))),
+    { ...IDENTITY_TRANSFORM, e: -originX, f: -originY },
+  );
+  for (const child of root.children) visit(child, rootTransform);
   return marks;
 }
 
@@ -75,6 +83,7 @@ function readMark(mark: Mark): Record<MarkChannel, number> {
   const transform = multiplyTransforms(mark.transform, { ...IDENTITY_TRANSFORM, e: shape.cx, f: shape.cy });
   return {
     ...transform,
+    isRect: element.tagName === "rect" ? 1 : 0,
     halfX: shape.halfX,
     halfY: shape.halfY,
     shapeX: shape.shapeX,

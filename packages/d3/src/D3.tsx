@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { attribute, mix, select, uv, vec2 } from "three/tsl";
 import { useFrame, useThree } from "@react-three/fiber";
 import { GpuDocument, type GpuElement } from "./gpu-document";
-import { ShapeBatch, type MarkType } from "./shape-batch";
+import { ShapeBatch } from "./shape-batch";
 
 export type D3Props = {
   width: number;
@@ -16,18 +16,17 @@ export type D3Props = {
   draw: (svg: GpuElement) => void | (() => void);
 };
 
-const MARK_TYPES: MarkType[] = ["circle", "ellipse", "rect"];
-
 /** Renders d3's SVG-shaped DOM into the active R3F canvas. */
 export function D3({ width, height, draw }: D3Props) {
-  const [batches, setBatches] = React.useState<Map<MarkType, ShapeBatch> | null>(null);
+  const [batch, setBatch] = React.useState<ShapeBatch | null>(null);
   React.useLayoutEffect(() => {
     const document = new GpuDocument();
     const cleanup = draw(document.documentElement);
     try {
-      const nextBatches = new Map(MARK_TYPES.map((type) => [type, new ShapeBatch(document.documentElement, type)]));
-      for (const batch of nextBatches.values()) batch.sync();
-      setBatches(nextBatches);
+      // One instanced draw preserves SVG paint order across all mark types.
+      const nextBatch = new ShapeBatch(document.documentElement);
+      nextBatch.sync([width / 2, height / 2]);
+      setBatch(nextBatch);
     } catch (error) {
       cleanup?.();
       throw error;
@@ -36,24 +35,21 @@ export function D3({ width, height, draw }: D3Props) {
     // draw is intentionally mount-only. D3 transitions mutate this document in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [versions, setVersions] = React.useState(() => new Map<MarkType, number>());
-  const remount = React.useCallback((type: MarkType) => {
-    setVersions((current) => new Map(current).set(type, (current.get(type) ?? 0) + 1));
-  }, []);
+  const [version, setVersion] = React.useState(0);
+  const remount = React.useCallback(() => setVersion((current) => current + 1), []);
 
   return (
     <>
       <D3Camera width={width} height={height} />
-      {batches && MARK_TYPES.map((type) => (
+      {batch && (
         <D3MarkMesh
-          key={`${type}:${versions.get(type) ?? 0}`}
-          batch={batches.get(type)!}
-          type={type}
+          key={version}
+          batch={batch}
           width={width}
           height={height}
-          onCapacityChange={() => remount(type)}
+          onCapacityChange={remount}
         />
-      ))}
+      )}
     </>
   );
 }
@@ -75,15 +71,15 @@ function D3Camera({ width, height }: { width: number; height: number }) {
   return null;
 }
 
-function D3MarkMesh({ batch, type, width, height, onCapacityChange }: { batch: ShapeBatch; type: MarkType; width: number; height: number; onCapacityChange: () => void }) {
-  const resource = React.useMemo(() => createResource(batch, type, width, height), [batch, type, width, height]);
+function D3MarkMesh({ batch, width, height, onCapacityChange }: { batch: ShapeBatch; width: number; height: number; onCapacityChange: () => void }) {
+  const resource = React.useMemo(() => createResource(batch, width, height), [batch, width, height]);
   React.useEffect(() => () => {
     resource.geometry.dispose();
     resource.material.dispose();
   }, [resource]);
 
   useFrame(() => {
-    const result = batch.sync();
+    const result = batch.sync([width / 2, height / 2]);
     if (result.capacityChanged) {
       onCapacityChange();
       return;
@@ -107,7 +103,7 @@ function D3MarkMesh({ batch, type, width, height, onCapacityChange }: { batch: S
   return <primitive object={resource.mesh} />;
 }
 
-function createResource(batch: ShapeBatch, type: MarkType, width: number, height: number) {
+function createResource(batch: ShapeBatch, width: number, height: number) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   const channelNames = Object.keys(batch.buffer.channels);
   const packed = new Float32Array(batch.buffer.capacity * channelNames.length);
@@ -120,7 +116,8 @@ function createResource(batch: ShapeBatch, type: MarkType, width: number, height
   geometry.setAttribute("d3_shape", new THREE.InterleavedBufferAttribute(instanceData, 2, channel("shapeX")));
   geometry.setAttribute("d3_corner", new THREE.InterleavedBufferAttribute(instanceData, 2, channel("cornerX")));
   geometry.setAttribute("d3_outerCorner", new THREE.InterleavedBufferAttribute(instanceData, 2, channel("outerCornerX")));
-  const material = createMaterial(type);
+  geometry.setAttribute("d3_rect", new THREE.InterleavedBufferAttribute(instanceData, 1, channel("isRect")));
+  const material = createMaterial();
   const mesh = new THREE.InstancedMesh(geometry, material, batch.buffer.capacity);
   mesh.count = batch.count;
   mesh.frustumCulled = false;
@@ -146,19 +143,22 @@ function writeMatrix(mesh: THREE.InstancedMesh, batch: ShapeBatch, index: number
   ));
 }
 
-function createMaterial(type: MarkType): THREE.MeshBasicNodeMaterial {
+function createMaterial(): THREE.MeshBasicNodeMaterial {
   const fill = attribute<"vec4">("d3_fill", "vec4");
   const stroke = attribute<"vec4">("d3_stroke", "vec4");
   const fillAlpha = fill.a;
   const strokeAlpha = stroke.a;
   const point = uv().mul(2).sub(1);
   const shape = attribute<"vec2">("d3_shape", "vec2");
-  const outerDistance = type === "rect"
-    ? roundedRectDistance(point, vec2(1), attribute<"vec2">("d3_outerCorner", "vec2"))
-    : point.length().sub(1);
-  const innerDistance = type === "rect"
-    ? roundedRectDistance(point, shape, attribute<"vec2">("d3_corner", "vec2"))
-    : point.div(shape.max(0.0001)).length().sub(1);
+  const isRect = attribute<"float">("d3_rect", "float").greaterThan(0.5);
+  const outerDistance = select(isRect,
+    roundedRectDistance(point, vec2(1), attribute<"vec2">("d3_outerCorner", "vec2")),
+    point.length().sub(1),
+  );
+  const innerDistance = select(isRect,
+    roundedRectDistance(point, shape, attribute<"vec2">("d3_corner", "vec2")),
+    point.div(shape.max(0.0001)).length().sub(1),
+  );
   const fillCoverage = coverage(innerDistance);
   const strokeCoverage = coverage(outerDistance).sub(fillCoverage).max(0);
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, toneMapped: false });

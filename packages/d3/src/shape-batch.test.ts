@@ -30,6 +30,65 @@ describe("ShapeBatch", () => {
     expect(batch.buffer.channels.fillA[0]).toBeCloseTo(0.5);
   });
 
+  it("keeps mixed marks in document order through groups and reordering", () => {
+    const root = new GpuDocument().documentElement;
+    const append = (parent: typeof root, tag: string, x: number) => {
+      const mark = root.ownerDocument.createElementNS(root.namespaceURI, tag);
+      mark.setAttribute(tag === "rect" ? "x" : "cx", x);
+      parent.appendChild(mark);
+      return mark;
+    };
+    append(root, "rect", 10);
+    const circle = append(root, "circle", 20);
+    const group = append(root, "g", 0);
+    append(group, "ellipse", 30);
+    append(root, "rect", 40);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(batch.count).toBe(4);
+    expect(Array.from(batch.buffer.channels.e.slice(0, 4))).toEqual([10, 20, 30, 40]);
+    expect(Array.from(batch.buffer.channels.isRect.slice(0, 4))).toEqual([1, 0, 0, 1]);
+    expect(batch.sync().uploads).toBe(0);
+
+    root.appendChild(circle);
+    expect(batch.sync()).toMatchObject({ uploads: 4, ranges: [{ start: 0, count: 4 }] });
+    expect(Array.from(batch.buffer.channels.e.slice(0, 4))).toEqual([10, 30, 40, 20]);
+  });
+
+  it("composes the root transform and updates it on mutation", () => {
+    const root = new GpuDocument().documentElement;
+    root.setAttribute("transform", "  translate(10 20) scale(2)");
+    const circle = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+    circle.setAttribute("cx", 3);
+    circle.setAttribute("cy", 4);
+    root.appendChild(circle);
+    const batch = new ShapeBatch(root, "circle");
+    batch.sync();
+    expect(batch.buffer.channels.e[0]).toBe(16);
+    expect(batch.buffer.channels.f[0]).toBe(28);
+    root.setAttribute("transform", "translate(30 40)");
+    expect(batch.sync()).toMatchObject({ uploads: 1, ranges: [{ start: 0, count: 1 }] });
+    expect(batch.buffer.channels.e[0]).toBe(33);
+    expect(batch.buffer.channels.f[0]).toBe(44);
+  });
+
+  it("uses the SVG root viewport center when supplied by the renderer", () => {
+    const root = new GpuDocument().documentElement;
+    root.setAttribute("transform", "scale(2)");
+    const circle = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+    circle.setAttribute("cx", 60);
+    circle.setAttribute("cy", 40);
+    root.appendChild(circle);
+    const batch = new ShapeBatch(root);
+    batch.sync([50, 50]);
+    expect(batch.buffer.channels.e[0]).toBe(70);
+    expect(batch.buffer.channels.f[0]).toBe(30);
+    // A viewport resize changes the root origin even without a DOM mutation.
+    expect(batch.sync([100, 100]).uploads).toBe(1);
+    expect(batch.buffer.channels.e[0]).toBe(20);
+    expect(batch.buffer.channels.f[0]).toBe(-20);
+  });
+
   it("maps rounded rectangles and only uploads changed instances", () => {
     const root = new GpuDocument().documentElement;
     const rect = root.ownerDocument.createElementNS(root.namespaceURI, "rect");

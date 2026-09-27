@@ -15,6 +15,10 @@ describe("parseTransformList", () => {
     expect(transformPoint(parseTransformList("skewY(45)"), 2, 3)).toEqual([2, 5]);
   });
 
+  it("accepts leading and trailing whitespace", () => {
+    expect(parseTransformList(" \t\n translate(3 4) scale(2) \n ")).toEqual({ a: 2, b: 0, c: 0, d: 2, e: 3, f: 4 });
+  });
+
   it("composes transforms in SVG list order", () => {
     const transform = parseTransformList("translate(10 5) rotate(90) scale(2)");
     expect(transformPoint(transform, 1, 0)[0]).toBeCloseTo(10, precision);

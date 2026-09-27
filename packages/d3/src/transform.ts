@@ -28,6 +28,7 @@ export function transformPoint(transform: AffineTransform, x: number, y: number)
 /** Parses the SVG transform grammar used by groups and shape marks. */
 export function parseTransformList(value: string | null): AffineTransform {
   if (value === null || value.trim() === "") return IDENTITY_TRANSFORM;
+  value = value.trim();
   const matcher = /([a-zA-Z]+)\s*\(([^)]*)\)\s*(?:,?\s*)/gy;
   let result = IDENTITY_TRANSFORM;
   let position = 0;

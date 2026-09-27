@@ -65,7 +65,7 @@ describe("D3 draw lifecycle", () => {
     expect(active).toEqual(new Set([documents[1]]));
     expect(scheduled(documents[0].children[0])).toBe(false);
     expect(scheduled(documents[1].children[0])).toBe(true);
-    expect(renderer!.root.findAllByType("primitive").map((node) => node.props.object.count)).toEqual([1, 0, 0]);
+    expect(renderer!.root.findAllByType("primitive").map((node) => node.props.object.count)).toEqual([1]);
 
     act(() => { renderer!.unmount(); });
     renderer = undefined;

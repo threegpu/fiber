@@ -4,7 +4,7 @@ import type { GpuElement } from "@react-native-three/d3";
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups";
+export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -19,12 +19,13 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  return name === "circles-shifted" || name === "shapes" || name === "groups" ? name : "circles";
+  return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
   if (name === "shapes") return drawShapes(root);
   if (name === "groups") return drawGroups(root);
+  if (name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed") return drawPaintOrder(root, name);
   const data = name === "circles-shifted" ? CIRCLES_SHIFTED : CIRCLES;
   select(root as unknown as Element)
     .selectAll<Element, CircleDatum>("circle")
@@ -56,4 +57,21 @@ function drawGroups(root: TwinRoot): void {
   scaled.append("ellipse").attr("cx", -42).attr("cy", -20).attr("rx", 28).attr("ry", 16);
   scaled.append("rect").attr("x", 8).attr("y", -30).attr("width", 42).attr("height", 42).attr("rx", 8).style("fill", "#ef4444");
   scaled.append("circle").attr("cx", -4).attr("cy", 35).attr("r", 18).attr("fill", "none").attr("stroke", "#0f172a").attr("stroke-width", 4);
+}
+
+// Repeated mark types overlap across a nested group. Fixed type batches cannot
+// reproduce this order. The root transform must precede every child transform.
+function drawPaintOrder(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  if (name !== "root-untransformed") svg.attr("transform", "  translate(18 12) rotate(8 180 130)");
+  svg.append("rect").attr("x", 36).attr("y", 40).attr("width", 156).attr("height", 126).attr("fill", "#2563eb");
+  svg.append("circle").attr("cx", 144).attr("cy", 112).attr("r", 58).attr("fill", "#ef4444");
+  const group = svg.append("g").attr("transform", "translate(10 5)");
+  group.append("ellipse").attr("cx", 176).attr("cy", 133).attr("rx", 82).attr("ry", 40).attr("fill", "#16a34a");
+  svg.append("rect").attr("x", 172).attr("y", 118).attr("width", 126).attr("height", 86).attr("rx", 14).attr("fill", "#facc15");
+  svg.append("circle").attr("cx", 253).attr("cy", 178).attr("r", 44).attr("fill", "#7c3aed");
+  if (name === "paint-order-reversed") {
+    const children = Array.from(svg.node()!.children);
+    for (const child of children.reverse()) svg.node()!.appendChild(child);
+  }
 }
