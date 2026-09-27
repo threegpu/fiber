@@ -30,13 +30,20 @@ export class ShapeBatch {
   private slots = new Map<GpuElement, number>();
   pass: ShapePass = { element: null, opacity: 1, operations: [] };
   passRevision = 0;
+  private readonly retained = new WeakMap<GpuElement, RetainedNode>();
+  private syncedRevision = -1;
+  private origin: readonly [number, number] = [0, 0];
 
   constructor(readonly root: GpuElement, readonly type?: MarkType) {}
 
   // SVG roots rotate and scale about the viewport center by default. Groups
   // and standalone CPU batches retain the SVG user-space origin.
   sync(rootTransformOrigin: readonly [number, number] = [0, 0]): ShapeBatchSync {
-    const { marks, pass } = collectMarks(this.root, this.type, rootTransformOrigin);
+    const originChanged = this.origin[0] !== rootTransformOrigin[0] || this.origin[1] !== rootTransformOrigin[1];
+    if (!originChanged && this.syncedRevision === this.root.subtreeRevision) {
+      return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged: false };
+    }
+    const { marks, pass } = collectMarks(this.root, this.type, rootTransformOrigin, this.retained, originChanged);
     if (!samePassStructure(this.pass, pass)) this.passRevision++;
     this.pass = pass;
     const structureChanged = marks.length !== this.slots.size || marks.some((mark, index) => this.slots.get(mark.element) !== index);
@@ -45,14 +52,16 @@ export class ShapeBatch {
       const capacity = nextCapacity(marks.length);
       capacityChanged = capacity > this.buffer.capacity;
       this.buffer.ensureCapacity(capacity);
-      this.slots = new Map(marks.map((mark, index) => [mark.element, index]));
     }
 
     for (let index = 0; index < marks.length; index++) {
-      const values = readMark(marks[index]);
-      if (structureChanged || differs(this.buffer, index, values)) this.buffer.write(index, values);
+      const values = marks[index].values;
+      if (this.slots.get(marks[index].element) !== index || differs(this.buffer, index, values)) this.buffer.write(index, values);
       marks[index].element.clearDirty();
     }
+    if (structureChanged) this.slots = new Map(marks.map((mark, index) => [mark.element, index]));
+    this.syncedRevision = this.root.subtreeRevision;
+    this.origin = [rootTransformOrigin[0], rootTransformOrigin[1]];
     return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged };
   }
 
@@ -62,38 +71,65 @@ export class ShapeBatch {
 }
 
 type Mark = { element: GpuElement; transform: AffineTransform };
+type RetainedMark = Mark & { values: Record<MarkChannel, number> };
+type RetainedNode = { parent: GpuElement | null; revision: number; subtreeRevision: number; transform: AffineTransform; marks: RetainedMark[]; pass: ShapePass };
 
-function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number]): { marks: Mark[]; pass: ShapePass } {
-  const marks: Mark[] = [];
-  const pass: ShapePass = { element: null, opacity: 1, operations: [] };
-  const visit = (element: GpuElement, inherited: AffineTransform, parent: ShapePass) => {
-    assertSupported(element, false);
-    const transform = multiplyTransforms(inherited, parseTransformList(element.getAttribute("transform")));
+function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number], retained: WeakMap<GpuElement, RetainedNode>, originChanged: boolean): RetainedNode {
+  const visit = (element: GpuElement, inherited: AffineTransform, force: boolean, isRoot = false): RetainedNode => {
+    const previous = retained.get(element);
+    force ||= previous !== undefined && previous.parent !== element.parentNode;
+    if (!force && previous?.subtreeRevision === element.subtreeRevision) return previous;
+    const localChanged = !previous || previous.revision !== element.revision;
+    assertSupported(element, isRoot);
+    let transform = previous?.transform;
+    if (!transform || force || localChanged) {
+      const local = parseTransformList(element.getAttribute("transform"));
+      if (isRoot) {
+        const origin = { ...IDENTITY_TRANSFORM, e: originX, f: originY };
+        const inverseOrigin = { ...IDENTITY_TRANSFORM, e: -originX, f: -originY };
+        transform = multiplyTransforms(multiplyTransforms(origin, local), inverseOrigin);
+      } else transform = multiplyTransforms(inherited, local);
+    }
+    const marks: RetainedMark[] = [];
+    const pass: ShapePass = { element: null, opacity: 1, operations: [] };
     if (["circle", "ellipse", "rect"].includes(element.tagName)) {
       if (type === undefined || element.tagName === type) {
-        const start = marks.length;
-        marks.push({ element, transform });
-        const previous = parent.operations.at(-1);
-        if (previous?.kind === "run") previous.count++;
-        else parent.operations.push({ kind: "run", start, count: 1 });
+        const mark = { element, transform };
+        marks.push({ ...mark, values: readMark(mark) });
+        pass.operations.push({ kind: "run", start: 0, count: 1 });
       }
-      return;
+    } else {
+      const opacity = localOpacity(element);
+      const target: ShapePass = opacity === 1 ? pass : { element, opacity, operations: [] };
+      if (target !== pass) pass.operations.push({ kind: "opacity", pass: target });
+      for (const child of element.children) {
+        // Ancestor attributes and styles can change inherited paint or transforms.
+        // Structural changes alone do not invalidate unchanged child values.
+        const result = visit(child, transform, force || localChanged);
+        const offset = marks.length;
+        for (const mark of result.marks) marks.push(mark);
+        appendOperations(target, result.pass, offset);
+      }
     }
-    const opacity = localOpacity(element);
-    const target: ShapePass = opacity === 1 ? parent : { element, opacity, operations: [] };
-    if (target !== parent) parent.operations.push({ kind: "opacity", pass: target });
-    for (const child of element.children) visit(child, transform, target);
+    const result = { parent: element.parentNode, revision: element.revision, subtreeRevision: element.subtreeRevision, transform, marks, pass };
+    retained.set(element, result);
+    return result;
   };
-  const origin = { ...IDENTITY_TRANSFORM, e: originX, f: originY };
-  const inverseOrigin = { ...IDENTITY_TRANSFORM, e: -originX, f: -originY };
-  // The root's transform is centered on the viewport. Child transforms use user space.
-  assertSupported(root, true);
-  const rootTransform = multiplyTransforms(multiplyTransforms(origin, parseTransformList(root.getAttribute("transform"))), inverseOrigin);
-  const opacity = localOpacity(root);
-  const target: ShapePass = opacity === 1 ? pass : { element: root, opacity, operations: [] };
-  if (target !== pass) pass.operations.push({ kind: "opacity", pass: target });
-  for (const child of root.children) visit(child, rootTransform, target);
-  return { marks, pass };
+  return visit(root, IDENTITY_TRANSFORM, originChanged, true);
+}
+
+function appendOperations(target: ShapePass, source: ShapePass, offset: number): void {
+  for (const operation of source.operations) {
+    if (operation.kind === "run") {
+      const previous = target.operations.at(-1);
+      if (previous?.kind === "run") previous.count += operation.count;
+      else target.operations.push({ kind: "run", start: operation.start + offset, count: operation.count });
+    } else {
+      const pass: ShapePass = { element: operation.pass.element, opacity: operation.pass.opacity, operations: [] };
+      appendOperations(pass, operation.pass, offset);
+      target.operations.push({ kind: "opacity", pass });
+    }
+  }
 }
 
 function samePassStructure(first: ShapePass, second: ShapePass): boolean {

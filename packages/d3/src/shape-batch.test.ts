@@ -51,7 +51,7 @@ describe("ShapeBatch", () => {
     expect(batch.sync().uploads).toBe(0);
 
     root.appendChild(circle);
-    expect(batch.sync()).toMatchObject({ uploads: 4, ranges: [{ start: 0, count: 4 }] });
+    expect(batch.sync()).toMatchObject({ uploads: 3, ranges: [{ start: 1, count: 3 }] });
     expect(Array.from(batch.buffer.channels.e.slice(0, 4))).toEqual([10, 30, 40, 20]);
   });
 

@@ -1,5 +1,7 @@
 import { matchesSelector, selectAll, UnsupportedSelectorError } from "./selector";
 
+let mutationRevision = 0;
+
 export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /**
@@ -33,12 +35,20 @@ export class GpuElement {
   childrenDirty = true;
   readonly style: GpuStyleDeclaration;
   private readonly attributes = new Map<string, string>();
+  private valueRevision = 0;
+  private treeRevision = 0;
+
+  /** Attribute/style changes on this element, independent of dirty-flag consumers. */
+  get revision(): number { return this.valueRevision; }
+
+  /** Any mutation in this subtree. Unchanged retained readers can stop here. */
+  get subtreeRevision(): number { return this.treeRevision; }
 
   constructor(ownerDocument: GpuDocument, tagName: string, namespaceURI: string) {
     this.ownerDocument = ownerDocument;
     this.tagName = tagName;
     this.namespaceURI = namespaceURI;
-    this.style = new GpuStyleDeclaration(this);
+    this.style = new GpuStyleDeclaration(() => this.markChanged());
   }
 
   appendChild(child: GpuElement): GpuElement {
@@ -57,6 +67,7 @@ export class GpuElement {
     this.children.splice(index, 0, child);
     child.parentNode = this;
     this.childrenDirty = true;
+    this.markTreeChanged();
     return child;
   }
 
@@ -66,6 +77,7 @@ export class GpuElement {
     this.children.splice(index, 1);
     child.parentNode = null;
     this.childrenDirty = true;
+    this.markTreeChanged();
     return child;
   }
 
@@ -96,8 +108,7 @@ export class GpuElement {
   }
 
   setAttribute(name: string, value: unknown): void {
-    this.attributes.set(name, String(value));
-    this.dirty = true;
+    this.writeAttribute(name, String(value));
   }
 
   getAttribute(name: string): string | null {
@@ -105,13 +116,11 @@ export class GpuElement {
   }
 
   removeAttribute(name: string): void {
-    this.attributes.delete(name);
-    this.dirty = true;
+    this.deleteAttribute(name);
   }
 
   setAttributeNS(namespaceURI: string, name: string, value: unknown): void {
-    this.attributes.set(this.attributeKey(namespaceURI, name), String(value));
-    this.dirty = true;
+    this.writeAttribute(this.attributeKey(namespaceURI, name), String(value));
   }
 
   getAttributeNS(namespaceURI: string, name: string): string | null {
@@ -119,8 +128,7 @@ export class GpuElement {
   }
 
   removeAttributeNS(namespaceURI: string, name: string): void {
-    this.attributes.delete(this.attributeKey(namespaceURI, name));
-    this.dirty = true;
+    this.deleteAttribute(this.attributeKey(namespaceURI, name));
   }
 
   clearDirty(): void {
@@ -137,6 +145,31 @@ export class GpuElement {
       throw new Error("GpuElement.compareDocumentPosition across parents is not implemented in @react-native-three/d3");
     }
     return this.parentNode.children.indexOf(other) > this.parentNode.children.indexOf(this) ? 4 : 2;
+  }
+
+  private writeAttribute(name: string, value: string): void {
+    if (this.attributes.get(name) === value) return;
+    this.attributes.set(name, value);
+    this.markChanged();
+  }
+
+  private deleteAttribute(name: string): void {
+    if (this.attributes.delete(name)) this.markChanged();
+  }
+
+  private markChanged(): void {
+    this.dirty = true;
+    this.valueRevision = this.markTreeChanged();
+  }
+
+  private markTreeChanged(): number {
+    const revision = ++mutationRevision;
+    let current: GpuElement | null = this;
+    while (current) {
+      current.treeRevision = revision;
+      current = current.parentNode;
+    }
+    return revision;
   }
 
   private attributeKey(namespaceURI: string, name: string): string {
@@ -199,11 +232,12 @@ const COMPUTED_STYLE_PROPERTIES = new Set([
 class GpuStyleDeclaration {
   private readonly properties = new Map<string, string>();
 
-  constructor(private readonly element: GpuElement) {}
+  constructor(private readonly changed: () => void) {}
 
   setProperty(name: string, value: string, _priority = ""): void {
+    if (this.properties.get(name) === value) return;
     this.properties.set(name, value);
-    this.element.dirty = true;
+    this.changed();
   }
 
   getPropertyValue(name: string): string {
@@ -212,8 +246,7 @@ class GpuStyleDeclaration {
 
   removeProperty(name: string): string {
     const value = this.getPropertyValue(name);
-    this.properties.delete(name);
-    this.element.dirty = true;
+    if (this.properties.delete(name)) this.changed();
     return value;
   }
 }
