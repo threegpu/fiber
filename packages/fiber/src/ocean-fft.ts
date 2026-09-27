@@ -825,7 +825,7 @@ export async function validateFFT(
     const field = attributeArray(N * N, "vec2");
     const scratch = attributeArray(N * N, "vec2");
     const k = fft.buildField(field, scratch);
-    fill(field.value.array);
+    fill(field.value.array as Float32Array);
     field.value.needsUpdate = true;
     for (const s of k.h) r.compute(s);
     for (const s of k.v) r.compute(s);
