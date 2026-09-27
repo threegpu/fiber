@@ -10,6 +10,7 @@ Games are React components in TypeScript files. No editor, no binary scenes, no 
 |---------|-------------|
 | `@react-native-three/fiber` | Cross-platform `<Canvas>`, loaders, terrain, voxels, noise, GPU grass, planet, water, wind |
 | `@react-native-three/decoders` | Native KTX2/Draco decoders via Nitro |
+| [`@react-native-three/d3`](packages/d3/README.md) | D3 selections and transitions for WebGPU circles, ellipses, and rectangles |
 
 ## Examples
 

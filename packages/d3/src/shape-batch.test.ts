@@ -192,10 +192,27 @@ describe("ShapeBatch", () => {
     expect(batch.buffer.channels.opacity[0]).toBe(0.25);
   });
 
-  it.each(["path", "line", "polygon", "text", "svg", "filter", "mask"])("rejects unsupported %s marks", (tag) => {
+  it.each(["path", "line", "polyline", "polygon", "text", "image", "use", "defs", "foreignObject", "svg", "filter", "mask"])("rejects unsupported %s marks with supported alternatives", (tag) => {
     const root = new GpuDocument().documentElement;
     root.appendChild(root.ownerDocument.createElementNS(root.namespaceURI, tag));
-    expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${tag} is not supported`);
+    expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${tag} is not supported in @react-native-three/d3. Use circle, ellipse, or rect marks inside g groups; see the package README for the supported surface.`);
+  });
+
+  it("rejects unsupported marks added to a retained nested group", () => {
+    const root = new GpuDocument().documentElement;
+    const group = root.ownerDocument.createElementNS(root.namespaceURI, "g");
+    root.appendChild(group);
+    group.appendChild(root.ownerDocument.createElementNS(root.namespaceURI, "circle"));
+    const batch = new ShapeBatch(root);
+    expect(batch.sync().uploads).toBe(1);
+    expect(batch.sync().uploads).toBe(0);
+
+    const path = root.ownerDocument.createElementNS(root.namespaceURI, "path");
+    group.appendChild(path);
+    expect(() => batch.sync()).toThrow("SVG path is not supported in @react-native-three/d3. Use circle, ellipse, or rect marks inside g groups");
+    group.removeChild(path);
+    expect(batch.sync().uploads).toBe(0);
+    expect(batch.count).toBe(1);
   });
 
   it.each([["filter", "url(#blur)"], ["mask", "url(#mask)"], ["mix-blend-mode", "multiply"], ["blend-mode", "screen"]])("rejects unsupported %s attributes and styles", (name, value) => {

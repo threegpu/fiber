@@ -136,6 +136,18 @@ describe("D3 draw lifecycle", () => {
     expect(mesh.instanceMatrix.array[12]).toBe(-30);
   });
 
+  it.each(["line", "path", "text"])("rejects unsupported %s output and cleans up draw work", (tag) => {
+    const cleanup = vi.fn();
+    const draw = (svg: GpuElement) => {
+      select(svg as unknown as Element).append("g").append(tag);
+      return cleanup;
+    };
+
+    expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
+      .toThrow(`SVG ${tag} is not supported in @react-native-three/d3. Use circle, ellipse, or rect marks inside g groups`);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
   it("cleans up draw work if initial batch synchronization fails", () => {
     const cleanup = vi.fn();
     const draw = (svg: GpuElement) => {

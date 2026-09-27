@@ -142,7 +142,7 @@ function samePassStructure(first: ShapePass, second: ShapePass): boolean {
 
 function assertSupported(element: GpuElement, isRoot: boolean): void {
   if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect"].includes(element.tagName))) {
-    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3`);
+    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, or rect marks inside g groups; see the package README for the supported surface.`);
   }
   if (["circle", "ellipse", "rect"].includes(element.tagName) && element.children.length > 0) {
     throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
