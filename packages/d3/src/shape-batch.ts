@@ -2,6 +2,7 @@ import { color } from "d3-color";
 import { GpuElement } from "./gpu-document";
 import { InstanceBuffer, type DirtyRange } from "./instance-buffer";
 import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type AffineTransform } from "./transform";
+import { readPathMark, type PathMark } from "./path-mark";
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
@@ -21,7 +22,7 @@ const MARK_CHANNELS: MarkChannel[] = [
 
 export type ShapeBatchSync = { ranges: DirtyRange[]; uploads: number; capacityChanged: boolean };
 
-export type ShapeOperation = { kind: "run"; start: number; count: number } | { kind: "opacity"; pass: ShapePass };
+export type ShapeOperation = { kind: "run"; start: number; count: number } | { kind: "opacity"; pass: ShapePass } | { kind: "path"; mark: PathMark };
 export type ShapePass = { element: GpuElement | null; opacity: number; operations: ShapeOperation[] };
 
 /** CPU-side mark batch. It intentionally knows SVG and d3 colors, but not Three. */
@@ -98,6 +99,8 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
         marks.push({ ...mark, values: readMark(mark) });
         pass.operations.push({ kind: "run", start: 0, count: 1 });
       }
+    } else if (["path", "line", "polyline"].includes(element.tagName)) {
+      if (type === undefined) pass.operations.push({ kind: "path", mark: readPathMark(element, transform) });
     } else {
       const opacity = localOpacity(element);
       const target: ShapePass = opacity === 1 ? pass : { element, opacity, operations: [] };
@@ -124,6 +127,8 @@ function appendOperations(target: ShapePass, source: ShapePass, offset: number):
       const previous = target.operations.at(-1);
       if (previous?.kind === "run") previous.count += operation.count;
       else target.operations.push({ kind: "run", start: operation.start + offset, count: operation.count });
+    } else if (operation.kind === "path") {
+      target.operations.push(operation);
     } else {
       const pass: ShapePass = { element: operation.pass.element, opacity: operation.pass.opacity, operations: [] };
       appendOperations(pass, operation.pass, offset);
@@ -136,18 +141,19 @@ function samePassStructure(first: ShapePass, second: ShapePass): boolean {
   return first.element === second.element && first.operations.length === second.operations.length && first.operations.every((operation, index) => {
     const other = second.operations[index];
     return operation.kind === "run" ? other.kind === "run" && operation.start === other.start && operation.count === other.count
+      : operation.kind === "path" ? other.kind === "path" && operation.mark === other.mark
       : other.kind === "opacity" && samePassStructure(operation.pass, other.pass);
   });
 }
 
 function assertSupported(element: GpuElement, isRoot: boolean): void {
-  if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect"].includes(element.tagName))) {
-    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, or rect marks inside g groups; see the package README for the supported surface.`);
+  if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect", "path", "line", "polyline"].includes(element.tagName))) {
+    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
   }
-  if (["circle", "ellipse", "rect"].includes(element.tagName) && element.children.length > 0) {
+  if (["circle", "ellipse", "rect", "path", "line", "polyline"].includes(element.tagName) && element.children.length > 0) {
     throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
   }
-  for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"]]) {
+  for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"], ["stroke-dasharray", "none"], ["stroke-dashoffset", "0"], ["vector-effect", "none"], ["marker-start", "none"], ["marker-mid", "none"], ["marker-end", "none"]]) {
     const value = element.style.getPropertyValue(name) || element.getAttribute(name);
     if (value && value !== defaultValue) throw new Error(`SVG ${name} is not supported in @react-native-three/d3`);
   }

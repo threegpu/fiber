@@ -178,8 +178,8 @@ describe("ShapeBatch retained updates", () => {
     group.setAttribute("mask", "url(#mask)");
     expect(() => batch.sync()).toThrow("SVG mask is not supported");
     group.removeAttribute("mask");
-    const unsupported = append(group, "path");
-    expect(() => batch.sync()).toThrow("SVG path is not supported");
+    const unsupported = append(group, "text");
+    expect(() => batch.sync()).toThrow("SVG text is not supported");
     group.removeChild(unsupported);
     root.setAttribute("fill-opacity", "broken");
     expect(() => batch.sync()).toThrow("fill-opacity must be a finite number");

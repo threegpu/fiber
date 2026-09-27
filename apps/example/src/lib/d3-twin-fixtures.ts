@@ -1,10 +1,11 @@
 import { select } from "d3-selection";
 import type { GpuElement } from "@react-native-three/d3";
+import { drawPathFixture, PATH_FIXTURES, type PathFixture } from "./d3-path-fixtures";
 
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
+export type TwinFixtureName = PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -19,11 +20,13 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
   return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
   if (name === "shapes") return drawShapes(root);
   if (name === "groups") return drawGroups(root);

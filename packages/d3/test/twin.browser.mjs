@@ -104,6 +104,8 @@ try {
   const shapesGpu = await screenshot(page, "shapes", "gpu");
   const groupsSvg = await screenshot(page, "groups", "svg");
   const groupsGpu = await screenshot(page, "groups", "gpu");
+  const pathsSvg = await screenshot(page, "paths", "svg");
+  const pathsGpu = await screenshot(page, "paths", "gpu");
   const paintOrderSvg = await screenshot(page, "paint-order", "svg");
   const paintOrderGpu = await screenshot(page, "paint-order", "gpu");
   const reversedGpu = await screenshot(page, "paint-order-reversed", "gpu");
@@ -123,10 +125,12 @@ try {
   const shifted = await compare(svg, shiftedGpu, MASKS);
   const shapes = await compare(shapesSvg, shapesGpu, MASKS);
   const groups = await compare(groupsSvg, groupsGpu, MASKS);
+  const paths = await compare(pathsSvg, pathsGpu, MASKS);
   print("circles svg vs gpu", matching);
   print("circles svg vs shifted gpu", shifted);
   print("shapes svg vs gpu", shapes);
   print("groups svg vs gpu", groups);
+  print("paths svg vs gpu", paths);
   print("paint-order svg vs gpu", paintOrder);
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
@@ -137,6 +141,7 @@ try {
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
     groups.differingPixels > MAX_DIFFERING_PIXELS ||
+    paths.differingPixels > MAX_DIFFERING_PIXELS ||
     paintOrder.differingPixels > MAX_DIFFERING_PIXELS ||
     reversed.differingPixels <= MAX_DIFFERING_PIXELS ||
     untransformed.differingPixels <= MAX_DIFFERING_PIXELS ||
@@ -150,6 +155,7 @@ try {
       shifted,
       shapes,
       groups,
+      paths,
       paintOrder,
       reversed,
       untransformed,

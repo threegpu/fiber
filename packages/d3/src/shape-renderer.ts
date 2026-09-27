@@ -2,11 +2,14 @@ import * as THREE from "three/webgpu";
 import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import type { CanvasOverlayContext, CanvasOverlayImage } from "@react-native-three/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
+import { createPathGeometry } from "./path-geometry";
+import type { PathMark } from "./path-mark";
 
 /** Renderer-private resources for the ordered SVG pass tree. */
 export class ShapeRenderer {
   private revision = -1;
   private runs: ReturnType<typeof createRun>[] = [];
+  private paths: ReturnType<typeof createPathResource>[] = [];
   private passes: { element: ShapePass["element"]; scene: THREE.Scene; target: THREE.RenderTarget; geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial; opacity: ReturnType<typeof uniform<"float">> }[] = [];
   private readonly camera: THREE.OrthographicCamera;
   readonly group = new THREE.Scene();
@@ -32,6 +35,10 @@ export class ShapeRenderer {
     this.rootTarget ??= this.context.createTarget();
     this.update(this.batch.sync([this.width / 2, this.height / 2]));
     // Postorder keeps each subtree ready before its parent samples it.
+    for (const path of this.paths) {
+      this.context.render(path.fillScene, this.camera, path.fillTarget);
+      this.context.render(path.strokeScene, this.camera, path.strokeTarget);
+    }
     for (const pass of this.passes) this.context.render(pass.scene, this.camera, pass.target);
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
@@ -98,7 +105,16 @@ export class ShapeRenderer {
       pass.material.dispose();
       pass.scene.clear();
     }
+    for (const path of this.paths) {
+      for (const geometry of path.geometries) geometry.dispose();
+      path.maskMaterial.dispose();
+      path.material.dispose();
+      path.quad.dispose();
+      path.fillScene.clear();
+      path.strokeScene.clear();
+    }
     this.runs = [];
+    this.paths = [];
     this.passes = [];
   }
 
@@ -107,6 +123,7 @@ export class ShapeRenderer {
     // Opaque background draws before every transparent SVG operation.
     this.group.add(this.background);
     let targetIndex = 0;
+    const nextTarget = () => { const result = this.targets[targetIndex] ??= this.context.createTarget(); targetIndex++; return result; };
     const build = (pass: ShapePass, parent: THREE.Group | THREE.Scene) => {
       pass.operations.forEach((operation, order) => {
         if (operation.kind === "run") {
@@ -114,6 +131,11 @@ export class ShapeRenderer {
           run.mesh.renderOrder = order;
           this.runs.push(run);
           parent.add(run.mesh);
+        } else if (operation.kind === "path") {
+          const path = createPathResource(operation.mark, this.width, this.height, nextTarget(), nextTarget());
+          path.mesh.renderOrder = order;
+          this.paths.push(path);
+          parent.add(path.mesh);
         } else {
           const scene = new THREE.Scene();
           build(operation.pass, scene);
@@ -168,6 +190,41 @@ function copyChannels(batch: ShapeBatch, target: Float32Array, channelNames: str
     const offset = (index - runStart) * channelNames.length;
     for (const [channelIndex, name] of channelNames.entries()) target[offset + channelIndex] = batch.buffer.channels[name as keyof typeof batch.buffer.channels][index];
   }
+}
+
+function createPathResource(mark: PathMark, width: number, height: number, fillTarget: THREE.RenderTarget, strokeTarget: THREE.RenderTarget) {
+  const geometry = createPathGeometry(mark);
+  // Opaque coverage forms a union: overlapping join triangles cannot accumulate alpha.
+  const maskMaterial = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, side: THREE.DoubleSide });
+  maskMaterial.fragmentNode = vec4(1);
+  const matrix = new THREE.Matrix4().set(
+    mark.transform.a, mark.transform.c, 0, mark.transform.e - width / 2,
+    -mark.transform.b, -mark.transform.d, 0, height / 2 - mark.transform.f,
+    0, 0, 1, 0, 0, 0, 0, 1,
+  );
+  const scene = (geometries: THREE.BufferGeometry[]) => {
+    const result = new THREE.Scene();
+    for (const geometry of geometries) {
+      const mesh = new THREE.Mesh(geometry, maskMaterial);
+      mesh.matrix.copy(matrix);
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      result.add(mesh);
+    }
+    return result;
+  };
+  const fillScene = scene(geometry.fill), strokeScene = scene(geometry.stroke);
+  const fill = vec4(...mark.fill), stroke = vec4(...mark.stroke);
+  const fillAlpha = texture(fillTarget.texture, screenUV).r.mul(fill.a);
+  const strokeAlpha = texture(strokeTarget.texture, screenUV).r.mul(stroke.a);
+  const alpha = strokeAlpha.add(fillAlpha.mul(strokeAlpha.oneMinus()));
+  const rgb = stroke.rgb.mul(strokeAlpha).add(fill.rgb.mul(fillAlpha).mul(strokeAlpha.oneMinus()));
+  const material = premultipliedMaterial();
+  material.fragmentNode = vec4(rgb, alpha).mul(mark.opacity);
+  const quad = new THREE.PlaneGeometry(width, height);
+  const mesh = new THREE.Mesh(quad, material);
+  mesh.frustumCulled = false;
+  return { fillScene, strokeScene, fillTarget, strokeTarget, maskMaterial, material, quad, mesh, geometries: [...geometry.fill, ...geometry.stroke] };
 }
 
 function writeMatrix(mesh: THREE.InstancedMesh, batch: ShapeBatch, index: number, width: number, height: number, runStart: number): void {

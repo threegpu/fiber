@@ -34,6 +34,36 @@ function fixture() {
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
+  it("retains path coverage resources on unchanged frames and releases replaced geometry", () => {
+    const f = fixture();
+    f.inner.removeChild(f.inner.children[0]);
+    const path = f.root.ownerDocument.createElementNS(f.root.namespaceURI, "path");
+    path.setAttribute("d", "M20 20H80V80H20Z");
+    path.setAttribute("stroke", "red");
+    path.setAttribute("stroke-width", 8);
+    f.inner.appendChild(path);
+    f.frame();
+    const geometry = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
+    const material = (f.rendered[0].scene.children[0] as THREE.Mesh).material as THREE.Material;
+    const maskDisposed = vi.fn(), geometryDisposed = vi.fn();
+    geometry.addEventListener("dispose", geometryDisposed);
+    material.addEventListener("dispose", maskDisposed);
+    const targets = new Set(f.rendered.map(({ target }) => target));
+    f.rendered.length = 0; f.frame();
+    expect((f.rendered[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    expect(geometryDisposed).not.toHaveBeenCalled();
+    path.setAttribute("d", "M120 120H180V180H120Z");
+    f.rendered.length = 0; f.frame();
+    expect(geometryDisposed).toHaveBeenCalledOnce();
+    expect(maskDisposed).toHaveBeenCalledOnce();
+    expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
+    const replacement = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
+    const replacementDisposed = vi.fn();
+    replacement.addEventListener("dispose", replacementDisposed);
+    f.cleanup();
+    expect(replacementDisposed).toHaveBeenCalledOnce();
+    expect(geometryDisposed).toHaveBeenCalledOnce();
+  });
   it("copies completed premultiplied input through a raw fragment before SVG paint", () => {
     const f = fixture();
     f.frame();

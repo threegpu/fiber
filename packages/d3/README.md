@@ -34,6 +34,9 @@ export function Chart() {
 | `circle` | `cx`, `cy`, `r` |
 | `ellipse` | `cx`, `cy`, `rx`, `ry` |
 | `rect` | `x`, `y`, `width`, `height`, optional `rx`, `ry` for rounded corners |
+| `path` | SVG `d` commands: `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, including relative commands |
+| `line` | `x1`, `y1`, `x2`, `y2` |
+| `polyline` | `points` as coordinate pairs |
 | `g` | Contains groups and marks; supports inherited paint, transforms, and local opacity |
 | Root `svg` | Supplied to `draw`; supports inherited paint, transforms, and local opacity |
 
@@ -42,6 +45,28 @@ Rectangles copy a missing corner radius from the other radius and limit each rad
 to half its dimension. Marks cannot contain child elements. Nested `svg` is unsupported.
 Marks paint in document order, including mixed mark types and nested groups.
 Each mark paints its fill before its stroke.
+
+Paths use Three's `ShapePath` and earcut triangulation for fills. Simple disjoint
+or nested contours support inherited `fill-rule="nonzero"` (default) and
+`fill-rule="evenodd"`, including holes. Filled self-intersecting, crossing, or
+touching non-adjacent contours throw; Three's fill helper cannot triangulate
+those contours reliably. Self-crossing strokes remain supported. Open paths and
+polylines close implicitly for fill; a `line` has no fill.
+
+Path strokes use one tessellator for all joins and caps. Defaults are
+`stroke-linecap="butt"`, `stroke-linejoin="miter"`, and `stroke-miterlimit="4"`.
+Round and square caps and round and bevel joins also work. These properties
+inherit and accept attributes or inline styles. Miter limits must be at least 1.
+Stroke width is in user coordinates (pixels when the D3 viewport matches the
+canvas); transforms also transform its width. Curves and arcs are sampled into
+line segments. Browser edge antialiasing can differ.
+
+Fill and stroke each write a separate coverage mask. Overlapping stroke segments
+and joins form one coverage region, so a translucent stroke does not darken at
+its own crossings. D3 combines fill, then stroke, then local element opacity.
+Group opacity applies afterward. Path operations retain their document position
+between other shape runs. Unchanged frames reuse their geometry and targets;
+changed paths replace geometry and reuse Canvas-owned targets.
 
 Use `.attr(...)` or `.style(...)` for `fill`, `stroke`, `stroke-width`,
 `fill-opacity`, `stroke-opacity`, and `opacity`. Inline style takes precedence over
@@ -134,14 +159,14 @@ using a demand loop. Mutate with selection/element methods, not direct writes to
 
 ## Unsupported inputs
 
-Rendering throws for any element outside the table, including `line`, `path`,
-`polyline`, `polygon`, `text`, `image`, `use`, `defs`, and nested `svg`. The error
+Rendering throws for any element outside the table, including `polygon`, `text`,
+`image`, `use`, `defs`, and nested `svg`. The error
 names the element and lists supported replacements. This check also runs when
 unsupported elements enter an existing document.
 
-For example, stock `d3-axis` can populate `GpuDocument`, but its lines, paths,
-and text cannot render with `<D3>`. `GpuPathContext` records path points for custom
-geometry; exporting it does not add path rendering to `<D3>`.
+For example, stock `d3-axis` can populate `GpuDocument`, but its text cannot yet
+render with `<D3>`. `GpuPathContext` remains a separate custom-geometry helper;
+path marks consume SVG `d` strings produced by unmodified D3 generators.
 
 Rendering also rejects non-default `filter`, `mask`, `clip-path`, `mix-blend-mode`,
 and `blend-mode`, invalid paint colors, non-finite numeric properties, and mark
@@ -167,6 +192,7 @@ Run the composition closing check separately:
 ```sh
 pnpm --filter @react-native-three/d3 check:compositing
 pnpm --filter @react-native-three/d3 test:overlay
+pnpm --filter @react-native-three/d3 check:paths
 ```
 
 These browser checks need a locally installed Chrome with WebGPU. Set
@@ -185,6 +211,14 @@ The composition check prints its artifact directory and writes measurements and
 images there. Set it with `--artifacts=/path/to/results`. For one proof run without
 the five source changes, use `test:compositing`; `--mutation=encoding|element|group|order|orientation`
 selects one source change and must exit with failure.
+
+`check:paths` compares unmodified `d3.line`, `d3.area`, and `d3.arc` output plus
+caps, joins, fill rules, transforms, and translucent overlaps against browser
+SVG. It keeps the frozen 128-byte channel tolerance and 32-pixel limit, and
+checks 70 covered control probes within one byte at DPR 1 and 2. Retained edits
+and unmount must release resources. Five applied source mutations must fail
+covered probes: removed holes, butt-only caps, bevel-only joins, misplaced paint
+order, and missing element opacity. `test:paths` runs only the baseline proof.
 
 ## License
 
