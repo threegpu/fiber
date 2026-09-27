@@ -6,7 +6,7 @@ import { GpuDocument } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
 import { ShapeRenderer } from "./shape-renderer";
 
-function fixture() {
+function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
   const root = new GpuDocument().documentElement;
   const outer = root.ownerDocument.createElementNS(root.namespaceURI, "g");
   const inner = root.ownerDocument.createElementNS(root.namespaceURI, "g");
@@ -24,7 +24,7 @@ function fixture() {
   const owner = createCanvasOverlays(draw);
   let resource: ShapeRenderer;
   const unregister = owner.register({ order: 0, create(context) {
-    resource = context.own(new ShapeRenderer(batch, 400, 300, context));
+    resource = context.own(new ShapeRenderer(batch, 400, 300, context, textFont));
     return { compose: (input) => resource.compose(input) };
   } });
   const input = { node: vec4(0, 0, 0, 1), width: 800, height: 600, dpr: 2, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
@@ -34,6 +34,30 @@ function fixture() {
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
+  it("rejects text added later without a resolved font", () => {
+    const f = fixture(); f.frame();
+    const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text);
+    expect(() => f.frame()).toThrow("D3 text requires a supplied font: FontSource"); f.cleanup();
+  });
+
+  it("retains text geometry, replaces changed content, and rejects missing glyphs", () => {
+    const atlas = new THREE.Texture();
+    const f = fixture({ atlas, font: { atlas: "unused", data: {
+      info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+      chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+    } } });
+    f.inner.removeChild(f.inner.children[0]);
+    const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text); f.frame();
+    const geometry = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
+    const disposed = vi.fn(); geometry.addEventListener("dispose", disposed);
+    const targets = new Set(f.rendered.map(({ target }) => target));
+    f.rendered.length = 0; f.frame(); expect((f.rendered[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    text.textContent = "AA"; f.rendered.length = 0; f.frame(); expect(disposed).toHaveBeenCalledOnce();
+    expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
+    text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?"');
+    f.cleanup(); atlas.dispose(); expect(disposed).toHaveBeenCalledOnce();
+  });
+
   it("retains path coverage resources on unchanged frames and releases replaced geometry", () => {
     const f = fixture();
     f.inner.removeChild(f.inner.children[0]);

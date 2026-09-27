@@ -3,6 +3,7 @@ import { GpuElement } from "./gpu-document";
 import { InstanceBuffer, type DirtyRange } from "./instance-buffer";
 import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type AffineTransform } from "./transform";
 import { readPathMark, type PathMark } from "./path-mark";
+import { readTextMark, type TextMark } from "./text-mark";
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
@@ -22,7 +23,7 @@ const MARK_CHANNELS: MarkChannel[] = [
 
 export type ShapeBatchSync = { ranges: DirtyRange[]; uploads: number; capacityChanged: boolean };
 
-export type ShapeOperation = { kind: "run"; start: number; count: number } | { kind: "opacity"; pass: ShapePass } | { kind: "path"; mark: PathMark };
+export type ShapeOperation = { kind: "run"; start: number; count: number } | { kind: "opacity"; pass: ShapePass } | { kind: "path"; mark: PathMark } | { kind: "text"; mark: TextMark };
 export type ShapePass = { element: GpuElement | null; opacity: number; operations: ShapeOperation[] };
 
 /** CPU-side mark batch. It intentionally knows SVG and d3 colors, but not Three. */
@@ -101,6 +102,8 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
       }
     } else if (["path", "line", "polyline"].includes(element.tagName)) {
       if (type === undefined) pass.operations.push({ kind: "path", mark: readPathMark(element, transform) });
+    } else if (element.tagName === "text") {
+      if (type === undefined) pass.operations.push({ kind: "text", mark: readTextMark(element, transform) });
     } else {
       const opacity = localOpacity(element);
       const target: ShapePass = opacity === 1 ? pass : { element, opacity, operations: [] };
@@ -127,7 +130,7 @@ function appendOperations(target: ShapePass, source: ShapePass, offset: number):
       const previous = target.operations.at(-1);
       if (previous?.kind === "run") previous.count += operation.count;
       else target.operations.push({ kind: "run", start: operation.start + offset, count: operation.count });
-    } else if (operation.kind === "path") {
+    } else if (operation.kind === "path" || operation.kind === "text") {
       target.operations.push(operation);
     } else {
       const pass: ShapePass = { element: operation.pass.element, opacity: operation.pass.opacity, operations: [] };
@@ -142,15 +145,16 @@ function samePassStructure(first: ShapePass, second: ShapePass): boolean {
     const other = second.operations[index];
     return operation.kind === "run" ? other.kind === "run" && operation.start === other.start && operation.count === other.count
       : operation.kind === "path" ? other.kind === "path" && operation.mark === other.mark
+      : operation.kind === "text" ? other.kind === "text" && operation.mark === other.mark
       : other.kind === "opacity" && samePassStructure(operation.pass, other.pass);
   });
 }
 
 function assertSupported(element: GpuElement, isRoot: boolean): void {
-  if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect", "path", "line", "polyline"].includes(element.tagName))) {
+  if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName))) {
     throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
   }
-  if (["circle", "ellipse", "rect", "path", "line", "polyline"].includes(element.tagName) && element.children.length > 0) {
+  if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) && element.children.length > 0) {
     throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
   }
   for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"], ["stroke-dasharray", "none"], ["stroke-dashoffset", "0"], ["vector-effect", "none"], ["marker-start", "none"], ["marker-mid", "none"], ["marker-end", "none"]]) {
@@ -249,7 +253,8 @@ function readShape(element: GpuElement, strokeInset: number): { cx: number; cy: 
 }
 
 function readColor(element: GpuElement, name: "fill" | "stroke", fallback: string, opacity: number): [number, number, number, number] {
-  const value = computed(element, name) || fallback;
+  let value = computed(element, name) || fallback;
+  if (value === "currentColor") value = computed(element, "color") || "black";
   if (value === "none") return [0, 0, 0, 0];
   const parsed = color(value);
   if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @react-native-three/d3`);

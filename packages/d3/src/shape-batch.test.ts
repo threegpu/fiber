@@ -218,7 +218,7 @@ describe("ShapeBatch", () => {
     expect(batch.buffer.channels.opacity[0]).toBe(0.25);
   });
 
-  it.each(["polygon", "text", "image", "use", "defs", "foreignObject", "svg", "filter", "mask"])("rejects unsupported %s marks with supported alternatives", (tag) => {
+  it.each(["polygon", "tspan", "image", "use", "defs", "foreignObject", "svg", "filter", "mask"])("rejects unsupported %s marks with supported alternatives", (tag) => {
     const root = new GpuDocument().documentElement;
     root.appendChild(root.ownerDocument.createElementNS(root.namespaceURI, tag));
     expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${tag} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
@@ -233,9 +233,9 @@ describe("ShapeBatch", () => {
     expect(batch.sync().uploads).toBe(1);
     expect(batch.sync().uploads).toBe(0);
 
-    const path = root.ownerDocument.createElementNS(root.namespaceURI, "text");
+    const path = root.ownerDocument.createElementNS(root.namespaceURI, "tspan");
     group.appendChild(path);
-    expect(() => batch.sync()).toThrow("SVG text is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups");
+    expect(() => batch.sync()).toThrow("SVG tspan is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups");
     group.removeChild(path);
     expect(batch.sync().uploads).toBe(0);
     expect(batch.count).toBe(1);

@@ -26,7 +26,8 @@ export function readPathMark(element: GpuElement, transform: AffineTransform): P
   };
   const opacity = (name: string) => Math.max(0, Math.min(1, numeric(name, 1)));
   const paint = (name: "fill" | "stroke", fallback: string): PathMark["fill"] => {
-    const value = style(name) || fallback;
+    let value = style(name) || fallback;
+    if (value === "currentColor") value = style("color") || "black";
     if (value === "none") return [0, 0, 0, 0];
     const parsed = color(value);
     if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @react-native-three/d3`);

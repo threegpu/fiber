@@ -47,9 +47,10 @@ export function readTextMark(element: GpuElement, transform: AffineTransform): T
     if (rgb.opacity > 0) rgba.splice(0, 4, rgb.r / 255, rgb.g / 255, rgb.b / 255, rgb.opacity * numericOpacity("fill-opacity"));
   }
   if (/[\r\n]/.test(element.textContent)) throw new Error("SVG multiline text is not supported in @react-native-three/d3");
+  if (/[\p{Mark}\u0590-\u08ff]/u.test(element.textContent)) throw new Error("SVG text shaping and right-to-left scripts are not supported in @react-native-three/d3");
   if (Object.values(transform).some((value) => !Number.isFinite(Math.fround(value)))) throw new Error("SVG text transform must fit finite float32 in @react-native-three/d3");
   return {
-    element, transform, text: element.textContent,
+    element, transform, text: element.textContent.trim().replace(/[\t ]+/g, " "),
     x: attribute("x") + attribute("dx"), y: attribute("y") + attribute("dy"),
     fontSize, anchor: anchor as TextMark["anchor"], fill: rgba, opacity: numericOpacity("opacity"),
   };

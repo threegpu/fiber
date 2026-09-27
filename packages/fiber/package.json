@@ -12,6 +12,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./internal/text": "./src/text-resource.ts",
     "./metro": "./metro.js",
     "./three-compat": "./three-compat.js",
     "./terrain": {

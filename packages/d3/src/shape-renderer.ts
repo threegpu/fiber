@@ -4,12 +4,15 @@ import type { CanvasOverlayContext, CanvasOverlayImage } from "@react-native-thr
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
 import { createPathGeometry } from "./path-geometry";
 import type { PathMark } from "./path-mark";
+import type { TextMark } from "./text-mark";
+import { createTextGeometry, textCoverage, type FontSource } from "@react-native-three/fiber/internal/text";
 
 /** Renderer-private resources for the ordered SVG pass tree. */
 export class ShapeRenderer {
   private revision = -1;
   private runs: ReturnType<typeof createRun>[] = [];
   private paths: ReturnType<typeof createPathResource>[] = [];
+  private texts: ReturnType<typeof createTextResource>[] = [];
   private passes: { element: ShapePass["element"]; scene: THREE.Scene; target: THREE.RenderTarget; geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial; opacity: ReturnType<typeof uniform<"float">> }[] = [];
   private readonly camera: THREE.OrthographicCamera;
   readonly group = new THREE.Scene();
@@ -21,7 +24,7 @@ export class ShapeRenderer {
   private readonly backgroundMaterial = new THREE.NodeMaterial();
   private readonly background: THREE.Mesh;
 
-  constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, private readonly context: CanvasOverlayContext) {
+  constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, private readonly context: CanvasOverlayContext, private readonly textFont?: { font: FontSource; atlas: THREE.Texture }) {
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
     this.backgroundGeometry = new THREE.PlaneGeometry(width, height);
@@ -39,6 +42,7 @@ export class ShapeRenderer {
       this.context.render(path.fillScene, this.camera, path.fillTarget);
       this.context.render(path.strokeScene, this.camera, path.strokeTarget);
     }
+    for (const text of this.texts) this.context.render(text.scene, this.camera, text.target);
     for (const pass of this.passes) this.context.render(pass.scene, this.camera, pass.target);
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
@@ -95,6 +99,7 @@ export class ShapeRenderer {
 
   private clearDrawResources(): void {
     this.group.clear();
+    for (const text of this.texts) { text.geometry.dispose(); text.maskMaterial.dispose(); text.quad.dispose(); text.material.dispose(); text.scene.clear(); }
     for (const run of this.runs) {
       run.geometry.dispose();
       run.material.dispose();
@@ -115,6 +120,7 @@ export class ShapeRenderer {
     }
     this.runs = [];
     this.paths = [];
+    this.texts = [];
     this.passes = [];
   }
 
@@ -136,6 +142,12 @@ export class ShapeRenderer {
           path.mesh.renderOrder = order;
           this.paths.push(path);
           parent.add(path.mesh);
+        } else if (operation.kind === "text") {
+          if (!this.textFont) throw new Error("D3 text requires a supplied font: FontSource");
+          const text = createTextResource(operation.mark, this.textFont, this.width, this.height, nextTarget());
+          text.mesh.renderOrder = order;
+          this.texts.push(text);
+          parent.add(text.mesh);
         } else {
           const scene = new THREE.Scene();
           build(operation.pass, scene);
@@ -161,6 +173,31 @@ export class ShapeRenderer {
     build(this.batch.pass, this.group);
     this.revision = this.batch.passRevision;
   }
+}
+
+function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource; atlas: THREE.Texture }, width: number, height: number, target: THREE.RenderTarget) {
+  for (const character of mark.text) {
+    if (!font.data.chars.some((glyph) => glyph.id === character.codePointAt(0))) throw new Error(`D3 font lacks glyph ${JSON.stringify(character)}`);
+  }
+  // SVG font-size measures the em square. Text's size measures line height.
+  const size = mark.fontSize * font.data.common.lineHeight / font.data.info.size;
+  const geometry = createTextGeometry(mark.text, font.data, size, mark.anchor === "start" ? "left" : mark.anchor === "end" ? "right" : "center", "baseline");
+  // Union glyph coverage before applying paint/opacity once to the text element.
+  const maskMaterial = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendEquationAlpha: THREE.MaxEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
+  maskMaterial.fragmentNode = vec4(textCoverage(atlas, font.negate ?? true).fill);
+  const glyphs = new THREE.Mesh(geometry, maskMaterial);
+  const { a, b, c, d, e, f } = mark.transform;
+  // Layout is y-up; SVG local coordinates and its transform are y-down.
+  glyphs.matrix.set(a, -c, 0, a * mark.x + c * mark.y + e - width / 2,
+    -b, d, 0, height / 2 - (b * mark.x + d * mark.y + f), 0, 0, 1, 0, 0, 0, 0, 1);
+  glyphs.matrixAutoUpdate = false; glyphs.frustumCulled = false;
+  const scene = new THREE.Scene(); scene.add(glyphs);
+  const fill = vec4(...mark.fill), alpha = texture(target.texture, screenUV).r.mul(fill.a).mul(mark.opacity);
+  const material = premultipliedMaterial(); material.fragmentNode = vec4(fill.rgb.mul(alpha), alpha);
+  const quad = new THREE.PlaneGeometry(width, height), mesh = new THREE.Mesh(quad, material); mesh.frustumCulled = false;
+  return { mesh, geometry, material, maskMaterial, quad, scene, target };
 }
 
 function createRun(batch: ShapeBatch, start: number, count: number, width: number, height: number) {

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { GpuDocument } from "./gpu-document";
 import { readTextMark } from "./text-mark";
 import { IDENTITY_TRANSFORM } from "./transform";
+import { ShapeBatch } from "./shape-batch";
 
 describe("retained SVG text", () => {
   it.each([
@@ -43,6 +44,18 @@ describe("retained SVG text", () => {
     const child = root.ownerDocument.createElement("tspan"); text.appendChild(child);
     select(text as unknown as SVGTextElement).text(null);
     expect(text.textContent).toBe(""); expect(text.children).toEqual([]); expect(child.parentNode).toBeNull();
+  });
+
+  it("retains text operations between frames and recompiles after content or inherited size changes", () => {
+    const root = new GpuDocument().documentElement;
+    root.setAttribute("font-size", 20);
+    const text = select(root as unknown as SVGSVGElement).append("text").text("10").node()! as unknown as typeof root;
+    const batch = new ShapeBatch(root); batch.sync();
+    const initial = batch.pass.operations[0]; const revision = batch.passRevision;
+    batch.sync(); expect(batch.pass.operations[0]).toBe(initial); expect(batch.passRevision).toBe(revision);
+    text.textContent = "20"; batch.sync(); expect(batch.passRevision).toBeGreaterThan(revision);
+    root.setAttribute("font-size", 40); batch.sync();
+    expect(batch.pass.operations[0]).toMatchObject({ kind: "text", mark: { text: "20", fontSize: 40 } });
   });
 
   it.each([["dy", "1em 2em"], ["x", "Infinity"], ["text-anchor", "invalid"], ["stroke", "red"], ["font-size", "-2"]])("rejects unsupported %s", (name, value) => {

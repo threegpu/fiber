@@ -253,6 +253,7 @@ class GpuStyleDeclaration {
   constructor(private readonly changed: () => void) {}
 
   setProperty(name: string, value: string, _priority = ""): void {
+    value = String(value);
     if (this.properties.get(name) === value) return;
     this.properties.set(name, value);
     this.changed();
@@ -285,11 +286,11 @@ class GpuComputedStyle {
     let current: GpuElement | null = this.element;
     while (current) {
       const inline = current.style.getPropertyValue(name);
-      if (inline) return inline;
       const attribute = current.getAttribute(name);
-      if (attribute !== null) return attribute;
+      const value = inline || attribute;
+      if (value !== null && value !== "" && !(name === "color" && value === "currentColor")) return value;
       current = name === "opacity" ? null : current.parentNode;
     }
-    return "";
+    return name === "color" ? "black" : "";
   }
 }

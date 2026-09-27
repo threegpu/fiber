@@ -148,7 +148,7 @@ describe("D3 draw lifecycle", () => {
     expect(mesh.instanceMatrix.array[12]).toBe(-30);
   });
 
-  it.each(["polygon", "image", "text"])("rejects unsupported %s output and cleans up draw work", (tag) => {
+  it.each(["polygon", "image", "tspan"])("rejects unsupported %s output and cleans up draw work", (tag) => {
     const cleanup = vi.fn();
     const draw = (svg: GpuElement) => {
       select(svg as unknown as Element).append("g").append(tag);
@@ -169,6 +169,16 @@ describe("D3 draw lifecycle", () => {
 
     expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
       .toThrow("fill invalid-color is not a CSS color");
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("cleans up and rejects text when no font was supplied", () => {
+    const cleanup = vi.fn();
+    const draw = (svg: GpuElement) => {
+      select(svg as unknown as Element).append("text").text("10"); return cleanup;
+    };
+    expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
+      .toThrow("D3 text requires a supplied font: FontSource");
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 });

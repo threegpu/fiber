@@ -37,10 +37,11 @@ export function Chart() {
 | `path` | SVG `d` commands: `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, including relative commands |
 | `line` | `x1`, `y1`, `x2`, `y2` |
 | `polyline` | `points` as coordinate pairs |
+| `text` | Single-line text content, `x`, `y`, `dx`, `dy`; requires a supplied MSDF font |
 | `g` | Contains groups and marks; supports inherited paint, transforms, and local opacity |
 | Root `svg` | Supplied to `draw`; supports inherited paint, transforms, and local opacity |
 
-Geometry uses numeric user coordinates. Units such as `px` and `%` are unsupported.
+Shape geometry uses numeric user coordinates. Units such as `px` and `%` are unsupported for shapes.
 Rectangles copy a missing corner radius from the other radius and limit each radius
 to half its dimension. Marks cannot contain child elements. Nested `svg` is unsupported.
 Marks paint in document order, including mixed mark types and nested groups.
@@ -73,12 +74,42 @@ Use `.attr(...)` or `.style(...)` for `fill`, `stroke`, `stroke-width`,
 an attribute. The first five properties inherit from ancestors. Defaults are black
 fill, no stroke, stroke width 1, and opacity 1. Colors use `d3-color` syntax,
 including named, hex, RGB, HSL, and transparent colors; `none` disables a paint.
+`currentColor` uses inherited `color`, with black at the root by default.
 Numeric paint properties require finite numbers without units. Opacity values clamp
 to 0–1; stroke width clamps to zero or greater.
 
 `opacity` is local, not inherited. Mark opacity applies after fill and stroke
 combine. Group and root opacity apply to their combined contents in an offscreen
 pass. Overlapping children therefore share one group opacity.
+
+## Text
+
+Supply `<D3 font={fontSource}>` using fiber's `FontSource`: bitmap font JSON
+metrics, an MSDF atlas asset, and optional `negate` polarity. Applications own
+their fonts; D3 does not bundle or fetch a default font. Text without a font
+throws. The supplied atlas selects the face; `font-family` does not select or
+load browser/system fonts. Missing atlas glyphs throw.
+
+Text shares fiber `Text`'s glyph layout and MSDF coverage. SVG `font-size`
+measures the em square, while fiber `Text`'s `fontSize` measures line height.
+Text inherits `font-size` (initial 16), `fill`, `fill-opacity`, `color`, and
+`text-anchor`. Inline styles take precedence. Font size accepts a number, `px`,
+`em`, or `%`; relative sizes resolve against the declaring element's parent.
+`text-anchor` accepts `start`, `middle`, or `end`. `x`, `y`, `dx`, and `dy`
+accept one finite number, `px`, or `em`; em offsets use the resolved text size.
+The y coordinate is the baseline. Stock `d3-axis` anchors and em baseline
+offsets therefore work without rewriting the axis.
+
+The supported subset is single-line left-to-right glyph layout with atlas
+advances and kerning. Spaces collapse as in default SVG text. `tspan`, text
+strokes, per-glyph position lists, multiline layout, right-to-left scripts,
+combining marks and shaping are unsupported. This is not a general typography
+engine. Text stays in document paint order and updates from retained mutations.
+
+Browser hinted glyphs and MSDF edges rasterize differently. The text gate
+compares ink boxes at a frozen 50% threshold, allowing at most 2 CSS pixels on
+each edge at DPR 1 and 2. Its atlas, metrics, and embedded browser font all come
+from the same licensed source file. Shape twin thresholds remain unchanged.
 
 ## Canvas composition
 
@@ -159,13 +190,12 @@ using a demand loop. Mutate with selection/element methods, not direct writes to
 
 ## Unsupported inputs
 
-Rendering throws for any element outside the table, including `polygon`, `text`,
+Rendering throws for any element outside the table, including `polygon`, `tspan`,
 `image`, `use`, `defs`, and nested `svg`. The error
 names the element and lists supported replacements. This check also runs when
 unsupported elements enter an existing document.
 
-For example, stock `d3-axis` can populate `GpuDocument`, but its text cannot yet
-render with `<D3>`. `GpuPathContext` remains a separate custom-geometry helper;
+Stock `d3-axis` renders with a supplied text font. `GpuPathContext` remains a separate custom-geometry helper;
 path marks consume SVG `d` strings produced by unmodified D3 generators.
 
 Rendering also rejects non-default `filter`, `mask`, `clip-path`, `mix-blend-mode`,
@@ -174,11 +204,15 @@ channels that cannot fit finite float32 values. Selectors and transform lists ha
 the explicit rejection rules above.
 
 Other attributes and inline properties can be stored in `GpuDocument`; storage
-is not rendering support. Stylesheets, gradients, patterns, dashed strokes, text,
+is not rendering support. Stylesheets, gradients, patterns, dashed strokes,
 HTML, DOM events, and general browser APIs are unsupported. Use only the documented
 paint and geometry properties when rendering.
 
 ## Local checks
+
+Run `pnpm --filter @react-native-three/d3 check:text` for the text box baseline
+and anchor, dx, dy, and inherited-size source mutations. Test font notices and
+reproduction instructions are in [test/fonts/README.md](test/fonts/README.md).
 
 Run unit tests and the lightweight core typecheck with:
 
