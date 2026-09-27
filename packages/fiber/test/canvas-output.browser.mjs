@@ -5,11 +5,25 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const repo = resolve(root, "../../..");
+const partialOnly = process.argv.includes("--partial-only");
+const ownerRevision = process.argv
+  .find((arg) => arg.startsWith("--owner-revision="))
+  ?.slice(17);
+if (ownerRevision && !/^[a-f0-9]{7,40}$/.test(ownerRevision))
+  throw new Error("Use a commit hash for --owner-revision");
+const priorOwner = ownerRevision
+  ? execFileSync(
+      "git",
+      ["show", `${ownerRevision}:packages/fiber/src/canvas-output.ts`],
+      { cwd: repo, encoding: "utf8" },
+    )
+  : undefined;
 const executablePath = [
   process.env.CHROME_PATH,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -25,6 +39,18 @@ mkdirSync(artifacts, { recursive: true });
 const server = await createServer({
   configFile: false,
   root,
+  plugins: priorOwner
+    ? [
+        {
+          name: "canvas-output-regression-reference",
+          enforce: "pre",
+          load(id) {
+            if (id === resolve(repo, "packages/fiber/src/canvas-output.ts"))
+              return priorOwner;
+          },
+        },
+      ]
+    : [],
   server: { host: "127.0.0.1", port: 0 },
   resolve: {
     alias: {
@@ -53,7 +79,10 @@ try {
     ["transparent", { transparent: true }],
     ["effects", { effect: true }],
     ["effects-transparent", { effect: true, transparent: true }],
-    ["transparent-only-linear", { opaque: false, flat: true, linear: true, transparent: true }],
+    [
+      "transparent-only-linear",
+      { opaque: false, flat: true, linear: true, transparent: true },
+    ],
     ["resize-dpr", { width: 137, height: 93, dpr: 2 }],
     ["fractional-dpr", { width: 161, height: 121, dpr: 1.5 }],
     ["partial", { partial: true }],
@@ -62,7 +91,8 @@ try {
   const pixelFailures = [];
   const compareRaw = (reference, composed) => {
     assert.equal(reference.length, composed.length);
-    let rawMismatches = 0, rawAlphaMismatches = 0;
+    let rawMismatches = 0,
+      rawAlphaMismatches = 0;
     for (let index = 0; index < reference.length; index++) {
       if (reference[index] !== composed[index]) {
         rawMismatches++;
@@ -77,7 +107,7 @@ try {
       `${server.resolvedUrls.local[0]}canvas-output.html?format=${surface}`,
     );
     await page.waitForFunction(() => window.canvasReady, { timeout: 30000 });
-    for (const [caseName, options] of cases) {
+    for (const [caseName, options] of partialOnly ? [] : cases) {
       const name = `${surface}-${caseName}`;
       const reference = await page.evaluate(
         (options) => window.canvasProof.render({ ...options, composed: false }),
@@ -125,27 +155,37 @@ try {
       results.push(result);
       if (differingChannels || result.rawMismatches) pixelFailures.push(name);
     }
-    const clearCases = [{}, { alpha: 0.35 }, { linear: true }];
-    // Run separately until the partial-frame output repair lands.
-    if (process.argv.includes("--partial-frames")) {
-      clearCases.push({ partial: true }, { linear: true, partial: true });
-    }
+    const clearCases = partialOnly
+      ? []
+      : [{}, { alpha: 0.35 }, { linear: true }];
+    // Partial frames use a persistent Three target below. A newly acquired
+    // swapchain surface has no prior-frame contents to preserve.
     for (const options of clearCases) {
       const reference = await page.evaluate(
-        (options) => window.canvasProof.clears({ ...options, composed: false }), options,
+        (options) => window.canvasProof.clears({ ...options, composed: false }),
+        options,
       );
       const composed = await page.evaluate(
-        (options) => window.canvasProof.clears({ ...options, composed: true }), options,
+        (options) => window.canvasProof.clears({ ...options, composed: true }),
+        options,
       );
       for (let index = 0; index < reference.length; index++) {
         const name = `${surface}-clear-${JSON.stringify(options)}-${index}`;
-        const first = Buffer.from(reference[index].image.split(",")[1], "base64");
-        const second = Buffer.from(composed[index].image.split(",")[1], "base64");
+        const first = Buffer.from(
+          reference[index].image.split(",")[1],
+          "base64",
+        );
+        const second = Buffer.from(
+          composed[index].image.split(",")[1],
+          "base64",
+        );
         writeFileSync(resolve(artifacts, `${name}-reference.png`), first);
         writeFileSync(resolve(artifacts, `${name}-composed.png`), second);
         const a = await sharp(first).ensureAlpha().raw().toBuffer();
         const b = await sharp(second).ensureAlpha().raw().toBuffer();
-        let differingChannels = 0, alphaMismatches = 0, maxDelta = 0;
+        let differingChannels = 0,
+          alphaMismatches = 0,
+          maxDelta = 0;
         for (let channel = 0; channel < a.length; channel++) {
           const delta = Math.abs(a[channel] - b[channel]);
           if (delta) {
@@ -154,25 +194,89 @@ try {
           }
           maxDelta = Math.max(maxDelta, delta);
         }
-        const result = { name, flags: reference[index].flags, stage: reference[index].stage, differingChannels, alphaMismatches, maxDelta, ...compareRaw(reference[index].raw, composed[index].raw) };
+        const result = {
+          name,
+          flags: reference[index].flags,
+          stage: reference[index].stage,
+          differingChannels,
+          alphaMismatches,
+          maxDelta,
+          ...compareRaw(reference[index].raw, composed[index].raw),
+        };
         console.log(JSON.stringify(result));
         results.push(result);
         if (differingChannels || result.rawMismatches) pixelFailures.push(name);
       }
     }
-    for (const options of [{}, { linear: true }]) {
+    for (const options of partialOnly ? [] : [{}, { linear: true }]) {
       const reference = await page.evaluate(
-        (options) => window.canvasProof.offscreenClears({ ...options, composed: false }), options,
+        (options) =>
+          window.canvasProof.offscreenClears({ ...options, composed: false }),
+        options,
       );
       const composed = await page.evaluate(
-        (options) => window.canvasProof.offscreenClears({ ...options, composed: true }), options,
+        (options) =>
+          window.canvasProof.offscreenClears({ ...options, composed: true }),
+        options,
       );
       for (let index = 0; index < reference.length; index++) {
         const name = `${surface}-offscreen-clear-${JSON.stringify(options)}-${index}`;
-        const result = { name, kind: reference[index].kind, flags: reference[index].flags, ...compareRaw(reference[index].raw, composed[index].raw) };
+        const result = {
+          name,
+          kind: reference[index].kind,
+          flags: reference[index].flags,
+          ...compareRaw(reference[index].raw, composed[index].raw),
+        };
         results.push(result);
         if (result.rawMismatches) pixelFailures.push(name);
       }
+    }
+    for (const autoClear of [false, true])
+      for (const linear of [false, true]) {
+        for (const transparent of [false, true])
+          for (const overlay of [false, true]) {
+            const options = { autoClear, linear, transparent, overlay };
+            const reference = await page.evaluate(
+              (options) =>
+                window.canvasProof.partialFrames({
+                  ...options,
+                  composed: false,
+                }),
+              options,
+            );
+            const composed = await page.evaluate(
+              (options) =>
+                window.canvasProof.partialFrames({
+                  ...options,
+                  composed: true,
+                }),
+              options,
+            );
+            assert.equal(reference.length, composed.length);
+            for (let index = 0; index < reference.length; index++) {
+              const name = `${surface}-persistent-${JSON.stringify(options)}-${reference[index].name}`;
+              const result = {
+                name,
+                ...compareRaw(reference[index].raw, composed[index].raw),
+              };
+              results.push(result);
+              if (result.rawMismatches) pixelFailures.push(name);
+            }
+            console.log(
+              JSON.stringify({
+                surface,
+                partialFrames: options,
+                frames: reference.length,
+                rawMismatches: results
+                  .slice(-reference.length)
+                  .reduce((sum, row) => sum + row.rawMismatches, 0),
+              }),
+            );
+          }
+      }
+    if (partialOnly) {
+      await page.evaluate(() => window.canvasProof.dispose());
+      continue;
     }
     // Restore a sized owner for the existing lifecycle proofs.
     await page.evaluate(() => window.canvasProof.render({ composed: true }));
@@ -272,17 +376,31 @@ try {
     lifecycle.push({ surface, resize, disposal });
     assert.deepEqual(disposal, {
       imageDisposals: 1,
-      materialDisposals: 1,
-      releasedTextures: 4,
+      materialDisposals: 2,
+      releasedTextures: 5,
       restored: true,
     });
   }
   assert.deepEqual(errors, []);
   writeFileSync(
     resolve(artifacts, "result.json"),
-    JSON.stringify({ cases: results, lifecycle, errors, pixelFailures }, null, 2),
+    JSON.stringify(
+      {
+        ownerRevision: ownerRevision ?? "working-tree",
+        cases: results,
+        lifecycle,
+        errors,
+        pixelFailures,
+      },
+      null,
+      2,
+    ),
   );
-  assert.deepEqual(pixelFailures, [], "Original and Canvas pixels/alpha changed");
+  assert.deepEqual(
+    pixelFailures,
+    [],
+    "Original and Canvas pixels/alpha changed",
+  );
   console.log(`Canvas output proof passed. Artifacts: ${artifacts}`);
 } finally {
   await browser?.close();

@@ -101,7 +101,9 @@ const tick = () =>
 async function readSurface() {
   // Read the physical WebGPU surface before the browser presents it. PNGs
   // alone cannot prove exact half-float values or transparent RGB/alpha.
-  const surface = (renderer.getContext() as GPUCanvasContext).getCurrentTexture();
+  const surface = (
+    renderer.getContext() as GPUCanvasContext
+  ).getCurrentTexture();
   const device = (renderer.backend as unknown as { device: GPUDevice }).device;
   const half = surface.format === "rgba16float";
   const rowBytes = surface.width * (half ? 8 : 4);
@@ -121,7 +123,10 @@ async function readSurface() {
   const bytes = new Uint8Array(buffer.getMappedRange());
   const packed = new Uint8Array(rowBytes * surface.height);
   for (let row = 0; row < surface.height; row++) {
-    packed.set(bytes.subarray(row * bytesPerRow, row * bytesPerRow + rowBytes), row * rowBytes);
+    packed.set(
+      bytes.subarray(row * bytesPerRow, row * bytesPerRow + rowBytes),
+      row * rowBytes,
+    );
   }
   buffer.unmap();
   buffer.destroy();
@@ -212,7 +217,12 @@ async function readSurface() {
       events: [...events],
     };
   },
-  async clears(options: { composed: boolean; linear?: boolean; alpha?: number; partial?: boolean }) {
+  async clears(options: {
+    composed: boolean;
+    linear?: boolean;
+    alpha?: number;
+    partial?: boolean;
+  }) {
     await this.render({ ...options, flat: true, transparent: true });
     graph?.dispose();
     graph = undefined;
@@ -238,18 +248,35 @@ async function readSurface() {
       renderer.clear(color, depth, stencil);
       if (state() !== before) throw new Error("clear changed renderer state");
       const clearedRaw = await readSurface();
-      frames.push({ flags: [color, depth, stencil], raw: clearedRaw, image: canvas.toDataURL(), stage: "clear" });
+      frames.push({
+        flags: [color, depth, stencil],
+        raw: clearedRaw,
+        image: canvas.toDataURL(),
+        stage: "clear",
+      });
       renderer.render(scene, camera);
-      if (state() !== before) throw new Error("empty redraw changed renderer state");
+      if (state() !== before)
+        throw new Error("empty redraw changed renderer state");
       const raw = await readSurface();
       await tick();
-      frames.push({ flags: [color, depth, stencil], raw, image: canvas.toDataURL(), stage: "redraw" });
+      frames.push({
+        flags: [color, depth, stencil],
+        raw,
+        image: canvas.toDataURL(),
+        stage: "redraw",
+      });
       // A second empty frame must not resurrect pixels removed by clear.
       renderer.render(scene, camera);
-      if (state() !== before) throw new Error("successive redraw changed state");
+      if (state() !== before)
+        throw new Error("successive redraw changed state");
       const nextRaw = await readSurface();
       await tick();
-      frames.push({ flags: [color, depth, stencil], raw: nextRaw, image: canvas.toDataURL(), stage: "next-frame" });
+      frames.push({
+        flags: [color, depth, stencil],
+        raw: nextRaw,
+        image: canvas.toDataURL(),
+        stage: "next-frame",
+      });
       // Draw behind the old opaque mark. This distinguishes depth retention
       // during color-only clear from the release caused by depth-only clear.
       const previousZ = translucent.position.z;
@@ -259,7 +286,12 @@ async function readSurface() {
       if (state() !== before) throw new Error("depth probe changed state");
       const depthRaw = await readSurface();
       await tick();
-      frames.push({ flags: [color, depth, stencil], raw: depthRaw, image: canvas.toDataURL(), stage: "depth-probe" });
+      frames.push({
+        flags: [color, depth, stencil],
+        raw: depthRaw,
+        image: canvas.toDataURL(),
+        stage: "depth-probe",
+      });
       translucent.position.z = previousZ;
     }
     mesh.visible = true;
@@ -267,29 +299,233 @@ async function readSurface() {
     renderer.autoClear = true;
     return frames;
   },
+  async partialFrames(options: {
+    composed: boolean;
+    autoClear: boolean;
+    linear: boolean;
+    transparent: boolean;
+    overlay: boolean;
+  }) {
+    owner?.dispose();
+    graph?.dispose();
+    graph = undefined;
+    renderer.setPixelRatio(1);
+    renderer.setSize(80, 60);
+    renderer.setViewport(0, 0, 80, 60);
+    renderer.setScissor(0, 0, 80, 60);
+    renderer.setScissorTest(false);
+    renderer.opaque = true;
+    renderer.transparent = true;
+    renderer.autoClear = options.autoClear;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = options.linear
+      ? THREE.LinearSRGBColorSpace
+      : THREE.SRGBColorSpace;
+    renderer.setClearColor(0, 0);
+    const surface = (
+      renderer.getContext() as GPUCanvasContext
+    ).getCurrentTexture();
+    // Astra's partial-frame reference: public Three output to a persistent
+    // target. A fresh swapchain does not promise previous-frame contents.
+    const reference = options.composed
+      ? undefined
+      : new THREE.RenderTarget(80, 60, {
+          type:
+            surface.format === "rgba16float"
+              ? THREE.HalfFloatType
+              : THREE.UnsignedByteType,
+          colorSpace: THREE.NoColorSpace,
+          minFilter: THREE.NearestFilter,
+          magFilter: THREE.NearestFilter,
+          samples: renderer.samples,
+          depthBuffer: renderer.depth,
+          stencilBuffer: renderer.stencil,
+        });
+    owner = options.composed
+      ? ownCanvasOutput(renderer, () => presents++)
+      : undefined;
+    const unregister =
+      options.overlay && owner
+        ? owner.register({
+            order: 0,
+            create: () => ({
+              compose: ({ node }) => vec4(node.b, node.r, node.g, node.a),
+            }),
+          })
+        : undefined;
+    const material = new THREE.NodeMaterial();
+    material.depthTest = false;
+    material.depthWrite = false;
+    const quad = new THREE.QuadMesh(material);
+    const frames = [];
+    const stages = [
+      { name: "initial", viewport: [0, 0, 80, 60], scissor: null },
+      { name: "left-region", viewport: [0, 0, 40, 60], scissor: null },
+      { name: "right-region", viewport: [40, 0, 40, 60], scissor: null },
+      { name: "viewport-only", viewport: [6, 8, 20, 18], scissor: null },
+      {
+        name: "scissor-only",
+        viewport: [0, 0, 80, 60],
+        scissor: [12, 27, 34, 19],
+      },
+      {
+        name: "combined",
+        viewport: [20, 10, 35, 30],
+        scissor: [32, 4, 28, 25],
+      },
+      {
+        name: "changed-output",
+        viewport: [43, 32, 22, 18],
+        scissor: [49, 30, 24, 24],
+        change: true,
+      },
+      {
+        name: "depth-clear",
+        viewport: [11, 15, 28, 22],
+        scissor: [16, 8, 30, 30],
+        clear: [false, true, false],
+      },
+      {
+        name: "color-clear",
+        viewport: [9, 13, 31, 24],
+        scissor: [19, 21, 25, 22],
+        clear: [true, false, false],
+      },
+      { name: "redraw-after-clear", viewport: [48, 11, 18, 16], scissor: null },
+      {
+        name: "restore-output",
+        viewport: [9, 39, 17, 12],
+        scissor: null,
+        change: true,
+      },
+    ];
+    for (const [index, stage] of stages.entries()) {
+      renderer.setViewport(
+        ...(stage.viewport as [number, number, number, number]),
+      );
+      renderer.setScissor(
+        ...((stage.scissor ?? [0, 0, 80, 60]) as [
+          number,
+          number,
+          number,
+          number,
+        ]),
+      );
+      renderer.setScissorTest(stage.scissor !== null);
+      if (stage.change) {
+        renderer.outputColorSpace =
+          renderer.outputColorSpace === THREE.SRGBColorSpace
+            ? THREE.LinearSRGBColorSpace
+            : THREE.SRGBColorSpace;
+        renderer.toneMapping =
+          renderer.outputColorSpace === THREE.SRGBColorSpace
+            ? THREE.AgXToneMapping
+            : THREE.NoToneMapping;
+      }
+      if (reference) {
+        reference.viewport.copy(renderer.getViewport(new THREE.Vector4()));
+        reference.scissor.copy(renderer.getScissor(new THREE.Vector4()));
+        reference.scissorTest = renderer.getScissorTest();
+        renderer.setOutputRenderTarget(reference);
+      }
+      const before = state();
+      material.fragmentNode = vec4(
+        (index + 1) / 16,
+        (12 - index) / 16,
+        ((index % 3) + 1) / 4,
+        options.transparent ? 0.375 : 1,
+      );
+      material.needsUpdate = true;
+      if (stage.clear) {
+        renderer.setClearColor("#386a9c", options.transparent ? 0.25 : 1);
+        // clear() writes directly when there is no output conversion.
+        if (reference && !renderer.needsFrameBufferTarget)
+          renderer.setRenderTarget(reference);
+        renderer.clear(...(stage.clear as [boolean, boolean, boolean]));
+        renderer.setRenderTarget(null);
+      } else renderer.render(quad, quad.camera);
+      // Three may leave an output target bound. This is public renderer state,
+      // not part of the scene pixel contract being compared here.
+      if (reference) renderer.setRenderTarget(null);
+      else if (!stage.clear && state() !== before)
+        throw new Error(`partial state changed: ${stage.name}`);
+      let base: number[];
+      if (reference) {
+        const pixels = await renderer.readRenderTargetPixelsAsync(
+          reference,
+          0,
+          0,
+          80,
+          60,
+        );
+        const bytes = reference.texture.type === THREE.HalfFloatType ? 2 : 1;
+        const stride = (Math.ceil((80 * 4 * bytes) / 256) * 256) / bytes;
+        base = [];
+        for (let row = 0; row < 60; row++)
+          base.push(...pixels.subarray(row * stride, row * stride + 80 * 4));
+      } else base = await readSurface();
+      let raw = base;
+      if (!reference && surface.format === "bgra8unorm") {
+        raw = base.map((_, i) => base[i - (i % 4) + [2, 1, 0, 3][i % 4]]);
+      }
+      // The declared overlay permutes completed display channels. Color
+      // clears remove overlays, matching Canvas's explicit-clear contract.
+      if (reference && options.overlay && !stage.clear?.[0]) {
+        raw = base.map((_, i) => base[i - (i % 4) + [2, 0, 1, 3][i % 4]]);
+      }
+      frames.push({ name: stage.name, raw });
+      // Advance the actual browser presentation boundary before the update.
+      await tick();
+      renderer.setOutputRenderTarget(null);
+    }
+    unregister?.();
+    reference?.dispose();
+    material.dispose();
+    renderer.setRenderTarget(null);
+    renderer.setOutputRenderTarget(null);
+    return frames;
+  },
   async offscreenClears(options: { composed: boolean; linear?: boolean }) {
     owner?.dispose();
     graph?.dispose();
     graph = undefined;
-    owner = options.composed ? ownCanvasOutput(renderer, () => presents++) : undefined;
+    owner = options.composed
+      ? ownCanvasOutput(renderer, () => presents++)
+      : undefined;
     renderer.toneMapping = THREE.NoToneMapping;
-    renderer.outputColorSpace = options.linear ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
+    renderer.outputColorSpace = options.linear
+      ? THREE.LinearSRGBColorSpace
+      : THREE.SRGBColorSpace;
     renderer.opaque = true;
     renderer.transparent = true;
     renderer.autoClear = false;
     const start = presents;
     const result = [];
     for (const kind of ["render", "output"]) {
-      const target = new THREE.RenderTarget(32, 32, { type: THREE.HalfFloatType });
+      const target = new THREE.RenderTarget(32, 32, {
+        type: THREE.HalfFloatType,
+      });
       if (kind === "render") renderer.setRenderTarget(target);
       else renderer.setOutputRenderTarget(target);
       renderer.render(scene, camera);
-      for (const flags of [[false, true, false], [true, false, false], [false, false, true], [true, true, true]]) {
+      for (const flags of [
+        [false, true, false],
+        [true, false, false],
+        [false, false, true],
+        [true, true, true],
+      ]) {
         renderer.setClearColor("#386a9c", 0.35);
         const before = state();
-        renderer.clear(...flags as [boolean, boolean, boolean]);
-        if (state() !== before) throw new Error("offscreen clear changed state");
-        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, 32, 32);
+        renderer.clear(...(flags as [boolean, boolean, boolean]));
+        if (state() !== before)
+          throw new Error("offscreen clear changed state");
+        const pixels = await renderer.readRenderTargetPixelsAsync(
+          target,
+          0,
+          0,
+          32,
+          32,
+        );
         result.push({ kind, flags, raw: Array.from(pixels) });
       }
       renderer.setRenderTarget(null);

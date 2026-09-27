@@ -31,7 +31,9 @@ export function ownCanvasOutput(
   const existing = outputs.get(renderer);
   if (existing) return existing;
 
-  const image = new THREE.RenderTarget(1, 1, {
+  // Three retains scene samples (and its linear conversion buffer) here.
+  // Presentation must never render into this storage.
+  const captureImage = new THREE.RenderTarget(1, 1, {
     type: THREE.HalfFloatType,
     colorSpace: THREE.NoColorSpace,
     minFilter: THREE.NearestFilter,
@@ -40,7 +42,21 @@ export function ownCanvasOutput(
     stencilBuffer: renderer.stencil,
     samples: renderer.samples,
   });
+  captureImage.texture.name = "Canvas scene output capture";
+  const image = new THREE.RenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    colorSpace: THREE.NoColorSpace,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false,
+  });
   image.texture.name = "Canvas completed display image";
+  const snapshotMaterial = new THREE.NodeMaterial();
+  snapshotMaterial.name = "Canvas completed image copy";
+  snapshotMaterial.fragmentNode = texture(captureImage.texture, screenUV);
+  snapshotMaterial.depthTest = false;
+  snapshotMaterial.depthWrite = false;
+  const snapshot = new THREE.QuadMesh(snapshotMaterial);
   const material = new THREE.NodeMaterial();
   material.name = "Canvas final display";
   const imageNode = texture(image.texture, screenUV);
@@ -112,17 +128,19 @@ export function ownCanvasOutput(
       }
       image.texture.type =
         format === "rgba16float" ? THREE.HalfFloatType : THREE.UnsignedByteType;
+      captureImage.texture.type = image.texture.type;
       matchedSurface = true;
     }
     renderer.getDrawingBufferSize(size);
     image.setSize(size.x, size.y);
+    captureImage.setSize(size.x, size.y);
     renderer.getViewport(viewport);
     renderer.getScissor(scissor);
     const scissorTest = renderer.getScissorTest();
     const pixelRatio = renderer.getPixelRatio();
-    image.viewport.copy(viewport).multiplyScalar(pixelRatio).floor();
-    image.scissor.copy(scissor).multiplyScalar(pixelRatio).floor();
-    image.scissorTest = scissorTest;
+    captureImage.viewport.copy(viewport).multiplyScalar(pixelRatio).floor();
+    captureImage.scissor.copy(scissor).multiplyScalar(pixelRatio).floor();
+    captureImage.scissorTest = scissorTest;
     const cubeFace = renderer.getActiveCubeFace();
     const mipLevel = renderer.getActiveMipmapLevel();
     const toneMapping = renderer.toneMapping;
@@ -133,27 +151,37 @@ export function ownCanvasOutput(
     const needsFrameBuffer = renderer.needsFrameBufferTarget;
     rendering = true;
     try {
-      renderer.setOutputRenderTarget(image);
+      renderer.setOutputRenderTarget(captureImage);
       // Without an output conversion, Three.clear() uses its render target
       // directly. With one, leave that target null so Three clears the same
       // retained conversion buffer that the preceding scene render used.
-      if (!compose && !needsFrameBuffer) renderer.setRenderTarget(image);
+      if (!compose && !needsFrameBuffer) renderer.setRenderTarget(captureImage);
       const result = draw();
-      const node = compose
-        ? overlays.compose(
-            Object.freeze({
-              node: imageNode,
-              width: size.x,
-              height: size.y,
-              dpr: pixelRatio,
-              colorSpace: THREE.NoColorSpace,
-              alpha: "premultiplied" as const,
-            }),
-            image.texture.type,
-          )
-        : clearColor
-          ? imageNode
-          : material.fragmentNode;
+      // Snapshot the retained output into single-sample display storage.
+      // A full-size identity copy keeps untouched pixels exact and never
+      // performs output conversion a second time.
+      renderer.setOutputRenderTarget(null);
+      renderer.setRenderTarget(image);
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+      renderer.autoClear = false;
+      renderer.opaque = true;
+      renderer.xr.enabled = false;
+      originalRender.call(renderer, snapshot, snapshot.camera);
+      const node =
+        compose || !clearColor
+          ? overlays.compose(
+              Object.freeze({
+                node: imageNode,
+                width: size.x,
+                height: size.y,
+                dpr: pixelRatio,
+                colorSpace: THREE.NoColorSpace,
+                alpha: "premultiplied" as const,
+              }),
+              image.texture.type,
+            )
+          : imageNode;
       if (material.fragmentNode !== node) {
         material.fragmentNode = node;
         material.needsUpdate = true;
@@ -168,12 +196,10 @@ export function ownCanvasOutput(
       // material lists the caller chose to render.
       renderer.opaque = true;
       renderer.xr.enabled = false;
-      // A direct framebuffer clear ignores viewport and scissor. An output
-      // conversion uses them, just as the normal scene output pass does.
-      if (!compose && !needsFrameBuffer) {
-        renderer.setViewport(0, 0, size.x / pixelRatio, size.y / pixelRatio);
-        renderer.setScissorTest(false);
-      }
+      // The completed image owns partial-frame retention. Present all of it
+      // on each fresh swapchain surface; only the scene draw is partial.
+      renderer.setViewport(0, 0, size.x / pixelRatio, size.y / pixelRatio);
+      renderer.setScissorTest(false);
       originalRender.call(renderer, display, display.camera);
       present();
       return result;
@@ -185,10 +211,8 @@ export function ownCanvasOutput(
       renderer.autoClear = autoClear;
       renderer.opaque = opaque;
       renderer.xr.enabled = xrEnabled;
-      if (!compose && !needsFrameBuffer) {
-        renderer.setViewport(viewport);
-        renderer.setScissorTest(scissorTest);
-      }
+      renderer.setViewport(viewport);
+      renderer.setScissorTest(scissorTest);
       rendering = false;
     }
   }
@@ -219,7 +243,13 @@ export function ownCanvasOutput(
       renderer.dispose = originalDispose;
       outputs.delete(renderer);
       const errors: unknown[] = [];
-      for (const resource of [overlays, material, image]) {
+      for (const resource of [
+        overlays,
+        material,
+        snapshotMaterial,
+        image,
+        captureImage,
+      ]) {
         try {
           resource.dispose();
         } catch (error) {
