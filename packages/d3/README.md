@@ -41,6 +41,7 @@ Geometry uses numeric user coordinates. Units such as `px` and `%` are unsupport
 Rectangles copy a missing corner radius from the other radius and limit each radius
 to half its dimension. Marks cannot contain child elements. Nested `svg` is unsupported.
 Marks paint in document order, including mixed mark types and nested groups.
+Each mark paints its fill before its stroke.
 
 Use `.attr(...)` or `.style(...)` for `fill`, `stroke`, `stroke-width`,
 `fill-opacity`, `stroke-opacity`, and `opacity`. Inline style takes precedence over
@@ -53,6 +54,35 @@ to 0–1; stroke width clamps to zero or greater.
 `opacity` is local, not inherited. Mark opacity applies after fill and stroke
 combine. Group and root opacity apply to their combined contents in an offscreen
 pass. Overlapping children therefore share one group opacity.
+
+## Canvas composition
+
+Canvas completes the Three scene and its effects before drawing D3. D3 then
+paints over that image. Scene tone mapping and effects do not process D3 marks.
+Canvas owns overlay order, the final display image, and presentation. D3 has no
+access to the renderer or presentation. D3 overlays use order `0`; multiple D3
+components paint in registration order.
+
+D3 uses display-encoded sRGB colors and premultiplied alpha: each stored RGB
+channel is multiplied by alpha. Source-over means a new paint covers the
+existing image according to its alpha. D3 applies this rule to each mark's fill
+and stroke, then applies local element opacity once to their combined image.
+Groups and the root likewise apply opacity once to their combined contents.
+Nested passes keep the same top-left orientation.
+
+This contract requires the default sRGB Canvas output or the built-in `Effects`
+output. Custom display encodings and custom renderers that bypass Canvas output
+ownership are outside this contract. Transparent output follows the same
+premultiplied RGBA rule.
+
+The target is SVG painting and compositing rules, checked with an independent
+math model and browser SVG. It does not promise identical browser edge pixels.
+GPU shape coverage and browser antialiasing can differ. Fully covered control
+pixels must match exactly. Other covered interiors allow at most one byte per
+channel, backed by a test that shows rounding between draws. Edge differences
+are reported separately through an explicit mask. Transparent PNGs store RGB
+without alpha multiplication; converting back can amplify rounding. The check
+compares transparent images in premultiplied RGBA.
 
 ## Selectors and transforms
 
@@ -80,10 +110,9 @@ Mount `<D3>` inside a WebGPU `<Canvas>`. Its `width` and `height` define the dra
 window: `(0, 0)` is the top-left corner and y increases downward. Size the canvas
 with the same aspect ratio. These props do not measure or resize the canvas.
 
-`D3` installs its own orthographic camera as the canvas camera and restores the
-previous camera on unmount. A size change updates that camera and the root transform
-origin. Use one `D3` per canvas; camera controls and other camera owners compete
-with it. Other scene objects also see the installed camera.
+`D3` uses a private orthographic camera for its offscreen passes. The scene camera
+and camera controls keep their existing behavior. A size change updates the D3
+camera and root transform origin.
 
 `draw(svg)` runs after React commits the mount. It may return a cleanup function.
 React calls cleanup on unmount and before development Strict Mode replays setup.
@@ -123,6 +152,39 @@ Other attributes and inline properties can be stored in `GpuDocument`; storage
 is not rendering support. Stylesheets, gradients, patterns, dashed strokes, text,
 HTML, DOM events, and general browser APIs are unsupported. Use only the documented
 paint and geometry properties when rendering.
+
+## Local checks
+
+Run unit tests and the lightweight core typecheck with:
+
+```sh
+pnpm --filter @react-native-three/d3 test
+pnpm --filter @react-native-three/d3 check:core
+```
+
+Run the composition closing check separately:
+
+```sh
+pnpm --filter @react-native-three/d3 check:compositing
+pnpm --filter @react-native-three/d3 test:overlay
+```
+
+These browser checks need a locally installed Chrome with WebGPU. Set
+`CHROME_PATH` if Chrome is not in a standard macOS or Linux location. They launch
+headless Chrome and a loopback server, with no remote services or browser download.
+They are separate from ordinary unit tests and CI.
+
+`check:compositing` runs 60 scene/Effects cases, 12 exact controls, and three
+transparent RGBA cases. It also checks that five source changes fail: wrong color
+encoding, missing element opacity, missing group opacity, reversed paint order,
+and flipped orientation. A browser or setup failure cannot count as a caught
+source change. `test:overlay` checks retained updates, camera preservation,
+orientation through three nested groups, and resource cleanup.
+
+The composition check prints its artifact directory and writes measurements and
+images there. Set it with `--artifacts=/path/to/results`. For one proof run without
+the five source changes, use `test:compositing`; `--mutation=encoding|element|group|order|orientation`
+selects one source change and must exit with failure.
 
 ## License
 

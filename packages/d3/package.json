@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:overlay": "node test/overlay.browser.mjs",
     "test:compositing": "node test/compositing.browser.mjs",
+    "check:compositing": "node --test test/compositing-gate.test.mjs && node test/compositing-gate.mjs",
     "test:watch": "vitest",
     "check": "tsc --noEmit",
     "check:core": "tsc --noEmit -p tsconfig.core.json"

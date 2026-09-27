@@ -1,5 +1,6 @@
 // Bounded C3 proof. Uses primary opaque colors to isolate ordering, transforms,
-// nested alpha, and orientation. Exact SVG color/edge equivalence is C4's gate.
+// nested alpha, and orientation. The strict composition gate checks interiors
+// against SVG and independent math, and reports edge coverage separately.
 // Run: node packages/d3/test/overlay.browser.mjs
 import { createServer } from "vite";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
