@@ -237,7 +237,7 @@ class GpuComputedStyle {
       if (inline) return inline;
       const attribute = current.getAttribute(name);
       if (attribute !== null) return attribute;
-      current = current.parentNode;
+      current = name === "opacity" ? null : current.parentNode;
     }
     return "";
   }

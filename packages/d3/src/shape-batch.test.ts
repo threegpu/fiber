@@ -116,6 +116,107 @@ describe("ShapeBatch", () => {
     rect.setAttribute("width", 42);
     expect(batch.sync()).toMatchObject({ uploads: 1, ranges: [{ start: 0, count: 1 }] });
   });
+  it("compiles ordered runs and nested local opacity without inheriting it onto marks", () => {
+    const root = new GpuDocument().documentElement;
+    const append = (parent: typeof root, tag: string, opacity?: number) => {
+      const node = root.ownerDocument.createElementNS(root.namespaceURI, tag);
+      if (opacity !== undefined) node.setAttribute("opacity", opacity);
+      parent.appendChild(node);
+      return node;
+    };
+    append(root, "circle");
+    const outer = append(root, "g", 0.5);
+    append(outer, "rect", 0.4);
+    const flat = append(outer, "g", 1);
+    append(flat, "ellipse");
+    const inner = append(outer, "g", 0.25);
+    append(inner, "circle");
+    append(outer, "circle");
+    append(root, "rect");
+    const batch = new ShapeBatch(root);
+    expect(batch.sync().uploads).toBe(6);
+    expect(batch.pass).toEqual({ element: null, opacity: 1, operations: [
+      { kind: "run", start: 0, count: 1 },
+      { kind: "opacity", pass: { element: outer, opacity: 0.5, operations: [
+        { kind: "run", start: 1, count: 2 },
+        { kind: "opacity", pass: { element: inner, opacity: 0.25, operations: [{ kind: "run", start: 3, count: 1 }] } },
+        { kind: "run", start: 4, count: 1 },
+      ] } },
+      { kind: "run", start: 5, count: 1 },
+    ] });
+    expect(Array.from(batch.buffer.channels.opacity.slice(0, 6))).toEqual([1, Math.fround(0.4), 1, 1, 1, 1]);
+    expect(Array.from(batch.buffer.channels.fillA.slice(0, 6))).toEqual([1, 1, 1, 1, 1, 1]);
+    const revision = batch.passRevision;
+    expect(batch.sync().uploads).toBe(0);
+    outer.style.setProperty("opacity", "0.6");
+    expect(batch.sync().uploads).toBe(0);
+    expect(batch.passRevision).toBe(revision);
+    outer.setAttribute("opacity", 1);
+    outer.style.removeProperty("opacity");
+    expect(batch.sync().uploads).toBe(0);
+    expect(batch.passRevision).toBe(revision + 1);
+  });
+
+  it("keeps transparent CSS colors transparent with finite channels and no repeat uploads", () => {
+    const root = new GpuDocument().documentElement;
+    for (const fill of ["transparent", "rgba(255, 0, 0, 0)", "hsla(120, 50%, 50%, 0)"]) {
+      const node = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+      node.setAttribute("r", 12);
+      node.setAttribute("fill", fill);
+      node.setAttribute("stroke", "transparent");
+      root.appendChild(node);
+    }
+    const batch = new ShapeBatch(root);
+    expect(batch.sync().uploads).toBe(3);
+    for (const values of Object.values(batch.buffer.channels)) expect(Array.from(values).every(Number.isFinite)).toBe(true);
+    expect(Array.from(batch.buffer.channels.fillA.slice(0, 3))).toEqual([0, 0, 0]);
+    expect(Array.from(batch.buffer.channels.strokeA.slice(0, 3))).toEqual([0, 0, 0]);
+    expect(batch.sync().uploads).toBe(0);
+  });
+
+  it("keeps fill under the inner half of stroke and applies element opacity after paint", () => {
+    const root = new GpuDocument().documentElement;
+    const node = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+    root.appendChild(node);
+    node.setAttribute("r", 20);
+    node.setAttribute("fill", "red");
+    node.setAttribute("stroke", "rgba(0,0,255,0.5)");
+    node.setAttribute("stroke-width", 8);
+    node.setAttribute("opacity", 0.25);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(batch.buffer.channels.fillX[0]).toBeCloseTo(20 / 24);
+    expect(batch.buffer.channels.shapeX[0]).toBeCloseTo(16 / 24);
+    expect(batch.buffer.channels.fillA[0]).toBe(1);
+    expect(batch.buffer.channels.strokeA[0]).toBe(0.5);
+    expect(batch.buffer.channels.opacity[0]).toBe(0.25);
+  });
+
+  it.each(["path", "line", "polygon", "text", "svg", "filter", "mask"])("rejects unsupported %s marks", (tag) => {
+    const root = new GpuDocument().documentElement;
+    root.appendChild(root.ownerDocument.createElementNS(root.namespaceURI, tag));
+    expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${tag} is not supported`);
+  });
+
+  it.each([["filter", "url(#blur)"], ["mask", "url(#mask)"], ["mix-blend-mode", "multiply"], ["blend-mode", "screen"]])("rejects unsupported %s attributes and styles", (name, value) => {
+    const root = new GpuDocument().documentElement;
+    const group = root.ownerDocument.createElementNS(root.namespaceURI, "g");
+    root.appendChild(group);
+    group.setAttribute(name, value);
+    expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${name} is not supported`);
+    group.removeAttribute(name);
+    root.style.setProperty(name, value);
+    expect(() => new ShapeBatch(root).sync()).toThrow(`SVG ${name} is not supported`);
+  });
+
+  it("rejects geometry outside finite float32 channels", () => {
+    const root = new GpuDocument().documentElement;
+    const node = root.ownerDocument.createElementNS(root.namespaceURI, "circle");
+    node.setAttribute("cx", 1e100);
+    root.appendChild(node);
+    expect(() => new ShapeBatch(root).sync()).toThrow("channels must be finite");
+  });
+
 });
 
 function linear(channel: number): number {

@@ -111,6 +111,14 @@ try {
   const paintOrder = await compare(paintOrderSvg, paintOrderGpu, MASKS);
   const reversed = await compare(paintOrderSvg, reversedGpu, MASKS);
   const untransformed = await compare(paintOrderSvg, untransformedGpu, MASKS);
+  const opacityResults = [];
+  for (const fixture of ["nested-opacity", "element-group-opacity", "transparent-color", "translucent-stroke"]) {
+    const reference = await screenshot(page, fixture, "svg");
+    const actual = await screenshot(page, fixture, "gpu");
+    const result = await compare(reference, actual, MASKS);
+    opacityResults.push({ fixture, ...result });
+    print(`${fixture} svg vs gpu`, result);
+  }
   const matching = await compare(svg, gpu, MASKS);
   const shifted = await compare(svg, shiftedGpu, MASKS);
   const shapes = await compare(shapesSvg, shapesGpu, MASKS);
@@ -125,6 +133,7 @@ try {
 
   if (
     errors.length > 0 ||
+    opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
     groups.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -136,6 +145,7 @@ try {
     throw new Error(JSON.stringify({
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
+      opacityResults,
       matching,
       shifted,
       shapes,

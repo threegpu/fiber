@@ -4,7 +4,7 @@ import type { GpuElement } from "@react-native-three/d3";
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed";
+export type TwinFixtureName = "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -19,10 +19,12 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
   return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
   if (name === "shapes") return drawShapes(root);
   if (name === "groups") return drawGroups(root);
   if (name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed") return drawPaintOrder(root, name);
@@ -74,4 +76,32 @@ function drawPaintOrder(root: TwinRoot, name: TwinFixtureName): void {
     const children = Array.from(svg.node()!.children);
     for (const child of children.reverse()) svg.node()!.appendChild(child);
   }
+}
+
+
+function drawOpacity(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  if (name === "transparent-color") {
+    svg.append("rect").attr("x", 30).attr("y", 30).attr("width", 340).attr("height", 240).attr("fill", "#2563eb");
+    svg.append("circle").attr("cx", 110).attr("cy", 130).attr("r", 70).style("fill", "transparent").attr("stroke", "transparent").attr("stroke-width", 20);
+    svg.append("ellipse").attr("cx", 270).attr("cy", 130).attr("rx", 80).attr("ry", 70).attr("fill", "rgba(255,0,0,0)");
+    svg.append("rect").attr("x", 60).attr("y", 170).attr("width", 270).attr("height", 70).attr("rx", 20).attr("fill", "hsla(120,50%,50%,0)");
+    return;
+  }
+  if (name === "translucent-stroke") {
+    // The inner stroke overlaps fill. An opaque stroke or a fill cutout must fail.
+    svg.append("circle").attr("cx", 105).attr("cy", 105).attr("r", 55).attr("fill", "black").attr("stroke", "rgba(255,255,255,0.25)").attr("stroke-width", 24);
+    svg.append("rect").attr("x", 205).attr("y", 45).attr("width", 130).attr("height", 115).attr("rx", 24).attr("fill", "black").attr("stroke", "white").attr("stroke-opacity", 0.25).attr("stroke-width", 24);
+    svg.append("ellipse").attr("cx", 190).attr("cy", 235).attr("rx", 100).attr("ry", 34).attr("fill", "#ef4444").attr("stroke", "#2563eb").attr("stroke-opacity", 0.4).attr("stroke-width", 12).attr("opacity", 0.65);
+    return;
+  }
+  // Black makes repeated child alpha distinguishable from one subtree composite.
+  svg.append("rect").attr("x", 25).attr("y", 25).attr("width", 90).attr("height", 245).attr("fill", "#ef4444");
+  const outer = svg.append("g").attr("opacity", 0.5).attr("transform", "translate(10 5)");
+  outer.append("circle").attr("cx", 125).attr("cy", 112).attr("r", 72).attr("fill", "black");
+  const inner = outer.append("g").style("opacity", name === "nested-opacity" ? 0.5 : 1);
+  inner.append("rect").attr("x", 130).attr("y", 55).attr("width", 170).attr("height", 140).attr("rx", 20).attr("fill", "black");
+  inner.append("ellipse").attr("cx", 210).attr("cy", 175).attr("rx", 95).attr("ry", 70).attr("fill", "black");
+  outer.append("circle").attr("cx", 300).attr("cy", 185).attr("r", 55).attr("fill", "black").attr("opacity", name === "element-group-opacity" ? 0.35 : 1).attr("stroke", "white").attr("stroke-width", 20).attr("stroke-opacity", 0.3);
+  svg.append("rect").attr("x", 245).attr("y", 195).attr("width", 115).attr("height", 65).attr("rx", 12).attr("fill", "#2563eb").attr("opacity", 0.7);
 }

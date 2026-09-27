@@ -7,29 +7,38 @@ export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
   | "isRect" | "a" | "b" | "c" | "d" | "e" | "f"
   | "halfX" | "halfY" | "shapeX" | "shapeY" | "cornerX" | "cornerY" | "outerCornerX" | "outerCornerY"
+  | "fillX" | "fillY" | "fillCornerX" | "fillCornerY" | "opacity"
   | "fillR" | "fillG" | "fillB" | "fillA"
   | "strokeR" | "strokeG" | "strokeB" | "strokeA" | "strokeWidth";
 
 const MARK_CHANNELS: MarkChannel[] = [
   "isRect", "a", "b", "c", "d", "e", "f",
   "halfX", "halfY", "shapeX", "shapeY", "cornerX", "cornerY", "outerCornerX", "outerCornerY",
+  "fillX", "fillY", "fillCornerX", "fillCornerY", "opacity",
   "fillR", "fillG", "fillB", "fillA",
   "strokeR", "strokeG", "strokeB", "strokeA", "strokeWidth",
 ];
 
 export type ShapeBatchSync = { ranges: DirtyRange[]; uploads: number; capacityChanged: boolean };
 
+export type ShapeOperation = { kind: "run"; start: number; count: number } | { kind: "opacity"; pass: ShapePass };
+export type ShapePass = { element: GpuElement | null; opacity: number; operations: ShapeOperation[] };
+
 /** CPU-side mark batch. It intentionally knows SVG and d3 colors, but not Three. */
 export class ShapeBatch {
   readonly buffer = new InstanceBuffer(MARK_CHANNELS, 1);
   private slots = new Map<GpuElement, number>();
+  pass: ShapePass = { element: null, opacity: 1, operations: [] };
+  passRevision = 0;
 
   constructor(readonly root: GpuElement, readonly type?: MarkType) {}
 
   // SVG roots rotate and scale about the viewport center by default. Groups
   // and standalone CPU batches retain the SVG user-space origin.
   sync(rootTransformOrigin: readonly [number, number] = [0, 0]): ShapeBatchSync {
-    const marks = collectMarks(this.root, this.type, rootTransformOrigin);
+    const { marks, pass } = collectMarks(this.root, this.type, rootTransformOrigin);
+    if (!samePassStructure(this.pass, pass)) this.passRevision++;
+    this.pass = pass;
     const structureChanged = marks.length !== this.slots.size || marks.some((mark, index) => this.slots.get(mark.element) !== index);
     let capacityChanged = false;
     if (structureChanged) {
@@ -54,34 +63,80 @@ export class ShapeBatch {
 
 type Mark = { element: GpuElement; transform: AffineTransform };
 
-function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number]): Mark[] {
+function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number]): { marks: Mark[]; pass: ShapePass } {
   const marks: Mark[] = [];
-  const visit = (element: GpuElement, inherited: AffineTransform) => {
+  const pass: ShapePass = { element: null, opacity: 1, operations: [] };
+  const visit = (element: GpuElement, inherited: AffineTransform, parent: ShapePass) => {
+    assertSupported(element, false);
     const transform = multiplyTransforms(inherited, parseTransformList(element.getAttribute("transform")));
-    if ((type === undefined && ["circle", "ellipse", "rect"].includes(element.tagName)) || element.tagName === type) {
-      marks.push({ element, transform });
+    if (["circle", "ellipse", "rect"].includes(element.tagName)) {
+      if (type === undefined || element.tagName === type) {
+        const start = marks.length;
+        marks.push({ element, transform });
+        const previous = parent.operations.at(-1);
+        if (previous?.kind === "run") previous.count++;
+        else parent.operations.push({ kind: "run", start, count: 1 });
+      }
+      return;
     }
-    for (const child of element.children) visit(child, transform);
+    const opacity = localOpacity(element);
+    const target: ShapePass = opacity === 1 ? parent : { element, opacity, operations: [] };
+    if (target !== parent) parent.operations.push({ kind: "opacity", pass: target });
+    for (const child of element.children) visit(child, transform, target);
   };
-  const rootTransform = multiplyTransforms(
-    multiplyTransforms({ ...IDENTITY_TRANSFORM, e: originX, f: originY }, parseTransformList(root.getAttribute("transform"))),
-    { ...IDENTITY_TRANSFORM, e: -originX, f: -originY },
-  );
-  for (const child of root.children) visit(child, rootTransform);
-  return marks;
+  const origin = { ...IDENTITY_TRANSFORM, e: originX, f: originY };
+  const inverseOrigin = { ...IDENTITY_TRANSFORM, e: -originX, f: -originY };
+  // The root's transform is centered on the viewport. Child transforms use user space.
+  assertSupported(root, true);
+  const rootTransform = multiplyTransforms(multiplyTransforms(origin, parseTransformList(root.getAttribute("transform"))), inverseOrigin);
+  const opacity = localOpacity(root);
+  const target: ShapePass = opacity === 1 ? pass : { element: root, opacity, operations: [] };
+  if (target !== pass) pass.operations.push({ kind: "opacity", pass: target });
+  for (const child of root.children) visit(child, rootTransform, target);
+  return { marks, pass };
+}
+
+function samePassStructure(first: ShapePass, second: ShapePass): boolean {
+  return first.element === second.element && first.operations.length === second.operations.length && first.operations.every((operation, index) => {
+    const other = second.operations[index];
+    return operation.kind === "run" ? other.kind === "run" && operation.start === other.start && operation.count === other.count
+      : other.kind === "opacity" && samePassStructure(operation.pass, other.pass);
+  });
+}
+
+function assertSupported(element: GpuElement, isRoot: boolean): void {
+  if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect"].includes(element.tagName))) {
+    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3`);
+  }
+  if (["circle", "ellipse", "rect"].includes(element.tagName) && element.children.length > 0) {
+    throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
+  }
+  for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"]]) {
+    const value = element.style.getPropertyValue(name) || element.getAttribute(name);
+    if (value && value !== defaultValue) throw new Error(`SVG ${name} is not supported in @react-native-three/d3`);
+  }
+}
+
+function localOpacity(element: GpuElement): number {
+  const value = element.style.getPropertyValue("opacity") || element.getAttribute("opacity");
+  if (value === null || value === "") return 1;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error("opacity must be a finite number in @react-native-three/d3");
+  return Math.max(0, Math.min(1, parsed));
 }
 
 function readMark(mark: Mark): Record<MarkChannel, number> {
   const { element } = mark;
-  const strokeWidth = numberStyle(element, "stroke-width", 1);
-  const opacity = numberStyle(element, "opacity", 1);
-  const fillOpacity = numberStyle(element, "fill-opacity", 1) * opacity;
-  const strokeOpacity = numberStyle(element, "stroke-opacity", 1) * opacity;
+  const strokeWidth = Math.max(0, numberStyle(element, "stroke-width", 1));
+  const opacity = localOpacity(element);
+  const fillOpacity = Math.max(0, Math.min(1, numberStyle(element, "fill-opacity", 1)));
+  const strokeOpacity = Math.max(0, Math.min(1, numberStyle(element, "stroke-opacity", 1)));
   const [fillR, fillG, fillB, fillA] = readColor(element, "fill", "black", fillOpacity);
   const [strokeR, strokeG, strokeB, strokeA] = readColor(element, "stroke", "none", strokeOpacity);
   const shape = readShape(element, strokeA > 0 ? strokeWidth / 2 : 0);
+  const fillShape = readShape(element, 0);
   const transform = multiplyTransforms(mark.transform, { ...IDENTITY_TRANSFORM, e: shape.cx, f: shape.cy });
-  return {
+  const values = {
     ...transform,
     isRect: element.tagName === "rect" ? 1 : 0,
     halfX: shape.halfX,
@@ -92,10 +147,18 @@ function readMark(mark: Mark): Record<MarkChannel, number> {
     cornerY: shape.cornerY,
     outerCornerX: shape.outerCornerX,
     outerCornerY: shape.outerCornerY,
-    fillR, fillG, fillB, fillA,
+    fillX: shape.halfX === 0 ? 0 : fillShape.halfX / shape.halfX,
+    fillY: shape.halfY === 0 ? 0 : fillShape.halfY / shape.halfY,
+    fillCornerX: shape.halfX === 0 ? 0 : fillShape.halfX * fillShape.cornerX / shape.halfX,
+    fillCornerY: shape.halfY === 0 ? 0 : fillShape.halfY * fillShape.cornerY / shape.halfY,
+    opacity, fillR, fillG, fillB, fillA,
     strokeR, strokeG, strokeB, strokeA,
     strokeWidth,
   };
+  if (Object.values(values).some((value) => !Number.isFinite(Math.fround(value)))) {
+    throw new Error(`SVG ${element.tagName} channels must be finite in @react-native-three/d3`);
+  }
+  return values;
 }
 
 function readShape(element: GpuElement, strokeInset: number): { cx: number; cy: number; halfX: number; halfY: number; shapeX: number; shapeY: number; cornerX: number; cornerY: number; outerCornerX: number; outerCornerY: number } {
@@ -146,7 +209,8 @@ function readColor(element: GpuElement, name: "fill" | "stroke", fallback: strin
   const parsed = color(value);
   if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @react-native-three/d3`);
   const rgb = parsed.rgb();
-  return [toLinear(rgb.r / 255), toLinear(rgb.g / 255), toLinear(rgb.b / 255), rgb.opacity * opacity];
+  if (rgb.opacity === 0) return [0, 0, 0, 0];
+  return [toLinear(rgb.r / 255), toLinear(rgb.g / 255), toLinear(rgb.b / 255), Math.max(0, Math.min(1, rgb.opacity * opacity))];
 }
 
 function toLinear(channel: number): number {

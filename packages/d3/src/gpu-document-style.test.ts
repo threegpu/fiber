@@ -36,4 +36,17 @@ describe("GpuDocument styles", () => {
     circle.removeAttribute("fill");
     expect(document.defaultView.getComputedStyle(circle).getPropertyValue("fill")).toBe("#16a34a");
   });
+  it("treats opacity as local while inheriting fill-opacity", () => {
+    const document = new GpuDocument();
+    const root = document.documentElement;
+    const circle = document.createElementNS(root.namespaceURI, "circle");
+    root.appendChild(circle);
+    root.setAttribute("opacity", 0.5);
+    root.setAttribute("fill-opacity", 0.25);
+    const computed = document.defaultView.getComputedStyle(circle);
+    expect(computed.getPropertyValue("opacity")).toBe("");
+    expect(computed.getPropertyValue("fill-opacity")).toBe("0.25");
+    circle.style.setProperty("opacity", "0.75");
+    expect(computed.getPropertyValue("opacity")).toBe("0.75");
+  });
 });

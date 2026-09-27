@@ -16,9 +16,10 @@ vi.mock("@react-three/fiber", async () => {
   const { useEffect } = await import("react");
   return {
     useThree: (selector: (state: typeof fiber.state) => unknown) => selector(fiber.state),
-    useFrame: (callback: () => void) => useEffect(() => {
-      fiber.frames.add(callback);
-      return () => { fiber.frames.delete(callback); };
+    useFrame: (callback: (state: never) => void) => useEffect(() => {
+      const frame = () => callback(fiber.state as never);
+      fiber.frames.add(frame);
+      return () => { fiber.frames.delete(frame); };
     }, [callback]),
   };
 });
@@ -65,7 +66,7 @@ describe("D3 draw lifecycle", () => {
     expect(active).toEqual(new Set([documents[1]]));
     expect(scheduled(documents[0].children[0])).toBe(false);
     expect(scheduled(documents[1].children[0])).toBe(true);
-    expect(renderer!.root.findAllByType("primitive").map((node) => node.props.object.count)).toEqual([1]);
+    expect(renderer!.root.findAllByType("primitive").flatMap((node) => node.props.object.children.map((mesh: { count: number }) => mesh.count))).toEqual([1]);
 
     act(() => { renderer!.unmount(); });
     renderer = undefined;
@@ -127,7 +128,7 @@ describe("D3 draw lifecycle", () => {
     };
 
     act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); });
-    const mesh = renderer!.root.findAllByType("primitive")[0].props.object;
+    const mesh = renderer!.root.findAllByType("primitive")[0].props.object.children[0];
     expect(mesh.instanceMatrix.array[12]).toBe(-50);
     await finished;
     act(() => { for (const frame of fiber.frames) frame(); });
