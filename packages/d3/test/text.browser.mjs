@@ -16,6 +16,7 @@ mkdirSync(artifacts, { recursive: true });
 const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
 assert.ok(executablePath, "Set CHROME_PATH to WebGPU Chrome");
 const mutations = {
+  fallback: ['font ?? defaultFont()', 'font!'],
   anchor: ['const anchor = style("text-anchor") || "start";', 'const anchor = "start";'],
   dx: ['x: attribute("x") + attribute("dx")', 'x: attribute("x")'],
   dy: ['y: attribute("y") + attribute("dy")', 'y: attribute("y")'],
@@ -23,10 +24,15 @@ const mutations = {
 };
 if (mutation) assert.ok(mutations[mutation], "Unknown text source mutation");
 let mutationApplied = false;
-const server = await createServer({ configFile: false, root, optimizeDeps: { exclude: ["expo-asset"] }, server: { host: "127.0.0.1", port: 0 }, plugins: mutation ? [{ name: "text-source-mutation", enforce: "pre", transform(code, id) {
-  if (!id.endsWith("/packages/d3/src/text-mark.ts")) return;
+const server = await createServer({ configFile: false, root, optimizeDeps: { exclude: ["expo-asset"] }, server: { host: "127.0.0.1", port: 0 }, plugins: [{ name: "metro-font-require-for-vite", enforce: "pre", transform(code, id) {
+  if (!id.endsWith("/packages/d3/src/default-font.ts")) return;
+  assert.ok(code.includes('require("./fonts/Roboto-Regular.json")'));
+  assert.ok(code.includes('require("./fonts/Roboto-msdf.png")'));
+  return `import robotoMetrics from "./fonts/Roboto-Regular.json";\nimport robotoAtlas from "./fonts/Roboto-msdf.png?url";\n${code.replace('require("./fonts/Roboto-Regular.json")', 'robotoMetrics').replace('require("./fonts/Roboto-msdf.png")', 'robotoAtlas')}`;
+} }, ...(mutation ? [{ name: "text-source-mutation", enforce: "pre", transform(code, id) {
+  if (!id.endsWith(mutation === "fallback" ? "/packages/d3/src/D3.tsx" : "/packages/d3/src/text-mark.ts")) return;
   const [before, after] = mutations[mutation]; assert.ok(code.includes(before)); mutationApplied = true; return code.replace(before, after);
-} }] : [], resolve: { extensions: [".web.ts", ".web.tsx", ".web.js", ".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"], alias: [
+} }] : [])], resolve: { extensions: [".web.ts", ".web.tsx", ".web.js", ".mjs", ".js", ".mts", ".ts", ".jsx", ".tsx", ".json"], alias: [
   { find: "three/webgpu", replacement: resolve(repo, "node_modules/three/build/three.webgpu.js") },
   { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
   { find: /^react-native$/, replacement: resolve(repo, "node_modules/react-native-web/dist/index.js") },

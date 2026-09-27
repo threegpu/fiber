@@ -4,12 +4,9 @@ import { createRoot, type RootState } from "@react-three/fiber";
 import { D3 } from "../src/D3";
 import { ownCanvasOutput } from "../../fiber/src/canvas-output";
 import { drawTextFixture, drawTextPaint, type TextFixture } from "./text-fixtures";
-import metrics from "./fonts/Roboto-Regular.json";
-import atlas from "./fonts/Roboto-msdf.png?url";
 import sourceFont from "./fonts/Roboto-Regular.ttf?url";
 import type { GpuElement } from "../src/gpu-document";
 
-const font = { data: metrics, atlas, negate: false };
 const bytes = new Uint8Array(await (await fetch(sourceFont)).arrayBuffer());
 const encoded = btoa(Array.from(bytes, (value) => String.fromCharCode(value)).join(""));
 const canvas = document.querySelector("canvas")!;
@@ -33,17 +30,17 @@ root.render(null); await settle(); await frame(); const baselineTextures = rende
 window.d3TextProof = {
   async render(name: TextFixture, dpr = 1) {
     root.render(null); await settle(); renderer.setPixelRatio(dpr);
-    root.render(<React.Suspense fallback={null}><D3 key={`${name}:${dpr}`} width={400} height={300} font={font} draw={(svg) => drawTextFixture(name, svg)} /></React.Suspense>);
+    root.render(<React.Suspense fallback={null}><D3 key={`${name}:${dpr}`} width={400} height={300} draw={(svg) => drawTextFixture(name, svg)} /></React.Suspense>);
     await settle(); await settle(); return { actual: await frame(), expected: await reference((svg) => drawTextFixture(name, svg), dpr), width: canvas.width, height: canvas.height };
   },
   async paint(dpr: number) {
     root.render(null); await settle(); renderer.setPixelRatio(dpr);
-    root.render(<React.Suspense fallback={null}><D3 key={`paint:${dpr}`} width={400} height={300} font={font} draw={drawTextPaint} /></React.Suspense>);
+    root.render(<React.Suspense fallback={null}><D3 key={`paint:${dpr}`} width={400} height={300} draw={drawTextPaint} /></React.Suspense>);
     await settle(); await settle(); return { actual: await frame(), expected: await reference(drawTextPaint, dpr), width: canvas.width };
   },
   async update() {
     root.render(null); await settle(); renderer.setPixelRatio(1); let mark: GpuElement;
-    root.render(<React.Suspense fallback={null}><D3 key="update" width={400} height={300} font={font} draw={(svg) => {
+    root.render(<React.Suspense fallback={null}><D3 key="update" width={400} height={300} draw={(svg) => {
       svg.setAttribute("font-size", 24); mark = svg.ownerDocument.createElement("text"); svg.appendChild(mark); mark.setAttribute("x", 100); mark.setAttribute("y", 100); mark.textContent = "123";
     }} /></React.Suspense>); await settle(); await settle();
     const initial = await frame(), textures = renderer.info.memory.textures;

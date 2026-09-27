@@ -1,6 +1,7 @@
 # D11 paired font fixture
 
-Test assets only. Production D3 fonts are supplied by the application.
+The atlas and metrics are also bundled under `src/fonts` as D3's default font.
+Only this test directory keeps the TTF for SVG reference rendering.
 
 `Roboto-Regular.ttf` is Google's Roboto Regular from
 https://github.com/googlefonts/roboto-2/blob/main/src/hinted/Roboto-Regular.ttf.

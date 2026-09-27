@@ -14,3 +14,9 @@ for (const mutation of ["anchor", "dx", "dy", "size"]) {
   const failures = result.results.filter((row) => row.actual && row.expected && row.max > result.tolerance);
   assert.ok(failures.length, `${mutation} has no measured box evidence`); console.log(JSON.stringify({ mutation, failures: failures.length, example: failures[0] }));
 }
+const fallback = spawnSync(process.execPath, [script, "--mutation=fallback", `--artifacts=${artifacts}/fallback`], { encoding: "utf8" });
+assert.notEqual(fallback.status, 0, "default-font fallback survived");
+const fallbackResult = JSON.parse(readFileSync(`${artifacts}/fallback/result.json`, "utf8"));
+assert.equal(fallbackResult.mutationApplied, true);
+assert.ok(fallbackResult.errors.some((error) => error.includes("atlas")), "No-font test did not reach the missing font");
+console.log(JSON.stringify({ mutation: "fallback", status: fallback.status, errors: fallbackResult.errors.length }));

@@ -6,11 +6,12 @@ import type * as THREE from "three/webgpu";
 import { GpuDocument, type GpuElement } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
 import { ShapeRenderer } from "./shape-renderer";
+import { defaultFont } from "./default-font";
 
 export type D3Props = {
   width: number;
   height: number;
-  /** MSDF font for text marks. Required when the document contains text. */
+  /** Optional MSDF font for text marks. Overrides the bundled Roboto font. */
   font?: FontSource;
   /**
    * Runs after mount commits. Return cleanup for transitions, timers, and listeners.
@@ -22,7 +23,7 @@ export type D3Props = {
 
 /** Renders d3's SVG-shaped DOM into the active R3F canvas. */
 export function D3({ width, height, draw, font }: D3Props) {
-  const [batch, setBatch] = React.useState<ShapeBatch | null>(null);
+  const [documentState, setDocumentState] = React.useState<{ batch: ShapeBatch; hasText: boolean } | null>(null);
   React.useLayoutEffect(() => {
     const document = new GpuDocument();
     const cleanup = draw(document.documentElement);
@@ -30,8 +31,7 @@ export function D3({ width, height, draw, font }: D3Props) {
       // Compile painter-order runs and isolated opacity subtrees.
       const nextBatch = new ShapeBatch(document.documentElement);
       nextBatch.sync([width / 2, height / 2]);
-      if (!font && document.documentElement.querySelector("text")) throw new Error("D3 text requires a supplied font: FontSource");
-      setBatch(nextBatch);
+      setDocumentState({ batch: nextBatch, hasText: !!document.documentElement.querySelector("text") });
     } catch (error) {
       cleanup?.();
       throw error;
@@ -41,7 +41,11 @@ export function D3({ width, height, draw, font }: D3Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return batch ? font ? <D3FontOverlay batch={batch} width={width} height={height} font={font} /> : <D3Overlay batch={batch} width={width} height={height} /> : null;
+  if (!documentState) return null;
+  const { batch, hasText } = documentState;
+  return hasText
+    ? <D3FontOverlay batch={batch} width={width} height={height} font={font ?? defaultFont()} />
+    : <D3Overlay batch={batch} width={width} height={height} onTextAppeared={() => setDocumentState({ batch, hasText: true })} />;
 }
 
 function D3FontOverlay({ font, ...props }: { batch: ShapeBatch; width: number; height: number; font: FontSource }) {
@@ -50,16 +54,22 @@ function D3FontOverlay({ font, ...props }: { batch: ShapeBatch; width: number; h
   return <D3Overlay {...props} font={font} atlas={atlas} />;
 }
 
-function D3Overlay({ batch, width, height, font, atlas }: { batch: ShapeBatch; width: number; height: number; font?: FontSource; atlas?: THREE.Texture }) {
+function D3Overlay({ batch, width, height, font, atlas, onTextAppeared }: { batch: ShapeBatch; width: number; height: number; font?: FontSource; atlas?: THREE.Texture; onTextAppeared?: () => void }) {
   const overlay = React.useMemo<CanvasOverlay>(() => ({
     order: 0,
     create(context) {
       // Register the container before allocating its children, so Canvas also
       // releases partially built resources if construction fails.
       const resource = context.own(new ShapeRenderer(batch, width, height, context, font && atlas ? { font, atlas } : undefined));
-      return { compose: (input) => resource.compose(input) };
+      return { compose: (input) => {
+        if (onTextAppeared && batch.root.querySelector("text")) {
+          onTextAppeared();
+          return input.node;
+        }
+        return resource.compose(input);
+      } };
     },
-  }), [batch, width, height, font, atlas]);
+  }), [batch, width, height, font, atlas, onTextAppeared]);
   useCanvasOverlay(overlay);
   return null;
 }

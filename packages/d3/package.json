@@ -9,7 +9,11 @@
   },
   "files": [
     "src",
-    "LICENSE"
+    "src/fonts/Roboto-msdf.png",
+    "src/fonts/Roboto-Regular.json",
+    "LICENSE",
+    "Roboto-LICENSE.txt",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "license": "MIT",
   "scripts": {

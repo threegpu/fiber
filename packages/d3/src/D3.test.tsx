@@ -4,6 +4,9 @@ import { select } from "d3-selection";
 import "d3-transition";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { D3 } from "./D3";
+import { defaultFont } from "./default-font";
+import { drawTextFixture } from "../test/text-fixtures";
+import robotoMetrics from "../test/fonts/Roboto-Regular.json";
 import type { GpuElement } from "./gpu-document";
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
@@ -15,10 +18,16 @@ const fiber = vi.hoisted(() => {
   return { state, frames: new Set<() => void>(), scenes: [] as THREE.Scene[] };
 });
 
+vi.mock("./default-font", async () => {
+  const { default: data } = await import("../test/fonts/Roboto-Regular.json");
+  return { defaultFont: vi.fn(() => ({ data, atlas: "unused", negate: false })) };
+});
+
 // Exercise React's real commit/Strict Mode lifecycle without a GPU renderer.
 vi.mock("@react-native-three/fiber", async () => {
   const { useEffect } = await import("react");
   return {
+    useTexture: () => new THREE.Texture(),
     useCanvasOverlay: (overlay: CanvasOverlay) => useEffect(() => {
       const owner = createCanvasOverlays((scene) => {
         if (scene instanceof THREE.Scene) fiber.scenes.push(scene);
@@ -42,6 +51,7 @@ afterEach(() => {
   renderer = undefined;
   fiber.scenes.length = 0;
   vi.restoreAllMocks();
+  vi.mocked(defaultFont).mockClear();
 });
 
 function scheduled(node: GpuElement): boolean {
@@ -172,13 +182,34 @@ describe("D3 draw lifecycle", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
-  it("cleans up and rejects text when no font was supplied", () => {
+  it("loads the default font for stock d3-axis labels without a font prop", () => {
     const cleanup = vi.fn();
     const draw = (svg: GpuElement) => {
-      select(svg as unknown as Element).append("text").text("10"); return cleanup;
+      drawTextFixture("axis-bottom", svg);
+      return cleanup;
     };
-    expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
-      .toThrow("D3 text requires a supplied font: FontSource");
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    act(() => { renderer = create(<D3 width={400} height={300} draw={draw} />); });
+    expect(defaultFont).toHaveBeenCalledTimes(1);
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh)).toBe(true);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
+  it("loads the default font when text first appears after mount", () => {
+    let svg: GpuElement;
+    act(() => { renderer = create(<D3 width={100} height={100} draw={(root) => { svg = root; }} />); });
+    expect(defaultFont).not.toHaveBeenCalled();
+    act(() => {
+      select(svg as unknown as Element).append("text").text("10");
+      for (const frame of fiber.frames) frame();
+    });
+    expect(defaultFont).toHaveBeenCalledTimes(1);
+    act(() => { for (const frame of fiber.frames) frame(); });
+  });
+
+  it("uses an explicit font without loading the default", () => {
+    act(() => { renderer = create(<D3 width={400} height={300} font={{ data: robotoMetrics, atlas: "unused", negate: false }} draw={(svg) => { drawTextFixture("axis-bottom", svg); }} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(defaultFont).not.toHaveBeenCalled();
   });
 });

@@ -37,7 +37,7 @@ export function Chart() {
 | `path` | SVG `d` commands: `M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, including relative commands |
 | `line` | `x1`, `y1`, `x2`, `y2` |
 | `polyline` | `points` as coordinate pairs |
-| `text` | Single-line text content, `x`, `y`, `dx`, `dy`; requires a supplied MSDF font |
+| `text` | Single-line text content, `x`, `y`, `dx`, `dy`; bundled Roboto or an optional MSDF font |
 | `g` | Contains groups and marks; supports inherited paint, transforms, and local opacity |
 | Root `svg` | Supplied to `draw`; supports inherited paint, transforms, and local opacity |
 
@@ -84,10 +84,10 @@ pass. Overlapping children therefore share one group opacity.
 
 ## Text
 
-Supply `<D3 font={fontSource}>` using fiber's `FontSource`: bitmap font JSON
-metrics, an MSDF atlas asset, and optional `negate` polarity. Applications own
-their fonts; D3 does not bundle or fetch a default font. Text without a font
-throws. The supplied atlas selects the face; `font-family` does not select or
+D3 loads its bundled Roboto MSDF atlas and metrics when a text mark first
+appears. Supply `<D3 font={fontSource}>` to override it using fiber's
+`FontSource`: bitmap font JSON metrics, an MSDF atlas asset, and optional
+`negate` polarity. The atlas selects the face; `font-family` does not select or
 load browser/system fonts. Missing atlas glyphs throw.
 
 Text shares fiber `Text`'s glyph layout and MSDF coverage. SVG `font-size`
@@ -195,7 +195,7 @@ Rendering throws for any element outside the table, including `polygon`, `tspan`
 names the element and lists supported replacements. This check also runs when
 unsupported elements enter an existing document.
 
-Stock `d3-axis` renders with a supplied text font. `GpuPathContext` remains a separate custom-geometry helper;
+Stock `d3-axis` renders tick labels with the bundled font. `GpuPathContext` remains a separate custom-geometry helper;
 path marks consume SVG `d` strings produced by unmodified D3 generators.
 
 Rendering also rejects non-default `filter`, `mask`, `clip-path`, `mix-blend-mode`,
