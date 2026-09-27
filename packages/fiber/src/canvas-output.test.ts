@@ -19,6 +19,9 @@ function rendererStub() {
     toneMappingExposure: 0.7,
     outputColorSpace: THREE.SRGBColorSpace,
     autoClear: false,
+    autoClearColor: false,
+    autoClearDepth: false,
+    autoClearStencil: false,
     opaque: false,
     transparent: true,
     get needsFrameBufferTarget() {
@@ -90,6 +93,9 @@ function settings(renderer: ReturnType<typeof rendererStub>) {
     exposure: renderer.toneMappingExposure,
     color: renderer.outputColorSpace,
     clear: renderer.autoClear,
+    clearColorEnabled: renderer.autoClearColor,
+    clearDepth: renderer.autoClearDepth,
+    clearStencil: renderer.autoClearStencil,
     opaque: renderer.opaque,
     transparent: renderer.transparent,
     clearColor: renderer.getClearColor(new THREE.Color()).toArray(),
@@ -318,6 +324,10 @@ describe("Canvas completed output owner", () => {
           expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
           expect(renderer.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
           expect(renderer.getClearAlpha()).toBe(0);
+          expect(renderer.autoClear).toBe(true);
+          expect(renderer.autoClearColor).toBe(true);
+          expect(renderer.autoClearDepth).toBe(true);
+          expect(renderer.autoClearStencil).toBe(true);
           expect(renderer.getClearColor(new THREE.Color()).toArray()).toEqual([
             0, 0, 0,
           ]);

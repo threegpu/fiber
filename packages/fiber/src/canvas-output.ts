@@ -81,6 +81,9 @@ export function ownCanvasOutput(
     const tone = renderer.toneMapping;
     const color = renderer.outputColorSpace;
     const clear = renderer.autoClear;
+    const clearColorEnabled = renderer.autoClearColor;
+    const clearDepth = renderer.autoClearDepth;
+    const clearStencil = renderer.autoClearStencil;
     const clearColor = renderer.getClearColor(new THREE.Color());
     const clearAlpha = renderer.getClearAlpha();
     const xr = renderer.xr.enabled;
@@ -90,6 +93,9 @@ export function ownCanvasOutput(
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
       renderer.autoClear = true;
+      renderer.autoClearColor = true;
+      renderer.autoClearDepth = true;
+      renderer.autoClearStencil = true;
       renderer.setClearColor(0, 0);
       renderer.xr.enabled = false;
       originalRender.call(renderer, scene, camera);
@@ -99,6 +105,9 @@ export function ownCanvasOutput(
       renderer.toneMapping = tone;
       renderer.outputColorSpace = color;
       renderer.autoClear = clear;
+      renderer.autoClearColor = clearColorEnabled;
+      renderer.autoClearDepth = clearDepth;
+      renderer.autoClearStencil = clearStencil;
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.xr.enabled = xr;
     }

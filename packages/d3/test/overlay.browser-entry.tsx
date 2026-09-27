@@ -12,8 +12,10 @@ const canvas = document.querySelector("canvas")!;
 const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: true });
 await renderer.init();
 let lastComposition: THREE.RenderTarget | undefined;
+let scopedTargets: string[] | undefined;
 const originalRender = renderer.render;
 renderer.render = function (object, camera) {
+  if (scopedTargets && renderer.getRenderTarget()) scopedTargets.push(renderer.getRenderTarget()!.texture.uuid);
   if ((object as THREE.QuadMesh).isQuadMesh && (object as THREE.QuadMesh).material.name === "Canvas overlay composition") lastComposition = renderer.getRenderTarget()!;
   return originalRender.call(renderer, object, camera);
 };
@@ -79,10 +81,10 @@ function strictDraw(svg: Element | GpuElement, mode: string, mutation = "") {
   group.append("ellipse").attr("cx", 111).attr("cy", 93).attr("rx", 23).attr("ry", 9).attr("fill", "white");
 }
 
-async function reference(baseline: string | undefined, mode: string, dpr: number) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+async function reference(baseline: string | undefined, mode: string, dpr: number, customSvg?: Element) {
+  const svg = customSvg ?? document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("width", "160"); svg.setAttribute("height", "120");
-  strictDraw(svg, mode);
+  if (!customSvg) strictDraw(svg, mode);
   const surface = document.createElement("canvas");
   surface.width = 160 * dpr; surface.height = 120 * dpr;
   const context = surface.getContext("2d")!;
@@ -112,6 +114,55 @@ function draw(svg: GpuElement, depth: number, mutation: string) {
 }
 
 window.d3OverlayProof = {
+  async clearReuse() {
+    root.render(null);
+    for (let i = 0; i < 8; i++) await tick();
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.NoToneMapping;
+    backgrounds.background = new THREE.Color("white");
+    for (const patch of patches) patch.visible = false;
+    const saved = { auto: renderer.autoClear, color: renderer.autoClearColor, depth: renderer.autoClearDepth, stencil: renderer.autoClearStencil, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    renderer.autoClear = true;
+    renderer.autoClearColor = false;
+    renderer.autoClearDepth = false;
+    renderer.autoClearStencil = false;
+    renderer.setClearColor("#37ad82", 0.7);
+    const flags = () => JSON.stringify([renderer.autoClear, renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil, renderer.getClearColor(new THREE.Color()).toArray(), renderer.getClearAlpha()]);
+    const before = flags();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const build = (node: Element | GpuElement) => {
+      const group = select(node as Element).append("g").attr("opacity", 0.5).append("g").attr("opacity", 0.5);
+      return [group.append("rect").attr("x", 16).attr("y", 16).attr("width", 48).attr("height", 36).attr("fill", "black").node()!, group.append("rect").attr("x", 88).attr("y", 16).attr("width", 48).attr("height", 36).attr("fill", "red").node()!];
+    };
+    const dom = build(svg);
+    let gpu: Element[];
+    const rows = [];
+    try {
+      renderer.render(backgrounds, backgroundCamera);
+      const baseline = canvas.toDataURL();
+      root.render(<D3 key="clear-reuse" width={160} height={120} draw={(node) => { gpu = build(node); }} />);
+      for (let i = 0; i < 8; i++) await tick();
+      for (const stage of ["initial", "moved", "empty", "empty-again"]) {
+        if (stage === "moved") for (const node of [dom[0], gpu![0]]) node.setAttribute("y", "68");
+        if (stage === "empty") for (const node of [...dom, ...gpu!]) node.setAttribute("fill-opacity", "0");
+        scopedTargets = [];
+        renderer.render(backgrounds, backgroundCamera);
+        const targets = scopedTargets;
+        scopedTargets = undefined;
+        await renderer.backend.device.queue.onSubmittedWorkDone();
+        if (flags() !== before) throw new Error("Overlay draw changed caller clear settings");
+        rows.push({ stage, targets, actual: canvas.toDataURL(), expected: await reference(baseline, "", 1, svg) });
+      }
+      return rows;
+    } finally {
+      scopedTargets = undefined;
+      renderer.autoClear = saved.auto;
+      renderer.autoClearColor = saved.color;
+      renderer.autoClearDepth = saved.depth;
+      renderer.autoClearStencil = saved.stencil;
+      renderer.setClearColor(saved.clear, saved.alpha);
+    }
+  },
   async strict(mode: string, background: string, dpr = 1, mutation = "", effects = false) {
     root.render(null);
     for (let i = 0; i < 8; i++) await tick();

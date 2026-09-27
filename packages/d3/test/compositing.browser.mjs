@@ -93,6 +93,15 @@ try {
   await page.goto(`${server.resolvedUrls.local[0]}overlay.html`);
   await page.waitForFunction(() => window.d3OverlayReady, { timeout: 30_000 });
   if (mutation) assert.equal(mutationApplied, true, "code mutation was not loaded");
+  const reused = await page.evaluate(() => window.d3OverlayProof.clearReuse());
+  for (const row of reused) {
+    const actual = await pixels(row.actual), expected = await pixels(row.expected);
+    const measured = compare(actual, expected, 160, 1);
+    results.push({ reusedOpacityTarget: true, stage: row.stage, ...measured });
+    writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, errors }, null, 2));
+    assert.deepEqual(row.targets, reused[0].targets, `${row.stage}: opacity targets were replaced`);
+    assert.ok(measured.maxDifference <= 1, `reused opacity target ${row.stage}: ${measured.maxDifference}`);
+  }
   for (const effects of [false, true]) for (const dpr of [1, 2]) for (const background of ["black", "white", "red", "#37ad82", "mixed"]) for (const mode of ["element", "group", "nested"]) {
     const row = await page.evaluate(({ mode, background, dpr, effects }) => window.d3OverlayProof.strict(mode, background, dpr, "", effects), { mode, background, dpr, effects });
     const actual = await pixels(row.actual), expected = await pixels(row.expected);
