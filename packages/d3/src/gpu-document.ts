@@ -37,6 +37,19 @@ export class GpuElement {
   private readonly attributes = new Map<string, string>();
   private valueRevision = 0;
   private treeRevision = 0;
+  private text = "";
+
+  /** d3-selection's .text() writes retained text content, like the browser DOM. */
+  get textContent(): string { return this.text + this.children.map((child) => child.textContent).join(""); }
+  set textContent(value: string | null) {
+    const text = value === null ? "" : String(value);
+    if (this.text === text && this.children.length === 0) return;
+    for (const child of this.children) child.parentNode = null;
+    this.children.length = 0;
+    this.text = text;
+    this.childrenDirty = true;
+    this.markChanged();
+  }
 
   /** Attribute/style changes on this element, independent of dirty-flag consumers. */
   get revision(): number { return this.valueRevision; }
@@ -218,6 +231,7 @@ class GpuClassList {
 }
 
 const COMPUTED_STYLE_PROPERTIES = new Set([
+  "color",
   "fill",
   "fill-opacity",
   "stroke",
