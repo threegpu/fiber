@@ -27,6 +27,7 @@ import {
 import { FiberProvider, useContextBridge } from "its-fine";
 
 import { CanvasShim } from "./canvas-shim";
+import { ownCanvasOutput, type CanvasOutput } from "./canvas-output";
 import { configureColorPipeline, makeWebGPURenderer, type RendererOptions } from "./make-renderer";
 
 /** Props for the `<Canvas>` component. */
@@ -117,6 +118,7 @@ function CanvasImpl({
   const contextRef = React.useRef<RNCanvasContext | null>(null);
   const shimRef = React.useRef<CanvasShim | null>(null);
   const root = React.useRef<ReconcilerRoot<HTMLCanvasElement>>(null!);
+  const outputRef = React.useRef<CanvasOutput | null>(null);
 
   const [error, setError] = React.useState<Error | undefined>(undefined);
   if (error) throw error;
@@ -192,8 +194,16 @@ function CanvasImpl({
         await currentRoot.configure({
           gl: async () => {
             const context = contextRef.current!;
-            if (typeof gl === "function") return gl(context, shim);
-            return makeWebGPURenderer(context, shim, gl);
+            const renderer = await (typeof gl === "function"
+              ? gl(context, shim)
+              : makeWebGPURenderer(context, shim, gl));
+            const output = ownCanvasOutput(renderer, () => context.present());
+            if (root.current !== currentRoot) {
+              renderer.dispose();
+            } else {
+              outputRef.current = output;
+            }
+            return renderer;
           },
           events,
           shadows,
@@ -239,6 +249,8 @@ function CanvasImpl({
       if (root.current && shimRef.current) {
         unmountComponentAtNode(shimRef.current as unknown as HTMLCanvasElement);
       }
+      outputRef.current?.dispose();
+      outputRef.current = null;
       contextRef.current = null;
       root.current = null!;
       shimRef.current = null;

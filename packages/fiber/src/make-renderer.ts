@@ -3,6 +3,7 @@ import type { RNCanvasContext } from "react-native-webgpu";
 
 import type { CanvasShim } from "./canvas-shim";
 import { setLastRenderer } from "./renderer-registry";
+import { ownCanvasOutput } from "./canvas-output";
 import { REFERENCE_EXPOSURE } from "./lighting";
 
 /** Options for the default WebGPURenderer created by `<Canvas>`. */
@@ -44,7 +45,7 @@ export function configureColorPipeline(
 
 /**
  * Create a fully initialized WebGPURenderer bound to a react-native-webgpu
- * context, with the RN-only present() call injected after every render.
+ * context, with a completed display image and one final present() pass.
  *
  * three r180+ throws if render() runs before the async backend init resolves,
  * so this must be awaited before R3F starts its frameloop — pass it through
@@ -67,17 +68,7 @@ export async function makeWebGPURenderer(
   await renderer.init();
   setLastRenderer(renderer);
 
-  const renderFrame = renderer.render.bind(renderer);
-  renderer.render = ((scene: THREE.Scene, camera: THREE.Camera) => {
-    const result = renderFrame(scene, camera);
-    // Present only the frame that lands on the swapchain. Post-processing
-    // renders the scene into an offscreen target through this same public
-    // render() (PassNode), then composites to screen via a fullscreen quad;
-    // presenting after the offscreen pass would flush a blank surface. The
-    // final composite (and every non-post render) targets null → present then.
-    if (renderer.getRenderTarget() === null) context.present();
-    return result;
-  }) as typeof renderer.render;
+  ownCanvasOutput(renderer, () => context.present());
 
   return renderer;
 }

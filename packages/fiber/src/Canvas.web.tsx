@@ -7,6 +7,7 @@ import {
 
 import { setLastRenderer } from "./renderer-registry";
 import { configureColorPipeline } from "./make-renderer";
+import { ownCanvasOutput, type CanvasOutput } from "./canvas-output";
 
 export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
   gl?: R3FCanvasProps["gl"];
@@ -32,6 +33,11 @@ const renderers = new WeakMap<
 >();
 
 export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps) {
+  const outputRef = React.useRef<CanvasOutput | null>(null);
+  React.useEffect(() => () => {
+    outputRef.current?.dispose();
+    outputRef.current = null;
+  }, []);
   const glFactory = React.useMemo(
     () =>
       gl ??
@@ -60,6 +66,7 @@ export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps)
       flat={flat}
       onCreated={(state) => {
         configureColorPipeline(state.gl, flat, physical);
+        outputRef.current = ownCanvasOutput(state.gl as unknown as THREE.WebGPURenderer, () => {});
         onCreated?.(state);
       }}
       {...props}

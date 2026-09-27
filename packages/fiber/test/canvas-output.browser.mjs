@@ -1,0 +1,143 @@
+// Real WebGPU reference: the unchanged renderer path versus Canvas's capture
+// and final display, with no overlays. Run: node packages/fiber/test/canvas-output.browser.mjs
+import { createServer } from "vite";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+import puppeteer from "puppeteer-core";
+import sharp from "sharp";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
+const repo = resolve(root, "../../..");
+const executablePath = [
+  process.env.CHROME_PATH,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find((path) => path && existsSync(path));
+if (!executablePath)
+  throw new Error("Set CHROME_PATH to a WebGPU Chrome executable");
+const artifacts =
+  process.argv.find((arg) => arg.startsWith("--artifacts="))?.slice(12) ??
+  "/private/tmp/canvas-output-proof";
+mkdirSync(artifacts, { recursive: true });
+const server = await createServer({
+  configFile: false,
+  root,
+  server: { host: "127.0.0.1", port: 0 },
+  resolve: {
+    alias: {
+      "three/webgpu": resolve(repo, "node_modules/three/build/three.webgpu.js"),
+      "three/tsl": resolve(repo, "node_modules/three/build/three.tsl.js"),
+    },
+  },
+});
+await server.listen();
+let browser;
+try {
+  browser = await puppeteer.launch({
+    executablePath,
+    headless: true,
+    args: ["--enable-unsafe-webgpu"],
+  });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const cases = [
+    ["scene", {}],
+    ["flat", { flat: true }],
+    ["transparent", { transparent: true }],
+    ["effects", { effect: true }],
+    ["effects-transparent", { effect: true, transparent: true }],
+    ["resize-dpr", { width: 137, height: 93, dpr: 2 }],
+    ["fractional-dpr", { width: 161, height: 121, dpr: 1.5 }],
+    ["partial", { partial: true }],
+  ];
+  const results = [];
+  const lifecycle = [];
+  for (const surface of ["half", "byte"]) {
+    await page.goto(
+      `${server.resolvedUrls.local[0]}canvas-output.html?format=${surface}`,
+    );
+    await page.waitForFunction(() => window.canvasReady, { timeout: 30000 });
+    for (const [caseName, options] of cases) {
+      const name = `${surface}-${caseName}`;
+      const reference = await page.evaluate(
+        (options) => window.canvasProof.render({ ...options, composed: false }),
+        options,
+      );
+      const composed = await page.evaluate(
+        (options) => window.canvasProof.render({ ...options, composed: true }),
+        options,
+      );
+      const decode = (image) => Buffer.from(image.split(",")[1], "base64");
+      const first = decode(reference.image),
+        second = decode(composed.image);
+      writeFileSync(resolve(artifacts, `${name}-reference.png`), first);
+      writeFileSync(resolve(artifacts, `${name}-composed.png`), second);
+      const a = await sharp(first).raw().toBuffer(),
+        b = await sharp(second).raw().toBuffer();
+      assert.equal(a.length, b.length);
+      let differingChannels = 0,
+        maxDelta = 0;
+      for (let i = 0; i < a.length; i++) {
+        const delta = Math.abs(a[i] - b[i]);
+        if (delta) differingChannels++;
+        maxDelta = Math.max(maxDelta, delta);
+      }
+      assert.deepEqual(
+        composed.targetSize,
+        composed.drawingSize,
+        `${name} size`,
+      );
+      assert.equal(
+        composed.presents,
+        options.partial ? 2 : 1,
+        `${name} present count`,
+      );
+      assert.equal(composed.events.at(-1), "present");
+      const result = {
+        name,
+        differingChannels,
+        maxDelta,
+        drawingSize: composed.drawingSize,
+        events: composed.events,
+      };
+      console.log(JSON.stringify(result));
+      results.push(result);
+      assert.equal(differingChannels, 0, `${name} pixels changed`);
+    }
+    assert.deepEqual(
+      await page.evaluate(() => window.canvasProof.offscreen()),
+      { preserved: true, presents: 0 },
+    );
+    const resize = await page.evaluate(() => window.canvasProof.resize());
+    for (const row of resize) {
+      assert.deepEqual(row.target, row.drawing);
+      assert.equal(row.sameImage, true);
+      assert.equal(row.presents, 1);
+    }
+    const disposal = await page.evaluate(() => window.canvasProof.dispose());
+    console.log(JSON.stringify({ surface, resize, disposal }));
+    lifecycle.push({ surface, resize, disposal });
+    assert.deepEqual(disposal, {
+      imageDisposals: 1,
+      materialDisposals: 1,
+      releasedTextures: 4,
+      restored: true,
+    });
+  }
+  assert.deepEqual(errors, []);
+  writeFileSync(
+    resolve(artifacts, "result.json"),
+    JSON.stringify({ cases: results, lifecycle, errors }, null, 2),
+  );
+  console.log(`Canvas output proof passed. Artifacts: ${artifacts}`);
+} finally {
+  await browser?.close();
+  await server.close();
+}
