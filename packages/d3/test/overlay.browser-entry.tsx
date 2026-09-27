@@ -114,6 +114,31 @@ function draw(svg: GpuElement, depth: number, mutation: string) {
 }
 
 window.d3OverlayProof = {
+  async rectStroke(radii: string, dpr = 1) {
+    root.render(null);
+    for (let i = 0; i < 8; i++) await tick();
+    renderer.setPixelRatio(dpr);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0, 1);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const build = (node: Element | GpuElement) => {
+      const rect = select(node as Element).append("rect")
+        .attr("x", 40).attr("y", 40).attr("width", 60).attr("height", 40)
+        .attr("fill", "none").attr("stroke", "red").attr("stroke-width", radii === "rounded" ? 4 : 20);
+      if (radii === "zero") rect.attr("rx", 0).attr("ry", 0);
+      if (radii === "zero-rx") rect.attr("rx", 0).attr("ry", 8);
+      if (radii === "zero-ry") rect.attr("rx", 12).attr("ry", 0);
+      if (radii === "rounded") rect.attr("rx", 16).attr("ry", 8);
+    };
+    build(svg);
+    renderer.render(state!.scene, state!.camera);
+    const baseline = canvas.toDataURL();
+    root.render(<D3 key={`rect-stroke:${radii}:${dpr}`} width={160} height={120} draw={build} />);
+    for (let i = 0; i < 8; i++) await tick();
+    renderer.render(state!.scene, state!.camera);
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+    return { actual: canvas.toDataURL(), expected: await reference(baseline, "", dpr, svg), width: canvas.width, height: canvas.height };
+  },
   async clearReuse() {
     root.render(null);
     for (let i = 0; i < 8; i++) await tick();

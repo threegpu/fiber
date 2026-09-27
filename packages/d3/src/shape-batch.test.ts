@@ -101,6 +101,20 @@ describe("ShapeBatch", () => {
     expect(batch.buffer.channels.f[0]).toBe(-20);
   });
 
+  it.each([{}, { rx: 0, ry: 0 }, { rx: 0, ry: 8 }, { rx: 12, ry: 0 }])("keeps thick square rectangle strokes mitered for %o", (radii) => {
+    const root = new GpuDocument().documentElement;
+    const rect = root.ownerDocument.createElementNS(root.namespaceURI, "rect");
+    for (const [name, value] of Object.entries({ x: 40, y: 40, width: 60, height: 40, "stroke-width": 20, ...radii })) rect.setAttribute(name, value);
+    rect.setAttribute("fill", "none");
+    rect.setAttribute("stroke", "red");
+    root.appendChild(rect);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(batch.buffer.channels.halfX[0]).toBe(40);
+    expect(batch.buffer.channels.halfY[0]).toBe(30);
+    for (const channel of ["cornerX", "cornerY", "outerCornerX", "outerCornerY", "fillCornerX", "fillCornerY"] as const) expect(batch.buffer.channels[channel][0]).toBe(0);
+  });
+
   it("maps rounded rectangles and only uploads changed instances", () => {
     const root = new GpuDocument().documentElement;
     const rect = root.ownerDocument.createElementNS(root.namespaceURI, "rect");

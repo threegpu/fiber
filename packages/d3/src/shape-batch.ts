@@ -225,6 +225,9 @@ function readShape(element: GpuElement, strokeInset: number): { cx: number; cy: 
   const ryAttribute = element.getAttribute("ry");
   const rx = Math.min(numberAttribute(element, "rx", ryAttribute === null ? 0 : Number(ryAttribute)), width / 2);
   const ry = Math.min(numberAttribute(element, "ry", rxAttribute === null ? rx : Number(rxAttribute)), height / 2);
+  // SVG uses square corners when either radius is zero. A stroke expands
+  // those corners with a miter join, not a new round corner.
+  const square = rx === 0 || ry === 0;
   return {
     cx: numberAttribute(element, "x", 0) + width / 2,
     cy: numberAttribute(element, "y", 0) + height / 2,
@@ -232,10 +235,10 @@ function readShape(element: GpuElement, strokeInset: number): { cx: number; cy: 
     halfY,
     shapeX: halfX === 0 ? 0 : Math.max(0, width / 2 - strokeInset) / halfX,
     shapeY: halfY === 0 ? 0 : Math.max(0, height / 2 - strokeInset) / halfY,
-    cornerX: halfX === 0 ? 0 : Math.max(0, rx - strokeInset) / halfX,
-    cornerY: halfY === 0 ? 0 : Math.max(0, ry - strokeInset) / halfY,
-    outerCornerX: halfX === 0 ? 0 : Math.min(width / 2, rx + strokeInset) / halfX,
-    outerCornerY: halfY === 0 ? 0 : Math.min(height / 2, ry + strokeInset) / halfY,
+    cornerX: square || halfX === 0 ? 0 : Math.max(0, rx - strokeInset) / halfX,
+    cornerY: square || halfY === 0 ? 0 : Math.max(0, ry - strokeInset) / halfY,
+    outerCornerX: square || halfX === 0 ? 0 : Math.min(width / 2, rx + strokeInset) / halfX,
+    outerCornerY: square || halfY === 0 ? 0 : Math.min(height / 2, ry + strokeInset) / halfY,
   };
 }
 
