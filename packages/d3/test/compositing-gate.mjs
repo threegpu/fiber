@@ -9,7 +9,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export function assertMutationFailure(status, result, name) {
   assert.ok(Number.isInteger(status) && status !== 0, `${name}: mutation must exit with failure`);
+  assert.equal(result.mutation, name, `${name}: evidence must come from the requested mutation`);
+  assert.equal(result.mutationApplied, true, `${name}: source mutation must be loaded`);
   assert.deepEqual(result.errors, [], `${name}: browser errors cannot count as a caught mutation`);
+  assert.equal(result.failure?.kind, "pixel", `${name}: setup or execution failure cannot count as a caught mutation`);
   assert.ok(result.results?.some((row) =>
     row.interiorMax > (row.controlled ? 0 : 1) ||
     row.rawMathMax > 1 || row.browserPremultipliedMax > 1

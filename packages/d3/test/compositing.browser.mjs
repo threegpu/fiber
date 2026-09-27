@@ -44,11 +44,18 @@ const server = await createServer({ configFile: false, root, server: { host: "12
 await server.listen();
 let browser;
 const errors = [], results = [];
-let quantizationProof;
+let quantizationProof, failure;
 const probes = [[1, 1], [151, 109], [24, 20], [18, 30], [40, 40], [72, 39], [100, 64], [44, 89], [119, 98], [36, 108]];
+// These points stay well inside the reused rectangles or their cleared area.
+// They measure initial, moved, and empty frames without counting edge AA.
+const reuseProbes = [[24, 24], [24, 76], [100, 24], [100, 76]];
+function checkPixels(condition, message) {
+  if (!condition) failure = { kind: "pixel", message };
+  assert.ok(condition, message);
+}
 async function pixels(image) { return sharp(Buffer.from(image.split(",")[1], "base64")).ensureAlpha().raw().toBuffer(); }
-function compare(actual, expected, width, dpr) {
-  const interiors = probes.map(([x, y]) => {
+function compare(actual, expected, width, dpr, selectedProbes = probes) {
+  const interiors = selectedProbes.map(([x, y]) => {
     const offset = ((y * dpr) * width + x * dpr) * 4;
     return { x, y, actual: [...actual.subarray(offset, offset + 4)], expected: [...expected.subarray(offset, offset + 4)] };
   });
@@ -96,11 +103,12 @@ try {
   const reused = await page.evaluate(() => window.d3OverlayProof.clearReuse());
   for (const row of reused) {
     const actual = await pixels(row.actual), expected = await pixels(row.expected);
-    const measured = compare(actual, expected, 160, 1);
-    results.push({ reusedOpacityTarget: true, stage: row.stage, ...measured });
+    const measured = compare(actual, expected, 160, 1, reuseProbes);
+    const interiorMax = Math.max(...measured.interiors.flatMap((probe) => probe.actual.map((value, channel) => Math.abs(value - probe.expected[channel]))));
+    results.push({ reusedOpacityTarget: true, stage: row.stage, ...measured, interiorMax });
     writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, errors }, null, 2));
     assert.deepEqual(row.targets, reused[0].targets, `${row.stage}: opacity targets were replaced`);
-    assert.ok(measured.maxDifference <= 1, `reused opacity target ${row.stage}: ${measured.maxDifference}`);
+    checkPixels(measured.maxDifference <= 1, `reused opacity target ${row.stage}: ${measured.maxDifference}`);
   }
   for (const effects of [false, true]) for (const dpr of [1, 2]) for (const background of ["black", "white", "red", "#37ad82", "mixed"]) for (const mode of ["element", "group", "nested"]) {
     const row = await page.evaluate(({ mode, background, dpr, effects }) => window.d3OverlayProof.strict(mode, background, dpr, "", effects), { mode, background, dpr, effects });
@@ -110,8 +118,8 @@ try {
     results.push({ mode, background, dpr, effects, ...measured, ...model });
     writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, errors }, null, 2));
     assert.equal(row.presents, 1);
-    assert.ok(model.interiorMax <= 1, `browser interior ${mode}/${background}/${dpr}/${effects}: ${model.interiorMax}`);
-    assert.ok(model.rawMathMax <= 1, `math RGBA ${mode}/${background}/${dpr}/${effects}: ${model.rawMathMax}`);
+    checkPixels(model.interiorMax <= 1, `browser interior ${mode}/${background}/${dpr}/${effects}: ${model.interiorMax}`);
+    checkPixels(model.rawMathMax <= 1, `math RGBA ${mode}/${background}/${dpr}/${effects}: ${model.rawMathMax}`);
     writeFileSync(resolve(artifacts, `${mode}-${background.replace("#", "")}-${dpr}-${effects ? "effects" : "scene"}-actual.png`), Buffer.from(row.actual.split(",")[1], "base64"));
     writeFileSync(resolve(artifacts, `${mode}-${background.replace("#", "")}-${dpr}-${effects ? "effects" : "scene"}-svg.png`), Buffer.from(row.expected.split(",")[1], "base64"));
   }
@@ -129,15 +137,15 @@ try {
     const row = await page.evaluate(({ mode, background }) => window.d3OverlayProof.strict(mode, background), { mode, background });
     const actual = await pixels(row.actual), expected = await pixels(row.expected);
     const model = measureModel(row, mode, 1, actual, expected);
-    assert.equal(model.interiorMax, 0, `controlled ${background}/${depth}`);
     results.push({ controlled: true, mode, background, ...model });
+    checkPixels(model.interiorMax === 0, `controlled ${background}/${depth}: ${model.interiorMax}`);
   }
   for (const mode of ["element", "group", "nested"]) {
     const row = await page.evaluate((mode) => window.d3OverlayProof.strict(mode, "transparent"), mode);
     const model = measureModel(row, mode, 1, await pixels(row.actual), await pixels(row.expected));
-    assert.ok(model.rawMathMax <= 1, `transparent RGBA ${mode}: ${model.rawMathMax}`);
-    assert.ok(model.browserPremultipliedMax <= 1, `transparent browser premultiplied ${mode}: ${model.browserPremultipliedMax}`);
     results.push({ transparent: true, mode, ...model });
+    checkPixels(model.rawMathMax <= 1, `transparent RGBA ${mode}: ${model.rawMathMax}`);
+    checkPixels(model.browserPremultipliedMax <= 1, `transparent browser premultiplied ${mode}: ${model.browserPremultipliedMax}`);
   }
   for (const [mode, mutation] of [["element", "element"], ["group", "group"], ["nested", "nested"]]) {
     const row = await page.evaluate(({ mode, mutation }) => window.d3OverlayProof.strict(mode, "mixed", 1, mutation), { mode, mutation });
@@ -150,4 +158,12 @@ try {
   await page.evaluate(() => window.d3OverlayProof.dispose());
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, quantizationProof, errors }, null, 2));
   console.log(JSON.stringify({ cases: 60, exactControls: 12, transparentRGBA: 3, mutations: 3, maxOpaqueInteriorBrowser: Math.max(...results.filter((row) => !row.transparent).map((row) => row.interiorMax ?? 0)), maxMathRGBA: Math.max(...results.map((row) => row.rawMathMax ?? 0)), maxBrowserPremultipliedRGBA: Math.max(...results.map((row) => row.browserPremultipliedMax ?? 0)), quantizationProof, errors, artifacts }));
-} finally { await browser?.close(); await server.close(); }
+} catch (error) {
+  failure ??= { kind: "execution", message: error.message };
+  throw error;
+} finally {
+  // Preserve the failure's measured evidence and late browser errors even
+  // when a comparison stops the proof before its final summary.
+  writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ mutation: mutation ?? null, mutationApplied, results, quantizationProof, errors, failure }, null, 2));
+  await browser?.close(); await server.close();
+}
