@@ -244,13 +244,11 @@ function readColor(element: GpuElement, name: "fill" | "stroke", fallback: strin
   if (value === "none") return [0, 0, 0, 0];
   const parsed = color(value);
   if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @react-native-three/d3`);
-  const rgb = parsed.rgb();
+  const rgb = parsed.rgb().clamp();
   if (rgb.opacity === 0) return [0, 0, 0, 0];
-  return [toLinear(rgb.r / 255), toLinear(rgb.g / 255), toLinear(rgb.b / 255), Math.max(0, Math.min(1, rgb.opacity * opacity))];
-}
-
-function toLinear(channel: number): number {
-  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  // SVG paints and source-over use display-encoded sRGB. The Canvas overlay
+  // contract uses the same encoding; keep paint values in that space.
+  return [rgb.r / 255, rgb.g / 255, rgb.b / 255, Math.max(0, Math.min(1, rgb.opacity * opacity))];
 }
 
 function numberStyle(element: GpuElement, name: string, fallback: number): number {

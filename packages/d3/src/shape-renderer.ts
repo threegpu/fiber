@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4, workingToColorSpace } from "three/tsl";
+import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import type { CanvasOverlayContext, CanvasOverlayImage } from "@react-native-three/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
 
@@ -14,10 +14,18 @@ export class ShapeRenderer {
   private rootTarget?: THREE.RenderTarget;
   private inputNode?: THREE.Node;
   private outputNode?: THREE.Node;
+  private readonly backgroundGeometry: THREE.PlaneGeometry;
+  private readonly backgroundMaterial = new THREE.NodeMaterial();
+  private readonly background: THREE.Mesh;
 
   constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, private readonly context: CanvasOverlayContext) {
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
+    this.backgroundGeometry = new THREE.PlaneGeometry(width, height);
+    this.backgroundMaterial.depthTest = false;
+    this.backgroundMaterial.depthWrite = false;
+    this.background = new THREE.Mesh(this.backgroundGeometry, this.backgroundMaterial);
+    this.background.frustumCulled = false;
   }
 
   compose(input: CanvasOverlayImage): THREE.Node {
@@ -25,15 +33,18 @@ export class ShapeRenderer {
     this.update(this.batch.sync([this.width / 2, this.height / 2]));
     // Postorder keeps each subtree ready before its parent samples it.
     for (const pass of this.passes) this.context.render(pass.scene, this.camera, pass.target);
-    this.context.render(this.group, this.camera, this.rootTarget);
     if (this.inputNode !== input.node) {
+      // A raw fragment copy preserves premultiplied alpha too. Scene's
+      // backgroundNode passes through opaque color material and forces alpha 1.
+      this.backgroundMaterial.fragmentNode = input.node;
+      this.backgroundMaterial.needsUpdate = true;
       const sampled = texture(this.rootTarget.texture, screenUV);
-      // Existing mark passes use linear RGB. Encode their completed image for
-      // the Canvas seam; exact SVG blend-space semantics are a separate check.
-      const rgb = workingToColorSpace(vec4(sampled.rgb.div(sampled.a.max(0.000001)), 1), THREE.SRGBColorSpace).rgb.mul(sampled.a);
-      this.outputNode = vec4(rgb, sampled.a).add(input.node.mul(sampled.a.oneMinus()));
+      // SVG source-over works on display-encoded, premultiplied values. The
+      // completed Canvas image uses that same convention, including its alpha.
+      this.outputNode = sampled;
       this.inputNode = input.node;
     }
+    this.context.render(this.group, this.camera, this.rootTarget);
     return this.outputNode!;
   }
 
@@ -71,6 +82,8 @@ export class ShapeRenderer {
     this.rootTarget = undefined;
     this.inputNode = undefined;
     this.outputNode = undefined;
+    this.backgroundGeometry.dispose();
+    this.backgroundMaterial.dispose();
   }
 
   private clearDrawResources(): void {
@@ -91,6 +104,8 @@ export class ShapeRenderer {
 
   private rebuild(): void {
     this.clearDrawResources();
+    // Opaque background draws before every transparent SVG operation.
+    this.group.add(this.background);
     let targetIndex = 0;
     const build = (pass: ShapePass, parent: THREE.Group | THREE.Scene) => {
       pass.operations.forEach((operation, order) => {
@@ -110,11 +125,8 @@ export class ShapeRenderer {
           // Every subtree spans the same viewport. Screen coordinates avoid
           // the vertical flip from sampling a WebGPU target with plane UVs.
           const sampled = texture(target.texture, screenUV);
-          const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
-          // Source-over stores premultiplied RGB in transparent targets. Convert
-          // back to straight RGB before Three's normal blending applies alpha.
-          material.colorNode = sampled.rgb.div(sampled.a.max(0.000001));
-          material.opacityNode = sampled.a.mul(opacity);
+          const material = premultipliedMaterial();
+          material.fragmentNode = sampled.mul(opacity);
           const geometry = new THREE.PlaneGeometry(this.width, this.height);
           const mesh = new THREE.Mesh(geometry, material);
           mesh.frustumCulled = false;
@@ -190,12 +202,23 @@ function createMaterial(): THREE.MeshBasicNodeMaterial {
   const fillAlpha = fill.a.mul(coverage(fillDistance));
   const strokeAlpha = stroke.a.mul(coverage(outerDistance).sub(coverage(innerDistance)).max(0));
   const alpha = strokeAlpha.add(fillAlpha.mul(strokeAlpha.oneMinus()));
+  // Paint channels are display-encoded sRGB. Blending them in linear light
+  // would make 50% black over white 188 instead of 128.
   const premultiplied = stroke.rgb.mul(strokeAlpha).add(fill.rgb.mul(fillAlpha).mul(strokeAlpha.oneMinus()));
-  const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
-  material.colorNode = premultiplied.div(alpha.max(0.000001));
-  material.opacityNode = alpha.mul(attribute<"float">("d3_opacity", "float"));
+  const material = premultipliedMaterial();
+  // Apply element opacity after its fill and stroke have been combined.
+  material.fragmentNode = vec4(premultiplied, alpha).mul(attribute<"float">("d3_opacity", "float"));
   material.side = THREE.DoubleSide;
   return material;
+}
+
+function premultipliedMaterial(): THREE.MeshBasicNodeMaterial {
+  return new THREE.MeshBasicNodeMaterial({
+    transparent: true, depthWrite: false, depthTest: false, toneMapped: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
 }
 
 function roundedRectDistance(point: THREE.Node<"vec2">, shape: THREE.Node<"vec2">, corner: THREE.Node<"vec2">) {

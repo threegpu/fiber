@@ -24,10 +24,22 @@ describe("ShapeBatch", () => {
     expect(batch.buffer.channels.d[0]).toBeCloseTo(0);
     expect(batch.buffer.channels.e[0]).toBeCloseTo(6);
     expect(batch.buffer.channels.f[0]).toBeCloseTo(23);
-    expect(batch.buffer.channels.fillR[0]).toBeCloseTo(linear(70 / 255));
-    expect(batch.buffer.channels.fillG[0]).toBeCloseTo(linear(130 / 255));
-    expect(batch.buffer.channels.fillB[0]).toBeCloseTo(linear(180 / 255));
+    expect(batch.buffer.channels.fillR[0]).toBeCloseTo(70 / 255);
+    expect(batch.buffer.channels.fillG[0]).toBeCloseTo(130 / 255);
+    expect(batch.buffer.channels.fillB[0]).toBeCloseTo(180 / 255);
     expect(batch.buffer.channels.fillA[0]).toBeCloseTo(0.5);
+  });
+
+  it("clamps CSS paint channels before display-space compositing", () => {
+    const root = new GpuDocument().documentElement;
+    const mark = root.ownerDocument.createElementNS(root.namespaceURI, "rect");
+    mark.setAttribute("fill", "rgb(300, -20, 10)");
+    root.appendChild(mark);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(batch.buffer.channels.fillR[0]).toBe(1);
+    expect(batch.buffer.channels.fillG[0]).toBe(0);
+    expect(batch.buffer.channels.fillB[0]).toBeCloseTo(10 / 255);
   });
 
   it("keeps mixed marks in document order through groups and reordering", () => {
@@ -235,7 +247,3 @@ describe("ShapeBatch", () => {
   });
 
 });
-
-function linear(channel: number): number {
-  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-}

@@ -34,6 +34,21 @@ function fixture() {
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
+  it("copies completed premultiplied input through a raw fragment before SVG paint", () => {
+    const f = fixture();
+    f.frame();
+    const background = f.resource().group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.NodeMaterial>;
+    expect(background.material.fragmentNode).toBe(f.input.node);
+    expect(background.material.transparent).toBe(false);
+    expect(background.material.depthTest).toBe(false);
+    expect(background.material.depthWrite).toBe(false);
+    const materialDisposed = vi.fn(), geometryDisposed = vi.fn();
+    background.material.addEventListener("dispose", materialDisposed);
+    background.geometry.addEventListener("dispose", geometryDisposed);
+    f.cleanup();
+    expect(materialDisposed).toHaveBeenCalledOnce();
+    expect(geometryDisposed).toHaveBeenCalledOnce();
+  });
   it("draws nested targets before parents and root, using Canvas target dimensions", () => {
     const f = fixture();
     f.frame();
@@ -80,7 +95,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.rendered.length = 0;
     f.frame();
     expect(f.rendered).toHaveLength(2);
-    expect(f.resource().group.children).toHaveLength(0);
+    expect(f.resource().group.children).toHaveLength(1); // completed-input copy
     expect(disposed.every((spy) => spy.mock.calls.length === 0)).toBe(true);
     f.cleanup();
     expect(disposed.every((spy) => spy.mock.calls.length === 1)).toBe(true);

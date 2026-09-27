@@ -76,7 +76,7 @@ describe("D3 draw lifecycle", () => {
     expect(scheduled(documents[0].children[0])).toBe(false);
     expect(scheduled(documents[1].children[0])).toBe(true);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
     expect(fiber.state.set).not.toHaveBeenCalled();
 
     act(() => { renderer!.unmount(); });
@@ -140,7 +140,7 @@ describe("D3 draw lifecycle", () => {
 
     act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); });
     act(() => { for (const frame of fiber.frames) frame(); });
-    const mesh = fiber.scenes.at(-1)!.children[0] as THREE.InstancedMesh;
+    const mesh = fiber.scenes.at(-1)!.children.find((mesh) => mesh instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
     expect(mesh.instanceMatrix.array[12]).toBe(-50);
     await finished;
     act(() => { for (const frame of fiber.frames) frame(); });

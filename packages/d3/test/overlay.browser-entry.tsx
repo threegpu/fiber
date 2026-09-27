@@ -4,14 +4,23 @@ import { createRoot, type RootState } from "@react-three/fiber";
 import { select } from "d3-selection";
 import { D3 } from "../src/D3";
 import type { GpuElement } from "../src/gpu-document";
-import { ownCanvasOutput } from "../../fiber/src/canvas-output";
+import { ownCanvasOutput, type CanvasOutput } from "../../fiber/src/canvas-output";
+import { createEffectsPipelineGraph } from "../../fiber/src/effects-graph";
+import { vec4, texture, screenUV } from "three/tsl";
 
 const canvas = document.querySelector("canvas")!;
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: true });
 await renderer.init();
+let lastComposition: THREE.RenderTarget | undefined;
+const originalRender = renderer.render;
+renderer.render = function (object, camera) {
+  if ((object as THREE.QuadMesh).isQuadMesh && (object as THREE.QuadMesh).material.name === "Canvas overlay composition") lastComposition = renderer.getRenderTarget()!;
+  return originalRender.call(renderer, object, camera);
+};
 const root = createRoot(canvas);
 let presents = 0;
 let state: RootState;
+let output: CanvasOutput;
 await root.configure({
   gl: renderer,
   frameloop: "never",
@@ -20,15 +29,71 @@ await root.configure({
   onCreated: (next) => {
     state = next;
     next.scene.background = new THREE.Color(0);
-    ownCanvasOutput(renderer, () => { presents++; });
+    output = ownCanvasOutput(renderer, () => { presents++; });
   },
 });
 const tick = () => new Promise<void>((done) => setTimeout(done, 20));
+async function rawPixels(target: THREE.RenderTarget) {
+  const data = await renderer.readRenderTargetPixelsAsync(target, 0, 0, canvas.width, canvas.height);
+  // Three's public readback includes WebGPU's 256-byte row padding.
+  const stride = Math.ceil(canvas.width * 4 * data.BYTES_PER_ELEMENT / 256) * 256 / data.BYTES_PER_ELEMENT;
+  const pixels: number[] = [];
+  for (let row = 0; row < canvas.height; row++) for (let column = 0; column < canvas.width * 4; column++) pixels.push(data[row * stride + column]);
+  return pixels;
+}
 root.render(null);
 for (let i = 0; i < 8; i++) await tick();
 renderer.render(state!.scene, state!.camera);
 const baselineTextures = renderer.info.memory.textures;
 const sceneCamera = state!.camera;
+const backgrounds = new THREE.Scene();
+const backgroundCamera = new THREE.OrthographicCamera(-80, 80, 60, -60, 0.1, 100);
+backgroundCamera.position.z = 10;
+const patches = ["#123456", "#c86432", "#37ad82", "#8b42cc"].map((color, index) => {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshBasicNodeMaterial({ color, toneMapped: false }));
+  mesh.position.set(index % 2 ? 40 : -40, index < 2 ? 30 : -30, 0);
+  backgrounds.add(mesh);
+  return mesh;
+});
+
+function strictDraw(svg: Element | GpuElement, mode: string, mutation = "") {
+  const top = select(svg as unknown as Element);
+  const opacity = (name: string, value: number) => mutation === name ? 1 : value;
+  if (mode.startsWith("controlled:")) {
+    let group = top;
+    for (let i = 0; i < Number(mode.split(":")[1]); i++) group = group.append("g").attr("opacity", opacity("group", 0.5));
+    group.append("rect").attr("x", 16).attr("y", 16).attr("width", 48).attr("height", 36).attr("fill", "black");
+    group.append("rect").attr("x", 88).attr("y", 16).attr("width", 48).attr("height", 36).attr("fill", "red");
+    return;
+  }
+  const root = top.append("g").attr("transform", "translate(8 5)");
+  if (mode === "group" || mode === "nested") root.attr("opacity", opacity("group", 0.5));
+  const group = mode === "nested" ? root.append("g").attr("opacity", opacity("nested", 0.5)) : root;
+  group.append("rect").attr("x", 8).attr("y", 10).attr("width", 72).attr("height", 38).attr("fill", "#4682b4")
+    .attr("fill-opacity", 0.5).attr("stroke", "#c86432").attr("stroke-opacity", 0.5).attr("stroke-width", 8)
+    .attr("opacity", mode === "element" ? opacity("element", 0.5) : 1);
+  group.append("rect").attr("x", 55).attr("y", 25).attr("width", 74).attr("height", 53).attr("fill", "#8b42cc")
+    .attr("fill-opacity", 0.5).attr("opacity", mode === "element" ? opacity("element", 0.5) : 1);
+  group.append("circle").attr("cx", 36).attr("cy", 84).attr("r", 17).attr("fill", "black")
+    .attr("opacity", mode === "element" ? opacity("element", 0.5) : 1);
+  group.append("ellipse").attr("cx", 111).attr("cy", 93).attr("rx", 23).attr("ry", 9).attr("fill", "white");
+}
+
+async function reference(baseline: string | undefined, mode: string, dpr: number) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "160"); svg.setAttribute("height", "120");
+  strictDraw(svg, mode);
+  const surface = document.createElement("canvas");
+  surface.width = 160 * dpr; surface.height = 120 * dpr;
+  const context = surface.getContext("2d")!;
+  const sources = baseline ? [baseline] : [];
+  sources.push(`data:image/svg+xml;base64,${btoa(new XMLSerializer().serializeToString(svg))}`);
+  for (const source of sources) {
+    const image = new Image(); image.src = source; await image.decode();
+    context.drawImage(image, 0, 0, surface.width, surface.height);
+  }
+  return surface.toDataURL();
+}
 
 function draw(svg: GpuElement, depth: number, mutation: string) {
   const top = select(svg as unknown as Element);
@@ -47,6 +112,62 @@ function draw(svg: GpuElement, depth: number, mutation: string) {
 }
 
 window.d3OverlayProof = {
+  async strict(mode: string, background: string, dpr = 1, mutation = "", effects = false) {
+    root.render(null);
+    for (let i = 0; i < 8; i++) await tick();
+    renderer.setPixelRatio(dpr);
+    renderer.toneMapping = mode.startsWith("controlled:") ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    backgrounds.background = background === "mixed" || background === "transparent" ? null : new THREE.Color(background);
+    for (const patch of patches) patch.visible = background === "mixed";
+    renderer.setClearColor(0, background === "transparent" ? 0 : 1);
+    if (background === "transparent") backgrounds.background = null;
+    const graph = effects ? createEffectsPipelineGraph(renderer, backgrounds, backgroundCamera, undefined, { enabled: true, strength: 0.3, radius: 0.4, threshold: 0.7 }) : undefined;
+    const render = () => graph ? graph.pipeline.render() : renderer.render(backgrounds, backgroundCamera);
+    render();
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+    const baseline = canvas.toDataURL();
+    const rawBaseline = await rawPixels(output!.image);
+    root.render(<D3 key={`strict:${mode}:${background}:${mutation}:${dpr}`} width={160} height={120} draw={(svg) => strictDraw(svg, mode, mutation)} />);
+    for (let i = 0; i < 8; i++) await tick();
+    const start = presents;
+    render();
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+    const actual = canvas.toDataURL();
+    const rawActual = await rawPixels(lastComposition!);
+    const expected = await reference(baseline, mode, dpr);
+    graph?.dispose();
+    return { actual, expected, baseline, rawActual, rawBaseline, presents: presents - start, width: canvas.width, height: canvas.height };
+  },
+  async quantization() {
+    root.render(null);
+    for (let i = 0; i < 8; i++) await tick();
+    renderer.setPixelRatio(1);
+    const destination = [251, 16, 20, 255];
+    const first = [17.5, 32.5, 45, 64];
+    const second = [35, 16.5, 51, 64];
+    let target: THREE.RenderTarget;
+    const stop = output.register({ order: 0, create(context) {
+      target = context.createTarget();
+      const scene = new THREE.Scene();
+      const geometry = context.own(new THREE.PlaneGeometry(160, 120));
+      for (const [index, pixel] of [destination, first, second].entries()) {
+        const material = context.own(new THREE.NodeMaterial());
+        material.fragmentNode = vec4(...pixel.map((value) => value / 255) as [number, number, number, number]);
+        material.depthTest = false; material.depthWrite = false;
+        material.transparent = index !== 0;
+        material.blending = index === 0 ? THREE.NoBlending : THREE.CustomBlending;
+        material.blendSrc = THREE.OneFactor; material.blendDst = THREE.OneMinusSrcAlphaFactor;
+        material.blendSrcAlpha = THREE.OneFactor; material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+        const mesh = new THREE.Mesh(geometry, material); mesh.renderOrder = index;
+        scene.add(mesh);
+      }
+      return { compose() { context.render(scene, backgroundCamera, target); return texture(target.texture, screenUV); } };
+    } });
+    renderer.render(backgrounds, backgroundCamera);
+    const raw = await rawPixels(target!);
+    stop();
+    return { destination, first, second, gpu: raw.slice(0, 4) };
+  },
   async render(depth: number, mutation = "", dpr = 1) {
     let svg: GpuElement | undefined;
     root.render(<React.StrictMode><D3 key={`${depth}:${mutation}`} width={160} height={120} draw={(node) => { svg = draw(node, depth, mutation); }} /></React.StrictMode>);
