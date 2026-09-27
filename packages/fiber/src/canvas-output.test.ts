@@ -7,6 +7,8 @@ function rendererStub() {
   let output: THREE.RenderTarget | null = null;
   let cubeFace = 0;
   let mipLevel = 0;
+  const clearColor = new THREE.Color(0.2, 0.3, 0.4);
+  let clearAlpha = 0.7;
   const viewport = new THREE.Vector4(3, 4, 50, 40);
   const scissor = new THREE.Vector4(6, 7, 20, 30);
   const renderer = {
@@ -38,6 +40,12 @@ function rendererStub() {
     getScissor: (value: THREE.Vector4) => value.copy(scissor),
     getScissorTest: () => true,
     getPixelRatio: () => 2,
+    getClearColor: (value: THREE.Color) => value.copy(clearColor),
+    getClearAlpha: () => clearAlpha,
+    setClearColor: (color: THREE.ColorRepresentation, alpha: number) => {
+      clearColor.set(color);
+      clearAlpha = alpha;
+    },
     render: vi.fn((_scene: THREE.Object3D, _camera: THREE.Camera) => {}),
     dispose: vi.fn(),
   };
@@ -56,6 +64,8 @@ function settings(renderer: ReturnType<typeof rendererStub>) {
     exposure: renderer.toneMappingExposure,
     color: renderer.outputColorSpace,
     clear: renderer.autoClear,
+    clearColor: renderer.getClearColor(new THREE.Color()).toArray(),
+    clearAlpha: renderer.getClearAlpha(),
     xr: renderer.xr.enabled,
     viewport: renderer.getViewport(new THREE.Vector4()).toArray(),
     scissor: renderer.getScissor(new THREE.Vector4()).toArray(),
@@ -156,6 +166,58 @@ describe("Canvas completed output owner", () => {
       expect(present).not.toHaveBeenCalled();
       owner.dispose();
       target.dispose();
+    },
+  );
+
+  it.each([false, true])(
+    "keeps overlay drawing scoped and restores state after failure=%s",
+    (fail) => {
+      const renderer = rendererStub();
+      const original = renderer.render;
+      const present = vi.fn();
+      const owner = ownCanvasOutput(renderer as never, present);
+      const resource = { dispose: vi.fn() };
+      owner.register({
+        order: 0,
+        create(context) {
+          const target = context.createTarget();
+          context.own(resource);
+          return {
+            compose(input) {
+              context.render(scene, camera, target);
+              return input.node;
+            },
+          };
+        },
+      });
+      const before = settings(renderer);
+      original
+        .mockImplementationOnce(() => {
+          renderer.setRenderTarget(owner.image);
+        })
+        .mockImplementationOnce(() => {
+          expect(renderer.getRenderTarget()).not.toBe(owner.image);
+          expect(renderer.getRenderTarget()).not.toBe(null);
+          expect(renderer.getOutputRenderTarget()).toBe(null);
+          expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
+          expect(renderer.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
+          expect(renderer.getClearAlpha()).toBe(0);
+          expect(renderer.getClearColor(new THREE.Color()).toArray()).toEqual([
+            0, 0, 0,
+          ]);
+          if (fail) throw new Error("auxiliary draw");
+        });
+      if (fail) {
+        expect(() => renderer.render(scene, camera)).toThrow("auxiliary draw");
+        expect(resource.dispose).toHaveBeenCalledTimes(1);
+        expect(present).not.toHaveBeenCalled();
+        // Failed registration has been removed, so the next scene still draws.
+        renderer.render(scene, camera);
+      } else renderer.render(scene, camera);
+      expect(settings(renderer)).toEqual(before);
+      expect(present).toHaveBeenCalledTimes(1);
+      owner.dispose();
+      expect(resource.dispose).toHaveBeenCalledTimes(1);
     },
   );
 

@@ -121,6 +121,87 @@ try {
       assert.equal(row.sameImage, true);
       assert.equal(row.presents, 1);
     }
+    for (const options of [
+      {},
+      { effect: true },
+      { transparent: true },
+      { effect: true, transparent: true },
+    ]) {
+      const baseline = await page.evaluate(
+        (options) => window.canvasProof.render({ composed: true, ...options }),
+        options,
+      );
+      const overlay = await page.evaluate(() => window.canvasProof.overlays());
+      const baselinePixels = await sharp(
+        Buffer.from(baseline.image.split(",")[1], "base64"),
+      )
+        .ensureAlpha()
+        .raw()
+        .toBuffer();
+      const transformedPixels = await sharp(
+        Buffer.from(overlay.transformed.split(",")[1], "base64"),
+      )
+        .ensureAlpha()
+        .raw()
+        .toBuffer();
+      let maxOverlayDelta = 0;
+      for (let i = 0; i < baselinePixels.length; i += 4) {
+        // swap G/B then R/G maps (R,G,B,A) to (B,R,G,A).
+        for (const [output, input] of [
+          [0, 2],
+          [1, 0],
+          [2, 1],
+          [3, 3],
+        ]) {
+          maxOverlayDelta = Math.max(
+            maxOverlayDelta,
+            Math.abs(transformedPixels[i + output] - baselinePixels[i + input]),
+          );
+        }
+      }
+      assert.equal(
+        maxOverlayDelta,
+        0,
+        "Ordered overlays changed completed RGBA values",
+      );
+      assert.deepEqual(
+        overlay.log.filter((item) => item.startsWith("compose:")),
+        [
+          "compose:identity",
+          "compose:swap-gb",
+          "compose:swap-rg",
+          "compose:identity",
+          "compose:swap-gb",
+          "compose:swap-rg",
+        ],
+      );
+      assert.equal(
+        overlay.log.filter((item) => item.startsWith("create:")).length,
+        3,
+      );
+      assert.equal(
+        overlay.log.filter((item) => item.startsWith("resize:")).length,
+        6,
+      );
+      assert.equal(overlay.resourcesDisposed, 6); // One resize and final disposal per auxiliary target.
+      assert.equal(overlay.lifecycleDisposed, 3);
+      assert.equal(overlay.rawMismatch, 0, "Raw GPU RGBA changed");
+      assert.equal(overlay.presents, 3);
+      assert.equal(overlay.allocatedTextures - overlay.baselineTextures, 6);
+      assert.equal(overlay.remainingTextures, overlay.baselineTextures);
+      lifecycle.push({
+        surface,
+        options,
+        overlays: { ...overlay, transformed: undefined, maxOverlayDelta },
+      });
+    }
+    const reactOverlay = await page.evaluate(() =>
+      window.canvasProof.reactOverlay(),
+    );
+    assert.deepEqual(reactOverlay, { composed: true, disposed: 1 });
+    lifecycle.push({ surface, reactOverlay });
+    // Restore the original size before the C1 resource-count proof.
+    await page.evaluate(() => window.canvasProof.render({ composed: true }));
     const disposal = await page.evaluate(() => window.canvasProof.dispose());
     console.log(JSON.stringify({ surface, resize, disposal }));
     lifecycle.push({ surface, resize, disposal });

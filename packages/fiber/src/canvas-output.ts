@@ -1,15 +1,25 @@
 import * as THREE from "three/webgpu";
 import { screenUV, texture } from "three/tsl";
+import { createCanvasOverlays } from "./canvas-overlay-owner";
+import type { CanvasOverlay } from "./canvas-overlay";
 
 /** Canvas's completed display image. Scene and effect passes retain their
  * normal linear-light work; Three's output conversion lands in this image.
  * NoColorSpace keeps the display values intact in the final identity pass. */
 export interface CanvasOutput {
   readonly image: THREE.RenderTarget;
+  register(overlay: CanvasOverlay): () => void;
   dispose(): void;
 }
 
 const outputs = new WeakMap<THREE.WebGPURenderer, CanvasOutput>();
+
+/** Internal lookup for commit-phase overlay registration. */
+export function canvasOutputFor(
+  renderer: THREE.WebGPURenderer,
+): CanvasOutput | undefined {
+  return outputs.get(renderer);
+}
 
 /** Install once, after renderer.init(). Uses only public Three renderer APIs.
  * Explicit offscreen renders pass through, including Effects' scene passes.
@@ -33,7 +43,8 @@ export function ownCanvasOutput(
   image.texture.name = "Canvas completed display image";
   const material = new THREE.NodeMaterial();
   material.name = "Canvas final display";
-  material.fragmentNode = texture(image.texture, screenUV);
+  const imageNode = texture(image.texture, screenUV);
+  material.fragmentNode = imageNode;
   material.depthTest = false;
   material.depthWrite = false;
   const display = new THREE.QuadMesh(material);
@@ -45,6 +56,36 @@ export function ownCanvasOutput(
   let rendering = false;
   let matchedSurface = false;
   let disposed = false;
+  const overlays = createCanvasOverlays((scene, camera, target) => {
+    const previousTarget = renderer.getRenderTarget();
+    const previousOutput = renderer.getOutputRenderTarget();
+    const cube = renderer.getActiveCubeFace();
+    const mip = renderer.getActiveMipmapLevel();
+    const tone = renderer.toneMapping;
+    const color = renderer.outputColorSpace;
+    const clear = renderer.autoClear;
+    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearAlpha = renderer.getClearAlpha();
+    const xr = renderer.xr.enabled;
+    try {
+      renderer.setOutputRenderTarget(null);
+      renderer.setRenderTarget(target);
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+      renderer.autoClear = true;
+      renderer.setClearColor(0, 0);
+      renderer.xr.enabled = false;
+      originalRender.call(renderer, scene, camera);
+    } finally {
+      renderer.setOutputRenderTarget(previousOutput);
+      renderer.setRenderTarget(previousTarget, cube, mip);
+      renderer.toneMapping = tone;
+      renderer.outputColorSpace = color;
+      renderer.autoClear = clear;
+      renderer.setClearColor(clearColor, clearAlpha);
+      renderer.xr.enabled = xr;
+    }
+  });
 
   renderer.render = function (scene, camera) {
     if (
@@ -93,6 +134,21 @@ export function ownCanvasOutput(
     try {
       renderer.setOutputRenderTarget(image);
       const result = originalRender.call(renderer, scene, camera);
+      const node = overlays.compose(
+        Object.freeze({
+          node: imageNode,
+          width: size.x,
+          height: size.y,
+          dpr: pixelRatio,
+          colorSpace: THREE.NoColorSpace,
+          alpha: "premultiplied" as const,
+        }),
+        image.texture.type,
+      );
+      if (material.fragmentNode !== node) {
+        material.fragmentNode = node;
+        material.needsUpdate = true;
+      }
       // Renderer may leave its output target bound after its color transform.
       renderer.setRenderTarget(null);
       renderer.setOutputRenderTarget(null);
@@ -116,19 +172,31 @@ export function ownCanvasOutput(
 
   const owner: CanvasOutput = {
     image,
+    register: (overlay) => overlays.register(overlay),
     dispose() {
       if (disposed) return;
       disposed = true;
       renderer.render = originalRender;
       renderer.dispose = originalDispose;
       outputs.delete(renderer);
-      material.dispose();
-      image.dispose();
+      const errors: unknown[] = [];
+      for (const resource of [overlays, material, image]) {
+        try {
+          resource.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length)
+        throw new AggregateError(errors, "Canvas output cleanup failed");
     },
   };
   renderer.dispose = function () {
-    owner.dispose();
-    originalDispose.call(renderer);
+    try {
+      owner.dispose();
+    } finally {
+      originalDispose.call(renderer);
+    }
   };
   outputs.set(renderer, owner);
   return owner;

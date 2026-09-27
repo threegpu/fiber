@@ -1,4 +1,8 @@
 import * as THREE from "three/webgpu";
+import { texture, screenUV, vec4 } from "three/tsl";
+import { createElement, useMemo } from "react";
+import { createRoot } from "@react-three/fiber";
+import { useCanvasOverlay } from "../src/canvas-overlay";
 import { ownCanvasOutput } from "../src/canvas-output";
 import { createEffectsPipelineGraph } from "../src/effects-graph";
 
@@ -47,8 +51,16 @@ let presents = 0;
 let framePresentStart = 0;
 let graph: ReturnType<typeof createEffectsPipelineGraph> | undefined;
 const events: string[] = [];
+const overlayTargets: THREE.RenderTarget[] = [];
 const originalRender = renderer.render;
 renderer.render = function (...args) {
+  const object = args[0] as THREE.QuadMesh;
+  if (
+    object.isQuadMesh &&
+    object.material.name === "Canvas overlay composition"
+  ) {
+    overlayTargets.push(renderer.getRenderTarget()!);
+  }
   events.push(
     renderer.getRenderTarget() !== null
       ? "offscreen"
@@ -157,6 +169,184 @@ const tick = () =>
       presents: presents - framePresentStart,
       events: [...events],
     };
+  },
+  async overlays() {
+    if (!owner) throw new Error("Missing output owner");
+    const draw = () =>
+      graph ? graph.pipeline.render() : renderer.render(scene, camera);
+    renderer.setScissorTest(false);
+    renderer.autoClear = true;
+    overlayTargets.length = 0;
+    const baselineTextures = renderer.info.memory.textures;
+    const log: string[] = [];
+    let resourcesDisposed = 0;
+    let lifecycleDisposed = 0;
+    const unregister = [];
+    // Registered backwards; the first overlay copies completed scene output
+    // through its own offscreen target. The next two permute channels, so
+    // swapping their execution order changes the answer.
+    for (const [name, order] of [
+      ["swap-rg", 5],
+      ["identity", -2],
+      ["swap-gb", 1],
+    ] as const) {
+      unregister.push(
+        owner.register({
+          order,
+          create(context) {
+            log.push(`create:${name}`);
+            const auxiliary = context.createTarget();
+            auxiliary.addEventListener("dispose", () => resourcesDisposed++);
+            const copyMaterial = context.own(new THREE.NodeMaterial());
+            copyMaterial.depthTest = false;
+            copyMaterial.depthWrite = false;
+            const copy = new THREE.QuadMesh(copyMaterial);
+            const sample = texture(auxiliary.texture, screenUV);
+            let inputNode: THREE.Node;
+            let result: THREE.Node;
+            return {
+              resize(size) {
+                log.push(
+                  `resize:${name}:${size.width}:${size.height}:${size.dpr}`,
+                );
+                if (
+                  auxiliary.width !== size.width ||
+                  auxiliary.height !== size.height
+                )
+                  throw new Error(
+                    "Auxiliary target not resized before callback",
+                  );
+              },
+              compose(input) {
+                log.push(`compose:${name}`);
+                if (
+                  input.alpha !== "premultiplied" ||
+                  input.colorSpace !== THREE.NoColorSpace
+                )
+                  throw new Error("Image contract mismatch");
+                if (inputNode !== input.node) {
+                  inputNode = input.node;
+                  copyMaterial.fragmentNode = input.node;
+                  copyMaterial.needsUpdate = true;
+                  result =
+                    name === "identity"
+                      ? sample
+                      : name === "swap-gb"
+                        ? vec4(sample.r, sample.b, sample.g, sample.a)
+                        : vec4(sample.g, sample.r, sample.b, sample.a);
+                }
+                context.render(copy, copy.camera, auxiliary);
+                return result;
+              },
+              dispose() {
+                lifecycleDisposed++;
+              },
+            };
+          },
+        }),
+      );
+    }
+    const before = state();
+    const start = presents;
+    draw();
+    if (state() !== before) throw new Error("Overlay changed renderer state");
+    await tick();
+    const transformed = canvas.toDataURL();
+    // Compare raw GPU RGBA too: PNGs on an opaque canvas cannot prove alpha.
+    const rawInput = await renderer.readRenderTargetPixelsAsync(
+      owner.image,
+      0,
+      0,
+      owner.image.width,
+      owner.image.height,
+    );
+    const rawOutput = await renderer.readRenderTargetPixelsAsync(
+      overlayTargets.at(-1)!,
+      0,
+      0,
+      owner.image.width,
+      owner.image.height,
+    );
+    let rawMismatch = 0;
+    for (let index = 0; index < rawInput.length; index += 4) {
+      for (const [output, input] of [
+        [0, 2],
+        [1, 0],
+        [2, 1],
+        [3, 3],
+      ]) {
+        if (rawInput[index + input] !== rawOutput[index + output])
+          rawMismatch++;
+      }
+    }
+    const allocatedTextures = renderer.info.memory.textures;
+    const eventsFirst = [...events];
+    // Resize the already-live passes, including fractional DPR.
+    renderer.setPixelRatio(1.5);
+    renderer.setSize(117, 91);
+    camera.aspect = 117 / 91;
+    camera.updateProjectionMatrix();
+    draw();
+    await tick();
+    for (const stop of unregister) stop();
+    for (const stop of unregister) stop();
+    const remainingTextures = renderer.info.memory.textures;
+    draw();
+    await tick();
+    return {
+      transformed,
+      rawMismatch,
+      log,
+      baselineTextures,
+      allocatedTextures,
+      resourcesDisposed,
+      lifecycleDisposed,
+      presents: presents - start,
+      eventsFirst,
+      remainingTextures,
+    };
+  },
+  async reactOverlay() {
+    // Exercise actual R3F creation timing: onCreated installs the owner,
+    // then the Canvas child registers through the public hook.
+    const surface = document.createElement("canvas");
+    document.body.appendChild(surface);
+    const gl = new THREE.WebGPURenderer({ canvas: surface });
+    await gl.init();
+    const root = createRoot(surface);
+    let composed = 0,
+      disposed = 0;
+    const overlay = {
+      order: 0,
+      create: () => ({
+        compose: (input: any) => {
+          composed++;
+          return input.node;
+        },
+        dispose: () => {
+          disposed++;
+        },
+      }),
+    };
+    function Overlay() {
+      useCanvasOverlay(useMemo(() => overlay, []));
+      return null;
+    }
+    await root.configure({
+      gl,
+      size: { width: 40, height: 30, top: 0, left: 0 },
+      onCreated: () => ownCanvasOutput(gl, () => {}),
+    });
+    root.render(createElement(Overlay));
+    for (let frame = 0; frame < 20 && composed === 0; frame++) await tick();
+    if (!composed) throw new Error("React overlay never registered");
+    root.render(null);
+    for (let frame = 0; frame < 20 && disposed === 0; frame++) await tick();
+    if (disposed !== 1) throw new Error("React overlay failed to clean up");
+    root.unmount();
+    surface.remove();
+    gl.dispose();
+    return { composed: composed > 0, disposed };
   },
   async offscreen() {
     const target = new THREE.RenderTarget(32, 32);

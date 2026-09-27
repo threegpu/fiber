@@ -1,0 +1,205 @@
+import * as THREE from "three/webgpu";
+import { screenUV, texture } from "three/tsl";
+import type {
+  CanvasOverlay,
+  CanvasOverlayContext,
+  CanvasOverlayImage,
+  CanvasOverlayPass,
+} from "./canvas-overlay";
+
+function release(resources: Iterable<{ dispose(): void }>): unknown[] {
+  const errors: unknown[] = [];
+  for (const resource of resources) {
+    try {
+      resource.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors;
+}
+
+interface OverlayEntry {
+  readonly order: number;
+  dispose(): void;
+  compose(input: CanvasOverlayImage, type: THREE.TextureDataType): THREE.Node;
+}
+
+/** Internal ordered compositor. Only Canvas supplies the draw capability. */
+export function createCanvasOverlays(
+  draw: (
+    scene: THREE.Object3D,
+    camera: THREE.Camera,
+    target: THREE.RenderTarget,
+  ) => void,
+) {
+  const entries = new Set<OverlayEntry>();
+  let disposed = false;
+  let composing = false;
+
+  function entry(overlay: CanvasOverlay): OverlayEntry {
+    let pass: CanvasOverlayPass | undefined;
+    let active = false;
+    let dead = false;
+    let dimensions = "";
+    let inputImage: CanvasOverlayImage;
+    const resources = new Set<{ dispose(): void }>();
+    const targets = new Set<THREE.RenderTarget>();
+    let output: THREE.RenderTarget | undefined;
+    let material: THREE.NodeMaterial | undefined;
+    let quad: THREE.QuadMesh | undefined;
+    let outputNode: THREE.Node | undefined;
+    function assertActive() {
+      if (!active || dead)
+        throw new Error(
+          "[@react-native-three/fiber] Overlay capability used outside its callback",
+        );
+    }
+    const context: CanvasOverlayContext = Object.freeze<CanvasOverlayContext>({
+      own<T extends { dispose(): void }>(resource: T): T {
+        assertActive();
+        resources.add(resource);
+        return resource;
+      },
+      createTarget(options = {}) {
+        assertActive();
+        const target = context.own(
+          new THREE.RenderTarget(inputImage.width, inputImage.height, {
+            type: textureType,
+            colorSpace: THREE.NoColorSpace,
+            minFilter: THREE.NearestFilter,
+            magFilter: THREE.NearestFilter,
+            depthBuffer: false,
+            ...options,
+          }),
+        );
+        targets.add(target);
+        return target;
+      },
+      render(scene, camera, target) {
+        assertActive();
+        if (!targets.has(target))
+          throw new Error(
+            "[@react-native-three/fiber] Overlay draw requires its own target",
+          );
+        draw(scene, camera, target);
+      },
+    });
+    let textureType: THREE.TextureDataType;
+    return {
+      order: overlay.order,
+      dispose() {
+        if (dead) return;
+        dead = true;
+        entries.delete(this);
+        const cleanup = pass?.dispose
+          ? [{ dispose: () => pass!.dispose!() }]
+          : [];
+        const errors = release([
+          ...cleanup,
+          ...Array.from(resources).reverse(),
+        ]);
+        resources.clear();
+        targets.clear();
+        if (errors.length)
+          throw new AggregateError(errors, "Overlay cleanup failed");
+      },
+      compose(input: CanvasOverlayImage, type: THREE.TextureDataType) {
+        inputImage = input;
+        textureType = type;
+        active = true;
+        try {
+          if (!pass) {
+            output = context.createTarget();
+            material = context.own(new THREE.NodeMaterial());
+            material.depthTest = false;
+            material.depthWrite = false;
+            material.name = "Canvas overlay composition";
+            quad = new THREE.QuadMesh(material);
+            outputNode = texture(output.texture, screenUV);
+            pass = overlay.create(context);
+            if (!pass || typeof pass.compose !== "function")
+              throw new Error("Invalid Canvas overlay pass");
+          }
+          const nextDimensions = `${input.width}:${input.height}:${input.dpr}`;
+          if (dimensions !== nextDimensions) {
+            for (const target of targets)
+              target.setSize(input.width, input.height);
+            pass.resize?.(
+              Object.freeze({
+                width: input.width,
+                height: input.height,
+                dpr: input.dpr,
+              }),
+            );
+            dimensions = nextDimensions;
+          }
+          const node = pass.compose(input);
+          if (!node?.isNode)
+            throw new Error("Canvas overlay must return an RGBA node");
+          if (material!.fragmentNode !== node) {
+            material!.fragmentNode = node;
+            material!.needsUpdate = true;
+          }
+          draw(quad!, quad!.camera, output!);
+          return outputNode!;
+        } catch (error) {
+          try {
+            this.dispose();
+          } catch (cleanup) {
+            throw new AggregateError([error, cleanup], "Canvas overlay failed");
+          }
+          throw error;
+        } finally {
+          active = false;
+        }
+      },
+    };
+  }
+
+  return {
+    register(overlay: CanvasOverlay): () => void {
+      if (disposed || composing)
+        throw new Error(
+          "Canvas overlay registration requires a live frame boundary",
+        );
+      if (!Number.isFinite(overlay.order))
+        throw new Error("Canvas overlay order must be finite");
+      const registered = entry(overlay);
+      entries.add(registered);
+      return () => {
+        if (composing)
+          throw new Error(
+            "Canvas overlay unregister requires a frame boundary",
+          );
+        registered.dispose();
+      };
+    },
+    compose(
+      image: CanvasOverlayImage,
+      type: THREE.TextureDataType,
+    ): THREE.Node {
+      if (disposed) throw new Error("Canvas overlay owner is disposed");
+      composing = true;
+      let node = image.node;
+      try {
+        // Stable Array.sort gives registration order for ties.
+        for (const registered of [...entries].sort(
+          (a, b) => a.order - b.order,
+        )) {
+          node = registered.compose(Object.freeze({ ...image, node }), type);
+        }
+        return node;
+      } finally {
+        composing = false;
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      const errors = release([...entries]);
+      if (errors.length)
+        throw new AggregateError(errors, "Canvas overlay cleanup failed");
+    },
+  };
+}
