@@ -95,6 +95,10 @@ color conversion or blending. Each overlay defines its own composition rule.
 D3 supplies SVG source-over painting in that encoding, using a private camera.
 See [the D3 contract and local checks](../packages/d3/README.md#canvas-composition).
 
+Ordinary Canvas users need no overlay setup or changes to their scenes or
+`Effects`. The overlay hook is for capabilities that compose a completed image.
+See [the public overlay API](api-principles.md#canvas-overlays) for its five types.
+
 ### Metro integration
 
 `withThreeFiber(config)` is a one-liner Metro config wrapper that
