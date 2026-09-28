@@ -18,6 +18,7 @@
   "license": "MIT",
   "scripts": {
     "test": "vitest run",
+    "test:clone": "node test/clone.browser.mjs",
     "test:overlay": "node test/overlay.browser.mjs",
     "test:paths": "node test/path.browser.mjs",
     "check:paths": "node test/path-gate.mjs",
@@ -51,6 +52,7 @@
     "@types/d3-selection": "^3.0.12",
     "@types/d3-shape": "^3.2.0",
     "@types/d3-transition": "^3.0.9",
+    "d3-array": "3.2.4",
     "d3-axis": "^3.0.0",
     "d3-scale": "^4.0.2",
     "d3-selection": "^3.0.0",

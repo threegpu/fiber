@@ -64,6 +64,23 @@ export class GpuElement {
     this.style = new GpuStyleDeclaration(() => this.markChanged());
   }
 
+  get nextSibling(): GpuElement | null {
+    if (!this.parentNode) return null;
+    return this.parentNode.children[this.parentNode.children.indexOf(this) + 1] ?? null;
+  }
+
+  /** DOM cloning copies content, never application data or renderer state. */
+  cloneNode(deep = false): GpuElement {
+    const clone = new GpuElement(this.ownerDocument, this.tagName, this.namespaceURI);
+    for (const [name, value] of this.attributes) clone.attributes.set(name, value);
+    this.style.copyTo(clone.style);
+    if (deep) {
+      clone.text = this.text;
+      for (const child of this.children) clone.appendChild(child.cloneNode(true));
+    }
+    return clone;
+  }
+
   appendChild(child: GpuElement): GpuElement {
     return this.insertBefore(child, null);
   }
@@ -251,6 +268,10 @@ class GpuStyleDeclaration {
   private readonly properties = new Map<string, string>();
 
   constructor(private readonly changed: () => void) {}
+
+  copyTo(target: GpuStyleDeclaration): void {
+    for (const [name, value] of this.properties) target.properties.set(name, value);
+  }
 
   setProperty(name: string, value: string, _priority = ""): void {
     value = String(value);
