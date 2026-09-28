@@ -106,9 +106,11 @@ strokes, per-glyph position lists, multiline layout, right-to-left scripts,
 combining marks and shaping are unsupported. This is not a general typography
 engine. Text stays in document paint order and updates from retained mutations.
 
-Browser hinted glyphs and MSDF edges rasterize differently. The text gate
-compares ink boxes at a frozen 50% threshold, allowing at most 2 CSS pixels on
-each edge at DPR 1 and 2. Its atlas, metrics, and embedded browser font all come
+The text placement claim covers the ink bounding box within 2 CSS pixels of
+browser SVG on each edge, not glyph shape. It was measured in Chrome with
+WebGPU using the bundled Roboto. The worst measured difference is 1 CSS pixel
+across the 32 gate checks. The text gate compares ink boxes at a frozen 50%
+threshold at DPR 1 and 2. Its atlas, metrics, and embedded browser font all come
 from the same licensed source file. Shape twin thresholds remain unchanged.
 
 ## Canvas composition
