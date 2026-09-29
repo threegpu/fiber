@@ -16,7 +16,7 @@ import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 import { captureTwin } from "./twin-viewport.mjs";
 import { textMasks, masked } from "./twin-text-masks.mjs";
-import { inkBox, edgeDifference } from "./text-bounds.mjs";
+import { INK_THRESHOLD, inkBox, edgeDifference } from "./text-bounds.mjs";
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -72,6 +72,43 @@ async function screenshot(page, fixture, target) {
   return png;
 }
 
+// Diagnostic only: distinguish absent labels from rendered pixels that never
+// cross D11's frozen 50%-black threshold. These pixels cannot pass the ink gate.
+function regionPaint(data, region) {
+  let darkestChannel = 255, paintedPixels = 0;
+  for (let y = Math.max(0, Math.floor(region[1])); y < Math.min(HEIGHT, Math.ceil(region[3])); y++) {
+    for (let x = Math.max(0, Math.floor(region[0])); x < Math.min(WIDTH, Math.ceil(region[2])); x++) {
+      if (x < region[0] || x >= region[2] || y < region[1] || y >= region[3]) continue;
+      const offset = (y * WIDTH + x) * 4;
+      const channel = Math.max(data[offset], data[offset + 1], data[offset + 2]);
+      darkestChannel = Math.min(darkestChannel, channel);
+      if (channel < 255) paintedPixels++;
+    }
+  }
+  return { darkestChannel, paintedPixels };
+}
+
+function swappedTickPositionMutation(boxes, fixture) {
+  const first = boxes.findIndex((box, index) => {
+    const next = boxes[index + 1];
+    return next && box.axisIndex !== null && next.axisIndex === box.axisIndex && next.tickIndex === box.tickIndex + 1 &&
+      box.expected && box.actual && next.expected && next.actual;
+  });
+  assert.ok(first >= 0, `${fixture}: no measurable adjacent ticks for position mutation`);
+  const indices = [first, first + 1];
+  const mutated = boxes.map((box, index) => ({ ...box,
+    expected: index === first ? boxes[first + 1].expected : index === first + 1 ? boxes[first].expected : box.expected }));
+  const changed = mutated.flatMap((box, index) => edgeDifference(box.actual, box.expected) !== edgeDifference(boxes[index].actual, boxes[index].expected) ? [index] : []);
+  assert.deepEqual(changed, indices, `${fixture}: swapped-position mutation changed unrelated labels`);
+  const drifts = indices.map((index) => edgeDifference(mutated[index].actual, mutated[index].expected));
+  assert.ok(drifts.every((drift) => drift > 10), `${fixture}: adjacent expected-position swap survived`);
+  // Mutated boxes are a copy; baseline positions and the canonical result stay intact.
+  assert.deepEqual(boxes.map((box) => box.expected), mutated.map((box, index) =>
+    index === first ? mutated[first + 1].expected : index === first + 1 ? mutated[first].expected : box.expected));
+  return { indices, labels: indices.map((index) => boxes[index].label), axisIndex: boxes[first].axisIndex,
+    tickIndices: indices.map((index) => boxes[index].tickIndex), drifts, changedIndices: changed, restored: true };
+}
+
 async function canonicalProof(page, fixture) {
   const capture = (target, layer = "all") => captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT });
   const reference = await capture("svg"), actual = await capture("gpu");
@@ -92,9 +129,14 @@ async function canonicalProof(page, fixture) {
     const region = [mask.x - 1, mask.y - 1, mask.x + mask.width + 1, mask.y + mask.height + 1];
     const expected = inkBox(svgInk, WIDTH, 1, region), actual = inkBox(gpuInk, WIDTH, 1, region);
     const difference = edgeDifference(actual, expected);
-    return { label: reference.textBounds[i].text, expected, actual, max: Number.isFinite(difference) ? difference : null,
+    const { text: label, domIndex, axisIndex, tickIndex } = reference.textBounds[i];
+    const expectedPaint = regionPaint(svgInk, region), actualPaint = regionPaint(gpuInk, region);
+    return { label, domIndex, axisIndex, tickIndex, expected, actual, expectedPaint, actualPaint,
+      status: !actual || !expected ? "unmeasurable-at-ink-threshold" : difference <= 1 ? "pass" : "edge-mismatch",
+      max: actual && expected && Number.isFinite(difference) ? difference : null,
       passed: actual !== null && expected !== null && difference <= 1 };
   });
+  const swappedTickPositions = swappedTickPositionMutation(boxes, fixture);
   // A missing/misplaced mask must leave text pixels in the pixel gate, even when
   // that count happens to fall below the frozen 32-pixel product threshold.
   const wrongMask = await compare(textReference.png, textActual.png, masks.map((mask) => ({ ...mask, x: mask.x + WIDTH })));
@@ -117,8 +159,15 @@ async function canonicalProof(page, fixture) {
   const proof = { fixture, ...result, fontProof, unmasked, geometry, textResidual, masks, svgBounds: reference.textBounds, gpuBounds: actual.textBounds, boxes,
     maxMeasuredTextEdgeDifference: Math.max(...boxes.filter((box) => box.max !== null).map((box) => box.max)),
     missingInkBoxes: boxes.filter((box) => !box.actual || !box.expected).length,
+    pairing: "same-axis/tick/DOM-index; text-content-assertion-only", unmatchedTextIdentities: 0,
+    measuredFailedLabels: boxes.filter((box) => box.status === "edge-mismatch").length,
+    failedLabels: boxes.filter((box) => !box.passed).length,
+    unmeasurableLabels: boxes.filter((box) => box.status === "unmeasurable-at-ink-threshold").length,
+    nullExpectedWithRenderedPixels: boxes.filter((box) => !box.expected && box.expectedPaint.paintedPixels > 0).length,
+    nullActualWithRenderedPixels: boxes.filter((box) => !box.actual && box.actualPaint.paintedPixels > 0).length,
+    inkThreshold: INK_THRESHOLD,
     textBboxPassed: boxes.every((box) => box.passed), textEdgeTolerance: 1,
-    mutations: { missingMask, wrongMask, outsideMaskMutation } };
+    mutations: { missingMask, wrongMask, outsideMaskMutation, swappedTickPositions } };
   writeFileSync(join(artifacts, `${fixture}.json`), JSON.stringify(proof, null, 2));
   assert.equal(textResidual.differingPixels, 0, `${fixture}: text pixels escaped masks`);
   assert.equal(geometry.differingPixels, 0, `${fixture}: geometry regressed`);
