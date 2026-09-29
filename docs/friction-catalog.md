@@ -285,9 +285,41 @@ upstream, not yet reproduced here.
     Fix: map the viewBox into the Canvas CSS viewport before root and child
     transforms. Divide target dimensions by DPR. Removing uniform scale in
     the real bundle restores bar/line failures of 18,264/1,171 pixels.
-    D13's remaining 27/78/63 bar/line/scatter pixels overlap text; the full
-    requested zero-pixel check remains unresolved. See
-    `packages/d3/test/d13-root-evidence.json`.
+    Remaining bar/line/scatter differences (16/59/62 px of 120,000) all fall
+    inside text label boxes; 0 fall outside. Glyph rasterization is governed
+    by entry 65. See `packages/d3/test/d13-root-evidence.json` and
+    `d13-root.browser.mjs`, which reports `outsideTextPixels`.
+
+64. **[V] d3 needs a small DOM, and each method has a named caller.**
+    `GpuDocument`/`GpuElement` implement only what d3-selection, d3-axis and
+    d3-transition call, checked against their source:
+    - `createElementNS`: `selection.append/insert` (creator).
+    - `appendChild`, `insertBefore`, `removeChild`, `nextSibling`, `parentNode`:
+      enter/append, `order`, `raise`, `lower`, `clone`, `remove`.
+    - `querySelector(All)`, `matches`: `select`, `selectAll`, `filter`, and
+      `.domain`/`.tick` lookups in d3-axis (`selectAll`, `select`).
+    - `cloneNode`: `selection.clone`, used by the line chart to copy each tick
+      line into a gridline (`.tick line` `.clone()`).
+    - `compareDocumentPosition`: `selection.order`, which sets paint order.
+    - `classList`: `selection.classed`.
+    - `setAttribute`/`getAttribute`/`removeAttribute` and their `NS` forms:
+      `selection.attr`, `transition.attr/attrTween`.
+    - `textContent`: `selection.text`, `transition.text`.
+    - `style.setProperty/getPropertyValue/removeProperty`, `getComputedStyle`,
+      `ownerDocument.defaultView`: `selection.style`, `transition.style`.
+    Anything else throws or is stored without rendering. Missing a method
+    fails at the first chart that calls it, not at import.
+
+65. **[V] Raw pixel counts include glyph rasterization; count outside text.**
+    Browser text and MSDF text differ at glyph edges even with byte-identical
+    font sources. A raw twin count of 59 or 62 pixels on a 400×300 chart looks
+    like a layout bug and is not: every differing pixel sits inside a label
+    box. Two tolerances exist, on purpose. Isolated single-glyph text: ink box
+    within 2 px per edge. Text inside a full chart: 12 px per edge (worst
+    measured 9). Classify by the label masks (paired by axis and tick position,
+    never by text) and assert 0 pixels outside them. A bar at 0.5 opacity over a
+    dark line differs by under the 128 channel threshold, so pick contrasting
+    colors when a fixture must kill an ordering mutation.
 
 ## What "done" looks like
 

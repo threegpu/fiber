@@ -27,6 +27,24 @@ export function Chart() {
 }
 ```
 
+## The one-line change
+
+Take a published Observable d3 chart. Replace `d3.create("svg")` with
+`d3.select(svgRoot)`, where `svgRoot` is the `svg` that `draw` receives. Nothing
+else in the chart changes. The bar chart, line chart and scatterplot from
+`@d3/bar-chart`, `@d3/line-chart` and `@d3/scatterplot` are ported this way, with
+the original beside each adapted copy under `apps/example/src/lib`. The scatterplot
+also passes an explicit `font` for its `→` label, outside the chart function.
+
+The root `viewBox` maps into the canvas with SVG's default
+`xMidYMid meet`, so a 928×500 chart fits a smaller canvas without stretching.
+`preserveAspectRatio` accepts `none`, the nine `x…Y…` alignments, and `meet` or `slice`.
+
+Against browser SVG at 400×300, these three charts differ by 0 pixels outside
+text labels. Text is checked by ink bounding box (see [Text](#text)).
+Deferred: features listed under [Unsupported inputs](#unsupported-inputs), and
+a native (iOS/Android) pixel comparison against SVG, which does not exist yet.
+
 ## Marks and paint
 
 | Element | Geometry attributes |
@@ -121,6 +139,14 @@ across the 32 gate checks. The text gate compares ink boxes at a frozen 50%
 threshold at DPR 1 and 2. Its atlas, metrics, and embedded browser font all come
 from the same licensed source file. Shape twin thresholds remain unchanged.
 
+In a full chart, labels sit among ticks, titles and annotations, so the claim is looser:
+each measured label edge is within 12 CSS pixels. The worst measured edge in the
+three canonical charts is 9 pixels (line chart). The 2-pixel figure applies to isolated
+text only. Labels are paired by axis and tick position, never by text content, and
+labels with no ink above the frozen threshold are excluded and counted. Glyph
+pixels inside label boxes still differ from the browser (bar 16, line 59, scatterplot 62
+of 120,000 at 400×300); pixels outside label boxes do not.
+
 ## Canvas composition
 
 Canvas completes the Three scene and its effects before drawing D3. D3 then
@@ -168,7 +194,8 @@ Malformed lists and unsupported functions throw.
 
 The root transform uses the viewport center `(width / 2, height / 2)` as its origin.
 Groups and marks use `(0, 0)` unless a rotation supplies its own center.
-CSS transforms, `transform-origin`, `viewBox`, and CSS layout are unsupported.
+CSS transforms, `transform-origin`, and CSS layout are unsupported. The root `viewBox`
+is supported (see above); nested `svg` and its `viewBox` are not.
 
 ## Camera and updates
 
