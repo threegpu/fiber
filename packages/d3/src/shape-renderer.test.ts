@@ -23,12 +23,20 @@ function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
   });
   const owner = createCanvasOverlays(draw);
   let resource: ShapeRenderer;
+  // Canvas contains overlay failures and reports each once through the
+  // registration's error channel; frame() rethrows the report so assertions
+  // see the exact error the app receives.
+  const reported: unknown[] = [];
   const unregister = owner.register({ order: 0, create(context) {
     resource = context.own(new ShapeRenderer(batch, 400, 300, context, textFont));
     return { compose: (input) => resource.compose(input) };
-  } });
+  } }, (error) => reported.push(error));
   const input = { node: vec4(0, 0, 0, 1), width: 800, height: 600, dpr: 2, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
-  const frame = () => owner.compose(input, THREE.HalfFloatType);
+  const frame = () => {
+    const node = owner.compose(input, THREE.HalfFloatType);
+    if (reported.length) throw reported.shift();
+    return node;
+  };
   const cleanup = () => { unregister(); owner.dispose(); };
   return { root, outer, inner, batch, rendered, draw, owner, input, frame, cleanup, resource: () => resource! };
 }
@@ -69,6 +77,8 @@ describe("ShapeRenderer Canvas overlay", () => {
     text.textContent = "AA"; f.rendered.length = 0; f.frame(); expect(disposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
     text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?" (U+003F)');
+    // Reported once: the failed overlay is removed, so later frames are quiet.
+    expect(() => f.frame()).not.toThrow();
     f.cleanup(); atlas.dispose(); expect(disposed).toHaveBeenCalledOnce();
   });
 
