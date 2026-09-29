@@ -15,10 +15,11 @@ export type D3Props = {
   font?: FontSource;
   /**
    * Runs after mount commits. Return cleanup for transitions, timers, and listeners.
+   * Returned SVG nodes are ignored; only functions run during cleanup.
    * React runs cleanup on unmount and before Strict Mode replays setup.
    * Changes to draw are ignored; change the component key to create a new document.
    */
-  draw: (svg: GpuElement) => void | (() => void);
+  draw: (svg: GpuElement) => void | GpuElement | (() => void);
 };
 
 /** Renders d3's SVG-shaped DOM into the active R3F canvas. */
@@ -26,7 +27,8 @@ export function D3({ width, height, draw, font }: D3Props) {
   const [documentState, setDocumentState] = React.useState<{ batch: ShapeBatch; hasText: boolean } | null>(null);
   React.useLayoutEffect(() => {
     const document = new GpuDocument();
-    const cleanup = draw(document.documentElement);
+    const result = draw(document.documentElement);
+    const cleanup = typeof result === "function" ? result : undefined;
     try {
       // Compile painter-order runs and isolated opacity subtrees.
       const nextBatch = new ShapeBatch(document.documentElement);

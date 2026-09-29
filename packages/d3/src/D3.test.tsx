@@ -59,6 +59,33 @@ function scheduled(node: GpuElement): boolean {
 }
 
 describe("D3 draw lifecycle", () => {
+  it("ignores a returned SVG node during Strict Mode replay and unmount", () => {
+    const draw = vi.fn((svg: GpuElement) => {
+      select(svg as unknown as Element).append("circle").attr("r", 5);
+      return svg;
+    });
+
+    expect(() => act(() => {
+      renderer = create(<React.StrictMode><D3 width={100} height={100} draw={draw} /></React.StrictMode>);
+    })).not.toThrow();
+    expect(draw).toHaveBeenCalledTimes(2);
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+
+    expect(() => act(() => { renderer!.unmount(); })).not.toThrow();
+    renderer = undefined;
+  });
+
+  it("preserves the batch error when draw returns an SVG node", () => {
+    const draw = (svg: GpuElement) => {
+      select(svg as unknown as Element).append("circle").attr("fill", "invalid-color");
+      return svg;
+    };
+
+    expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
+      .toThrow("fill invalid-color is not a CSS color");
+  });
+
   it("cleans up Strict Mode replay and leaves only the committed document active", () => {
     const documents: GpuElement[] = [];
     const active = new Set<GpuElement>();
