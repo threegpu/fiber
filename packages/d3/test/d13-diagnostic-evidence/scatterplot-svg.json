@@ -1,0 +1,1171 @@
+{
+  "svg": {
+    "markup": "<svg width=\"400\" height=\"300\" viewBox=\"0,0,928,600\" style=\"max-width: 100%; height: auto; font: 10px sans-serif;\"><g transform=\"translate(0,565)\" fill=\"none\" font-size=\"10\" font-family=\"sans-serif\" text-anchor=\"middle\"><g class=\"tick\" opacity=\"1\" transform=\"translate(40.5,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">12</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(94.75,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">13</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(149,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">14</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(203.25,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">15</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(257.5,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">16</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(311.75,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">17</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(366,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">18</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(420.25,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">19</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(474.5,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">20</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(528.75,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">21</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(583,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">22</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(637.25,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">23</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(691.5,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">24</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(745.75,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">25</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(800,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">26</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(854.25,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">27</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(908.5,0)\"><line stroke=\"currentColor\" y2=\"6\"></line><text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">28</text></g><text x=\"928\" y=\"31\" fill=\"currentColor\" text-anchor=\"end\">Miles per gallon →</text></g><g transform=\"translate(40,0)\" fill=\"none\" font-size=\"10\" font-family=\"sans-serif\" text-anchor=\"end\"><g class=\"tick\" opacity=\"1\" transform=\"translate(0,565.5)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">70</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,516.4090909090909)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">80</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,467.3181818181818)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">90</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,418.22727272727275)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">100</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,369.1363636363636)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">110</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,320.04545454545456)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">120</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,270.95454545454544)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">130</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,221.86363636363637)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">140</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,172.77272727272728)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">150</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,123.68181818181816)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">160</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,74.59090909090911)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">170</text></g><g class=\"tick\" opacity=\"1\" transform=\"translate(0,25.5)\"><line stroke=\"currentColor\" x2=\"-6\"></line><text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">180</text></g><text x=\"-40\" y=\"10\" fill=\"currentColor\" text-anchor=\"start\">↑ Horsepower</text></g><g stroke=\"currentColor\" stroke-opacity=\"0.1\"><g><line x1=\"40.5\" x2=\"40.5\" y1=\"25\" y2=\"565\"></line><line x1=\"149\" x2=\"149\" y1=\"25\" y2=\"565\"></line><line x1=\"257.5\" x2=\"257.5\" y1=\"25\" y2=\"565\"></line><line x1=\"366\" x2=\"366\" y1=\"25\" y2=\"565\"></line><line x1=\"474.5\" x2=\"474.5\" y1=\"25\" y2=\"565\"></line><line x1=\"583\" x2=\"583\" y1=\"25\" y2=\"565\"></line><line x1=\"691.5\" x2=\"691.5\" y1=\"25\" y2=\"565\"></line><line x1=\"800\" x2=\"800\" y1=\"25\" y2=\"565\"></line><line x1=\"908.5\" x2=\"908.5\" y1=\"25\" y2=\"565\"></line></g><g><line y1=\"565.5\" y2=\"565.5\" x1=\"40\" x2=\"908\"></line><line y1=\"516.4090909090909\" y2=\"516.4090909090909\" x1=\"40\" x2=\"908\"></line><line y1=\"467.3181818181818\" y2=\"467.3181818181818\" x1=\"40\" x2=\"908\"></line><line y1=\"418.22727272727275\" y2=\"418.22727272727275\" x1=\"40\" x2=\"908\"></line><line y1=\"369.1363636363636\" y2=\"369.1363636363636\" x1=\"40\" x2=\"908\"></line><line y1=\"320.04545454545456\" y2=\"320.04545454545456\" x1=\"40\" x2=\"908\"></line><line y1=\"270.95454545454544\" y2=\"270.95454545454544\" x1=\"40\" x2=\"908\"></line><line y1=\"221.86363636363637\" y2=\"221.86363636363637\" x1=\"40\" x2=\"908\"></line><line y1=\"172.77272727272728\" y2=\"172.77272727272728\" x1=\"40\" x2=\"908\"></line><line y1=\"123.68181818181816\" y2=\"123.68181818181816\" x1=\"40\" x2=\"908\"></line><line y1=\"74.59090909090911\" y2=\"74.59090909090911\" x1=\"40\" x2=\"908\"></line><line y1=\"25.5\" y2=\"25.5\" x1=\"40\" x2=\"908\"></line></g></g><g stroke=\"steelblue\" stroke-width=\"1.5\" fill=\"none\"><circle cx=\"40\" cy=\"25\" r=\"3\"></circle><circle cx=\"257\" cy=\"221.36363636363637\" r=\"3\"></circle><circle cx=\"582.5\" cy=\"417.72727272727275\" r=\"3\"></circle><circle cx=\"908\" cy=\"565\" r=\"3\"></circle></g><g font-family=\"sans-serif\" font-size=\"10\"><text dy=\"0.35em\" x=\"47\" y=\"25\">A</text><text dy=\"0.35em\" x=\"264\" y=\"221.36363636363637\">B</text><text dy=\"0.35em\" x=\"589.5\" y=\"417.72727272727275\">C</text><text dy=\"0.35em\" x=\"915\" y=\"565\">D</text></g></svg>",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 400,
+      "height": 300
+    }
+  },
+  "canvas": null,
+  "elements": [
+    {
+      "index": 0,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.45689582824707,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 1,
+      "tag": "text",
+      "text": "12",
+      "rect": {
+        "x": 15.05845832824707,
+        "y": 267.1637878417969,
+        "width": 4.796876907348633,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">12</text>"
+    },
+    {
+      "index": 2,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 40.840518951416016,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 3,
+      "tag": "text",
+      "text": "13",
+      "rect": {
+        "x": 38.44207763671875,
+        "y": 267.1637878417969,
+        "width": 4.796878814697266,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">13</text>"
+    },
+    {
+      "index": 4,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 64.22413635253906,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 5,
+      "tag": "text",
+      "text": "14",
+      "rect": {
+        "x": 61.82569885253906,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">14</text>"
+    },
+    {
+      "index": 6,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 87.60775756835938,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 7,
+      "tag": "text",
+      "text": "15",
+      "rect": {
+        "x": 85.20932006835938,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">15</text>"
+    },
+    {
+      "index": 8,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 110.99137878417969,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 9,
+      "tag": "text",
+      "text": "16",
+      "rect": {
+        "x": 108.59294128417969,
+        "y": 267.1637878417969,
+        "width": 4.796867370605469,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">16</text>"
+    },
+    {
+      "index": 10,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 134.375,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 11,
+      "tag": "text",
+      "text": "17",
+      "rect": {
+        "x": 131.9765625,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">17</text>"
+    },
+    {
+      "index": 12,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 157.7586212158203,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 13,
+      "tag": "text",
+      "text": "18",
+      "rect": {
+        "x": 155.3601837158203,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">18</text>"
+    },
+    {
+      "index": 14,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 181.14224243164062,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 15,
+      "tag": "text",
+      "text": "19",
+      "rect": {
+        "x": 178.74380493164062,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">19</text>"
+    },
+    {
+      "index": 16,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 204.52586364746094,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 17,
+      "tag": "text",
+      "text": "20",
+      "rect": {
+        "x": 202.12742614746094,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">20</text>"
+    },
+    {
+      "index": 18,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 227.90948486328125,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 19,
+      "tag": "text",
+      "text": "21",
+      "rect": {
+        "x": 225.5110321044922,
+        "y": 267.1637878417969,
+        "width": 4.7968902587890625,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">21</text>"
+    },
+    {
+      "index": 20,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 251.29310607910156,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 21,
+      "tag": "text",
+      "text": "22",
+      "rect": {
+        "x": 248.8946533203125,
+        "y": 267.1637878417969,
+        "width": 4.7968902587890625,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">22</text>"
+    },
+    {
+      "index": 22,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 274.6767272949219,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 23,
+      "tag": "text",
+      "text": "23",
+      "rect": {
+        "x": 272.2782897949219,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">23</text>"
+    },
+    {
+      "index": 24,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 298.0603332519531,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 25,
+      "tag": "text",
+      "text": "24",
+      "rect": {
+        "x": 295.6618957519531,
+        "y": 267.1637878417969,
+        "width": 4.796905517578125,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">24</text>"
+    },
+    {
+      "index": 26,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 321.4439697265625,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 27,
+      "tag": "text",
+      "text": "25",
+      "rect": {
+        "x": 319.0455322265625,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">25</text>"
+    },
+    {
+      "index": 28,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 344.82757568359375,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 29,
+      "tag": "text",
+      "text": "26",
+      "rect": {
+        "x": 342.42913818359375,
+        "y": 267.1637878417969,
+        "width": 4.796905517578125,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">26</text>"
+    },
+    {
+      "index": 30,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 368.2112121582031,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 31,
+      "tag": "text",
+      "text": "27",
+      "rect": {
+        "x": 365.8127746582031,
+        "y": 267.1637878417969,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">27</text>"
+    },
+    {
+      "index": 32,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 391.5948181152344,
+        "y": 264.2241516113281,
+        "width": 0,
+        "height": 2.586181640625
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" y2=\"6\"></line>"
+    },
+    {
+      "index": 33,
+      "tag": "text",
+      "text": "28",
+      "rect": {
+        "x": 389.1963806152344,
+        "y": 267.1637878417969,
+        "width": 4.796905517578125,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" y=\"9\" dy=\"0.71em\">28</text>"
+    },
+    {
+      "index": 34,
+      "tag": "text",
+      "text": "Miles per gallon →",
+      "rect": {
+        "x": 364.2968444824219,
+        "y": 273.586181640625,
+        "width": 35.703125,
+        "height": 5.000030517578125
+      },
+      "font": "10px sans-serif",
+      "markup": "<text x=\"928\" y=\"31\" fill=\"currentColor\" text-anchor=\"end\">Miles per gallon →</text>"
+    },
+    {
+      "index": 35,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 264.4396667480469,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 36,
+      "tag": "text",
+      "text": "70",
+      "rect": {
+        "x": 8.565194129943848,
+        "y": 261.8189697265625,
+        "width": 4.796875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">70</text>"
+    },
+    {
+      "index": 37,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 243.27978515625,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 38,
+      "tag": "text",
+      "text": "80",
+      "rect": {
+        "x": 8.565194129943848,
+        "y": 240.6591033935547,
+        "width": 4.796875,
+        "height": 5.0000152587890625
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">80</text>"
+    },
+    {
+      "index": 39,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 222.11990356445312,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 40,
+      "tag": "text",
+      "text": "90",
+      "rect": {
+        "x": 8.565194129943848,
+        "y": 219.4992218017578,
+        "width": 4.796875,
+        "height": 4.9999847412109375
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">90</text>"
+    },
+    {
+      "index": 41,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 200.96002197265625,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 42,
+      "tag": "text",
+      "text": "100",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 198.33934020996094,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">100</text>"
+    },
+    {
+      "index": 43,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 179.80015563964844,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 44,
+      "tag": "text",
+      "text": "110",
+      "rect": {
+        "x": 6.4870686531066895,
+        "y": 177.17947387695312,
+        "width": 6.875000476837158,
+        "height": 4.9999847412109375
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">110</text>"
+    },
+    {
+      "index": 45,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 158.64027404785156,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 46,
+      "tag": "text",
+      "text": "120",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 156.01959228515625,
+        "width": 7.203125476837158,
+        "height": 4.9999847412109375
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">120</text>"
+    },
+    {
+      "index": 47,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 137.48040771484375,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 48,
+      "tag": "text",
+      "text": "130",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 134.85972595214844,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">130</text>"
+    },
+    {
+      "index": 49,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 116.3205337524414,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 50,
+      "tag": "text",
+      "text": "140",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 113.69984436035156,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">140</text>"
+    },
+    {
+      "index": 51,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 95.16065216064453,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 52,
+      "tag": "text",
+      "text": "150",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 92.53996276855469,
+        "width": 7.203125476837158,
+        "height": 5.000007629394531
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">150</text>"
+    },
+    {
+      "index": 53,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 74.00078582763672,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 54,
+      "tag": "text",
+      "text": "160",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 71.38008880615234,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">160</text>"
+    },
+    {
+      "index": 55,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 52.840911865234375,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 56,
+      "tag": "text",
+      "text": "170",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 50.220218658447266,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">170</text>"
+    },
+    {
+      "index": 57,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 14.655172348022461,
+        "y": 31.681034088134766,
+        "width": 2.5862064361572266,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line stroke=\"currentColor\" x2=\"-6\"></line>"
+    },
+    {
+      "index": 58,
+      "tag": "text",
+      "text": "180",
+      "rect": {
+        "x": 6.1589436531066895,
+        "y": 29.060344696044922,
+        "width": 7.203125476837158,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text fill=\"currentColor\" x=\"-9\" dy=\"0.32em\">180</text>"
+    },
+    {
+      "index": 59,
+      "tag": "text",
+      "text": "↑ Horsepower",
+      "rect": {
+        "x": 0.000001644266035327746,
+        "y": 21,
+        "width": 27.21875,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text x=\"-40\" y=\"10\" fill=\"currentColor\" text-anchor=\"start\">↑ Horsepower</text>"
+    },
+    {
+      "index": 60,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.45689582824707,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"40.5\" x2=\"40.5\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 61,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 64.22413635253906,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"149\" x2=\"149\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 62,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 110.99137878417969,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"257.5\" x2=\"257.5\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 63,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 157.7586212158203,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"366\" x2=\"366\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 64,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 204.52586364746094,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"474.5\" x2=\"474.5\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 65,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 251.29310607910156,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"583\" x2=\"583\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 66,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 298.0603332519531,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"691.5\" x2=\"691.5\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 67,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 344.82757568359375,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"800\" x2=\"800\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 68,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 391.5948181152344,
+        "y": 31.465517044067383,
+        "width": 0,
+        "height": 232.75863647460938
+      },
+      "font": "10px sans-serif",
+      "markup": "<line x1=\"908.5\" x2=\"908.5\" y1=\"25\" y2=\"565\"></line>"
+    },
+    {
+      "index": 69,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 264.4396667480469,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"565.5\" y2=\"565.5\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 70,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 243.27978515625,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"516.4090909090909\" y2=\"516.4090909090909\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 71,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 222.11990356445312,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"467.3181818181818\" y2=\"467.3181818181818\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 72,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 200.96002197265625,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"418.22727272727275\" y2=\"418.22727272727275\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 73,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 179.80015563964844,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"369.1363636363636\" y2=\"369.1363636363636\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 74,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 158.64027404785156,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"320.04545454545456\" y2=\"320.04545454545456\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 75,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 137.48040771484375,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"270.95454545454544\" y2=\"270.95454545454544\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 76,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 116.3205337524414,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"221.86363636363637\" y2=\"221.86363636363637\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 77,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 95.16065216064453,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"172.77272727272728\" y2=\"172.77272727272728\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 78,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 74.00078582763672,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"123.68181818181816\" y2=\"123.68181818181816\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 79,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 52.840911865234375,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"74.59090909090911\" y2=\"74.59090909090911\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 80,
+      "tag": "line",
+      "text": "",
+      "rect": {
+        "x": 17.241378784179688,
+        "y": 31.681034088134766,
+        "width": 374.137939453125,
+        "height": 0
+      },
+      "font": "10px sans-serif",
+      "markup": "<line y1=\"25.5\" y2=\"25.5\" x1=\"40\" x2=\"908\"></line>"
+    },
+    {
+      "index": 81,
+      "tag": "circle",
+      "text": "",
+      "rect": {
+        "x": 15.948275566101074,
+        "y": 30.172412872314453,
+        "width": 2.586207389831543,
+        "height": 2.5862083435058594
+      },
+      "font": "10px sans-serif",
+      "markup": "<circle cx=\"40\" cy=\"25\" r=\"3\"></circle>"
+    },
+    {
+      "index": 82,
+      "tag": "circle",
+      "text": "",
+      "rect": {
+        "x": 109.48275756835938,
+        "y": 114.8119125366211,
+        "width": 2.5862045288085938,
+        "height": 2.5862045288085938
+      },
+      "font": "10px sans-serif",
+      "markup": "<circle cx=\"257\" cy=\"221.36363636363637\" r=\"3\"></circle>"
+    },
+    {
+      "index": 83,
+      "tag": "circle",
+      "text": "",
+      "rect": {
+        "x": 249.78448486328125,
+        "y": 199.45140075683594,
+        "width": 2.586212158203125,
+        "height": 2.586212158203125
+      },
+      "font": "10px sans-serif",
+      "markup": "<circle cx=\"582.5\" cy=\"417.72727272727275\" r=\"3\"></circle>"
+    },
+    {
+      "index": 84,
+      "tag": "circle",
+      "text": "",
+      "rect": {
+        "x": 390.0862121582031,
+        "y": 262.9310302734375,
+        "width": 2.586212158203125,
+        "height": 2.586212158203125
+      },
+      "font": "10px sans-serif",
+      "markup": "<circle cx=\"908\" cy=\"565\" r=\"3\"></circle>"
+    },
+    {
+      "index": 85,
+      "tag": "text",
+      "text": "A",
+      "rect": {
+        "x": 20.258621215820312,
+        "y": 28.974136352539062,
+        "width": 2.874998092651367,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text dy=\"0.35em\" x=\"47\" y=\"25\">A</text>"
+    },
+    {
+      "index": 86,
+      "tag": "text",
+      "text": "B",
+      "rect": {
+        "x": 113.7930908203125,
+        "y": 113.61363220214844,
+        "width": 2.8750076293945312,
+        "height": 5.000007629394531
+      },
+      "font": "10px sans-serif",
+      "markup": "<text dy=\"0.35em\" x=\"264\" y=\"221.36363636363637\">B</text>"
+    },
+    {
+      "index": 87,
+      "tag": "text",
+      "text": "C",
+      "rect": {
+        "x": 254.0948028564453,
+        "y": 198.2531280517578,
+        "width": 3.1249847412109375,
+        "height": 5
+      },
+      "font": "10px sans-serif",
+      "markup": "<text dy=\"0.35em\" x=\"589.5\" y=\"417.72727272727275\">C</text>"
+    },
+    {
+      "index": 88,
+      "tag": "text",
+      "text": "D",
+      "rect": {
+        "x": 394.3965148925781,
+        "y": 261.7327575683594,
+        "width": 3.125,
+        "height": 4.999969482421875
+      },
+      "font": "10px sans-serif",
+      "markup": "<text dy=\"0.35em\" x=\"915\" y=\"565\">D</text>"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+[
+  {
+    "fixture": "bar-chart",
+    "differingPixels": 421,
+    "categories": {
+      "text": 29,
+      "geometry": 0,
+      "layout": 0,
+      "AA": 392
+    },
+    "errors": []
+  },
+  {
+    "fixture": "line-chart",
+    "differingPixels": 449,
+    "categories": {
+      "text": 67,
+      "geometry": 0,
+      "layout": 0,
+      "AA": 382
+    },
+    "errors": []
+  },
+  {
+    "fixture": "scatterplot",
+    "differingPixels": 77,
+    "categories": {
+      "text": 75,
+      "geometry": 2,
+      "layout": 0,
+      "AA": 0
+    },
+    "errors": [
+      "Error: D3 font lacks glyph \"→\" (U+2192)\n    at o (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:4648)\n    at <anonymous> (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:3941)\n    at n (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:3549)\n    at rebuild (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:4453)\n    at update (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:1797)\n    at compose (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1015:1063)\n    at compose (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:1004:1469)\n    at compose (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:940:1462)\n    at compose (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:940:2203)\n    at B (http://127.0.0.1:57780/_expo/static/js/web/entry-d01c238f590a6bf68f42892c45ec2abb.js:933:2957)"
+    ]
+  }
+]
