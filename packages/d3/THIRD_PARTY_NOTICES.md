@@ -26,7 +26,9 @@ Licensed under ISC: https://observablehq.com/@d3/scatterplot/2/license.
 The adjacent adapted chart function changes one line: SVG root creation becomes
 root selection. Its return is retained. Imports and fixed synthetic data are
 outside the published chart cell. The custom font is set by the component
-wrapper, outside this function.
+wrapper, outside this function. That example-only atlas adds U+2192 from Noto Sans Symbols
+(SIL OFL 1.1); see `apps/example/src/lib/fonts/README.md` in the source repository.
+It is not part of this package.
 
 ### ISC license for the three chart cells
 
