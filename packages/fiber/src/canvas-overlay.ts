@@ -63,8 +63,9 @@ export interface CanvasOverlayPass {
   dispose?(): void;
 }
 
-/** Lower orders run first; ties use registration order. The factory runs on
- * the first completed frame, never during a speculative React render. */
+/** Lower orders run first. Equal orders run in the order their components
+ * first registered (see useCanvasOverlay). The factory runs on the first
+ * completed frame, never during a speculative React render. */
 export interface CanvasOverlay {
   readonly order: number;
   create(context: CanvasOverlayContext): CanvasOverlayPass;
@@ -73,6 +74,12 @@ export interface CanvasOverlay {
 /** Register a capability inside Canvas. Does not subscribe to useFrame or
  * take render ownership. Keep the declaration identity stable with useMemo;
  * replacing it unregisters and disposes the old pass at React commit.
+ *
+ * Paint order: lower `order` paints first. Among equal orders, each component
+ * instance keeps the position of its first registration for as long as it
+ * stays mounted, so a replaced declaration, a StrictMode effect replay, or an
+ * Activity hide/show never moves it past its siblings. A newly mounted
+ * component paints after the equal-order overlays already registered.
  *
  * Failure: if create, resize, compose, or an overlay draw throws, Canvas
  * removes only this overlay and releases its resources; the scene and other
@@ -85,6 +92,8 @@ export function useCanvasOverlay(overlay: CanvasOverlay): void {
   const invalidate = useThree((state) => state.invalidate);
   // Boxed so any thrown value (including undefined) is still a failure.
   const [failure, setFailure] = useState<{ error: unknown }>();
+  // This component instance's paint-order slot among equal orders.
+  const [slot] = useState(() => ({}));
   // R3F invokes onCreated in a parent layout effect, after child layout
   // effects. Passive registration waits until Canvas has installed its owner.
   useEffect(() => {
@@ -93,14 +102,16 @@ export function useCanvasOverlay(overlay: CanvasOverlay): void {
       throw new Error(
         "[@react-native-three/fiber] Overlay requires our Canvas",
       );
-    const unregister = output.register(overlay, (error) =>
-      setFailure({ error }),
+    const unregister = output.register(
+      overlay,
+      (error) => setFailure({ error }),
+      slot,
     );
     invalidate();
     return () => {
       unregister();
       invalidate();
     };
-  }, [renderer, invalidate, overlay]);
+  }, [renderer, invalidate, overlay, slot]);
   if (failure) throw failure.error;
 }

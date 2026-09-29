@@ -11,21 +11,16 @@ export interface CanvasOutput {
    * rendered since. With no overlay, Canvas renders exactly like plain Three. */
   readonly image: THREE.RenderTarget | undefined;
   /** A failing overlay is removed and reported once to onError (default
-   * console.error); the display image still presents that frame. */
+   * console.error); the display image still presents that frame. Among equal
+   * orders, registrations with the same `slot` object keep the position the
+   * slot first took; without a slot, a registration goes last. */
   register(
     overlay: CanvasOverlay,
     onError?: (error: unknown) => void,
+    slot?: object,
   ): () => void;
+  /** Idempotent. Restores the renderer and releases every resource. */
   dispose(): void;
-}
-
-const outputs = new WeakMap<THREE.WebGPURenderer, CanvasOutput>();
-
-/** Internal lookup for commit-phase overlay registration. */
-export function canvasOutputFor(
-  renderer: THREE.WebGPURenderer,
-): CanvasOutput | undefined {
-  return outputs.get(renderer);
 }
 
 /** A surface Canvas presents: react-native-webgpu's RNCanvasContext. */
@@ -33,7 +28,9 @@ export interface Presenter {
   present(): void;
 }
 
-/** Canvas's ownership of one surface's present(). */
+/** Canvas's ownership of one surface's present(). One per surface, for the
+ * surface's lifetime, so a present() captured by a `gl` factory stays bound
+ * to it however often owners come and go. */
 interface PresentGate {
   /** The surface's real present, for the owner's one call per frame. */
   present(): void;
@@ -41,45 +38,90 @@ interface PresentGate {
   depth: number;
   /** A real present has run since the last top-level owner call began. */
   presented: boolean;
+}
+
+interface SurfaceGate extends PresentGate {
+  /** Live claims. At zero the surface has its own present() back. */
+  claims: number;
+  /** What the surface presented with before its first claim. */
+  native: () => void;
+  own: boolean;
+  /** Installed as the surface's present() while claimed. */
+  readonly coalesced: () => void;
+}
+
+/** One claim on a surface's present(). release() is idempotent. */
+export interface PresentClaim {
+  readonly gate: PresentGate;
   release(): void;
 }
 
-const gates = new WeakMap<Presenter, PresentGate>();
+// Keyed on the renderer and surface objects, and shared through a global
+// symbol so a hot-reloaded copy of this module finds the owner and gate the
+// running Canvas installed instead of wrapping render() or present() again.
+const registry: {
+  outputs: WeakMap<THREE.WebGPURenderer, CanvasOutput>;
+  gates: WeakMap<Presenter, SurfaceGate>;
+} = ((globalThis as Record<symbol, unknown>)[
+  Symbol.for("@react-native-three/fiber/canvas-output")
+] ??= { outputs: new WeakMap(), gates: new WeakMap() }) as never;
+
+/** Internal lookup for commit-phase overlay registration. */
+export function canvasOutputFor(
+  renderer: THREE.WebGPURenderer,
+): CanvasOutput | undefined {
+  return registry.outputs.get(renderer);
+}
 
 /** Make the Canvas output owner the only caller whose present() reaches the
  * surface. Afterwards, `presenter.present()` from anyone else (a `gl`
  * factory that wraps render() to present, per the pre-overlay recipe) is
  * dropped while an owner render is on the stack, and dropped after one if the
  * owner already presented that frame. The owner presents once per frame,
- * after its display pass. Idempotent per presenter. Canvas claims before it
+ * after its display pass. Claims are counted: the surface gets its own
+ * present() back when the last claim is released. Canvas claims before it
  * calls a `gl` factory, so a factory that captures `context.present` early
  * captures this gate. */
-export function claimPresent(presenter: Presenter): PresentGate {
-  const existing = gates.get(presenter);
-  if (existing) return existing;
-  const own = Object.prototype.hasOwnProperty.call(presenter, "present");
-  const native = presenter.present;
-  const coalesced = () => {
-    if (gate.depth > 0 || gate.presented) return;
-    gate.present();
-  };
-  const gate: PresentGate = {
-    present() {
-      gate.presented = true;
-      native.call(presenter);
-    },
-    depth: 0,
-    presented: false,
+export function claimPresent(presenter: Presenter): PresentClaim {
+  let gate = registry.gates.get(presenter);
+  if (!gate) {
+    const created: SurfaceGate = {
+      present() {
+        created.presented = true;
+        created.native.call(presenter);
+      },
+      depth: 0,
+      presented: false,
+      claims: 0,
+      native: presenter.present,
+      own: false,
+      coalesced: () => {
+        // Unclaimed: a present() captured earlier reaches the surface as-is.
+        if (created.claims === 0) return created.native.call(presenter);
+        if (created.depth > 0 || created.presented) return;
+        created.present();
+      },
+    };
+    registry.gates.set(presenter, (gate = created));
+  }
+  const surface = gate;
+  if (surface.claims++ === 0 && presenter.present !== surface.coalesced) {
+    surface.own = Object.prototype.hasOwnProperty.call(presenter, "present");
+    surface.native = presenter.present;
+    presenter.present = surface.coalesced;
+  }
+  let released = false;
+  return {
+    gate: surface,
     release() {
-      gates.delete(presenter);
-      if (presenter.present !== coalesced) return;
-      if (own) presenter.present = native;
+      if (released) return;
+      released = true;
+      if (--surface.claims > 0 || presenter.present !== surface.coalesced)
+        return;
+      if (surface.own) presenter.present = surface.native;
       else delete (presenter as Partial<Presenter>).present;
     },
   };
-  presenter.present = coalesced;
-  gates.set(presenter, gate);
-  return gate;
 }
 
 /** Storage and passes that exist only while overlays are registered. */
@@ -93,7 +135,10 @@ interface DisplaySurface {
   readonly display: THREE.QuadMesh;
 }
 
-/** Install once, after renderer.init(). Uses only public Three renderer APIs.
+/** Install after renderer.init(). Idempotent per renderer: returns the
+ * installed owner until its dispose() (renderer.dispose() calls it). Install
+ * again after dispose() and a fresh owner wraps the renderer once more; a
+ * surface keeps one present gate throughout. Uses only public Three APIs.
  * With no overlay registered, a screen render is plain Three plus present(),
  * and nothing else is allocated or drawn. With overlays, explicit offscreen
  * renders (including Effects' scene passes) pass through, and every screen
@@ -107,21 +152,24 @@ export function ownCanvasOutput(
   renderer: THREE.WebGPURenderer,
   presenter: Presenter | (() => void),
 ): CanvasOutput {
-  const existing = outputs.get(renderer);
+  const existing = registry.outputs.get(renderer);
   if (existing) return existing;
 
-  const gate: PresentGate =
+  const claim: PresentClaim =
     typeof presenter === "function"
       ? {
-          present() {
-            gate.presented = true;
-            presenter();
+          gate: {
+            present() {
+              claim.gate.presented = true;
+              presenter();
+            },
+            depth: 0,
+            presented: false,
           },
-          depth: 0,
-          presented: false,
           release() {},
         }
       : claimPresent(presenter);
+  const gate = claim.gate;
   const present = () => gate.present();
 
   const size = new THREE.Vector2();
@@ -380,7 +428,10 @@ export function ownCanvasOutput(
   // present() but the owner's own: a render() wrapper installed by a `gl`
   // factory runs inside ours, and would otherwise present mid-capture and
   // again after the display pass.
-  renderer.render = function (scene, camera) {
+  // A disposed owner whose wrapper someone else has since wrapped cannot be
+  // unwrapped; it passes straight through instead.
+  const render: typeof renderer.render = function (scene, camera) {
+    if (disposed) return originalRender.call(renderer, scene, camera);
     if (gate.depth++ === 0) gate.presented = false;
     try {
       if (!rendering && overlays.size === 0) {
@@ -400,7 +451,12 @@ export function ownCanvasOutput(
     }
   };
 
-  renderer.clear = function (color = true, depth = true, stencil = true) {
+  const clear: typeof renderer.clear = function (
+    color = true,
+    depth = true,
+    stencil = true,
+  ) {
+    if (disposed) return originalClear.call(renderer, color, depth, stencil);
     if (gate.depth++ === 0) gate.presented = false;
     try {
       if (overlays.size === 0 || isExplicitTarget())
@@ -419,8 +475,8 @@ export function ownCanvasOutput(
     get image() {
       return surface?.image;
     },
-    register(overlay, onError) {
-      const unregister = overlays.register(overlay, onError);
+    register(overlay, onError, slot) {
+      const unregister = overlays.register(overlay, onError, slot);
       return () => {
         unregister();
         releaseWhenEmpty();
@@ -429,11 +485,13 @@ export function ownCanvasOutput(
     dispose() {
       if (disposed) return;
       disposed = true;
-      renderer.render = originalRender;
-      renderer.clear = originalClear;
-      renderer.dispose = originalDispose;
-      outputs.delete(renderer);
-      gate.release();
+      if (renderer.render === render) renderer.render = originalRender;
+      if (renderer.clear === clear) renderer.clear = originalClear;
+      if (renderer.dispose === disposeRenderer)
+        renderer.dispose = originalDispose;
+      if (registry.outputs.get(renderer) === owner)
+        registry.outputs.delete(renderer);
+      claim.release();
       const errors: unknown[] = [];
       try {
         overlays.dispose();
@@ -445,13 +503,16 @@ export function ownCanvasOutput(
         throw new AggregateError(errors, "Canvas output cleanup failed");
     },
   };
-  renderer.dispose = function () {
+  const disposeRenderer: typeof renderer.dispose = function () {
     try {
       owner.dispose();
     } finally {
       originalDispose.call(renderer);
     }
   };
-  outputs.set(renderer, owner);
+  renderer.render = render;
+  renderer.clear = clear;
+  renderer.dispose = disposeRenderer;
+  registry.outputs.set(renderer, owner);
   return owner;
 }

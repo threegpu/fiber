@@ -7,7 +7,7 @@ import {
 
 import { setLastRenderer } from "./renderer-registry";
 import { configureColorPipeline } from "./make-renderer";
-import { ownCanvasOutput, type CanvasOutput } from "./canvas-output";
+import { canvasOutputFor, ownCanvasOutput } from "./canvas-output";
 
 export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
   gl?: R3FCanvasProps["gl"];
@@ -33,10 +33,24 @@ const renderers = new WeakMap<
 >();
 
 export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps) {
-  const outputRef = React.useRef<CanvasOutput | null>(null);
-  React.useEffect(() => () => {
-    outputRef.current?.dispose();
-    outputRef.current = null;
+  // The output owner is installed whenever R3F's root mounts (onCreated) and
+  // disposed one microtask after this Canvas's effects are cleaned up and
+  // not set up again. StrictMode replays and Fast Refresh re-run setup in the
+  // same flush, while R3F's root (its own reconciler) keeps rendering the
+  // overlays registered with the owner, so those keep it. Unmount and
+  // Activity hide dispose it; on show R3F mounts its root again and
+  // onCreated installs a fresh owner.
+  const renderer = React.useRef<THREE.WebGPURenderer | null>(null);
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (mounted.current || !renderer.current) return;
+        canvasOutputFor(renderer.current)?.dispose();
+      });
+    };
   }, []);
   const glFactory = React.useMemo(
     () =>
@@ -66,7 +80,8 @@ export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps)
       flat={flat}
       onCreated={(state) => {
         configureColorPipeline(state.gl, flat, physical);
-        outputRef.current = ownCanvasOutput(state.gl as unknown as THREE.WebGPURenderer, () => {});
+        renderer.current = state.gl as unknown as THREE.WebGPURenderer;
+        ownCanvasOutput(renderer.current, () => {});
         onCreated?.(state);
       }}
       {...props}

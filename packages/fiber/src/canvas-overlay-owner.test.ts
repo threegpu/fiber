@@ -115,6 +115,46 @@ describe("Canvas ordered overlays", () => {
     owner.dispose();
   });
 
+  // Mutant: ignore `slot` (every registration appends) -> A re-registered
+  // paints after B.
+  it("keeps a slot's first position among equal orders across re-registration", () => {
+    const owner = createCanvasOverlays(vi.fn());
+    const calls: string[] = [];
+    const overlay = (name: string, order = 0) => ({
+      order,
+      create: () => ({
+        compose: (input: CanvasOverlayImage) => {
+          calls.push(name);
+          return input.node;
+        },
+      }),
+    });
+    const paint = () => {
+      calls.length = 0;
+      owner.compose(image(), THREE.UnsignedByteType);
+      return calls.slice();
+    };
+    const a = {},
+      b = {};
+    let unregisterA = owner.register(overlay("A"), undefined, a);
+    owner.register(overlay("B"), undefined, b);
+    expect(paint()).toEqual(["A", "B"]);
+    // The same component replaces its declaration: A keeps its place.
+    unregisterA();
+    unregisterA = owner.register(overlay("A2"), undefined, a);
+    expect(paint()).toEqual(["A2", "B"]);
+    // A new component and a slotless registration go last.
+    owner.register(overlay("C"), undefined, {});
+    owner.register(overlay("D"));
+    expect(paint()).toEqual(["A2", "B", "C", "D"]);
+    // Explicit order still dominates the slot.
+    unregisterA();
+    owner.register(overlay("A3", 1), undefined, a);
+    owner.register(overlay("E", -1), undefined, {});
+    expect(paint()).toEqual(["E", "B", "C", "D", "A3"]);
+    owner.dispose();
+  });
+
   it("runs setup once, resizes owned targets before callbacks, and disposes once", () => {
     const owner = createCanvasOverlays(vi.fn());
     let context!: CanvasOverlayContext;

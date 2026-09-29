@@ -2,85 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three/webgpu";
 import { ownCanvasOutput } from "./canvas-output";
 import { createCanvasRenderer } from "./make-renderer";
+import { rendererStub } from "../test/renderer-stub";
 
-function rendererStub() {
-  let target: THREE.RenderTarget | null = null;
-  let output: THREE.RenderTarget | null = null;
-  let cubeFace = 0;
-  let mipLevel = 0;
-  const clearColor = new THREE.Color(0.2, 0.3, 0.4);
-  let clearAlpha = 0.7;
-  const viewport = new THREE.Vector4(3, 4, 50, 40);
-  const scissor = new THREE.Vector4(6, 7, 20, 30);
-  const renderer = {
-    depth: true,
-    stencil: true,
-    samples: 4,
-    toneMapping: THREE.AgXToneMapping,
-    toneMappingExposure: 0.7,
-    outputColorSpace: THREE.SRGBColorSpace,
-    autoClear: false,
-    autoClearColor: false,
-    autoClearDepth: false,
-    autoClearStencil: false,
-    opaque: false,
-    transparent: true,
-    get needsFrameBufferTarget() {
-      return (
-        this.toneMapping !== THREE.NoToneMapping ||
-        this.outputColorSpace !== THREE.LinearSRGBColorSpace
-      );
-    },
-    xr: { enabled: true },
-    getContext: () => ({
-      getCurrentTexture: () => ({ format: "rgba16float" }),
-    }),
-    getRenderTarget: () => target,
-    getOutputRenderTarget: () => output,
-    setRenderTarget: (next: THREE.RenderTarget | null, cube = 0, mip = 0) => {
-      target = next;
-      cubeFace = cube;
-      mipLevel = mip;
-    },
-    setOutputRenderTarget: (next: THREE.RenderTarget | null) => {
-      output = next;
-    },
-    getActiveCubeFace: () => cubeFace,
-    getActiveMipmapLevel: () => mipLevel,
-    getDrawingBufferSize: (size: THREE.Vector2) => size.set(200, 160),
-    getViewport: (value: THREE.Vector4) => value.copy(viewport),
-    setViewport: (
-      value: THREE.Vector4 | number,
-      y?: number,
-      width?: number,
-      height?: number,
-    ) => {
-      if (typeof value === "number") viewport.set(value, y!, width!, height!);
-      else viewport.copy(value);
-    },
-    getScissor: (value: THREE.Vector4) => value.copy(scissor),
-    scissorTest: true,
-    getScissorTest() {
-      return this.scissorTest;
-    },
-    setScissorTest(value: boolean) {
-      this.scissorTest = value;
-    },
-    getPixelRatio: () => 2,
-    getClearColor: (value: THREE.Color) => value.copy(clearColor),
-    getClearAlpha: () => clearAlpha,
-    setClearColor: (color: THREE.ColorRepresentation, alpha: number) => {
-      clearColor.set(color);
-      clearAlpha = alpha;
-    },
-    render: vi.fn((_scene: THREE.Object3D, _camera: THREE.Camera) => {}),
-    clear: vi.fn(
-      (_color?: boolean, _depth?: boolean, _stencil?: boolean) => {},
-    ),
-    dispose: vi.fn(),
-  };
-  return renderer;
-}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera();
 // The capture path runs only while an overlay is registered. This one passes
@@ -712,5 +635,190 @@ describe("Canvas presents once per frame whatever the gl factory does (V3)", () 
     expect(Object.hasOwn(surface, "present")).toBe(false);
     surface.present();
     expect(log).toEqual(["present"]);
+  });
+});
+
+describe("Canvas output owner survives install/dispose cycles (V4)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  class Surface {
+    constructor(readonly log: string[]) {}
+    present() {
+      this.log.push("present");
+    }
+  }
+  type Stub = ReturnType<typeof rendererStub>;
+  function labelled(log: string[]) {
+    const renderer = rendererStub();
+    renderer.render.mockImplementation(() => {
+      log.push(
+        renderer.getOutputRenderTarget() !== null
+          ? "capture"
+          : renderer.getRenderTarget() !== null
+            ? "offscreen"
+            : "screen",
+      );
+    });
+    return renderer;
+  }
+  function wrapToPresent(renderer: Stub, present: () => void) {
+    const inner = renderer.render;
+    renderer.render = ((s: THREE.Object3D, c: THREE.Camera) => {
+      const result = inner.call(renderer, s, c);
+      if (renderer.getRenderTarget() === null) present();
+      return result;
+    }) as Stub["render"];
+  }
+  const plainFrame = ["screen", "present"];
+  const overlayFrame = ["capture", "offscreen", "offscreen", "screen", "present"];
+  function frames(log: string[], renderer: Stub, expected: string[]) {
+    for (let i = 0; i < 3; i++) {
+      log.length = 0;
+      renderer.render(scene, camera);
+      expect(log).toEqual(expected);
+    }
+  }
+
+  // Mutant: claimPresent without claim counting (release always restores and
+  // forgets the gate) -> the captured present() reaches the surface a second
+  // time each frame after the re-install.
+  it("StrictMode install -> dispose -> install: one present per frame, nothing leaks", async () => {
+    const log: string[] = [];
+    const surface = new Surface(log);
+    const renderer = labelled(log);
+    const counts = allocations();
+    // The factory captures present() before any frame, per the old recipe.
+    const { output } = await createCanvasRenderer(
+      surface as never,
+      {} as never,
+      (async (context: Surface) => {
+        wrapToPresent(renderer, context.present.bind(context));
+        return renderer;
+      }) as never,
+    );
+    // StrictMode's simulated unmount, before the first frame.
+    output.dispose();
+    output.dispose();
+    expect(Object.hasOwn(surface, "present")).toBe(false);
+    // ...and mount again on the same renderer and surface.
+    const again = ownCanvasOutput(renderer as never, surface);
+    expect(again).not.toBe(output);
+    expect(ownCanvasOutput(renderer as never, surface)).toBe(again);
+    frames(log, renderer, plainFrame);
+    const unregister = again.register(passthrough);
+    frames(log, renderer, overlayFrame);
+    unregister();
+    await Promise.resolve();
+    frames(log, renderer, plainFrame);
+    again.register(passthrough);
+    frames(log, renderer, overlayFrame);
+    renderer.dispose();
+    renderer.dispose();
+    expect(Object.hasOwn(surface, "present")).toBe(false);
+    expect(counts.created.size).toBeGreaterThan(0);
+    expect(counts.disposed).toEqual(counts.created);
+    counts.restore();
+  });
+
+  it("dispose twice is a no-op and restores the renderer exactly", () => {
+    const renderer = rendererStub();
+    const { render, clear, dispose } = renderer;
+    const counts = allocations();
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const present = vi.fn();
+      const owner = ownCanvasOutput(renderer as never, present);
+      owner.register(passthrough);
+      renderer.render(scene, camera);
+      expect(present).toHaveBeenCalledTimes(1);
+      owner.dispose();
+      owner.dispose();
+      expect(renderer.render).toBe(render);
+      expect(renderer.clear).toBe(clear);
+      expect(renderer.dispose).toBe(dispose);
+      expect(counts.disposed).toEqual(counts.created);
+    }
+    // Capture, display image, and the overlay's target, once per cycle.
+    expect(counts.created.size).toBe(3 * 3);
+    expect(dispose).not.toHaveBeenCalled();
+    counts.restore();
+  });
+
+  // Mutant: dispose() restores renderer.render unconditionally -> the
+  // factory's wrapper is dropped and the surface never presents again.
+  it("keeps a wrapper installed after it and never double-wraps on re-install", async () => {
+    const log: string[] = [];
+    const surface = new Surface(log);
+    const renderer = labelled(log);
+    const { output } = await createCanvasRenderer(
+      surface as never,
+      {} as never,
+      (async (context: Surface) => {
+        ownCanvasOutput(renderer as never, context);
+        wrapToPresent(renderer, () => context.present());
+        return renderer;
+      }) as never,
+    );
+    const factoryRender = renderer.render;
+    output.dispose();
+    // The factory's own wrapper stays; the disposed owner inside it passes
+    // straight through, so plain Three plus the factory's present remains.
+    expect(renderer.render).toBe(factoryRender);
+    frames(log, renderer, plainFrame);
+    const again = ownCanvasOutput(renderer as never, surface);
+    frames(log, renderer, plainFrame);
+    again.register(passthrough);
+    frames(log, renderer, overlayFrame);
+    again.dispose();
+    expect(renderer.render).toBe(factoryRender);
+  });
+
+  // Mutant: same as the StrictMode case. The first renderer's teardown hands
+  // present() back to the surface while the second renderer still owns it.
+  it("overlapping renderers on one surface: tearing down the first keeps the second's gate", async () => {
+    const log: string[] = [];
+    const surface = new Surface(log);
+    const wrapping = (renderer: Stub) =>
+      (async (context: Surface) => {
+        wrapToPresent(renderer, () => context.present());
+        return renderer;
+      }) as never;
+    const first = labelled(log);
+    await createCanvasRenderer(surface as never, {} as never, wrapping(first));
+    const second = labelled(log);
+    const { output } = await createCanvasRenderer(
+      surface as never,
+      {} as never,
+      wrapping(second),
+    );
+    first.dispose();
+    frames(log, second, plainFrame);
+    output.register(passthrough);
+    frames(log, second, overlayFrame);
+    second.dispose();
+    expect(Object.hasOwn(surface, "present")).toBe(false);
+  });
+
+  it("a factory that throws hands present() back to the surface", async () => {
+    const surface = new Surface([]);
+    await expect(
+      createCanvasRenderer(surface as never, {} as never, (async () => {
+        throw new Error("no adapter");
+      }) as never),
+    ).rejects.toThrow("no adapter");
+    expect(Object.hasOwn(surface, "present")).toBe(false);
+  });
+
+  // Mutant: a module-local registry -> the reloaded module wraps render() a
+  // second time and its hook cannot find the running Canvas's owner.
+  it("a hot-reloaded module finds the running owner instead of wrapping again", async () => {
+    const renderer = rendererStub();
+    const owner = ownCanvasOutput(renderer as never, vi.fn());
+    const wrapped = renderer.render;
+    vi.resetModules();
+    const reloaded = await import("./canvas-output");
+    expect(reloaded.canvasOutputFor(renderer as never)).toBe(owner);
+    expect(reloaded.ownCanvasOutput(renderer as never, vi.fn())).toBe(owner);
+    expect(renderer.render).toBe(wrapped);
+    owner.dispose();
+    expect(reloaded.canvasOutputFor(renderer as never)).toBeUndefined();
   });
 });

@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      react-refresh:
+        specifier: 0.14.2
+        version: 0.14.2
       react-test-renderer:
         specifier: ^19.2.8
         version: 19.2.8(react@19.2.3)

@@ -25,6 +25,8 @@ function reportOverlayError(error: unknown) {
 
 interface OverlayEntry {
   readonly order: number;
+  /** Tie-break among equal orders: the registration's slot position. */
+  readonly sequence: number;
   dispose(): void;
   compose(input: CanvasOverlayImage, type: THREE.TextureDataType): THREE.Node;
 }
@@ -40,10 +42,14 @@ export function createCanvasOverlays(
 ) {
   const entries = new Set<OverlayEntry>();
   const reporters = new WeakMap<OverlayEntry, (error: unknown) => void>();
+  // First position each slot took among registrations. Weak, so a slot is
+  // released with the component instance that holds it.
+  const slots = new WeakMap<object, number>();
+  let sequence = 0;
   let disposed = false;
   let composing = false;
 
-  function entry(overlay: CanvasOverlay): OverlayEntry {
+  function entry(overlay: CanvasOverlay, position: number): OverlayEntry {
     let pass: CanvasOverlayPass | undefined;
     let active = false;
     let dead = false;
@@ -101,6 +107,7 @@ export function createCanvasOverlays(
     let textureType: THREE.TextureDataType;
     return {
       order: overlay.order,
+      sequence: position,
       dispose() {
         if (dead) return;
         dead = true;
@@ -178,10 +185,14 @@ export function createCanvasOverlays(
     /** A registration that throws while composing or drawing is disposed and
      * removed; the frame continues without it. Its error (with any cleanup
      * failure aggregated) goes to onError once, after composition finishes.
-     * Without onError, it goes to console.error. Register again to recover. */
+     * Without onError, it goes to console.error. Register again to recover.
+     * Equal orders paint in registration order, except that a registration
+     * with a `slot` seen before takes that slot's first position, so an
+     * unregister and register again by the same owner keeps its place. */
     register(
       overlay: CanvasOverlay,
       onError: (error: unknown) => void = reportOverlayError,
+      slot?: object,
     ): () => void {
       if (disposed || composing)
         throw new Error(
@@ -189,7 +200,12 @@ export function createCanvasOverlays(
         );
       if (!Number.isFinite(overlay.order))
         throw new Error("Canvas overlay order must be finite");
-      const registered = entry(overlay);
+      let position = slot === undefined ? undefined : slots.get(slot);
+      if (position === undefined) {
+        position = sequence++;
+        if (slot !== undefined) slots.set(slot, position);
+      }
+      const registered = entry(overlay, position);
       entries.add(registered);
       reporters.set(registered, onError);
       return () => {
@@ -209,9 +225,8 @@ export function createCanvasOverlays(
       let node = image.node;
       const failures: [(error: unknown) => void, unknown][] = [];
       try {
-        // Stable Array.sort gives registration order for ties.
         for (const registered of [...entries].sort(
-          (a, b) => a.order - b.order,
+          (a, b) => a.order - b.order || a.sequence - b.sequence,
         )) {
           try {
             node = registered.compose(Object.freeze({ ...image, node }), type);

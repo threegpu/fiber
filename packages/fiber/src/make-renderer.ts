@@ -91,9 +91,14 @@ export async function createCanvasRenderer(
   canvas: CanvasShim,
   gl: RendererOptions | RendererFactory | undefined,
 ): Promise<{ renderer: THREE.WebGPURenderer; output: CanvasOutput }> {
-  claimPresent(context);
-  const renderer = await (typeof gl === "function"
-    ? gl(context, canvas)
-    : makeWebGPURenderer(context, canvas, gl));
-  return { renderer, output: ownCanvasOutput(renderer, context) };
+  // Hold the surface while the factory runs; the owner takes its own claim.
+  const claim = claimPresent(context);
+  try {
+    const renderer = await (typeof gl === "function"
+      ? gl(context, canvas)
+      : makeWebGPURenderer(context, canvas, gl));
+    return { renderer, output: ownCanvasOutput(renderer, context) };
+  } finally {
+    claim.release();
+  }
 }

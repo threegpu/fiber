@@ -493,7 +493,26 @@ try {
     );
     const once = [["after-display"], ["after-display"], ["after-display"]];
     assert.deepEqual(handWritten, { plain: once, overlaid: once }, "hand-written factory presents");
-    lifecycle.push({ surface, reactOverlay });
+    // V4: the real web Canvas under StrictMode. A re-registered chart keeps
+    // its place among equal orders; an Activity hide/show leaves a working
+    // owner; every pass created is disposed once.
+    const canvasLifecycle = await page.evaluate(() =>
+      window.canvasProof.canvasLifecycle(),
+    );
+    console.log(JSON.stringify({ surface, canvasLifecycle }));
+    assert.deepEqual(
+      { ...canvasLifecycle, created: undefined },
+      {
+        mounted: ["A", "B"],
+        reregistered: ["A", "B"],
+        shown: ["A", "B"],
+        failures: [],
+        balanced: true,
+        created: undefined,
+      },
+      "Canvas lifecycle",
+    );
+    lifecycle.push({ surface, reactOverlay, canvasLifecycle });
     // Restore the original size before the C1 resource-count proof.
     await page.evaluate(() =>
       window.canvasProof.render({ composed: true, identity: true }),

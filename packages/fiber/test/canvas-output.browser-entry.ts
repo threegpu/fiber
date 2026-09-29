@@ -1,7 +1,16 @@
 import * as THREE from "three/webgpu";
 import { texture, screenUV, vec4 } from "three/tsl";
-import { createElement, useMemo } from "react";
+import {
+  Activity,
+  Component,
+  StrictMode,
+  createElement,
+  useMemo,
+  type ReactNode,
+} from "react";
+import { createRoot as createDomRoot } from "react-dom/client";
 import { createRoot } from "@react-three/fiber";
+import { Canvas } from "../src/Canvas.web";
 import { useCanvasOverlay } from "../src/canvas-overlay";
 import { ownCanvasOutput } from "../src/canvas-output";
 import { createCanvasRenderer } from "../src/make-renderer";
@@ -860,6 +869,111 @@ async function readSurface() {
     surface.remove();
     gl.dispose();
     return { composed: composed > 0, disposed };
+  },
+  /** V4: our real web Canvas under StrictMode survives a re-registration and
+   * an Activity hide/show. Two equal-order charts keep their paint order when
+   * the first one's declaration changes, and every pass is disposed once. */
+  async canvasLifecycle() {
+    const host = document.createElement("div");
+    host.style.cssText = "width: 40px; height: 30px";
+    document.body.appendChild(host);
+    const paints: string[] = [];
+    const created: Record<string, number> = { A: 0, B: 0 };
+    const disposed: Record<string, number> = { A: 0, B: 0 };
+    const failures: string[] = [];
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError = () => ({ failed: true });
+      componentDidCatch(error: unknown) {
+        failures.push(String((error as Error)?.message ?? error));
+      }
+      render() {
+        return this.state.failed ? null : this.props.children;
+      }
+    }
+    function Chart({ name, revision }: { name: string; revision: number }) {
+      useCanvasOverlay(
+        useMemo(
+          () => ({
+            order: 0,
+            create: () => {
+              created[name]++;
+              return {
+                compose: (input: any) => {
+                  paints.push(name);
+                  return input.node;
+                },
+                dispose: () => {
+                  disposed[name]++;
+                },
+              };
+            },
+          }),
+          [name, revision],
+        ),
+      );
+      return null;
+    }
+    const app = (mode: "visible" | "hidden", revision: number) =>
+      createElement(
+        StrictMode,
+        null,
+        createElement(
+          Boundary,
+          null,
+          createElement(
+            Activity,
+            { mode },
+            createElement(
+              Canvas,
+              {
+                frameloop: "always",
+                onCreated: (next: any) => {
+                  root3 = next;
+                },
+              },
+              createElement(Chart, { name: "A", revision }),
+              createElement(Chart, { name: "B", revision: 0 }),
+            ),
+          ),
+        ),
+      );
+    let root3: any;
+    // Paint order of the last composed frame, once both charts paint. R3F
+    // 9.7 drops a root from its frameloop 500ms after an Activity hide and
+    // never re-adds it, so after a show this draws the frame itself.
+    const settled = async (draw = false) => {
+      for (let frame = 0; frame < 120; frame++) {
+        paints.length = 0;
+        await tick();
+        if (draw) root3.gl.render(root3.scene, root3.camera);
+        if (failures.length) return failures.slice();
+        if (paints.length >= 2) return paints.slice(-2);
+      }
+      return ["timeout"];
+    };
+    const dom = createDomRoot(host);
+    dom.render(app("visible", 0));
+    const mounted = await settled();
+    // A's declaration changes: it unregisters and registers again.
+    dom.render(app("visible", 1));
+    const reregistered = await settled();
+    dom.render(app("hidden", 1));
+    // Past R3F's 500ms deferred root teardown.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    dom.render(app("visible", 1));
+    const shown = await settled(true);
+    dom.unmount();
+    for (let frame = 0; frame < 5; frame++) await tick();
+    host.remove();
+    return {
+      mounted,
+      reregistered,
+      shown,
+      failures,
+      balanced: created.A === disposed.A && created.B === disposed.B,
+      created,
+    };
   },
   /** V3: a `gl` factory written to the pre-overlay recipe wraps render() to
    * present. Through Canvas's own creation path, exactly one present per
