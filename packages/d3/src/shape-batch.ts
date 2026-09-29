@@ -4,6 +4,7 @@ import { InstanceBuffer, type DirtyRange } from "./instance-buffer";
 import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type AffineTransform } from "./transform";
 import { readPathMark, type PathMark } from "./path-mark";
 import { readTextMark, type TextMark } from "./text-mark";
+import { rootViewBoxTransform } from "./root-viewbox";
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
@@ -89,7 +90,8 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
       if (isRoot) {
         const origin = { ...IDENTITY_TRANSFORM, e: originX, f: originY };
         const inverseOrigin = { ...IDENTITY_TRANSFORM, e: -originX, f: -originY };
-        transform = multiplyTransforms(multiplyTransforms(origin, local), inverseOrigin);
+        const viewBox = rootViewBoxTransform(element.getAttribute("viewBox"), element.getAttribute("preserveAspectRatio"), originX * 2, originY * 2);
+        transform = multiplyTransforms(multiplyTransforms(multiplyTransforms(origin, local), inverseOrigin), viewBox);
       } else transform = multiplyTransforms(inherited, local);
     }
     const marks: RetainedMark[] = [];

@@ -34,6 +34,19 @@ function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
+  it("uses CSS viewport dimensions for viewBox and remaps retained marks on resize", () => {
+    const f = fixture();
+    f.root.setAttribute("viewBox", "0 0 928 500");
+    f.frame();
+    expect(f.batch.buffer.channels.a[0]).toBeCloseTo(400 / 928);
+    expect(f.batch.buffer.channels.d[0]).toBeCloseTo(400 / 928);
+    expect(f.batch.buffer.channels.f[0]).toBeCloseTo((300 - 500 * 400 / 928) / 2);
+    f.input.height = 800;
+    f.frame();
+    expect(f.batch.buffer.channels.f[0]).toBeCloseTo((400 - 500 * 400 / 928) / 2);
+    f.cleanup();
+  });
+
   it("rejects text added later without a resolved font", () => {
     const f = fixture(); f.frame();
     const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text);

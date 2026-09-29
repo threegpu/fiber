@@ -23,8 +23,10 @@ export class ShapeRenderer {
   private readonly backgroundGeometry: THREE.PlaneGeometry;
   private readonly backgroundMaterial = new THREE.NodeMaterial();
   private readonly background: THREE.Mesh;
+  private readonly fallbackSize: readonly [number, number];
 
-  constructor(private readonly batch: ShapeBatch, private readonly width: number, private readonly height: number, private readonly context: CanvasOverlayContext, private readonly textFont?: { font: FontSource; atlas: THREE.Texture }) {
+  constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly textFont?: { font: FontSource; atlas: THREE.Texture }) {
+    this.fallbackSize = [width, height];
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
     this.backgroundGeometry = new THREE.PlaneGeometry(width, height);
@@ -35,6 +37,18 @@ export class ShapeRenderer {
   }
 
   compose(input: CanvasOverlayImage): THREE.Node {
+    // A root viewBox maps user units into the actual Canvas viewport. DPR only
+    // changes target resolution; it must not change SVG layout in CSS pixels.
+    const [width, height] = this.batch.root.getAttribute("viewBox") === null
+      ? this.fallbackSize : [input.width / input.dpr, input.height / input.dpr];
+    if (width !== this.width || height !== this.height) {
+      this.width = width; this.height = height;
+      this.camera.left = -width / 2; this.camera.right = width / 2;
+      this.camera.top = height / 2; this.camera.bottom = -height / 2;
+      this.camera.updateProjectionMatrix();
+      this.background.scale.set(width / this.fallbackSize[0], height / this.fallbackSize[1], 1);
+      this.revision = -1;
+    }
     this.rootTarget ??= this.context.createTarget();
     this.update(this.batch.sync([this.width / 2, this.height / 2]));
     // Postorder keeps each subtree ready before its parent samples it.

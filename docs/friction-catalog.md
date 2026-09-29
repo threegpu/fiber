@@ -279,6 +279,16 @@ upstream, not yet reproduced here.
     Restoring plane UVs fails the depth-one circle probe: black instead of
     `[128, 128, 128]`.
 
+63. **[V] D3 root `viewBox` was ignored, stretching chart axes to the Canvas.**
+    SVG defaults to `preserveAspectRatio="xMidYMid meet"`: a 928×500 chart
+    in 400×300 has uniform scale 400/928 and a 42.241px vertical offset.
+    Fix: map the viewBox into the Canvas CSS viewport before root and child
+    transforms. Divide target dimensions by DPR. Removing uniform scale in
+    the real bundle restores bar/line failures of 18,264/1,171 pixels.
+    D13's remaining 27/78/63 bar/line/scatter pixels overlap text; the full
+    requested zero-pixel check remains unresolved. See
+    `packages/d3/test/d13-root-evidence.json`.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
