@@ -22,6 +22,32 @@ const WIDTH = 400;
 const HEIGHT = 300;
 const CHANNEL_TOLERANCE = 128;
 const MAX_DIFFERING_PIXELS = 32;
+// Ratified D13 full-chart text contract: ticks, axis titles, and annotations.
+// D11's isolated glyph-run gate retains its separate 2px edge tolerance.
+const IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE = 12;
+
+function measuredTextStatus(actual, expected) {
+  if (!actual || !expected) return { status: "unmeasurable-at-ink-threshold", max: null, passed: null };
+  const max = edgeDifference(actual, expected);
+  const passed = max <= IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE;
+  return { status: passed ? "pass" : "edge-mismatch", max, passed };
+}
+
+function textToleranceMutation(boxes, fixture) {
+  const index = boxes.findIndex((box) => box.axisIndex !== null && box.actual && box.expected);
+  assert.ok(index >= 0, `${fixture}: no measurable tick for tolerance mutation`);
+  const { actual } = boxes[index];
+  const shifted = (drift) => Object.fromEntries(Object.entries(actual).map(([edge, value]) => [edge, value + drift]));
+  const boundary = measuredTextStatus(actual, shifted(12));
+  const mutant = measuredTextStatus(actual, shifted(13));
+  assert.equal(boundary.passed, true, `${fixture}: 12px boundary failed`);
+  assert.equal(mutant.max, 13);
+  assert.equal(mutant.passed, false, `${fixture}: 13px tick drift survived`);
+  const unmeasurable = measuredTextStatus(actual, null);
+  assert.equal(unmeasurable.passed, null, `${fixture}: unmeasurable label counted as a pass`);
+  return { index, label: boxes[index].label, axisIndex: boxes[index].axisIndex, tickIndex: boxes[index].tickIndex,
+    boundary, mutant, unmeasurable, restored: true };
+}
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -128,15 +154,13 @@ async function canonicalProof(page, fixture) {
   const boxes = masks.map((mask, i) => {
     const region = [mask.x - 1, mask.y - 1, mask.x + mask.width + 1, mask.y + mask.height + 1];
     const expected = inkBox(svgInk, WIDTH, 1, region), actual = inkBox(gpuInk, WIDTH, 1, region);
-    const difference = edgeDifference(actual, expected);
     const { text: label, domIndex, axisIndex, tickIndex } = reference.textBounds[i];
     const expectedPaint = regionPaint(svgInk, region), actualPaint = regionPaint(gpuInk, region);
     return { label, domIndex, axisIndex, tickIndex, expected, actual, expectedPaint, actualPaint,
-      status: !actual || !expected ? "unmeasurable-at-ink-threshold" : difference <= 1 ? "pass" : "edge-mismatch",
-      max: actual && expected && Number.isFinite(difference) ? difference : null,
-      passed: actual !== null && expected !== null && difference <= 1 };
+      ...measuredTextStatus(actual, expected) };
   });
   const swappedTickPositions = swappedTickPositionMutation(boxes, fixture);
+  const textTolerance = textToleranceMutation(boxes, fixture);
   // A missing/misplaced mask must leave text pixels in the pixel gate, even when
   // that count happens to fall below the frozen 32-pixel product threshold.
   const wrongMask = await compare(textReference.png, textActual.png, masks.map((mask) => ({ ...mask, x: mask.x + WIDTH })));
@@ -161,18 +185,23 @@ async function canonicalProof(page, fixture) {
     missingInkBoxes: boxes.filter((box) => !box.actual || !box.expected).length,
     pairing: "same-axis/tick/DOM-index; text-content-assertion-only", unmatchedTextIdentities: 0,
     measuredFailedLabels: boxes.filter((box) => box.status === "edge-mismatch").length,
-    failedLabels: boxes.filter((box) => !box.passed).length,
+    failedLabels: boxes.filter((box) => box.passed === false).length,
+    measuredLabels: boxes.filter((box) => box.max !== null).length,
+    passedLabels: boxes.filter((box) => box.passed === true).length,
     unmeasurableLabels: boxes.filter((box) => box.status === "unmeasurable-at-ink-threshold").length,
     nullExpectedWithRenderedPixels: boxes.filter((box) => !box.expected && box.expectedPaint.paintedPixels > 0).length,
     nullActualWithRenderedPixels: boxes.filter((box) => !box.actual && box.actualPaint.paintedPixels > 0).length,
     inkThreshold: INK_THRESHOLD,
-    textBboxPassed: boxes.every((box) => box.passed), textEdgeTolerance: 1,
-    mutations: { missingMask, wrongMask, outsideMaskMutation, swappedTickPositions } };
+    textBboxPassed: boxes.filter((box) => box.max !== null).every((box) => box.passed),
+    textEdgeTolerance: IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE,
+    textToleranceScope: "canonical-full-chart-text: ticks, axis titles, and annotations; unmeasurable labels excluded",
+    mutations: { missingMask, wrongMask, outsideMaskMutation, swappedTickPositions, textTolerance } };
   writeFileSync(join(artifacts, `${fixture}.json`), JSON.stringify(proof, null, 2));
   assert.equal(textResidual.differingPixels, 0, `${fixture}: text pixels escaped masks`);
   assert.equal(geometry.differingPixels, 0, `${fixture}: geometry regressed`);
   print(`${fixture} svg vs gpu (non-text)`, result);
-  console.log(`${fixture} text boxes: labels=${boxes.length}, max measured edge difference=${proof.maxMeasuredTextEdgeDifference}, missing ink boxes=${proof.missingInkBoxes}, <=1px passed=${proof.textBboxPassed}`);
+  assert.ok(proof.measuredLabels > 0, `${fixture}: no measurable text labels`);
+  console.log(`${fixture} text boxes: measured=${proof.measuredLabels}, excluded=${proof.unmeasurableLabels}, max measured edge difference=${proof.maxMeasuredTextEdgeDifference}, <=${IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE}px passed=${proof.textBboxPassed}`);
   return proof;
 }
 
