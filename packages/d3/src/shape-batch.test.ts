@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GpuDocument } from "./gpu-document";
-import { ShapeBatch } from "./shape-batch";
+import { ShapeBatch, type ShapePass } from "./shape-batch";
+import type { GpuElement } from "./gpu-document";
 
 describe("ShapeBatch", () => {
   it("reads inherited styles, d3 CSS colors, and nested group transforms", () => {
@@ -261,3 +262,140 @@ describe("ShapeBatch", () => {
   });
 
 });
+
+describe("ShapeBatch display and visibility", () => {
+  // Mutant: ignoring display/visibility in collectMarks renders every mark and fails each test below.
+  const scene = () => {
+    const root = new GpuDocument().documentElement;
+    const append = (parent: GpuElement, tag: string, x = 0) => {
+      const node = root.ownerDocument.createElementNS(root.namespaceURI, tag);
+      if (tag === "path") node.setAttribute("d", `M${x},0L${x + 1},1`);
+      else if (tag === "text") node.textContent = "hi";
+      else if (tag !== "g") node.setAttribute(tag === "rect" ? "x" : "cx", x);
+      parent.appendChild(node);
+      return node;
+    };
+    return { root, append };
+  };
+  const drawn = (batch: ShapeBatch) => Array.from(batch.buffer.channels.e.slice(0, batch.count));
+  const kinds = (pass: ShapePass): string[] => pass.operations.flatMap((operation) => operation.kind === "opacity" ? kinds(operation.pass) : [operation.kind]);
+
+  it("skips marks with display none as an attribute or inline style", () => {
+    const { root, append } = scene();
+    append(root, "circle", 10);
+    append(root, "circle", 20).setAttribute("display", "none");
+    append(root, "rect", 30).style.setProperty("display", "none");
+    append(root, "path", 40).setAttribute("display", "none");
+    append(root, "text", 50).style.setProperty("display", "none");
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(drawn(batch)).toEqual([10]);
+    expect(kinds(batch.pass)).toEqual(["run"]);
+  });
+
+  it("hides a whole group subtree with display none", () => {
+    const { root, append } = scene();
+    append(root, "circle", 10);
+    const group = append(root, "g");
+    append(group, "circle", 20).setAttribute("display", "inline");
+    append(append(group, "g"), "path", 30);
+    group.setAttribute("display", "none");
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(drawn(batch)).toEqual([10]);
+    expect(kinds(batch.pass)).toEqual(["run"]);
+  });
+
+  it("hides visibility hidden elements and inherits it unless a descendant is visible", () => {
+    const { root, append } = scene();
+    append(root, "circle", 10).setAttribute("visibility", "hidden");
+    append(root, "rect", 20).style.setProperty("visibility", "collapse");
+    const group = append(root, "g");
+    group.style.setProperty("visibility", "hidden");
+    append(group, "circle", 30);
+    append(group, "text", 40);
+    append(group, "circle", 50).setAttribute("visibility", "visible");
+    append(append(group, "g"), "path", 60).setAttribute("visibility", "inherit");
+    append(root, "circle", 70);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(drawn(batch)).toEqual([50, 70]);
+    expect(kinds(batch.pass)).toEqual(["run"]);
+  });
+
+  it("reflects display and visibility set and then removed in the retained document", () => {
+    const { root, append } = scene();
+    const group = append(root, "g");
+    append(group, "circle", 10);
+    const circle = append(group, "circle", 20);
+    const path = append(root, "path", 30);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(drawn(batch)).toEqual([10, 20]);
+    expect(kinds(batch.pass)).toEqual(["run", "path"]);
+
+    group.style.setProperty("display", "none");
+    path.setAttribute("visibility", "hidden");
+    batch.sync();
+    expect(drawn(batch)).toEqual([]);
+    expect(kinds(batch.pass)).toEqual([]);
+
+    group.style.removeProperty("display");
+    circle.style.setProperty("visibility", "hidden");
+    path.removeAttribute("visibility");
+    batch.sync();
+    expect(drawn(batch)).toEqual([10]);
+    expect(kinds(batch.pass)).toEqual(["run", "path"]);
+
+    group.setAttribute("visibility", "hidden");
+    circle.style.setProperty("visibility", "visible");
+    batch.sync();
+    expect(drawn(batch)).toEqual([20]);
+
+    group.removeAttribute("visibility");
+    circle.style.removeProperty("visibility");
+    batch.sync();
+    expect(drawn(batch)).toEqual([10, 20]);
+  });
+});
+
+describe("ShapeBatch style attribute", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("warns once per document when a rendered element has an unparsed style attribute", () => {
+    // Mutant: dropping the warning (or its once-per-document guard) fails the call counts below.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const document = new GpuDocument();
+    const root = document.documentElement;
+    const hidden = document.createElementNS(root.namespaceURI, "circle");
+    hidden.setAttribute("display", "none");
+    hidden.setAttribute("style", "fill: red");
+    const styled = document.createElementNS(root.namespaceURI, "circle");
+    styled.style.setProperty("fill", "red");
+    root.appendChild(hidden);
+    root.appendChild(styled);
+    const batch = new ShapeBatch(root);
+    batch.sync();
+    expect(warn).not.toHaveBeenCalled();
+
+    const text = document.createElementNS(root.namespaceURI, "text");
+    text.setAttribute("style", "font: 10px sans-serif");
+    root.appendChild(text);
+    const circle = document.createElementNS(root.namespaceURI, "circle");
+    circle.setAttribute("style", "fill: blue");
+    root.appendChild(circle);
+    batch.sync();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/style attribute .* is not parsed/);
+    circle.setAttribute("style", "fill: green");
+    batch.sync();
+    new ShapeBatch(root).sync();
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    const other = new GpuDocument();
+    other.documentElement.setAttribute("style", "font: 10px sans-serif");
+    new ShapeBatch(other.documentElement).sync();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+

@@ -100,6 +100,10 @@ to 0–1; stroke width clamps to zero or greater.
 combine. Group and root opacity apply to their combined contents in an offscreen
 pass. Overlapping children therefore share one group opacity.
 
+`display="none"` (attribute or `.style`) hides an element and its whole subtree.
+`visibility="hidden"` or `"collapse"` hides an element and inherits to
+descendants; a descendant with `visibility="visible"` still draws.
+
 ## Text
 
 D3 loads its bundled Roboto MSDF atlas and metrics when a text mark first
@@ -258,7 +262,8 @@ large documents and animated paths. Circles, ellipses and rects update in place.
 
 The `style` attribute string (for example `attr("style", "font: 10px sans-serif")`)
 is stored but not parsed. Set properties with `.style("fill", ...)` or
-`.attr("fill", ...)`. `display` and `visibility` are not applied.
+`.attr("fill", ...)`. The first rendered element with a non-empty `style`
+attribute logs one `console.warn` per document (skipped when `__DEV__` is false).
 
 Rendering was pixel-compared with browser SVG in Chrome only. iOS and Android
 render the same charts, but no native pixel comparison exists. On iOS, the
