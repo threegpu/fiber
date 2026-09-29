@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const dist = join(repo, "apps/example/dist");
-const types = { ".js": "application/javascript", ".png": "image/png", ".json": "application/json", ".html": "text/html" };
+const dist = process.argv.find((arg) => arg.startsWith("--dist="))?.slice(7) ?? join(repo, "apps/example/dist");
+const types = { ".js": "application/javascript", ".png": "image/png", ".json": "application/json", ".html": "text/html", ".ttf": "font/ttf" };
 const server = createServer(async (request, response) => {
   try {
     const path = new URL(request.url, "http://localhost").pathname;

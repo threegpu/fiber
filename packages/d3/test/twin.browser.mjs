@@ -75,6 +75,9 @@ async function screenshot(page, fixture, target) {
 async function canonicalProof(page, fixture) {
   const capture = (target, layer = "all") => captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT });
   const reference = await capture("svg"), actual = await capture("gpu");
+  const fontProof = reference.fontProof;
+  assert.ok(fontProof?.faces.every((face) => face.status === "loaded"), `${fixture}: paired reference fonts not loaded`);
+  assert.ok(fontProof.textFamilies.length > 0 && fontProof.textFamilies.every((family) => family === fontProof.family), `${fixture}: reference text family not applied`);
   const masks = textMasks(reference.textBounds, actual.textBounds);
   assert.ok(masks.length > 0, `${fixture}: missing text bounds`);
   const unmasked = await compare(reference.png, actual.png);
@@ -111,7 +114,7 @@ async function canonicalProof(page, fixture) {
   const outsideMaskMutation = await compare(reference.png, mutant, masks);
   assert.ok(outsideMaskMutation.differingPixels > MAX_DIFFERING_PIXELS, `${fixture}: outside-mask geometry mutation survived`);
   for (const [name, row] of [["svg", reference], ["gpu", actual], ["geometry-svg", geometryReference], ["geometry-gpu", geometryActual], ["text-svg", textReference], ["text-gpu", textActual]]) writeFileSync(join(artifacts, `${fixture}-${name}.png`), row.png);
-  const proof = { fixture, ...result, unmasked, geometry, textResidual, masks, svgBounds: reference.textBounds, gpuBounds: actual.textBounds, boxes,
+  const proof = { fixture, ...result, fontProof, unmasked, geometry, textResidual, masks, svgBounds: reference.textBounds, gpuBounds: actual.textBounds, boxes,
     maxMeasuredTextEdgeDifference: Math.max(...boxes.filter((box) => box.max !== null).map((box) => box.max)),
     missingInkBoxes: boxes.filter((box) => !box.actual || !box.expected).length,
     textBboxPassed: boxes.every((box) => box.passed), textEdgeTolerance: 1,
@@ -126,6 +129,27 @@ async function canonicalProof(page, fixture) {
 
 function print(name, result) {
   console.log(`${name}: differing pixels=${result.differingPixels}/${result.sampledPixels}`);
+}
+
+async function fontLoadMutation(page, fixture, source) {
+  let intercepted = 0;
+  const intercept = (request) => {
+    if (request.url().includes(source) && request.url().endsWith(".ttf")) {
+      intercepted++;
+      void request.respond({ status: 200, contentType: "font/ttf", body: "missing font" });
+    } else void request.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on("request", intercept);
+  try {
+    await assert.rejects(() => captureTwin(page, { fixture, target: "svg", url, width: WIDTH, height: HEIGHT }), /source bytes differ from the pinned atlas source/);
+    assert.ok(intercepted > 0, `${fixture}: font mutation did not run`);
+    assert.equal(await page.evaluate(() => window.__d3TwinReady), false, `${fixture}: missing font became capture-ready`);
+    return { fixture, source, intercepted, rejected: true, captureReady: false };
+  } finally {
+    page.off("request", intercept);
+    await page.setRequestInterception(false);
+  }
 }
 
 const browser = await puppeteer.launch({
@@ -147,7 +171,8 @@ try {
   if (option("fixtures") === "examples") {
     const results = [];
     for (const fixture of ["bar-chart", "line-chart", "scatterplot"]) results.push(await canonicalProof(page, fixture));
-    writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS, results, errors }, null, 2));
+    const fontLoadMutations = [await fontLoadMutation(page, "bar-chart", "Roboto-Regular"), await fontLoadMutation(page, "scatterplot", "NotoSansSymbols-Regular")];
+    writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS, results, fontLoadMutations, errors }, null, 2));
     assert.deepEqual(errors, []);
     assert.ok(results.every((row) => row.differingPixels === 0), "Canonical non-text parity failed");
     assert.ok(results.every((row) => row.textBboxPassed), "Canonical in-situ text bbox gap; inspect per-label evidence in result.json");
