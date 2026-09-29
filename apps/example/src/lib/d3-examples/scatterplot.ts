@@ -110,4 +110,5 @@ export function drawScatterplot(svgRoot: GpuElement) {
       .attr("y", d => y(d.hp))
       .text(d => d.name);
 
+  return svg.node();
 }

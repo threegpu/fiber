@@ -4,6 +4,7 @@ import { Platform, Text } from "react-native";
 import { useFrame } from "@react-three/fiber";
 import { Canvas } from "@react-native-three/fiber";
 import { D3 } from "@react-native-three/d3";
+import { scatterplotFont } from "../lib/d3-scatterplot-font";
 import {
   drawTwinFixture,
   exampleSize,
@@ -71,7 +72,7 @@ function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
       style={canvasStyle}
     >
       <color attach="background" args={["white"]} />
-      <D3 width={size.width} height={size.height} draw={(svg) => drawTwinFixture(fixture, svg)} />
+      <D3 width={size.width} height={size.height} font={fixture === "scatterplot" ? scatterplotFont : undefined} draw={(svg) => drawTwinFixture(fixture, svg)} />
       <ReadySignal />
     </Canvas>
   );
