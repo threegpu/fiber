@@ -12,10 +12,16 @@ import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
 import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
 import type { CanvasOverlay } from "../../fiber/src/canvas-overlay";
+import { ShapeRenderer } from "./shape-renderer";
 
 const fiber = vi.hoisted(() => {
   const state = { camera: null, set: vi.fn(), get: () => state };
-  return { state, frames: new Set<() => void>(), scenes: [] as THREE.Scene[] };
+  return {
+    state, frames: new Set<() => void>(), scenes: [] as THREE.Scene[],
+    registered: [] as CanvasOverlay[], unregistered: 0,
+    // While pending, useTexture suspends like the real Suspense loader.
+    atlas: undefined as { pending: Promise<void> | null; texture: THREE.Texture } | undefined,
+  };
 });
 
 vi.mock("./default-font", async () => {
@@ -27,8 +33,13 @@ vi.mock("./default-font", async () => {
 vi.mock("@react-native-three/fiber", async () => {
   const { useEffect } = await import("react");
   return {
-    useTexture: () => new THREE.Texture(),
+    useTexture: () => {
+      if (!fiber.atlas) return new THREE.Texture();
+      if (fiber.atlas.pending) throw fiber.atlas.pending;
+      return fiber.atlas.texture;
+    },
     useCanvasOverlay: (overlay: CanvasOverlay) => useEffect(() => {
+      fiber.registered.push(overlay);
       const owner = createCanvasOverlays((scene) => {
         if (scene instanceof THREE.Scene) fiber.scenes.push(scene);
       });
@@ -36,7 +47,7 @@ vi.mock("@react-native-three/fiber", async () => {
       const input = { node: vec4(0, 0, 0, 1), width: 100, height: 100, dpr: 1, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
       const frame = () => owner.compose(input, THREE.HalfFloatType);
       fiber.frames.add(frame);
-      return () => { fiber.frames.delete(frame); unregister(); owner.dispose(); };
+      return () => { fiber.unregistered++; fiber.frames.delete(frame); unregister(); owner.dispose(); };
     }, [overlay]),
   };
 });
@@ -50,6 +61,9 @@ afterEach(() => {
   act(() => { renderer?.unmount(); });
   renderer = undefined;
   fiber.scenes.length = 0;
+  fiber.registered.length = 0;
+  fiber.unregistered = 0;
+  fiber.atlas = undefined;
   vi.restoreAllMocks();
   vi.mocked(defaultFont).mockClear();
 });
@@ -238,5 +252,31 @@ describe("D3 draw lifecycle", () => {
     act(() => { renderer = create(<D3 width={400} height={300} font={{ data: robotoMetrics, atlas: "unused", negate: false }} draw={(svg) => { drawTextFixture("axis-bottom", svg); }} />); });
     act(() => { for (const frame of fiber.frames) frame(); });
     expect(defaultFont).not.toHaveBeenCalled();
+  });
+
+  it("keeps one overlay and its GPU resources across parent re-renders", () => {
+    // Mutant: an inline onTextAppeared in D3's overlay memo re-registers on every parent render.
+    const dispose = vi.spyOn(ShapeRenderer.prototype, "dispose");
+    function Parent({ width }: { tick: number; width: number }) {
+      return <D3 width={width} height={100} draw={(svg) => { select(svg as unknown as Element).append("circle").attr("r", 5); }} />;
+    }
+    act(() => { renderer = create(<Parent tick={0} width={100} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(fiber.registered).toHaveLength(1);
+    const overlay = fiber.registered[0];
+    for (let tick = 1; tick <= 5; tick++) {
+      act(() => { renderer!.update(<Parent tick={tick} width={100} />); });
+      act(() => { for (const frame of fiber.frames) frame(); });
+    }
+    expect(fiber.registered).toEqual([overlay]);
+    expect(fiber.unregistered).toBe(0);
+    expect(dispose).not.toHaveBeenCalled();
+
+    act(() => { renderer!.update(<Parent tick={6} width={200} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(fiber.registered).toHaveLength(2);
+    expect(fiber.registered[1]).not.toBe(overlay);
+    expect(fiber.unregistered).toBe(1);
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });

@@ -42,12 +42,16 @@ export function D3({ width, height, draw, font }: D3Props) {
     // draw is intentionally mount-only. D3 transitions mutate this document in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Stable, so a parent re-render keeps the overlay and its GPU resources.
+  const onTextAppeared = React.useCallback(() => {
+    setDocumentState((state) => state && !state.hasText ? { batch: state.batch, hasText: true } : state);
+  }, []);
 
   if (!documentState) return null;
   const { batch, hasText } = documentState;
   return hasText
     ? <D3FontOverlay batch={batch} width={width} height={height} font={font ?? defaultFont()} />
-    : <D3Overlay batch={batch} width={width} height={height} onTextAppeared={() => setDocumentState({ batch, hasText: true })} />;
+    : <D3Overlay batch={batch} width={width} height={height} onTextAppeared={onTextAppeared} />;
 }
 
 function D3FontOverlay({ font, ...props }: { batch: ShapeBatch; width: number; height: number; font: FontSource }) {
