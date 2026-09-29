@@ -54,7 +54,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.rendered.length = 0; f.frame(); expect((f.rendered[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
     text.textContent = "AA"; f.rendered.length = 0; f.frame(); expect(disposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
-    text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?"');
+    text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?" (U+003F)');
     f.cleanup(); atlas.dispose(); expect(disposed).toHaveBeenCalledOnce();
   });
 

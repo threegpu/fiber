@@ -19,6 +19,7 @@
   "scripts": {
     "test": "vitest run",
     "test:clone": "node test/clone.browser.mjs",
+    "check:default-font": "node test/default-font-gate.mjs",
     "test:overlay": "node test/overlay.browser.mjs",
     "test:paths": "node test/path.browser.mjs",
     "check:paths": "node test/path-gate.mjs",

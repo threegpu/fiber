@@ -88,7 +88,15 @@ D3 loads its bundled Roboto MSDF atlas and metrics when a text mark first
 appears. Supply `<D3 font={fontSource}>` to override it using fiber's
 `FontSource`: bitmap font JSON metrics, an MSDF atlas asset, and optional
 `negate` polarity. The atlas selects the face; `font-family` does not select or
-load browser/system fonts. Missing atlas glyphs throw.
+load browser/system fonts. Missing atlas glyphs throw with the character and
+Unicode code point.
+
+The default has a finite repertoire of 203 characters: printable ASCII
+(U+0020–U+007E), printable Latin-1 (U+00A0–U+00FF), `↑` and `↓`, Unicode minus,
+en and em dashes, curly single and double quotes, ellipsis, euro, and per-mille.
+The pinned Roboto source has no `←` or `→` glyph. Use an explicit `FontSource`
+for those arrows or other characters outside this set. The package includes
+only the prebuilt atlas and metrics, never the source TTF.
 
 Text shares fiber `Text`'s glyph layout and MSDF coverage. SVG `font-size`
 measures the em square, while fiber `Text`'s `fontSize` measures line height.

@@ -177,7 +177,8 @@ export class ShapeRenderer {
 
 function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource; atlas: THREE.Texture }, width: number, height: number, target: THREE.RenderTarget) {
   for (const character of mark.text) {
-    if (!font.data.chars.some((glyph) => glyph.id === character.codePointAt(0))) throw new Error(`D3 font lacks glyph ${JSON.stringify(character)}`);
+    const codePoint = character.codePointAt(0)!;
+    if (!font.data.chars.some((glyph) => glyph.id === codePoint)) throw new Error(`D3 font lacks glyph ${JSON.stringify(character)} (U+${codePoint.toString(16).toUpperCase().padStart(4, "0")})`);
   }
   // SVG font-size measures the em square. Text's size measures line height.
   const size = mark.fontSize * font.data.common.lineHeight / font.data.info.size;

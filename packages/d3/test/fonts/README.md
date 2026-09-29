@@ -12,17 +12,44 @@ The browser embeds these exact TTF bytes. `Roboto-Regular.json` and
 `msdf-bmfont-xml` 2.8.0 (MIT). No A-Frame atlas or system font is used.
 
 Source SHA-256: `56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d`.
-Atlas SHA-256: `c67e0091b5d88338fec415cdba83d1a3cde63982549977cf5dabee06aabdb54a`.
-Metrics SHA-256: `3be746f353a92f703be458b7374c253f0ab30b17899d7ac0a2989a664b9ba27e`.
+Atlas SHA-256: `af2e69e5b3f9b15f0aa4a9e63cc61894ffda4a9db213eef832793d5f823b178d`.
+Metrics SHA-256: `2e5166a9c9132d32f3250714e7367f129e70babe82c7d10c491335102b8c88a0`.
 
-To reproduce, create a charset file with ASCII code points 32–126 plus U+2212
-(minus sign). Run:
+The default repertoire is 203 code points, in this generator order:
+
+- U+0020–U+007E (printable ASCII).
+- U+00A0–U+00FF (printable Latin-1, including nonbreaking space).
+- U+2191, U+2193 (up and down arrows).
+- U+2212, U+2013, U+2014 (minus, en dash, em dash).
+- U+2018, U+2019, U+201C, U+201D (curly quotes).
+- U+2026, U+20AC, U+2030 (ellipsis, euro, per-mille).
+
+Every requested code point was checked against the pinned TTF's character map.
+The source has no U+2190 or U+2192 (left and right arrows), so neither is emitted.
+The atlas has no missing-glyph box. Space and nonbreaking space intentionally
+have advances without bitmap ink. The atlas is one 634×662 page.
+
+To reproduce from the repository, run this in `packages/d3`:
 
 ```sh
-npx msdf-bmfont-xml@2.8.0 -f json -o Roboto-msdf -i charset.txt -s 64 -r 8 -m 1024,1024 -d 6 Roboto-Regular.ttf
+pnpm exec node test/fonts/generate.mjs
 ```
+
+The script checks the source checksum, writes `repertoire.mjs`'s characters to
+a temporary charset file, runs the pinned generator, checks every metrics
+entry, and copies the same atlas and metrics to `test/fonts` and `src/fonts`.
+It uses JSON output, MSDF, font size 64, distance range 8, maximum size 1024×1024,
+padding 1, border 0, and six decimal places. Smart size is enabled; power-of-two,
+square, rotation, right-to-left, and vector options are disabled. Only the
+prebuilt atlas and metrics ship in the package. The TTF and generator are test
+and build inputs.
 
 This atlas uses positive distance polarity (`negate: false`). Font size 64
 measures the em square. The frozen browser proof uses at least 50% black ink
 and allows at most 2 CSS pixels on each box edge at DPR 1 and 2. It does not
 assert that browser hinted glyph rasterization equals MSDF pixels.
+
+`pnpm check:default-font` runs the published line-chart body with only its
+root-selection line adapted. The default font must render its `↑` label.
+Removing U+2191 from the runtime metrics must fail with that character and code
+point in the error. `pnpm check:text` retains the frozen placement thresholds.
