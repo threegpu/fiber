@@ -1,9 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { Suspense, useEffect, useRef, type CSSProperties } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Platform, Text } from "react-native";
 import { useFrame } from "@react-three/fiber";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas, useTexture } from "@react-native-three/fiber";
 import { D3 } from "@react-native-three/d3";
+import { defaultFont } from "../../../../packages/d3/src/default-font";
 import { scatterplotFont } from "../lib/d3-scatterplot-font";
 import { gpuTextBounds, svgTextBounds, isolateTwinLayer, type TwinLayer, type TwinTextBounds } from "../lib/d3-twin-text";
 import {
@@ -91,7 +92,15 @@ function SvgTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
   return <div ref={host} style={captureStyle} />;
 }
 
-function ReadySignal() {
+// D3 loads its font atlas behind its own Suspense boundary, so frames keep running
+// while glyphs are missing. Hold readiness until the atlas is in the loader cache
+// (D3 reads the same source), then count frames for the overlay to register and draw.
+function ReadySignal({ font }: { font: { atlas: Parameters<typeof useTexture>[0] } }) {
+  useTexture(font.atlas);
+  return <FrameCount />;
+}
+
+function FrameCount() {
   const frames = useRef(0);
 
   useFrame(() => {
@@ -119,7 +128,7 @@ function GpuTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
         window.__d3TwinTextBounds = gpuTextBounds(svg, fixture, TWIN_WIDTH, TWIN_HEIGHT);
         isolateTwinLayer(svg, layer);
       }} />
-      <ReadySignal />
+      <Suspense fallback={null}><ReadySignal font={fixture === "scatterplot" ? scatterplotFont : defaultFont()} /></Suspense>
     </Canvas>
   );
 }
