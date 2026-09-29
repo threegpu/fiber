@@ -1,7 +1,8 @@
 // Browser truth for the d3 SVG/GPU twin harness. It needs a local WebGPU Chrome
 // and is intentionally excluded from CI, where no GPU is available.
-// Run the example web server first, then:
-//   pnpm --filter fiber-example d3-twin-gate -- --url=http://localhost:8081
+// Export the example first (`expo export -p web` in apps/example). By default the gate
+// serves that dist on an OS-assigned port; pass --url=<dev server> to test a live server.
+//   pnpm --filter fiber-example d3-twin-gate
 // Calibration on local Chrome WebGPU: tolerance 128 gives 0 differing pixels
 // for circles and 134 for circles-shifted. The frozen 32-pixel limit passes the
 // matching render and leaves a 102-pixel margin before the shifted defect.
@@ -16,6 +17,7 @@ import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 import { captureTwin } from "./twin-viewport.mjs";
 import { textMasks, masked } from "./twin-text-masks.mjs";
+import { startDistServer } from "./dist-server.mjs";
 import { INK_THRESHOLD, inkBox, edgeDifference } from "./text-bounds.mjs";
 
 const WIDTH = 400;
@@ -64,7 +66,8 @@ const option = (name) => {
   const prefix = `--${name}=`;
   return process.argv.slice(2).find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 };
-const url = option("url") ?? "http://localhost:8081";
+const distServer = option("url") ? null : await startDistServer();
+const url = option("url") ?? distServer.url;
 const artifacts = option("artifacts") ?? "/private/tmp/d13-f-twin";
 mkdirSync(artifacts, { recursive: true });
 
@@ -367,4 +370,5 @@ try {
   }
 } finally {
   await browser.close();
+  await distServer?.close();
 }
