@@ -71,8 +71,11 @@ try {
   }
   const baselineErrors = [...errors];
   mutation = true; errors.length = 0;
-  const missing = await captureTwin(page, { ...options, target: "gpu" });
-  await writeFile(join(artifacts, "missing-right-arrow-gpu.png"), missing.png);
+  // With the arrow removed the overlay fails loudly. Canvas surfaces the error through
+  // React, so the page never reports ready: wait for the page error, not a capture.
+  await page.goto(`${options.url}/d3-twin?fixture=scatterplot&target=gpu&layer=all`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  for (let waited = 0; waited < 30_000 && !errors.some((error) => error.includes("D3 font lacks glyph")); waited += 250) await new Promise((done) => setTimeout(done, 250));
+  await writeFile(join(artifacts, "missing-right-arrow-gpu.png"), await page.screenshot());
   const glyphGatePassed = baselineErrors.length === 0 && mutationApplied && errors.some((error) => error.includes('D3 font lacks glyph "→" (U+2192)'));
   const report = { changedChartLines: changed, defaultGlyphs: 203, explicitGlyphs: font.chars.length, existingGlyphPixelsUnchanged: true, glyphGatePassed, pixelGatePassed: outsideTextPixels === 0, differingPixels, outsideTextPixels, maxChannelDifference, baselineErrors, viewports: { svg: svg.viewport, gpu: gpu.viewport }, mutationApplied, mutationErrors: errors };
   await writeFile(join(artifacts, "result.json"), JSON.stringify(report, null, 2));
