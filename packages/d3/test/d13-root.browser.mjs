@@ -71,7 +71,7 @@ try {
     const baseline = await compare(gpu.png), missingMeet = await compare(mutant.png);
     await writeFile(join(artifacts, `${fixture}-coordinates.json`), JSON.stringify(baseline.coordinates, null, 2));
     delete baseline.coordinates; delete missingMeet.coordinates;
-    assert.equal(mutationApplied, true); assert.ok(missingMeet.differingPixels > 32);
+    assert.equal(mutationApplied, true); assert.ok(missingMeet.outsideTextPixels > 32);
     results.push({ fixture, root, expectedMatrix, baseline, missingMeet, zeroThresholdPixels: baseline.differingPixels === 0, frozenGatePassed: baseline.differingPixels <= 32, geometryOnlyPassed: baseline.outsideTextPixels === 0, viewports: { svg: svg.viewport, gpu: gpu.viewport } });
   }
   const report = { channelTolerance: 128, maxDifferingPixels: 32, mutationApplied, errors, results };

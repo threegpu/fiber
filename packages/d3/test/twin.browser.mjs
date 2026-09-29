@@ -201,6 +201,11 @@ async function canonicalProof(page, fixture) {
   assert.equal(geometry.differingPixels, 0, `${fixture}: geometry regressed`);
   print(`${fixture} svg vs gpu (non-text)`, result);
   assert.ok(proof.measuredLabels > 0, `${fixture}: no measurable text labels`);
+  // A label the SVG inks but the GPU leaves blank must fail, not drop out as "unmeasurable".
+  const blankGpu = (rows) => rows.filter((box) => box.expected && !box.actual);
+  assert.deepEqual(blankGpu(boxes).map((box) => box.label), [], `${fixture}: GPU labels blank where SVG has ink`);
+  const blankMutation = blankGpu(boxes.map((box, i) => i === boxes.findIndex((row) => row.actual && row.expected) ? { ...box, actual: null } : box));
+  assert.equal(blankMutation.length, 1, `${fixture}: blank-GPU-label mutation survived`);
   console.log(`${fixture} text boxes: measured=${proof.measuredLabels}, excluded=${proof.unmeasurableLabels}, max measured edge difference=${proof.maxMeasuredTextEdgeDifference}, <=${IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE}px passed=${proof.textBboxPassed}`);
   return proof;
 }
@@ -286,10 +291,12 @@ try {
     return count;
   };
   const [svgInk, gpuInk] = [await inkPixels(overlapSvg.png), await inkPixels(overlapGpu.png)];
-  const textOverInk = { svgInk, gpuInk, passed: svgInk > 0 && gpuInk >= svgInk * 0.5 };
+  // Reversed order puts the label under the bar; its ink must fall out of the dark range.
+  const reversedInk = await inkPixels(overlapReversed.png);
+  const textOverInk = { svgInk, gpuInk, reversedInk, passed: svgInk > 0 && gpuInk >= svgInk * 0.5 && reversedInk < svgInk * 0.5 };
   print("text-translucent svg vs gpu (outside label)", textOverTranslucent);
   print("text-translucent svg vs reversed gpu (outside label)", textOverReversed);
-  console.log(`text-translucent dark ink pixels: svg=${svgInk} gpu=${gpuInk} passed=${textOverInk.passed}`);
+  console.log(`text-translucent dark ink pixels: svg=${svgInk} gpu=${gpuInk} reversed=${reversedInk} passed=${textOverInk.passed}`);
   writeFileSync(join(artifacts, "text-translucent.json"), JSON.stringify({ textOverTranslucent, textOverReversed, textOverInk, masks: overlapMasks }, null, 2));
   const paintOrder = await compare(paintOrderSvg, paintOrderGpu);
   const reversed = await compare(paintOrderSvg, reversedGpu);

@@ -62,6 +62,9 @@ The bundled `src/fonts/Roboto-msdf.png` atlas and
 Regular. Copyright 2015 Google Inc. All Rights Reserved. Licensed under the
 Apache License, Version 2.0. See `Roboto-LICENSE.txt` for the full terms.
 
+Size: atlas 428,833 bytes (375,489 gzip), metrics 114,768 bytes (7,894 gzip);
+the packed tarball is about 444 kB. Both files are new in this package.
+
 The source font is not included in this package. The atlas and metrics were
 generated with `msdf-bmfont-xml` 2.8.0. Reproduction details and checksums
 are in `test/fonts/README.md` in the source repository.
