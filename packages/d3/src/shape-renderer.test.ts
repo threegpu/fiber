@@ -67,6 +67,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     path.setAttribute("stroke-width", 8);
     f.inner.appendChild(path);
     f.frame();
+    expect(f.rendered.slice(0, 2).map(({ target }) => target.samples)).toEqual([4, 4]);
     const geometry = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
     const material = (f.rendered[0].scene.children[0] as THREE.Mesh).material as THREE.Material;
     const maskDisposed = vi.fn(), geometryDisposed = vi.fn();
@@ -87,6 +88,22 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.cleanup();
     expect(replacementDisposed).toHaveBeenCalledOnce();
     expect(geometryDisposed).toHaveBeenCalledOnce();
+  });
+  it("resets sample storage when structural edits reuse a path mask for composition", () => {
+    const f = fixture();
+    f.inner.removeChild(f.inner.children[0]);
+    const path = f.root.ownerDocument.createElementNS(f.root.namespaceURI, "path");
+    path.setAttribute("d", "M20 20H80"); path.setAttribute("stroke", "black");
+    f.inner.appendChild(path); f.frame();
+    const target = f.rendered[0].target;
+    expect(target.samples).toBe(4);
+    const disposed = vi.fn(); target.addEventListener("dispose", disposed);
+    f.inner.removeChild(path);
+    f.inner.appendChild(f.root.ownerDocument.createElementNS(f.root.namespaceURI, "circle"));
+    f.rendered.length = 0; f.frame();
+    expect(f.rendered[0].target).toBe(target);
+    expect(target.samples).toBe(0); expect(disposed).toHaveBeenCalledOnce();
+    f.cleanup();
   });
   it("copies completed premultiplied input through a raw fragment before SVG paint", () => {
     const f = fixture();

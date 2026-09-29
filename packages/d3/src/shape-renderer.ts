@@ -129,7 +129,13 @@ export class ShapeRenderer {
     // Opaque background draws before every transparent SVG operation.
     this.group.add(this.background);
     let targetIndex = 0;
-    const nextTarget = () => { const result = this.targets[targetIndex] ??= this.context.createTarget(); targetIndex++; return result; };
+    const nextTarget = (samples = 0) => {
+      const result = this.targets[targetIndex] ??= this.context.createTarget({ samples });
+      // A structural edit can reuse a former mask as a composition target.
+      if (result.samples !== samples) { result.dispose(); result.samples = samples; }
+      targetIndex++;
+      return result;
+    };
     const build = (pass: ShapePass, parent: THREE.Group | THREE.Scene) => {
       pass.operations.forEach((operation, order) => {
         if (operation.kind === "run") {
@@ -138,7 +144,9 @@ export class ShapeRenderer {
           this.runs.push(run);
           parent.add(run.mesh);
         } else if (operation.kind === "path") {
-          const path = createPathResource(operation.mark, this.width, this.height, nextTarget(), nextTarget());
+          // Resolve fractional coverage before paint. Single-sample masks drop
+          // or fully cover subpixel SVG strokes, even with correct geometry.
+          const path = createPathResource(operation.mark, this.width, this.height, nextTarget(4), nextTarget(4));
           path.mesh.renderOrder = order;
           this.paths.push(path);
           parent.add(path.mesh);
@@ -153,8 +161,7 @@ export class ShapeRenderer {
           build(operation.pass, scene);
           // Canvas owns targets for the registration lifetime. Reuse the pool
           // on structural edits instead of leaking one target per DOM revision.
-          const index = targetIndex++;
-          const target = this.targets[index] ??= this.context.createTarget();
+          const target = nextTarget();
           const opacity = uniform(operation.pass.opacity);
           // Every subtree spans the same viewport. Screen coordinates avoid
           // the vertical flip from sampling a WebGPU target with plane UVs.
