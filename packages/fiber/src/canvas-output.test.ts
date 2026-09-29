@@ -288,9 +288,9 @@ describe("Canvas completed output owner", () => {
     owner.dispose();
   });
 
-  it.each([false, true])(
-    "keeps overlay drawing scoped and restores state after failure=%s",
-    (fail) => {
+  it.each([[false, true], [true, true], [false, false], [true, false]])(
+    "keeps overlay drawing scoped and restores state after failure=%s, clear=%s",
+    (fail, clear) => {
       const renderer = rendererStub();
       const original = renderer.render;
       const present = vi.fn();
@@ -303,7 +303,7 @@ describe("Canvas completed output owner", () => {
           context.own(resource);
           return {
             compose(input) {
-              context.render(scene, camera, target);
+              context.render(scene, camera, target, { clear });
               return input.node;
             },
           };
@@ -324,7 +324,7 @@ describe("Canvas completed output owner", () => {
           expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
           expect(renderer.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
           expect(renderer.getClearAlpha()).toBe(0);
-          expect(renderer.autoClear).toBe(true);
+          expect(renderer.autoClear).toBe(clear);
           expect(renderer.autoClearColor).toBe(true);
           expect(renderer.autoClearDepth).toBe(true);
           expect(renderer.autoClearStencil).toBe(true);

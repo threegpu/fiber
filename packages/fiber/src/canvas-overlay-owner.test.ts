@@ -20,6 +20,49 @@ function image(width = 100, height = 80, dpr = 2): CanvasOverlayImage {
 }
 
 describe("Canvas ordered overlays", () => {
+  it("releases targets once and rejects foreign, inactive, and repeated releases", () => {
+    const owner = createCanvasOverlays(vi.fn());
+    const disposed = vi.fn(), resized = vi.fn();
+    const foreign = new THREE.RenderTarget(1, 1);
+    let context!: CanvasOverlayContext, target!: THREE.RenderTarget;
+    owner.register({ order: 0, create(ctx) {
+      context = ctx; target = ctx.createTarget();
+      target.addEventListener("dispose", disposed);
+      target.setSize = resized;
+      return { compose(input) {
+        expect(() => ctx.releaseTarget(foreign)).toThrow("own live target");
+        if (!disposed.mock.calls.length) ctx.releaseTarget(target);
+        expect(() => ctx.releaseTarget(target)).toThrow("own live target");
+        return input.node;
+      } };
+    } });
+    owner.compose(image(), THREE.HalfFloatType);
+    expect(disposed).toHaveBeenCalledOnce();
+    expect(resized).toHaveBeenCalledOnce();
+    expect(() => context.releaseTarget(target)).toThrow("outside its callback");
+    owner.compose(image(120, 90), THREE.HalfFloatType);
+    expect(resized).toHaveBeenCalledOnce();
+    owner.dispose(); foreign.dispose();
+    expect(disposed).toHaveBeenCalledOnce();
+  });
+  it("forwards clear:false for sequential paint and defaults to clearing", () => {
+    const draw = vi.fn();
+    const owner = createCanvasOverlays(draw);
+    const scene = new THREE.Scene(), camera = new THREE.Camera();
+    let target!: THREE.RenderTarget;
+    owner.register({ order: 0, create(context) {
+      target = context.createTarget();
+      return { compose(input) {
+        context.render(scene, camera, target);
+        context.render(scene, camera, target, { clear: false });
+        return input.node;
+      } };
+    } });
+    owner.compose(image(), THREE.UnsignedByteType);
+    expect(draw.mock.calls[0]).toEqual([scene, camera, target, undefined]);
+    expect(draw.mock.calls[1]).toEqual([scene, camera, target, { clear: false }]);
+    owner.dispose();
+  });
   it("returns the unchanged completed image without drawing when empty", () => {
     const draw = vi.fn();
     const owner = createCanvasOverlays(draw);
@@ -86,6 +129,7 @@ describe("Canvas ordered overlays", () => {
       expect(Object.keys(ctx).sort()).toEqual([
         "createTarget",
         "own",
+        "releaseTarget",
         "render",
       ]);
       target = ctx.createTarget({ depthBuffer: true });

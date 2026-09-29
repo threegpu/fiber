@@ -17,9 +17,9 @@ function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
   inner.appendChild(root.ownerDocument.createElementNS(root.namespaceURI, "circle"));
   const batch = new ShapeBatch(root);
   batch.sync();
-  const rendered: { scene: THREE.Object3D; target: THREE.RenderTarget }[] = [];
-  const draw = vi.fn((scene: THREE.Object3D, _camera: THREE.Camera, target: THREE.RenderTarget) => {
-    rendered.push({ scene, target });
+  const rendered: { scene: THREE.Object3D; target: THREE.RenderTarget; clear: boolean }[] = [];
+  const draw = vi.fn((scene: THREE.Object3D, _camera: THREE.Camera, target: THREE.RenderTarget, options?: { clear?: boolean }) => {
+    rendered.push({ scene, target, clear: options?.clear !== false });
   });
   const owner = createCanvasOverlays(draw);
   let resource: ShapeRenderer;
@@ -61,10 +61,11 @@ describe("ShapeRenderer Canvas overlay", () => {
     } } });
     f.inner.removeChild(f.inner.children[0]);
     const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text); f.frame();
-    const geometry = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
+    const glyph = () => f.rendered.find(({ scene }) => (scene.children[0] as THREE.Mesh)?.material && ((scene.children[0] as THREE.Mesh).material as THREE.Material).blendEquation === THREE.MaxEquation)!.scene.children[0] as THREE.Mesh;
+    const geometry = glyph().geometry;
     const disposed = vi.fn(); geometry.addEventListener("dispose", disposed);
     const targets = new Set(f.rendered.map(({ target }) => target));
-    f.rendered.length = 0; f.frame(); expect((f.rendered[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    f.rendered.length = 0; f.frame(); expect(glyph().geometry).toBe(geometry);
     text.textContent = "AA"; f.rendered.length = 0; f.frame(); expect(disposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
     text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?" (U+003F)');
@@ -80,43 +81,45 @@ describe("ShapeRenderer Canvas overlay", () => {
     path.setAttribute("stroke-width", 8);
     f.inner.appendChild(path);
     f.frame();
-    expect(f.rendered.slice(0, 2).map(({ target }) => target.samples)).toEqual([4, 4]);
-    const geometry = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
-    const material = (f.rendered[0].scene.children[0] as THREE.Mesh).material as THREE.Material;
+    const masks = () => f.rendered.filter(({ target }) => target.samples === 4);
+    expect(masks().map(({ target }) => target.samples)).toEqual([4, 4]);
+    const geometry = (masks()[0].scene.children[0] as THREE.Mesh).geometry;
+    const material = (masks()[0].scene.children[0] as THREE.Mesh).material as THREE.Material;
     const maskDisposed = vi.fn(), geometryDisposed = vi.fn();
     geometry.addEventListener("dispose", geometryDisposed);
     material.addEventListener("dispose", maskDisposed);
     const targets = new Set(f.rendered.map(({ target }) => target));
     f.rendered.length = 0; f.frame();
-    expect((f.rendered[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    expect((masks()[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
     expect(geometryDisposed).not.toHaveBeenCalled();
     path.setAttribute("d", "M120 120H180V180H120Z");
     f.rendered.length = 0; f.frame();
     expect(geometryDisposed).toHaveBeenCalledOnce();
     expect(maskDisposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
-    const replacement = (f.rendered[0].scene.children[0] as THREE.Mesh).geometry;
+    const replacement = (masks()[0].scene.children[0] as THREE.Mesh).geometry;
     const replacementDisposed = vi.fn();
     replacement.addEventListener("dispose", replacementDisposed);
     f.cleanup();
     expect(replacementDisposed).toHaveBeenCalledOnce();
     expect(geometryDisposed).toHaveBeenCalledOnce();
   });
-  it("resets sample storage when structural edits reuse a path mask for composition", () => {
+  it("keeps scratch sample counts stable when structural edits remove paths", () => {
     const f = fixture();
     f.inner.removeChild(f.inner.children[0]);
     const path = f.root.ownerDocument.createElementNS(f.root.namespaceURI, "path");
     path.setAttribute("d", "M20 20H80"); path.setAttribute("stroke", "black");
     f.inner.appendChild(path); f.frame();
-    const target = f.rendered[0].target;
+    const target = f.rendered.find(({ target }) => target.samples === 4)!.target;
     expect(target.samples).toBe(4);
     const disposed = vi.fn(); target.addEventListener("dispose", disposed);
     f.inner.removeChild(path);
     f.inner.appendChild(f.root.ownerDocument.createElementNS(f.root.namespaceURI, "circle"));
     f.rendered.length = 0; f.frame();
-    expect(f.rendered[0].target).toBe(target);
-    expect(target.samples).toBe(0); expect(disposed).toHaveBeenCalledOnce();
+    expect(f.rendered.every(({ target: drawn }) => drawn !== target)).toBe(true);
+    expect(target.samples).toBe(4); expect(disposed).not.toHaveBeenCalled();
     f.cleanup();
+    expect(disposed).toHaveBeenCalledOnce();
   });
   it("copies completed premultiplied input through a raw fragment before SVG paint", () => {
     const f = fixture();
@@ -133,21 +136,25 @@ describe("ShapeRenderer Canvas overlay", () => {
     expect(materialDisposed).toHaveBeenCalledOnce();
     expect(geometryDisposed).toHaveBeenCalledOnce();
   });
-  it("draws nested targets before parents and root, using Canvas target dimensions", () => {
+  it("clears nested accumulators then paints each isolated group once into its parent", () => {
     const f = fixture();
     f.frame();
-    expect(f.rendered).toHaveLength(4); // two groups, root, Canvas composition
-    expect(f.rendered[0].scene.children[0]).toBeInstanceOf(THREE.InstancedMesh);
-    expect(f.rendered[1].scene.children[0]).toBeInstanceOf(THREE.Mesh);
-    expect(f.rendered[2].scene).toBe(f.resource().group);
+    expect(f.rendered).toHaveLength(7);
+    expect(f.rendered.map(({ clear }) => clear)).toEqual([true, true, true, false, false, false, true]);
+    expect(f.rendered[3].scene.children[0]).toBeInstanceOf(THREE.InstancedMesh);
+    expect(f.rendered[0].scene).toBe(f.resource().group);
+    expect(f.rendered[3].target).toBe(f.rendered[2].target);
+    expect(f.rendered[4].target).toBe(f.rendered[1].target);
+    expect(f.rendered[5].target).toBe(f.rendered[0].target);
     expect(new Set(f.rendered.map(({ target }) => target)).size).toBe(4);
     for (const { target } of f.rendered) {
       expect([target.width, target.height]).toEqual([800, 600]);
       expect(target.depthBuffer).toBe(false);
       expect(target.texture.colorSpace).toBe(THREE.NoColorSpace);
     }
-    const disposed = f.rendered.map(() => vi.fn());
-    f.rendered.forEach(({ target }, index) => target.addEventListener("dispose", disposed[index]));
+    const targets = [...new Set(f.rendered.map(({ target }) => target))];
+    const disposed = targets.map(() => vi.fn());
+    targets.forEach((target, index) => target.addEventListener("dispose", disposed[index]));
     f.cleanup();
     expect(disposed.every((spy) => spy.mock.calls.length === 1)).toBe(true);
     expect(f.resource().group.children).toHaveLength(0);
@@ -156,11 +163,11 @@ describe("ShapeRenderer Canvas overlay", () => {
   it("retains unchanged buffers and reuses Canvas-owned targets after structural edits", () => {
     const f = fixture();
     f.frame();
-    const mark = f.rendered[0].scene.children[0] as THREE.InstancedMesh;
+    const mark = f.rendered.find(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh)!.scene.children[0] as THREE.InstancedMesh;
     const matrixVersion = mark.instanceMatrix.version;
     const data = (mark.geometry.getAttribute("d3_fill") as THREE.InterleavedBufferAttribute).data;
     const dataVersion = data.version;
-    const targets = f.rendered.map(({ target }) => target);
+    const targets = [...new Set(f.rendered.map(({ target }) => target))];
     const disposed = targets.map(() => vi.fn());
     targets.forEach((target, index) => target.addEventListener("dispose", disposed[index]));
     f.frame();
@@ -173,14 +180,14 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.outer.setAttribute("opacity", 1);
     f.rendered.length = 0;
     f.frame();
-    expect(f.rendered).toHaveLength(3);
+    expect(f.rendered).toHaveLength(5);
     expect(f.rendered[0].target).toBe(targets[0]);
     f.inner.parentNode!.removeChild(f.inner);
     f.rendered.length = 0;
     f.frame();
     expect(f.rendered).toHaveLength(2);
     expect(f.resource().group.children).toHaveLength(1); // completed-input copy
-    expect(disposed.every((spy) => spy.mock.calls.length === 0)).toBe(true);
+    expect(disposed.filter((spy) => spy.mock.calls.length === 1)).toHaveLength(2);
     f.cleanup();
     expect(disposed.every((spy) => spy.mock.calls.length === 1)).toBe(true);
   });
@@ -197,11 +204,93 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.cleanup();
   });
 
+  it("bounds path storage from one to 1,000 marks", () => {
+    const f = fixture(); f.root.removeChild(f.outer);
+    const append = () => {
+      const path = f.root.ownerDocument.createElement("path");
+      path.setAttribute("d", "M0 0H20V20Z"); path.setAttribute("opacity", 0.5); f.root.appendChild(path);
+    };
+    append(); f.frame();
+    const targets = new Set(f.rendered.map(({ target }) => target));
+    expect(targets.size).toBe(4); // two MSAA masks, root, Canvas copy
+    const bytes = [...targets].reduce((sum, target) => sum + target.width * target.height * 8 * (target.samples ? target.samples + 1 : 1), 0);
+    expect(bytes).toBe(46_080_000);
+    for (let i = 1; i < 1000; i++) append();
+    f.rendered.length = 0; f.frame();
+    expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
+    expect(f.rendered.filter(({ clear }) => !clear)).toHaveLength(1000);
+    f.cleanup();
+  });
+
+  it("bounds mixed path/text storage at 1,000 marks, resizes, and releases it", () => {
+    const atlas = new THREE.Texture();
+    const f = fixture({ atlas, font: { atlas: "unused", data: {
+      info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+      chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+    } } });
+    f.root.removeChild(f.outer);
+    const appendPair = () => {
+      const path = f.root.ownerDocument.createElement("path");
+      path.setAttribute("d", "M0 0H20V20Z"); path.setAttribute("opacity", 0.5);
+      const text = f.root.ownerDocument.createElement("text"); text.textContent = "A";
+      text.setAttribute("opacity", 0.5);
+      f.root.appendChild(path); f.root.appendChild(text);
+    };
+    appendPair(); f.frame();
+    const targets = new Set(f.rendered.map(({ target }) => target));
+    // Four D3 targets plus Canvas's unchanged completed-image copy.
+    expect(targets.size).toBe(5);
+    const bytes = () => [...targets].reduce((sum, target) => sum + target.width * target.height * 8 * (target.samples ? target.samples + 1 : 1), 0);
+    expect(bytes()).toBe(49_920_000); // RGBA16F includes MSAA + resolve storage.
+    for (let i = 1; i < 500; i++) appendPair();
+    f.rendered.length = 0; f.frame();
+    expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
+    expect(bytes()).toBe(49_920_000);
+    const paint = f.rendered.filter(({ clear }) => !clear);
+    expect(paint).toHaveLength(1000);
+    expect(new Set(paint.map(({ target }) => target)).size).toBe(1);
+    expect(f.rendered.slice(1, 6).map(({ clear }) => clear)).toEqual([true, true, false, true, false]);
+    // Each path is consumed before the text scratch or next path is drawn.
+    const released = new Set<THREE.RenderTarget>();
+    targets.forEach((target) => target.addEventListener("dispose", () => released.add(target)));
+    f.input.width = 400; f.input.height = 300; f.rendered.length = 0; f.frame();
+    expect(bytes()).toBe(12_480_000); expect(released.size).toBe(5);
+    f.input.width = 800; f.input.height = 600; f.rendered.length = 0; f.frame();
+    expect(bytes()).toBe(49_920_000);
+    released.clear(); f.cleanup(); atlas.dispose();
+    expect(released).toEqual(targets);
+  });
+
+  it("shares sibling opacity accumulators and adds one target per nested depth", () => {
+    const f = fixture();
+    f.root.removeChild(f.outer);
+    const group = (parent: typeof f.root) => {
+      const child = f.root.ownerDocument.createElement("g"); child.setAttribute("opacity", 0.5);
+      const circle = f.root.ownerDocument.createElement("circle"); child.appendChild(circle); parent.appendChild(child);
+      return child;
+    };
+    const first = group(f.root); group(f.root); f.frame();
+    const targets = new Set(f.rendered.map(({ target }) => target));
+    expect(targets.size).toBe(3); // root, one depth, Canvas copy
+    f.rendered.length = 0; group(first); f.frame();
+    expect(new Set(f.rendered.map(({ target }) => target)).size).toBe(4);
+    expect(f.rendered.filter(({ clear }) => !clear)).toHaveLength(6);
+    const nestedTarget = f.rendered.find(({ target }) => !targets.has(target))!.target;
+    const released = vi.fn(); nestedTarget.addEventListener("dispose", released);
+    first.removeChild(first.children[1]);
+    f.rendered.length = 0; f.frame();
+    expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
+    expect(released).toHaveBeenCalledOnce();
+    f.cleanup();
+    expect(released).toHaveBeenCalledOnce();
+  });
+
   it("lets Canvas release draw resources and targets when an offscreen render fails", () => {
     const f = fixture();
     f.frame();
-    const disposed = f.rendered.map(() => vi.fn());
-    f.rendered.forEach(({ target }, index) => target.addEventListener("dispose", disposed[index]));
+    const targets = [...new Set(f.rendered.map(({ target }) => target))];
+    const disposed = targets.map(() => vi.fn());
+    targets.forEach((target, index) => target.addEventListener("dispose", disposed[index]));
     f.draw.mockImplementationOnce(() => { throw new Error("render failed"); });
     expect(() => f.frame()).toThrow("render failed");
     expect(f.resource().group.children).toHaveLength(0);

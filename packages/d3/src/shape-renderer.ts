@@ -14,9 +14,14 @@ export class ShapeRenderer {
   private paths: ReturnType<typeof createPathResource>[] = [];
   private texts: ReturnType<typeof createTextResource>[] = [];
   private passes: { element: ShapePass["element"]; scene: THREE.Scene; target: THREE.RenderTarget; geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial; opacity: ReturnType<typeof uniform<"float">> }[] = [];
+  private paint: PaintOperation[] = [];
   private readonly camera: THREE.OrthographicCamera;
   readonly group = new THREE.Scene();
-  private readonly targets: THREE.RenderTarget[] = [];
+  private fillTarget?: THREE.RenderTarget;
+  private strokeTarget?: THREE.RenderTarget;
+  private textTarget?: THREE.RenderTarget;
+  private readonly opacityTargets: THREE.RenderTarget[] = [];
+  private readonly empty = new THREE.Scene();
   private rootTarget?: THREE.RenderTarget;
   private inputNode?: THREE.Node;
   private outputNode?: THREE.Node;
@@ -51,13 +56,6 @@ export class ShapeRenderer {
     }
     this.rootTarget ??= this.context.createTarget();
     this.update(this.batch.sync([this.width / 2, this.height / 2]));
-    // Postorder keeps each subtree ready before its parent samples it.
-    for (const path of this.paths) {
-      this.context.render(path.fillScene, this.camera, path.fillTarget);
-      this.context.render(path.strokeScene, this.camera, path.strokeTarget);
-    }
-    for (const text of this.texts) this.context.render(text.scene, this.camera, text.target);
-    for (const pass of this.passes) this.context.render(pass.scene, this.camera, pass.target);
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
       // backgroundNode passes through opaque color material and forces alpha 1.
@@ -70,7 +68,25 @@ export class ShapeRenderer {
       this.inputNode = input.node;
     }
     this.context.render(this.group, this.camera, this.rootTarget);
+    this.paintInto(this.paint, this.rootTarget);
     return this.outputNode!;
+  }
+
+  private paintInto(operations: PaintOperation[], target: THREE.RenderTarget): void {
+    // Scratch coverage is consumed immediately before the next mark reuses it.
+    // Fixed-function source-over loads the accumulator; it never samples itself.
+    for (const operation of operations) {
+      if (operation.kind === "path") {
+        this.context.render(operation.path.fillScene, this.camera, operation.path.fillTarget);
+        this.context.render(operation.path.strokeScene, this.camera, operation.path.strokeTarget);
+      } else if (operation.kind === "text") {
+        this.context.render(operation.text.scene, this.camera, operation.text.target);
+      } else if (operation.kind === "opacity") {
+        this.context.render(this.empty, this.camera, operation.target);
+        this.paintInto(operation.children, operation.target);
+      }
+      this.context.render(operation.scene, this.camera, target, { clear: false });
+    }
   }
 
   update(result: ShapeBatchSync): void {
@@ -103,7 +119,8 @@ export class ShapeRenderer {
 
   dispose(): void {
     this.clearDrawResources();
-    this.targets.length = 0;
+    this.opacityTargets.length = 0;
+    this.fillTarget = this.strokeTarget = this.textTarget = undefined;
     this.rootTarget = undefined;
     this.inputNode = undefined;
     this.outputNode = undefined;
@@ -136,46 +153,41 @@ export class ShapeRenderer {
     this.paths = [];
     this.texts = [];
     this.passes = [];
+    this.paint = [];
   }
 
   private rebuild(): void {
     this.clearDrawResources();
     // Opaque background draws before every transparent SVG operation.
     this.group.add(this.background);
-    let targetIndex = 0;
-    const nextTarget = (samples = 0) => {
-      const result = this.targets[targetIndex] ??= this.context.createTarget({ samples });
-      // A structural edit can reuse a former mask as a composition target.
-      if (result.samples !== samples) { result.dispose(); result.samples = samples; }
-      targetIndex++;
-      return result;
-    };
-    const build = (pass: ShapePass, parent: THREE.Group | THREE.Scene) => {
-      pass.operations.forEach((operation, order) => {
+    const sceneFor = (mesh: THREE.Object3D) => { const scene = new THREE.Scene(); scene.add(mesh); return scene; };
+    let maxDepth = 0;
+    const build = (pass: ShapePass, depth: number): PaintOperation[] => {
+      return pass.operations.map((operation): PaintOperation => {
         if (operation.kind === "run") {
           const run = createRun(this.batch, operation.start, operation.count, this.width, this.height);
-          run.mesh.renderOrder = order;
           this.runs.push(run);
-          parent.add(run.mesh);
+          return { kind: "run", scene: sceneFor(run.mesh) };
         } else if (operation.kind === "path") {
           // Resolve fractional coverage before paint. Single-sample masks drop
           // or fully cover subpixel SVG strokes, even with correct geometry.
-          const path = createPathResource(operation.mark, this.width, this.height, nextTarget(4), nextTarget(4));
-          path.mesh.renderOrder = order;
+          this.fillTarget ??= this.context.createTarget({ samples: 4 });
+          this.strokeTarget ??= this.context.createTarget({ samples: 4 });
+          const path = createPathResource(operation.mark, this.width, this.height, this.fillTarget, this.strokeTarget);
           this.paths.push(path);
-          parent.add(path.mesh);
+          return { kind: "path", path, scene: sceneFor(path.mesh) };
         } else if (operation.kind === "text") {
           if (!this.textFont) throw new Error("D3 text requires a supplied font: FontSource");
-          const text = createTextResource(operation.mark, this.textFont, this.width, this.height, nextTarget());
-          text.mesh.renderOrder = order;
+          this.textTarget ??= this.context.createTarget();
+          const text = createTextResource(operation.mark, this.textFont, this.width, this.height, this.textTarget);
           this.texts.push(text);
-          parent.add(text.mesh);
+          return { kind: "text", text, scene: sceneFor(text.mesh) };
         } else {
-          const scene = new THREE.Scene();
-          build(operation.pass, scene);
-          // Canvas owns targets for the registration lifetime. Reuse the pool
-          // on structural edits instead of leaking one target per DOM revision.
-          const target = nextTarget();
+          // Siblings reuse this accumulator after their result has been painted
+          // into the parent. Only simultaneous isolated group depth costs space.
+          const target = this.opacityTargets[depth] ??= this.context.createTarget();
+          maxDepth = Math.max(maxDepth, depth + 1);
+          const children = build(operation.pass, depth + 1);
           const opacity = uniform(operation.pass.opacity);
           // Every subtree spans the same viewport. Screen coordinates avoid
           // the vertical flip from sampling a WebGPU target with plane UVs.
@@ -185,16 +197,25 @@ export class ShapeRenderer {
           const geometry = new THREE.PlaneGeometry(this.width, this.height);
           const mesh = new THREE.Mesh(geometry, material);
           mesh.frustumCulled = false;
-          mesh.renderOrder = order;
-          parent.add(mesh);
+          const scene = sceneFor(mesh);
           this.passes.push({ element: operation.pass.element, scene, target, geometry, material, opacity });
+          return { kind: "opacity", scene, target, children };
         }
       });
     };
-    build(this.batch.pass, this.group);
+    this.paint = build(this.batch.pass, 0);
+    // Structural edits that reduce isolation depth must free surplus storage,
+    // rather than retaining the largest historical tree until unmount.
+    while (this.opacityTargets.length > maxDepth) this.context.releaseTarget(this.opacityTargets.pop()!);
     this.revision = this.batch.passRevision;
   }
 }
+
+type PaintOperation =
+  | { kind: "run"; scene: THREE.Scene }
+  | { kind: "path"; scene: THREE.Scene; path: ReturnType<typeof createPathResource> }
+  | { kind: "text"; scene: THREE.Scene; text: ReturnType<typeof createTextResource> }
+  | { kind: "opacity"; scene: THREE.Scene; target: THREE.RenderTarget; children: PaintOperation[] };
 
 function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource; atlas: THREE.Texture }, width: number, height: number, target: THREE.RenderTarget) {
   for (const character of mark.text) {

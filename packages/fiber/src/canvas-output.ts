@@ -73,7 +73,7 @@ export function ownCanvasOutput(
   let rendering = false;
   let matchedSurface = false;
   let disposed = false;
-  const overlays = createCanvasOverlays((scene, camera, target) => {
+  const overlays = createCanvasOverlays((scene, camera, target, options) => {
     const previousTarget = renderer.getRenderTarget();
     const previousOutput = renderer.getOutputRenderTarget();
     const cube = renderer.getActiveCubeFace();
@@ -92,7 +92,7 @@ export function ownCanvasOutput(
       renderer.setRenderTarget(target);
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-      renderer.autoClear = true;
+      renderer.autoClear = options?.clear !== false;
       renderer.autoClearColor = true;
       renderer.autoClearDepth = true;
       renderer.autoClearStencil = true;

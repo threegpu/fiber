@@ -24,7 +24,8 @@ export interface CanvasOverlayImage extends CanvasOverlaySize {
 
 /** Canvas owns every resource given to own() or created by createTarget().
  * These functions are available only during synchronous overlay callbacks.
- * Do not give own() a shared resource or dispose an owned resource yourself. */
+ * Do not give own() a shared resource or dispose an owned resource yourself.
+ * Use releaseTarget() when a target is no longer needed. */
 export interface CanvasOverlayContext {
   own<T extends { dispose(): void }>(resource: T): T;
   /** Full drawing-buffer target, automatically resized with Canvas. Raw RGBA
@@ -34,13 +35,18 @@ export interface CanvasOverlayContext {
     stencilBuffer?: boolean;
     samples?: number;
   }): THREE.RenderTarget;
+  /** Release this registration's target during an active callback. Removes it
+   * from resize and cleanup tracking before disposing its backing storage. */
+  releaseTarget(target: THREE.RenderTarget): void;
   /** Draw to this registration's target, never the display or another
-   * overlay's target. Clears transparent black; disables output conversion.
+   * overlay's target. Clears transparent black by default; clear:false keeps
+   * prior paint for sequential composition. Disables output conversion.
    * Does not expose the renderer, present(), or render-loop ownership. */
   render(
     scene: THREE.Object3D,
     camera: THREE.Camera,
     target: THREE.RenderTarget,
+    options?: { clear?: boolean },
   ): void;
 }
 

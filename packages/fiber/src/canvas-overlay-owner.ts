@@ -31,6 +31,7 @@ export function createCanvasOverlays(
     scene: THREE.Object3D,
     camera: THREE.Camera,
     target: THREE.RenderTarget,
+    options?: { clear?: boolean },
   ) => void,
 ) {
   const entries = new Set<OverlayEntry>();
@@ -76,13 +77,20 @@ export function createCanvasOverlays(
         targets.add(target);
         return target;
       },
-      render(scene, camera, target) {
+      releaseTarget(target) {
+        assertActive();
+        if (!targets.delete(target))
+          throw new Error("[@react-native-three/fiber] Overlay release requires its own live target");
+        resources.delete(target);
+        target.dispose();
+      },
+      render(scene, camera, target, options) {
         assertActive();
         if (!targets.has(target))
           throw new Error(
             "[@react-native-three/fiber] Overlay draw requires its own target",
           );
-        draw(scene, camera, target);
+        draw(scene, camera, target, options);
       },
     });
     let textureType: THREE.TextureDataType;
