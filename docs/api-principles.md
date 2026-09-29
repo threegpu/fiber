@@ -42,6 +42,13 @@ Canvas owns final display and native presentation. Scene rendering and built-in
 frame, after React commits. Keep the overlay declaration stable with `useMemo`;
 replacing it unregisters and disposes the old pass.
 
+Overlays cost memory; no overlay costs nothing. With none registered, Canvas
+renders and presents exactly like plain Three. The first overlay frame allocates
+a full-screen capture surface: on a 1179x2556 half-float phone surface with
+antialiasing, about 190 MB. Under tone mapping, Three can also hold a second
+frame buffer of about 170 MB while overlays are active. Canvas releases both
+shortly after the last overlay unregisters.
+
 Input RGB is already tone-mapped and display-encoded. Default Canvas and built-in
 `Effects` use sRGB display values. `NoColorSpace` describes raw storage, so
 sampling does not decode RGB. Alpha is premultiplied: RGB already includes alpha.

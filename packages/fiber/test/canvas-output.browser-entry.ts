@@ -53,6 +53,10 @@ let graph: ReturnType<typeof createEffectsPipelineGraph> | undefined;
 const events: string[] = [];
 const overlayTargets: THREE.RenderTarget[] = [];
 const originalRender = renderer.render;
+// Present must follow a completed top-level screen render. Nested passes
+// (an Effects scene pass inside its screen quad) are recorded after it.
+let depth = 0;
+let lastTopLevel = "";
 renderer.render = function (...args) {
   const object = args[0] as THREE.QuadMesh;
   if (
@@ -61,16 +65,42 @@ renderer.render = function (...args) {
   ) {
     overlayTargets.push(renderer.getRenderTarget()!);
   }
-  events.push(
+  const event =
     renderer.getRenderTarget() !== null
       ? "offscreen"
       : renderer.getOutputRenderTarget() !== null
         ? "capture"
-        : "screen",
-  );
-  return originalRender.apply(renderer, args);
+        : "screen";
+  events.push(event);
+  if (depth === 0) lastTopLevel = event;
+  depth++;
+  try {
+    return originalRender.apply(renderer, args);
+  } finally {
+    depth--;
+  }
 };
 const instrumentedRender = renderer.render;
+// Count swapchain acquisitions: the owner must add none without overlays.
+const context = renderer.getContext() as GPUCanvasContext;
+const acquireTexture = context.getCurrentTexture.bind(context);
+let acquisitions = 0;
+context.getCurrentTexture = () => {
+  acquisitions++;
+  return acquireTexture();
+};
+// The capture path runs only while an overlay is registered. This one copies
+// the completed image through its own target unchanged.
+const identity = {
+  order: 0,
+  create: () => ({ compose: (input: { node: THREE.Node }) => input.node }),
+};
+/** Surface bytes in logical RGBA order. */
+function rgba(raw: number[]) {
+  return context.getCurrentTexture().format === "bgra8unorm"
+    ? raw.map((_, i) => raw[i - (i % 4) + [2, 1, 0, 3][i % 4]])
+    : raw;
+}
 
 function state() {
   return JSON.stringify({
@@ -136,6 +166,8 @@ async function readSurface() {
 (window as any).canvasProof = {
   async render(options: {
     composed: boolean;
+    /** With composed: register a passthrough overlay (the capture path). */
+    identity?: boolean;
     effect?: boolean;
     flat?: boolean;
     transparent?: boolean;
@@ -175,11 +207,12 @@ async function readSurface() {
           renderer.getOutputRenderTarget() !== null
         )
           throw new Error("presented offscreen");
-        if (events.at(-1) !== "screen")
+        if (depth !== 0 || lastTopLevel !== "screen")
           throw new Error("present happened before final display");
         events.push("present");
         presents++;
       });
+      if (options.identity) owner.register(identity);
     } else owner = undefined;
     graph = options.effect
       ? createEffectsPipelineGraph(renderer, scene, camera, undefined, {
@@ -192,7 +225,9 @@ async function readSurface() {
     const draw = () =>
       graph ? graph.pipeline.render() : renderer.render(scene, camera);
     const before = state();
+    const acquired = acquisitions;
     draw();
+    const frameAcquisitions = acquisitions - acquired;
     if (state() !== before) throw new Error("renderer state changed");
     if (options.partial) {
       renderer.setViewport(12, 7, 100, 75);
@@ -212,13 +247,16 @@ async function readSurface() {
       raw,
       image: canvas.toDataURL(),
       drawingSize: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
-      targetSize: owner ? [owner.image.width, owner.image.height] : undefined,
+      targetSize: owner?.image ? [owner.image.width, owner.image.height] : undefined,
       presents: presents - framePresentStart,
+      textures: renderer.info.memory.textures,
+      acquisitions: frameAcquisitions,
       events: [...events],
     };
   },
   async clears(options: {
     composed: boolean;
+    identity?: boolean;
     linear?: boolean;
     alpha?: number;
     partial?: boolean;
@@ -344,15 +382,17 @@ async function readSurface() {
     owner = options.composed
       ? ownCanvasOutput(renderer, () => presents++)
       : undefined;
-    const unregister =
-      options.overlay && owner
-        ? owner.register({
+    // The capture path (and its partial-frame retention) needs an overlay.
+    const unregister = owner?.register(
+      options.overlay
+        ? {
             order: 0,
             create: () => ({
               compose: ({ node }) => vec4(node.b, node.r, node.g, node.a),
             }),
-          })
-        : undefined;
+          }
+        : identity,
+    );
     const material = new THREE.NodeMaterial();
     material.depthTest = false;
     material.depthWrite = false;
@@ -492,6 +532,7 @@ async function readSurface() {
     owner = options.composed
       ? ownCanvasOutput(renderer, () => presents++)
       : undefined;
+    owner?.register(identity);
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = options.linear
       ? THREE.LinearSRGBColorSpace
@@ -655,7 +696,11 @@ async function readSurface() {
     await tick();
     for (const stop of unregister) stop();
     for (const stop of unregister) stop();
+    const pendingRelease = owner.image !== undefined;
+    // The display surface is released one microtask after the last overlay.
+    await Promise.resolve();
     const remainingTextures = renderer.info.memory.textures;
+    const released = owner.image === undefined;
     draw();
     await tick();
     return {
@@ -669,6 +714,59 @@ async function readSurface() {
       presents: presents - start,
       eventsFirst,
       remainingTextures,
+      pendingRelease,
+      released,
+    };
+  },
+  /** 0 -> 1 -> 0 overlays on one owner, each frame against plain Three. */
+  async transition(options: { effect?: boolean }) {
+    const frame = async () => {
+      const events0 = events.length;
+      const presents0 = presents;
+      const acquired = acquisitions;
+      const before = state();
+      if (graph) graph.pipeline.render();
+      else renderer.render(scene, camera);
+      if (state() !== before) throw new Error("transition changed state");
+      // Counted before the readback, which acquires the surface itself.
+      const result = {
+        events: events.slice(events0),
+        presents: presents - presents0,
+        acquisitions: acquisitions - acquired,
+        textures: renderer.info.memory.textures,
+        image: owner?.image !== undefined,
+      };
+      const raw = rgba(await readSurface());
+      await tick();
+      return { raw, ...result };
+    };
+    await this.render({ ...options, composed: false });
+    const plain = await frame();
+    await this.render({ ...options, composed: true });
+    const empty = await frame();
+    const unregister = owner!.register({
+      order: 0,
+      create: () => ({
+        compose: ({ node }) => vec4(node.b, node.r, node.g, node.a),
+      }),
+    });
+    const overlaid = await frame();
+    unregister();
+    await Promise.resolve();
+    const after = await frame();
+    const permuted = (raw: number[]) =>
+      raw.map((_, i) => raw[i - (i % 4) + [2, 0, 1, 3][i % 4]]);
+    const mismatches = (a: number[], b: number[]) =>
+      a.reduce((n, value, i) => n + (value !== b[i] ? 1 : 0), 0);
+    const strip = ({ raw, ...rest }: { raw: number[] }) => rest;
+    return {
+      emptyMismatches: mismatches(plain.raw, empty.raw),
+      overlaidMismatches: mismatches(permuted(plain.raw), overlaid.raw),
+      afterMismatches: mismatches(plain.raw, after.raw),
+      plain: strip(plain),
+      empty: strip(empty),
+      overlaid: strip(overlaid),
+      after: strip(after),
     };
   },
   async reactOverlay() {
@@ -728,7 +826,7 @@ async function readSurface() {
     return result;
   },
   async resize() {
-    const image = owner!.image;
+    const image = owner!.image!;
     const result = [];
     for (const [width, height, dpr] of [
       [93, 67, 1],
@@ -765,7 +863,7 @@ async function readSurface() {
       materialDisposals++;
       originalMaterialDispose.call(this);
     };
-    const image = owner!.image;
+    const image = owner!.image!;
     image.addEventListener("dispose", () => imageDisposals++);
     // setSize also dispatches dispose when GPU storage changes.
     owner!.dispose();

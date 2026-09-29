@@ -1,5 +1,8 @@
-// Real WebGPU reference: the unchanged renderer path versus Canvas's capture
-// and final display, with no overlays. Run: node packages/fiber/test/canvas-output.browser.mjs
+// Real WebGPU reference: the unchanged renderer path versus Canvas's owner.
+// With no overlay the owner must be plain Three (same bytes, draws, surface
+// acquisitions and textures). With a passthrough overlay, the capture and
+// final display must reproduce the same bytes.
+// Run: node packages/fiber/test/canvas-output.browser.mjs
 import { createServer } from "vite";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -113,8 +116,28 @@ try {
         (options) => window.canvasProof.render({ ...options, composed: false }),
         options,
       );
-      const composed = await page.evaluate(
+      const empty = await page.evaluate(
         (options) => window.canvasProof.render({ ...options, composed: true }),
+        options,
+      );
+      // No overlay: nothing allocated, drawn, or acquired beyond plain Three.
+      assert.equal(empty.targetSize, undefined, `${name} empty allocated`);
+      const draws = (events) => events.filter((event) => event !== "present");
+      assert.deepEqual(draws(empty.events), reference.events, `${name} empty draws`);
+      assert.equal(empty.events.at(-1), "present");
+      assert.equal(empty.textures, reference.textures, `${name} empty textures`);
+      assert.equal(
+        empty.acquisitions,
+        reference.acquisitions,
+        `${name} empty acquisitions`,
+      );
+      assert.equal(empty.presents, options.partial ? 2 : 1, `${name} empty presents`);
+      const emptyRaw = compareRaw(reference.raw, empty.raw);
+      console.log(JSON.stringify({ name: `${name}-no-overlay`, ...emptyRaw }));
+      if (emptyRaw.rawMismatches) pixelFailures.push(`${name}-no-overlay`);
+      const composed = await page.evaluate(
+        (options) =>
+          window.canvasProof.render({ ...options, composed: true, identity: true }),
         options,
       );
       const decode = (image) => Buffer.from(image.split(",")[1], "base64");
@@ -166,9 +189,20 @@ try {
         options,
       );
       const composed = await page.evaluate(
+        (options) =>
+          window.canvasProof.clears({ ...options, composed: true, identity: true }),
+        options,
+      );
+      const empty = await page.evaluate(
         (options) => window.canvasProof.clears({ ...options, composed: true }),
         options,
       );
+      for (let index = 0; index < reference.length; index++) {
+        const name = `${surface}-clear-no-overlay-${JSON.stringify(options)}-${index}`;
+        const result = { name, ...compareRaw(reference[index].raw, empty[index].raw) };
+        results.push(result);
+        if (result.rawMismatches) pixelFailures.push(name);
+      }
       for (let index = 0; index < reference.length; index++) {
         const name = `${surface}-clear-${JSON.stringify(options)}-${index}`;
         const first = Buffer.from(
@@ -278,8 +312,40 @@ try {
       await page.evaluate(() => window.canvasProof.dispose());
       continue;
     }
+    // 0 -> 1 -> 0 overlays on one live owner, each frame against plain Three.
+    for (const options of [{}, { effect: true }]) {
+      const t = await page.evaluate(
+        (options) => window.canvasProof.transition(options),
+        options,
+      );
+      const label = `${surface}-transition-${JSON.stringify(options)}`;
+      console.log(JSON.stringify({ name: label, ...t }));
+      lifecycle.push({ surface, transition: options, result: t });
+      for (const key of ["emptyMismatches", "overlaidMismatches", "afterMismatches"])
+        if (t[key]) pixelFailures.push(`${label}-${key}`);
+      for (const stage of ["empty", "after"]) {
+        assert.deepEqual(
+          t[stage].events.filter((event) => event !== "present"),
+          t.plain.events,
+          `${label} ${stage} draws`,
+        );
+        assert.equal(t[stage].textures, t.plain.textures, `${label} ${stage} textures`);
+        assert.equal(
+          t[stage].acquisitions,
+          t.plain.acquisitions,
+          `${label} ${stage} acquisitions`,
+        );
+        assert.equal(t[stage].image, false, `${label} ${stage} image`);
+      }
+      assert.ok(t.overlaid.textures > t.plain.textures, `${label} overlay allocates`);
+      assert.equal(t.overlaid.image, true);
+      for (const stage of ["plain", "empty", "overlaid", "after"])
+        assert.equal(t[stage].presents, stage === "plain" ? 0 : 1, `${label} ${stage} presents`);
+    }
     // Restore a sized owner for the existing lifecycle proofs.
-    await page.evaluate(() => window.canvasProof.render({ composed: true }));
+    await page.evaluate(() =>
+      window.canvasProof.render({ composed: true, identity: true }),
+    );
     assert.deepEqual(
       await page.evaluate(() => window.canvasProof.offscreen()),
       { preserved: true, presents: 0 },
@@ -356,7 +422,17 @@ try {
       assert.equal(overlay.lifecycleDisposed, 3);
       assert.equal(overlay.rawMismatch, 0, "Raw GPU RGBA changed");
       assert.equal(overlay.presents, 3);
-      assert.equal(overlay.allocatedTextures - overlay.baselineTextures, 6);
+      // Three overlay targets and three auxiliaries, plus the lazily
+      // allocated capture (color + depth) and display image. With output
+      // conversion, Three also keeps a frame buffer (color + depth) per
+      // output target, so the capture brings its own. Effects render the
+      // screen quad without conversion.
+      assert.equal(
+        overlay.allocatedTextures - overlay.baselineTextures,
+        options.effect ? 9 : 11,
+      );
+      assert.equal(overlay.pendingRelease, true);
+      assert.equal(overlay.released, true);
       assert.equal(overlay.remainingTextures, overlay.baselineTextures);
       lifecycle.push({
         surface,
@@ -370,14 +446,19 @@ try {
     assert.deepEqual(reactOverlay, { composed: true, disposed: 1 });
     lifecycle.push({ surface, reactOverlay });
     // Restore the original size before the C1 resource-count proof.
-    await page.evaluate(() => window.canvasProof.render({ composed: true }));
+    await page.evaluate(() =>
+      window.canvasProof.render({ composed: true, identity: true }),
+    );
     const disposal = await page.evaluate(() => window.canvasProof.dispose());
     console.log(JSON.stringify({ surface, resize, disposal }));
     lifecycle.push({ surface, resize, disposal });
+    // Display, snapshot, and the passthrough overlay's composition material.
+    // Textures: the capture surface's five (see overlays above) plus the
+    // passthrough overlay's target.
     assert.deepEqual(disposal, {
       imageDisposals: 1,
-      materialDisposals: 2,
-      releasedTextures: 5,
+      materialDisposals: 3,
+      releasedTextures: 6,
       restored: true,
     });
   }
