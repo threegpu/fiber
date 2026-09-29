@@ -5,21 +5,28 @@
 The chart drawing cell in `apps/example/src/lib/d3-examples-original/bar-chart.ts`
 comes from https://observablehq.com/@d3/bar-chart/2. Copyright 2017–2023 Observable, Inc.
 Licensed under ISC: https://observablehq.com/@d3/bar-chart/2/license.
-The adjacent adapted source changes only the SVG root and removes its return.
+The adjacent adapted chart function changes one line: SVG root creation becomes
+root selection. Its return is retained. Imports and fixed synthetic data are
+outside the published chart cell.
 
 ## Line chart, Mike Bostock
 
 The chart drawing cell in `apps/example/src/lib/d3-examples-original/line-chart.ts`
 comes from https://observablehq.com/@d3/line-chart/2. Copyright 2017–2020 Observable, Inc.
 Licensed under ISC: https://observablehq.com/@d3/line-chart/2/license.
-The adjacent adapted source changes only the SVG root and removes its return.
+The adjacent adapted chart function changes one line: SVG root creation becomes
+root selection. Its return is retained. Imports and fixed synthetic data are
+outside the published chart cell.
 
 ## Scatterplot, Mike Bostock
 
 The chart drawing cell in `apps/example/src/lib/d3-examples-original/scatterplot.ts`
 comes from https://observablehq.com/@d3/scatterplot/2. Copyright 2017–2023 Observable, Inc.
 Licensed under ISC: https://observablehq.com/@d3/scatterplot/2/license.
-The adjacent adapted source changes only the SVG root and removes its return.
+The adjacent adapted chart function changes one line: SVG root creation becomes
+root selection. Its return is retained. Imports and fixed synthetic data are
+outside the published chart cell. The custom font is set by the component
+wrapper, outside this function.
 
 ### ISC license for the three chart cells
 

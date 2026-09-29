@@ -74,4 +74,5 @@ export function drawBarChart(svgRoot: GpuElement) {
           .text("↑ Frequency (%)"));
 
   // Return the SVG element.
+  return svg.node();
 }

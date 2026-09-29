@@ -74,4 +74,5 @@ export function drawLineChart(svgRoot: GpuElement) {
       .attr("stroke-width", 1.5)
       .attr("d", line(aapl));
 
+  return svg.node();
 }
