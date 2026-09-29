@@ -5,10 +5,11 @@ import { resolve } from "node:path";
 import { createServer } from "vite";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import { INK_THRESHOLD, inkBox, edgeDifference } from "./text-bounds.mjs";
 
 // Frozen before baseline: ink is ≥50% black; every box edge is within 2 CSS px.
 // Text uses a box check because browser hinted glyphs and MSDF edges differ.
-const INK_THRESHOLD = 127, EDGE_TOLERANCE = 2;
+const EDGE_TOLERANCE = 2;
 const root = fileURLToPath(new URL(".", import.meta.url)), repo = resolve(root, "../../..");
 const option = (name) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const mutation = option("mutation") || "", artifacts = option("artifacts") || `/private/tmp/d3-text-proof${mutation ? `-${mutation}` : ""}`;
@@ -41,15 +42,6 @@ const server = await createServer({ configFile: false, root, optimizeDeps: { exc
 await server.listen();
 const fixtures = ["axis-bottom", "axis-top", "axis-left", "axis-right", "axis-bottom-multi", "anchor-start", "anchor-middle", "anchor-end", "dx", "dy", "inherited-size", "relative-size", "transform", "empty"];
 const pixels = async (image) => sharp(Buffer.from(image.split(",")[1], "base64")).ensureAlpha().raw().toBuffer();
-function inkBox(data, width, dpr, region = [0, 0, width / dpr, data.length / 4 / width / dpr]) {
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-  for (let i = 0; i < data.length; i += 4) if (data[i] <= INK_THRESHOLD && data[i + 1] <= INK_THRESHOLD && data[i + 2] <= INK_THRESHOLD) {
-    const x = i / 4 % width, y = Math.floor(i / 4 / width);
-    if (x < region[0] * dpr || x >= region[2] * dpr || y < region[1] * dpr || y >= region[3] * dpr) continue;
-    left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
-  }
-  return Number.isFinite(left) ? { left: left / dpr, top: top / dpr, right: right / dpr, bottom: bottom / dpr } : null;
-}
 let browser; const errors = [], results = [], paintProbes = [];
 try {
   browser = await puppeteer.launch({ executablePath, headless: true, args: ["--enable-unsafe-webgpu"] }); const page = await browser.newPage();
@@ -62,7 +54,7 @@ try {
     const regions = fixture === "axis-bottom-multi" ? [[95, 132, 145, 158], [155, 132, 205, 158], [215, 132, 265, 158]] : [undefined];
     for (const [label, region] of regions.entries()) {
       const actual = inkBox(gpu, row.width, dpr, region), expected = inkBox(svg, row.width, dpr, region);
-      const max = actual && expected ? Math.max(...Object.keys(actual).map((edge) => Math.abs(actual[edge] - expected[edge]))) : actual === expected ? 0 : Infinity;
+      const max = edgeDifference(actual, expected);
       results.push({ fixture, label, dpr, actual, expected, max });
     }
     for (const key of ["actual", "expected"]) writeFileSync(resolve(artifacts, `${fixture}-${dpr}-${key}.png`), Buffer.from(row[key].split(",")[1], "base64"));

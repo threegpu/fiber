@@ -9,16 +9,19 @@
 // Mutation audit: ignoring rx gives shapes 460; ignoring rotate gives groups 9,959.
 // Keep these constants frozen.
 
-import { existsSync } from "node:fs";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 import { captureTwin } from "./twin-viewport.mjs";
+import { textMasks, masked } from "./twin-text-masks.mjs";
+import { inkBox, edgeDifference } from "./text-bounds.mjs";
 
 const WIDTH = 400;
 const HEIGHT = 300;
 const CHANNEL_TOLERANCE = 128;
 const MAX_DIFFERING_PIXELS = 32;
-const MASKS = [];
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -36,10 +39,8 @@ const option = (name) => {
   return process.argv.slice(2).find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 };
 const url = option("url") ?? "http://localhost:8081";
-
-function masked(x, y, masks) {
-  return masks.some((mask) => x >= mask.x && x < mask.x + mask.width && y >= mask.y && y < mask.y + mask.height);
-}
+const artifacts = option("artifacts") ?? "/private/tmp/d13-f-twin";
+mkdirSync(artifacts, { recursive: true });
 
 async function compare(first, second, masks = []) {
   const [firstRaw, secondRaw] = await Promise.all([
@@ -71,6 +72,58 @@ async function screenshot(page, fixture, target) {
   return png;
 }
 
+async function canonicalProof(page, fixture) {
+  const capture = (target, layer = "all") => captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT });
+  const reference = await capture("svg"), actual = await capture("gpu");
+  const masks = textMasks(reference.textBounds, actual.textBounds);
+  assert.ok(masks.length > 0, `${fixture}: missing text bounds`);
+  const unmasked = await compare(reference.png, actual.png);
+  const result = await compare(reference.png, actual.png, masks);
+  const geometryReference = await capture("svg", "geometry"), geometryActual = await capture("gpu", "geometry");
+  // Check the whole geometry layer without masks, including geometry under labels.
+  const geometry = await compare(geometryReference.png, geometryActual.png);
+  const textReference = await capture("svg", "text"), textActual = await capture("gpu", "text");
+  const textResidual = await compare(textReference.png, textActual.png, masks);
+  const [svgInk, gpuInk] = await Promise.all([textReference, textActual].map(({ png }) => sharp(png).ensureAlpha().raw().toBuffer()));
+  const boxes = masks.map((mask, i) => {
+    const region = [mask.x - 1, mask.y - 1, mask.x + mask.width + 1, mask.y + mask.height + 1];
+    const expected = inkBox(svgInk, WIDTH, 1, region), actual = inkBox(gpuInk, WIDTH, 1, region);
+    const difference = edgeDifference(actual, expected);
+    return { label: reference.textBounds[i].text, expected, actual, max: Number.isFinite(difference) ? difference : null,
+      passed: actual !== null && expected !== null && difference <= 1 };
+  });
+  // A missing/misplaced mask must leave text pixels in the pixel gate, even when
+  // that count happens to fall below the frozen 32-pixel product threshold.
+  const wrongMask = await compare(textReference.png, textActual.png, masks.map((mask) => ({ ...mask, x: mask.x + WIDTH })));
+  const missingMask = await compare(textReference.png, textActual.png);
+  assert.ok(missingMask.differingPixels > 0 && wrongMask.differingPixels > 0, `${fixture}: mask mutations survived`);
+  // A defect outside the masks must still be detected by the real comparator.
+  const mutation = await sharp(actual.png).removeAlpha().raw().toBuffer();
+  const svgPixels = await sharp(reference.png).removeAlpha().raw().toBuffer();
+  let injected = 0;
+  for (let y = 0; y < HEIGHT && injected < 33; y++) for (let x = 0; x < WIDTH && injected < 33; x++) {
+    if (masked(x, y, masks)) continue;
+    const offset = (y * WIDTH + x) * 3;
+    mutation[offset] = svgPixels[offset] > 127 ? 0 : 255;
+    injected++;
+  }
+  const mutant = await sharp(mutation, { raw: { width: WIDTH, height: HEIGHT, channels: 3 } }).png().toBuffer();
+  const outsideMaskMutation = await compare(reference.png, mutant, masks);
+  assert.ok(outsideMaskMutation.differingPixels > MAX_DIFFERING_PIXELS, `${fixture}: outside-mask geometry mutation survived`);
+  for (const [name, row] of [["svg", reference], ["gpu", actual], ["geometry-svg", geometryReference], ["geometry-gpu", geometryActual], ["text-svg", textReference], ["text-gpu", textActual]]) writeFileSync(join(artifacts, `${fixture}-${name}.png`), row.png);
+  const proof = { fixture, ...result, unmasked, geometry, textResidual, masks, svgBounds: reference.textBounds, gpuBounds: actual.textBounds, boxes,
+    maxMeasuredTextEdgeDifference: Math.max(...boxes.filter((box) => box.max !== null).map((box) => box.max)),
+    missingInkBoxes: boxes.filter((box) => !box.actual || !box.expected).length,
+    textBboxPassed: boxes.every((box) => box.passed), textEdgeTolerance: 1,
+    mutations: { missingMask, wrongMask, outsideMaskMutation } };
+  writeFileSync(join(artifacts, `${fixture}.json`), JSON.stringify(proof, null, 2));
+  assert.equal(textResidual.differingPixels, 0, `${fixture}: text pixels escaped masks`);
+  assert.equal(geometry.differingPixels, 0, `${fixture}: geometry regressed`);
+  print(`${fixture} svg vs gpu (non-text)`, result);
+  console.log(`${fixture} text boxes: labels=${boxes.length}, max measured edge difference=${proof.maxMeasuredTextEdgeDifference}, missing ink boxes=${proof.missingInkBoxes}, <=1px passed=${proof.textBboxPassed}`);
+  return proof;
+}
+
 function print(name, result) {
   console.log(`${name}: differing pixels=${result.differingPixels}/${result.sampledPixels}`);
 }
@@ -91,6 +144,15 @@ try {
   });
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
 
+  if (option("fixtures") === "examples") {
+    const results = [];
+    for (const fixture of ["bar-chart", "line-chart", "scatterplot"]) results.push(await canonicalProof(page, fixture));
+    writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS, results, errors }, null, 2));
+    assert.deepEqual(errors, []);
+    assert.ok(results.every((row) => row.differingPixels === 0), "Canonical non-text parity failed");
+    assert.ok(results.every((row) => row.textBboxPassed), "Canonical in-situ text bbox gap; inspect per-label evidence in result.json");
+  } else {
+
   const svg = await screenshot(page, "circles", "svg");
   const gpu = await screenshot(page, "circles", "gpu");
   const shiftedGpu = await screenshot(page, "circles-shifted", "gpu");
@@ -104,30 +166,28 @@ try {
   const paintOrderGpu = await screenshot(page, "paint-order", "gpu");
   const reversedGpu = await screenshot(page, "paint-order-reversed", "gpu");
   const untransformedGpu = await screenshot(page, "root-untransformed", "gpu");
-  const paintOrder = await compare(paintOrderSvg, paintOrderGpu, MASKS);
-  const reversed = await compare(paintOrderSvg, reversedGpu, MASKS);
-  const untransformed = await compare(paintOrderSvg, untransformedGpu, MASKS);
+  const paintOrder = await compare(paintOrderSvg, paintOrderGpu);
+  const reversed = await compare(paintOrderSvg, reversedGpu);
+  const untransformed = await compare(paintOrderSvg, untransformedGpu);
   const opacityResults = [];
   const exampleResults = [];
   for (const fixture of ["bar-chart", "line-chart", "scatterplot"]) {
-    const reference = await screenshot(page, fixture, "svg");
-    const actual = await screenshot(page, fixture, "gpu");
-    const result = await compare(reference, actual, MASKS);
+    const result = await canonicalProof(page, fixture);
     exampleResults.push({ fixture, ...result });
     print(`${fixture} svg vs gpu`, result);
   }
   for (const fixture of ["nested-opacity", "element-group-opacity", "transparent-color", "translucent-stroke"]) {
     const reference = await screenshot(page, fixture, "svg");
     const actual = await screenshot(page, fixture, "gpu");
-    const result = await compare(reference, actual, MASKS);
+    const result = await compare(reference, actual);
     opacityResults.push({ fixture, ...result });
     print(`${fixture} svg vs gpu`, result);
   }
-  const matching = await compare(svg, gpu, MASKS);
-  const shifted = await compare(svg, shiftedGpu, MASKS);
-  const shapes = await compare(shapesSvg, shapesGpu, MASKS);
-  const groups = await compare(groupsSvg, groupsGpu, MASKS);
-  const paths = await compare(pathsSvg, pathsGpu, MASKS);
+  const matching = await compare(svg, gpu);
+  const shifted = await compare(svg, shiftedGpu);
+  const shapes = await compare(shapesSvg, shapesGpu);
+  const groups = await compare(groupsSvg, groupsGpu);
+  const paths = await compare(pathsSvg, pathsGpu);
   print("circles svg vs gpu", matching);
   print("circles svg vs shifted gpu", shifted);
   print("shapes svg vs gpu", shapes);
@@ -136,10 +196,12 @@ try {
   print("paint-order svg vs gpu", paintOrder);
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
+  writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS,
+    results: exampleResults, opacityResults, matching, shifted, shapes, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
 
   if (
     errors.length > 0 ||
-    exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
+    exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS || !result.textBboxPassed) ||
     opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -154,7 +216,8 @@ try {
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
       opacityResults,
-      exampleResults,
+      exampleResults: exampleResults.map(({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed }) =>
+        ({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed })),
       matching,
       shifted,
       shapes,
@@ -165,6 +228,7 @@ try {
       untransformed,
       errors,
     }, null, 2));
+  }
   }
 } finally {
   await browser.close();

@@ -6,8 +6,8 @@ export function assertViewportSize(label, size, width, height) {
 }
 
 // Check the actual SVG/canvas, not only their fixed-size screenshot wrapper.
-export async function captureTwin(page, { fixture, target, url, width, height }) {
-  await page.goto(`${url}/d3-twin?fixture=${fixture}&target=${target}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+export async function captureTwin(page, { fixture, target, url, width, height, layer = "all" }) {
+  await page.goto(`${url}/d3-twin?fixture=${fixture}&target=${target}&layer=${layer}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.waitForFunction(() => window.__d3TwinReady === true, { timeout: 120_000 });
   const capture = await page.$("#d3-twin-capture");
   if (!capture) throw new Error("d3 twin capture region is missing");
@@ -38,5 +38,6 @@ export async function captureTwin(page, { fixture, target, url, width, height })
   viewport.screenshot = { width: metadata.width, height: metadata.height };
   assertViewportSize(`${fixture} ${target} screenshot`, viewport.screenshot, width, height);
   console.log(`${fixture} ${target} screenshot: ${JSON.stringify(viewport.screenshot)}`);
-  return { png, viewport };
+  const textBounds = await page.evaluate(() => window.__d3TwinTextBounds ?? []);
+  return { png, viewport, textBounds };
 }
