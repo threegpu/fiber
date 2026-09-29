@@ -279,4 +279,47 @@ describe("D3 draw lifecycle", () => {
     expect(fiber.unregistered).toBe(1);
     expect(dispose).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["at mount", (svg: GpuElement) => { drawTextFixture("axis-bottom", svg); }, false],
+    ["after mount", () => {}, true],
+  ] as const)("suspends only D3, not the Canvas scene, while the atlas for text %s loads", async (_when, draw, appendText) => {
+    // Mutant: removing D3's own Suspense boundary lets the atlas suspend the outer (Canvas root) boundary.
+    let resolve!: () => void;
+    fiber.atlas = { pending: new Promise<void>((done) => { resolve = done; }), texture: new THREE.Texture() };
+    let svg: GpuElement | undefined;
+    const scene = () => (
+      <React.Suspense fallback={<outer-fallback />}>
+        <sibling-mesh />
+        <D3 width={400} height={300} draw={(root) => { svg = root; draw(root); }} />
+      </React.Suspense>
+    );
+    act(() => { renderer = create(scene()); });
+    if (appendText) {
+      act(() => {
+        select(svg as unknown as Element).append("text").text("10");
+        for (const frame of fiber.frames) frame();
+      });
+    }
+    const shown = () => JSON.stringify(renderer!.toJSON());
+    expect(fiber.atlas.pending).not.toBeNull();
+    expect(shown()).toContain("sibling-mesh");
+    expect(shown()).not.toContain("outer-fallback");
+    expect(fiber.frames.size).toBe(0);
+
+    await act(async () => { fiber.atlas!.pending = null; resolve(); });
+    expect(shown()).toContain("sibling-mesh");
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(fiber.frames.size).toBe(1);
+    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
+  });
 });
+
+declare module "react" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "outer-fallback": object;
+      "sibling-mesh": object;
+    }
+  }
+}

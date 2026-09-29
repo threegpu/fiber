@@ -49,8 +49,9 @@ export function D3({ width, height, draw, font }: D3Props) {
 
   if (!documentState) return null;
   const { batch, hasText } = documentState;
+  // The atlas load suspends here, not at the Canvas root, so the rest of the scene keeps drawing.
   return hasText
-    ? <D3FontOverlay batch={batch} width={width} height={height} font={font ?? defaultFont()} />
+    ? <React.Suspense fallback={null}><D3FontOverlay batch={batch} width={width} height={height} font={font ?? defaultFont()} /></React.Suspense>
     : <D3Overlay batch={batch} width={width} height={height} onTextAppeared={onTextAppeared} />;
 }
 
