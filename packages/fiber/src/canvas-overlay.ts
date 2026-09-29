@@ -1,5 +1,5 @@
 import type * as THREE from "three/webgpu";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { canvasOutputFor } from "./canvas-output";
 
@@ -72,10 +72,19 @@ export interface CanvasOverlay {
 
 /** Register a capability inside Canvas. Does not subscribe to useFrame or
  * take render ownership. Keep the declaration identity stable with useMemo;
- * replacing it unregisters and disposes the old pass at React commit. */
+ * replacing it unregisters and disposes the old pass at React commit.
+ *
+ * Failure: if create, resize, compose, or an overlay draw throws, Canvas
+ * removes only this overlay and releases its resources; the scene and other
+ * overlays keep rendering. The error is reported once by re-throwing it from
+ * this hook's next render, so the nearest error boundary (Canvas's own, which
+ * surfaces it to the app) receives it. Recover by remounting the component
+ * (e.g. resetting that boundary); a fresh mount registers again. */
 export function useCanvasOverlay(overlay: CanvasOverlay): void {
   const renderer = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
+  // Boxed so any thrown value (including undefined) is still a failure.
+  const [failure, setFailure] = useState<{ error: unknown }>();
   // R3F invokes onCreated in a parent layout effect, after child layout
   // effects. Passive registration waits until Canvas has installed its owner.
   useEffect(() => {
@@ -84,11 +93,14 @@ export function useCanvasOverlay(overlay: CanvasOverlay): void {
       throw new Error(
         "[@react-native-three/fiber] Overlay requires our Canvas",
       );
-    const unregister = output.register(overlay);
+    const unregister = output.register(overlay, (error) =>
+      setFailure({ error }),
+    );
     invalidate();
     return () => {
       unregister();
       invalidate();
     };
   }, [renderer, invalidate, overlay]);
+  if (failure) throw failure.error;
 }

@@ -8,7 +8,12 @@ import type { CanvasOverlay } from "./canvas-overlay";
  * NoColorSpace keeps the display values intact in the final identity pass. */
 export interface CanvasOutput {
   readonly image: THREE.RenderTarget;
-  register(overlay: CanvasOverlay): () => void;
+  /** A failing overlay is removed and reported once to onError (default
+   * console.error); the display image still presents that frame. */
+  register(
+    overlay: CanvasOverlay,
+    onError?: (error: unknown) => void,
+  ): () => void;
   dispose(): void;
 }
 
@@ -243,7 +248,7 @@ export function ownCanvasOutput(
 
   const owner: CanvasOutput = {
     image,
-    register: (overlay) => overlays.register(overlay),
+    register: (overlay, onError) => overlays.register(overlay, onError),
     dispose() {
       if (disposed) return;
       disposed = true;

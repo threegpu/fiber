@@ -19,6 +19,10 @@ function release(resources: Iterable<{ dispose(): void }>): unknown[] {
   return errors;
 }
 
+function reportOverlayError(error: unknown) {
+  console.error("[@react-native-three/fiber] Canvas overlay failed and was removed", error);
+}
+
 interface OverlayEntry {
   readonly order: number;
   dispose(): void;
@@ -35,6 +39,7 @@ export function createCanvasOverlays(
   ) => void,
 ) {
   const entries = new Set<OverlayEntry>();
+  const reporters = new WeakMap<OverlayEntry, (error: unknown) => void>();
   let disposed = false;
   let composing = false;
 
@@ -166,7 +171,14 @@ export function createCanvasOverlays(
   }
 
   return {
-    register(overlay: CanvasOverlay): () => void {
+    /** A registration that throws while composing or drawing is disposed and
+     * removed; the frame continues without it. Its error (with any cleanup
+     * failure aggregated) goes to onError once, after composition finishes.
+     * Without onError, it goes to console.error. Register again to recover. */
+    register(
+      overlay: CanvasOverlay,
+      onError: (error: unknown) => void = reportOverlayError,
+    ): () => void {
       if (disposed || composing)
         throw new Error(
           "Canvas overlay registration requires a live frame boundary",
@@ -175,6 +187,7 @@ export function createCanvasOverlays(
         throw new Error("Canvas overlay order must be finite");
       const registered = entry(overlay);
       entries.add(registered);
+      reporters.set(registered, onError);
       return () => {
         if (composing)
           throw new Error(
@@ -190,16 +203,34 @@ export function createCanvasOverlays(
       if (disposed) throw new Error("Canvas overlay owner is disposed");
       composing = true;
       let node = image.node;
+      const failures: [(error: unknown) => void, unknown][] = [];
       try {
         // Stable Array.sort gives registration order for ties.
         for (const registered of [...entries].sort(
           (a, b) => a.order - b.order,
         )) {
-          node = registered.compose(Object.freeze({ ...image, node }), type);
+          try {
+            node = registered.compose(Object.freeze({ ...image, node }), type);
+          } catch (error) {
+            // entry.compose has already disposed and removed itself, so this
+            // registration never composes (or reports) again. Later overlays
+            // receive the previous stage's image.
+            failures.push([reporters.get(registered)!, error]);
+          }
         }
         return node;
       } finally {
         composing = false;
+        // Report outside composition so a reporter may register/unregister.
+        for (const [report, error] of failures) {
+          try {
+            report(error);
+          } catch (reportError) {
+            reportOverlayError(
+              new AggregateError([error, reportError], "Canvas overlay error report failed"),
+            );
+          }
+        }
       }
     },
     dispose() {

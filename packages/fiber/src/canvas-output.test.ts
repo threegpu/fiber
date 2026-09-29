@@ -296,6 +296,7 @@ describe("Canvas completed output owner", () => {
       const present = vi.fn();
       const owner = ownCanvasOutput(renderer as never, present);
       const resource = { dispose: vi.fn() };
+      const onError = vi.fn();
       owner.register({
         order: 0,
         create(context) {
@@ -308,7 +309,7 @@ describe("Canvas completed output owner", () => {
             },
           };
         },
-      });
+      }, onError);
       const before = settings(renderer);
       original
         .mockImplementationOnce(() => {
@@ -334,14 +335,19 @@ describe("Canvas completed output owner", () => {
           if (fail) throw new Error("auxiliary draw");
         });
       if (fail) {
-        expect(() => renderer.render(scene, camera)).toThrow("auxiliary draw");
+        // The failure stays inside the frame: the scene still presents,
+        // and the overlay is released and reported once.
+        expect(() => renderer.render(scene, camera)).not.toThrow();
         expect(resource.dispose).toHaveBeenCalledTimes(1);
-        expect(present).not.toHaveBeenCalled();
-        // Failed registration has been removed, so the next scene still draws.
-        renderer.render(scene, camera);
+        expect(present).toHaveBeenCalledTimes(1);
+        expect(settings(renderer)).toEqual(before);
+        for (let frame = 0; frame < 3; frame++) renderer.render(scene, camera);
+        expect(onError).toHaveBeenCalledOnce();
+        expect(onError.mock.calls[0][0]).toHaveProperty("message", "auxiliary draw");
       } else renderer.render(scene, camera);
       expect(settings(renderer)).toEqual(before);
-      expect(present).toHaveBeenCalledTimes(1);
+      expect(present).toHaveBeenCalledTimes(fail ? 4 : 1);
+      if (!fail) expect(onError).not.toHaveBeenCalled();
       owner.dispose();
       expect(resource.dispose).toHaveBeenCalledTimes(1);
     },

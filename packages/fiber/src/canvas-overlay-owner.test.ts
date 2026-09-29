@@ -168,44 +168,128 @@ describe("Canvas ordered overlays", () => {
   });
 
   it.each(["setup", "resize", "compose", "draw"])(
-    "releases a failed %s registration and allows the next frame",
+    "contains a failed %s overlay: other overlays and later frames keep rendering",
     (stage) => {
       const failure = new Error(stage);
+      let draws = 0;
       const draw = vi.fn(() => {
-        if (stage === "draw") throw failure;
+        // The failing overlay has order 0, so it issues the first draw.
+        if (stage === "draw" && draws++ === 0) throw failure;
       });
       const owner = createCanvasOverlays(draw);
       const disposed = vi.fn();
-      let target!: THREE.RenderTarget;
       const targetDisposed = vi.fn();
-      owner.register({
-        order: 0,
-        create: (ctx) => {
-          target = ctx.createTarget();
-          target.addEventListener("dispose", targetDisposed);
-          ctx.own({ dispose: disposed });
-          if (stage === "setup") throw failure;
-          return {
-            resize() {
-              if (stage === "resize") throw failure;
-            },
-            compose(input) {
-              if (stage === "compose") throw failure;
-              return input.node;
-            },
-          };
+      const onError = vi.fn();
+      const goodInputs: THREE.Node[] = [];
+      owner.register(
+        {
+          order: 0,
+          create: (ctx) => {
+            ctx.createTarget().addEventListener("dispose", targetDisposed);
+            ctx.own({ dispose: disposed });
+            if (stage === "setup") throw failure;
+            return {
+              resize() {
+                if (stage === "resize") throw failure;
+              },
+              compose(input) {
+                if (stage === "compose") throw failure;
+                return input.node;
+              },
+            };
+          },
         },
-      });
-      expect(() => owner.compose(image(), THREE.UnsignedByteType)).toThrow(
-        failure,
+        onError,
       );
+      owner.register({
+        order: 1,
+        create: () => ({
+          compose: (input) => (goodInputs.push(input.node), input.node),
+        }),
+      });
+      const frames = 5;
+      for (let frame = 0; frame < frames; frame++) {
+        const result = owner.compose(image(), THREE.UnsignedByteType);
+        // The good overlay's output is displayed on every frame, including
+        // the failing one; it receives the base image, not the dead stage.
+        expect((result as THREE.TextureNode).value).toBe(
+          draw.mock.calls.at(-1)![2].texture,
+        );
+      }
+      expect(goodInputs).toEqual(Array(frames).fill(node));
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(failure);
       expect(disposed).toHaveBeenCalledTimes(1);
       expect(targetDisposed).toHaveBeenCalledTimes(1);
-      expect(owner.compose(image(), THREE.UnsignedByteType)).toBe(node);
       owner.dispose();
       expect(disposed).toHaveBeenCalledTimes(1);
+      expect(targetDisposed).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("reports after composition so a failed overlay can register again and render", () => {
+    const draw = vi.fn();
+    const owner = createCanvasOverlays(draw);
+    const recovered = vi.fn((input: CanvasOverlayImage) => input.node);
+    const bad = {
+      order: 0,
+      create: () => ({
+        compose(): THREE.Node {
+          throw new Error('D3 font lacks glyph "→" (U+2192)');
+        },
+      }),
+    };
+    const onError = vi.fn(() => {
+      owner.register({ order: 0, create: () => ({ compose: recovered }) });
+    });
+    owner.register(bad, onError);
+    expect(owner.compose(image(), THREE.UnsignedByteType)).toBe(node);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'D3 font lacks glyph "→" (U+2192)' }),
+    );
+    const result = owner.compose(image(), THREE.UnsignedByteType);
+    expect(recovered).toHaveBeenCalledOnce();
+    expect((result as THREE.TextureNode).value).toBe(
+      draw.mock.calls.at(-1)![2].texture,
+    );
+    // The same declaration may also register again directly.
+    const again = vi.fn();
+    owner.register(bad, again);
+    owner.compose(image(), THREE.UnsignedByteType);
+    owner.compose(image(), THREE.UnsignedByteType);
+    expect(again).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(recovered).toHaveBeenCalledTimes(3);
+    owner.dispose();
+  });
+
+  it("aggregates cleanup failure into the single report and defaults to console.error", () => {
+    const owner = createCanvasOverlays(vi.fn());
+    const failure = new Error("compose");
+    const onError = vi.fn();
+    const failing = (dispose: () => void) => ({
+      order: 0,
+      create: () => ({
+        compose(): THREE.Node {
+          throw failure;
+        },
+        dispose,
+      }),
+    });
+    owner.register(failing(() => { throw new Error("cleanup"); }), onError);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    owner.register(failing(() => {}));
+    owner.compose(image(), THREE.UnsignedByteType);
+    owner.compose(image(), THREE.UnsignedByteType);
+    expect(onError).toHaveBeenCalledOnce();
+    const [reported] = onError.mock.calls[0] as unknown as [AggregateError];
+    expect(reported).toBeInstanceOf(AggregateError);
+    expect(reported.errors[0]).toBe(failure);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(logged.mock.calls[0]).toContain(failure);
+    logged.mockRestore();
+    owner.dispose();
+  });
 
   it("permits only owned offscreen targets and rejects registration changes during composition", () => {
     const draw = vi.fn();
