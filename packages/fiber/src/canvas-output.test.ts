@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three/webgpu";
 import { ownCanvasOutput } from "./canvas-output";
+import { createCanvasRenderer } from "./make-renderer";
 
 function rendererStub() {
   let target: THREE.RenderTarget | null = null;
@@ -603,5 +604,113 @@ describe("Canvas output with no overlay (V2)", () => {
     owner.dispose();
     expect(counts.created.size).toBe(0);
     counts.restore();
+  });
+});
+
+describe("Canvas presents once per frame whatever the gl factory does (V3)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  // Shaped like RNCanvasContext: present() lives on the prototype.
+  class Surface {
+    constructor(readonly log: string[]) {}
+    present() {
+      this.log.push("present");
+    }
+  }
+  type Stub = ReturnType<typeof rendererStub>;
+  // The pre-overlay recipe: wrap render() and present after a screen render.
+  function wrapToPresent(renderer: Stub, present: () => void) {
+    const inner = renderer.render;
+    renderer.render = ((s: THREE.Object3D, c: THREE.Camera) => {
+      const result = inner.call(renderer, s, c);
+      if (renderer.getRenderTarget() === null) present();
+      return result;
+    }) as Stub["render"];
+  }
+  const factories = {
+    // (a) makeWebGPURenderer: the output owner is installed inside.
+    builtIn: async (context: Surface, renderer: Stub) => {
+      ownCanvasOutput(renderer as never, context);
+      return renderer;
+    },
+    // (b) hand-written, per the old recipe.
+    wrapsRender: async (context: Surface, renderer: Stub) => {
+      wrapToPresent(renderer, () => context.present());
+      return renderer;
+    },
+    // (b) hand-written, present captured before the first frame.
+    wrapsRenderBound: async (context: Surface, renderer: Stub) => {
+      wrapToPresent(renderer, context.present.bind(context));
+      return renderer;
+    },
+    // (b) the old recipe applied on top of makeWebGPURenderer.
+    wrapsBuiltIn: async (context: Surface, renderer: Stub) => {
+      ownCanvasOutput(renderer as never, context);
+      wrapToPresent(renderer, () => context.present());
+      return renderer;
+    },
+    // (c) no present anywhere in the factory.
+    plain: async (_context: Surface, renderer: Stub) => renderer,
+  };
+
+  async function mount(style: keyof typeof factories, overlays: number) {
+    const log: string[] = [];
+    const surface = new Surface(log);
+    const renderer = rendererStub();
+    // Label every real draw by where it lands.
+    renderer.render.mockImplementation(() => {
+      log.push(
+        renderer.getOutputRenderTarget() !== null
+          ? "capture"
+          : renderer.getRenderTarget() !== null
+            ? "offscreen"
+            : "screen",
+      );
+    });
+    const { output } = await createCanvasRenderer(
+      surface as never,
+      {} as never,
+      ((context: Surface) => factories[style](context, renderer)) as never,
+    );
+    for (let i = 0; i < overlays; i++) output.register(passthrough);
+    return { log, surface, renderer, output };
+  }
+
+  const styles = Object.keys(factories) as (keyof typeof factories)[];
+  it.each(styles.flatMap((style) => [[style, 0] as const, [style, 1] as const]))(
+    "%s factory, %i overlays: one present per frame, after the display pass",
+    async (style, overlays) => {
+      const { log, renderer, output } = await mount(style, overlays);
+      const frame =
+        overlays === 0
+          ? ["screen", "present"]
+          : ["capture", "offscreen", "offscreen", "screen", "present"];
+      for (let i = 0; i < 3; i++) {
+        log.length = 0;
+        renderer.render(scene, camera);
+        expect(log).toEqual(frame);
+      }
+      output.dispose();
+    },
+  );
+
+  it("keeps an offscreen render silent and presents its screen composite once", async () => {
+    const { log, renderer, output } = await mount("wrapsBuiltIn", 0);
+    const target = new THREE.RenderTarget(4, 4);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    expect(log).toEqual(["offscreen", "screen", "present"]);
+    output.dispose();
+    target.dispose();
+  });
+
+  it("returns present() to the surface on dispose", async () => {
+    const { log, surface, output } = await mount("wrapsRender", 0);
+    expect(Object.hasOwn(surface, "present")).toBe(true);
+    output.dispose();
+    expect(Object.hasOwn(surface, "present")).toBe(false);
+    surface.present();
+    expect(log).toEqual(["present"]);
   });
 });

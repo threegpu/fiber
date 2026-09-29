@@ -27,8 +27,13 @@ import {
 import { FiberProvider, useContextBridge } from "its-fine";
 
 import { CanvasShim } from "./canvas-shim";
-import { ownCanvasOutput, type CanvasOutput } from "./canvas-output";
-import { configureColorPipeline, makeWebGPURenderer, type RendererOptions } from "./make-renderer";
+import type { CanvasOutput } from "./canvas-output";
+import {
+  configureColorPipeline,
+  createCanvasRenderer,
+  type RendererFactory,
+  type RendererOptions,
+} from "./make-renderer";
 
 /** Props for the `<Canvas>` component. */
 export interface CanvasProps
@@ -39,13 +44,11 @@ export interface CanvasProps
   /** Options for the default WebGPURenderer, or a factory returning your own
    * renderer. A factory receives the WebGPU context and DOM-shaped canvas and
    * MUST await renderer.init() before returning (three r180+ throws if the
-   * frameloop renders first). */
-  gl?:
-    | RendererOptions
-    | ((
-        context: RNCanvasContext,
-        canvas: CanvasShim,
-      ) => Promise<THREE.WebGPURenderer>);
+   * frameloop renders first). Canvas presents: it calls context.present()
+   * once per screen frame, after its final display pass. A factory should not
+   * wrap render() to present; if it does, Canvas drops those extra calls so
+   * exactly one present per frame reaches the surface. */
+  gl?: RendererOptions | RendererFactory;
   /** Forwarded to react-native-webgpu's surface. */
   transparent?: boolean;
   /** The scene authors light in lux. `true` uses the 1000-lux reference;
@@ -193,11 +196,11 @@ function CanvasImpl({
       (async () => {
         await currentRoot.configure({
           gl: async () => {
-            const context = contextRef.current!;
-            const renderer = await (typeof gl === "function"
-              ? gl(context, shim)
-              : makeWebGPURenderer(context, shim, gl));
-            const output = ownCanvasOutput(renderer, () => context.present());
+            const { renderer, output } = await createCanvasRenderer(
+              contextRef.current!,
+              shim,
+              gl,
+            );
             if (root.current !== currentRoot) {
               renderer.dispose();
             } else {

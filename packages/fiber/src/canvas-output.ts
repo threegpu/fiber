@@ -28,6 +28,60 @@ export function canvasOutputFor(
   return outputs.get(renderer);
 }
 
+/** A surface Canvas presents: react-native-webgpu's RNCanvasContext. */
+export interface Presenter {
+  present(): void;
+}
+
+/** Canvas's ownership of one surface's present(). */
+interface PresentGate {
+  /** The surface's real present, for the owner's one call per frame. */
+  present(): void;
+  /** Owner render()/clear() calls on the stack. */
+  depth: number;
+  /** A real present has run since the last top-level owner call began. */
+  presented: boolean;
+  release(): void;
+}
+
+const gates = new WeakMap<Presenter, PresentGate>();
+
+/** Make the Canvas output owner the only caller whose present() reaches the
+ * surface. Afterwards, `presenter.present()` from anyone else (a `gl`
+ * factory that wraps render() to present, per the pre-overlay recipe) is
+ * dropped while an owner render is on the stack, and dropped after one if the
+ * owner already presented that frame. The owner presents once per frame,
+ * after its display pass. Idempotent per presenter. Canvas claims before it
+ * calls a `gl` factory, so a factory that captures `context.present` early
+ * captures this gate. */
+export function claimPresent(presenter: Presenter): PresentGate {
+  const existing = gates.get(presenter);
+  if (existing) return existing;
+  const own = Object.prototype.hasOwnProperty.call(presenter, "present");
+  const native = presenter.present;
+  const coalesced = () => {
+    if (gate.depth > 0 || gate.presented) return;
+    gate.present();
+  };
+  const gate: PresentGate = {
+    present() {
+      gate.presented = true;
+      native.call(presenter);
+    },
+    depth: 0,
+    presented: false,
+    release() {
+      gates.delete(presenter);
+      if (presenter.present !== coalesced) return;
+      if (own) presenter.present = native;
+      else delete (presenter as Partial<Presenter>).present;
+    },
+  };
+  presenter.present = coalesced;
+  gates.set(presenter, gate);
+  return gate;
+}
+
 /** Storage and passes that exist only while overlays are registered. */
 interface DisplaySurface {
   readonly captureImage: THREE.RenderTarget;
@@ -43,13 +97,32 @@ interface DisplaySurface {
  * With no overlay registered, a screen render is plain Three plus present(),
  * and nothing else is allocated or drawn. With overlays, explicit offscreen
  * renders (including Effects' scene passes) pass through, and every screen
- * render completes into our image, then displays and presents it. */
+ * render completes into our image, then displays and presents it.
+ *
+ * Pass the surface itself (a Presenter) to own its present(): exactly one
+ * present per top-level screen frame reaches it, whoever else wrapped render()
+ * to call present (see claimPresent). A plain function is called as-is; web
+ * surfaces pass a no-op because the browser presents. */
 export function ownCanvasOutput(
   renderer: THREE.WebGPURenderer,
-  present: () => void,
+  presenter: Presenter | (() => void),
 ): CanvasOutput {
   const existing = outputs.get(renderer);
   if (existing) return existing;
+
+  const gate: PresentGate =
+    typeof presenter === "function"
+      ? {
+          present() {
+            gate.presented = true;
+            presenter();
+          },
+          depth: 0,
+          presented: false,
+          release() {},
+        }
+      : claimPresent(presenter);
+  const present = () => gate.present();
 
   const size = new THREE.Vector2();
   const viewport = new THREE.Vector4();
@@ -303,28 +376,43 @@ export function ownCanvasOutput(
     }
   }
 
+  // While an owner call is on the stack, a claimed surface drops every
+  // present() but the owner's own: a render() wrapper installed by a `gl`
+  // factory runs inside ours, and would otherwise present mid-capture and
+  // again after the display pass.
   renderer.render = function (scene, camera) {
-    if (!rendering && overlays.size === 0) {
-      // No overlay: the pre-overlay path, byte for byte. Present only the
-      // frame that lands on the swapchain; post-processing renders its scene
-      // pass offscreen through this same render(), and presenting then would
-      // flush a blank surface.
-      const result = originalRender.call(renderer, scene, camera);
-      if (renderer.getRenderTarget() === null) present();
-      return result;
+    if (gate.depth++ === 0) gate.presented = false;
+    try {
+      if (!rendering && overlays.size === 0) {
+        // No overlay: the pre-overlay path, byte for byte. Present only the
+        // frame that lands on the swapchain; post-processing renders its
+        // scene pass offscreen through this same render(), and presenting
+        // then would flush a blank surface.
+        const result = originalRender.call(renderer, scene, camera);
+        if (renderer.getRenderTarget() === null) present();
+        return result;
+      }
+      if (isExplicitTarget())
+        return originalRender.call(renderer, scene, camera);
+      return capture(() => originalRender.call(renderer, scene, camera), true);
+    } finally {
+      gate.depth--;
     }
-    if (isExplicitTarget()) return originalRender.call(renderer, scene, camera);
-    return capture(() => originalRender.call(renderer, scene, camera), true);
   };
 
   renderer.clear = function (color = true, depth = true, stencil = true) {
-    if (overlays.size === 0 || isExplicitTarget())
-      return originalClear.call(renderer, color, depth, stencil);
-    return capture(
-      () => originalClear.call(renderer, color, depth, stencil),
-      false,
-      color,
-    );
+    if (gate.depth++ === 0) gate.presented = false;
+    try {
+      if (overlays.size === 0 || isExplicitTarget())
+        return originalClear.call(renderer, color, depth, stencil);
+      return capture(
+        () => originalClear.call(renderer, color, depth, stencil),
+        false,
+        color,
+      );
+    } finally {
+      gate.depth--;
+    }
   };
 
   const owner: CanvasOutput = {
@@ -345,6 +433,7 @@ export function ownCanvasOutput(
       renderer.clear = originalClear;
       renderer.dispose = originalDispose;
       outputs.delete(renderer);
+      gate.release();
       const errors: unknown[] = [];
       try {
         overlays.dispose();

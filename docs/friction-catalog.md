@@ -41,7 +41,9 @@ upstream, not yet reproduced here.
    manual size plumbing, `dpr: 1` + `PixelRatio` dance, async `gl.init()` gate, and
    wrapping `gl.render` to inject `context.present()` (RN-only concept R3F knows
    nothing about). No resize handling; `useEffect` without deps re-runs setup every
-   render.
+   render. **Now:** `<Canvas>` owns present. It calls `context.present()` once per
+   screen frame, after its final display pass. Do not wrap render to present. A
+   factory that still does is safe: Canvas drops its extra calls.
 9. **[V] `ReactNativeCanvas` DOM shim is stubbed.** `addEventListener` /
    `dispatchEvent` / `setPointerCapture` are TODO no-ops → R3F's pointer events
    (onClick/onPointerOver on meshes) silently do nothing on native.
@@ -53,9 +55,12 @@ upstream, not yet reproduced here.
 12. **[V] three r180+ throws `render() called before the backend is initialized`.**
     The template (and upstream docs) await `renderer.init()` inside R3F's
     `onCreated` — too late, the frameloop already started. Correct pattern: R3F v9's
-    **async `gl` factory** (`gl: async () => { const r = makeWebGPURenderer(ctx);
-    await r.init(); /* wrap render to inject present() */ return r; }`). Fixed in
-    this library; this is the canonical glue the library ships.
+    **async `gl` factory** (`gl: async (ctx, canvas) => { const r = new
+    WebGPURenderer({ canvas, context: ctx }); await r.init(); return r; }`). Fixed
+    in this library; this is the canonical glue the library ships. The factory
+    does not present: `<Canvas>` presents once per frame (see 8). Earlier versions
+    of this entry said to wrap render to inject present(). A factory written that
+    way presented mid-frame once overlays existed; Canvas now drops those calls.
 
 ## Assets / loaders
 

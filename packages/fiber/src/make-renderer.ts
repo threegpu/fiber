@@ -3,7 +3,7 @@ import type { RNCanvasContext } from "react-native-webgpu";
 
 import type { CanvasShim } from "./canvas-shim";
 import { setLastRenderer } from "./renderer-registry";
-import { ownCanvasOutput } from "./canvas-output";
+import { claimPresent, ownCanvasOutput, type CanvasOutput } from "./canvas-output";
 import { REFERENCE_EXPOSURE } from "./lighting";
 
 /** Options for the default WebGPURenderer created by `<Canvas>`. */
@@ -68,7 +68,32 @@ export async function makeWebGPURenderer(
   await renderer.init();
   setLastRenderer(renderer);
 
-  ownCanvasOutput(renderer, () => context.present());
+  ownCanvasOutput(renderer, context);
 
   return renderer;
+}
+
+/** A `<Canvas gl>` factory: returns an initialized renderer on this context. */
+export type RendererFactory = (
+  context: RNCanvasContext,
+  canvas: CanvasShim,
+) => Promise<THREE.WebGPURenderer>;
+
+/**
+ * Canvas's renderer creation. Canvas owns present(): it claims the context
+ * before the factory runs, then installs the output owner, so exactly one
+ * present per screen frame reaches the surface, whether the renderer came
+ * from makeWebGPURenderer, from a factory that wraps render() to present, or
+ * from a factory that does not present at all.
+ */
+export async function createCanvasRenderer(
+  context: RNCanvasContext,
+  canvas: CanvasShim,
+  gl: RendererOptions | RendererFactory | undefined,
+): Promise<{ renderer: THREE.WebGPURenderer; output: CanvasOutput }> {
+  claimPresent(context);
+  const renderer = await (typeof gl === "function"
+    ? gl(context, canvas)
+    : makeWebGPURenderer(context, canvas, gl));
+  return { renderer, output: ownCanvasOutput(renderer, context) };
 }

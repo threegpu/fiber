@@ -486,6 +486,13 @@ try {
       window.canvasProof.reactOverlay(),
     );
     assert.deepEqual(reactOverlay, { composed: true, disposed: 1 });
+    // V3: a factory that wraps render() to present still yields exactly one
+    // present per frame, never mid-capture.
+    const handWritten = await page.evaluate(() =>
+      window.canvasProof.handWrittenFactory(),
+    );
+    const once = [["after-display"], ["after-display"], ["after-display"]];
+    assert.deepEqual(handWritten, { plain: once, overlaid: once }, "hand-written factory presents");
     lifecycle.push({ surface, reactOverlay });
     // Restore the original size before the C1 resource-count proof.
     await page.evaluate(() =>

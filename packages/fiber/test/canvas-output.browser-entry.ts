@@ -4,6 +4,7 @@ import { createElement, useMemo } from "react";
 import { createRoot } from "@react-three/fiber";
 import { useCanvasOverlay } from "../src/canvas-overlay";
 import { ownCanvasOutput } from "../src/canvas-output";
+import { createCanvasRenderer } from "../src/make-renderer";
 import { createEffectsPipelineGraph } from "../src/effects-graph";
 
 const canvas = document.querySelector("canvas")!;
@@ -859,6 +860,54 @@ async function readSurface() {
     surface.remove();
     gl.dispose();
     return { composed: composed > 0, disposed };
+  },
+  /** V3: a `gl` factory written to the pre-overlay recipe wraps render() to
+   * present. Through Canvas's own creation path, exactly one present per
+   * frame must reach the surface, after the display pass, with and without
+   * an overlay. */
+  async handWrittenFactory() {
+    const surface = document.createElement("canvas");
+    document.body.appendChild(surface);
+    let gl!: THREE.WebGPURenderer;
+    const presented: string[] = [];
+    const context = {
+      present() {
+        presented.push(gl.getOutputRenderTarget() === null ? "after-display" : "mid-capture");
+      },
+    };
+    const { output } = await createCanvasRenderer(
+      context as never,
+      {} as never,
+      async (ctx) => {
+        const r = new THREE.WebGPURenderer({ canvas: surface });
+        await r.init();
+        const render = r.render.bind(r);
+        r.render = ((s: THREE.Object3D, c: THREE.Camera) => {
+          const result = render(s, c);
+          if (r.getRenderTarget() === null) ctx.present();
+          return result;
+        }) as typeof r.render;
+        return (gl = r);
+      },
+    );
+    gl.setSize(40, 30);
+    const frames = async () => {
+      const result = [];
+      for (let i = 0; i < 3; i++) {
+        presented.length = 0;
+        gl.render(scene, camera);
+        result.push(presented.slice());
+        await tick();
+      }
+      return result;
+    };
+    const plain = await frames();
+    const unregister = output.register(identity);
+    const overlaid = await frames();
+    unregister();
+    gl.dispose();
+    surface.remove();
+    return { plain, overlaid };
   },
   async offscreen() {
     const target = new THREE.RenderTarget(32, 32);
