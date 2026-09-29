@@ -769,6 +769,55 @@ async function readSurface() {
       after: strip(after),
     };
   },
+  /** Frames that load prior color (autoClearColor=false) after plain
+   * frames. With `overlay`, a passthrough overlay registers between the
+   * plain frames and the loading ones. */
+  async retainedLoad(options: { composed: boolean; overlay: boolean; tone?: boolean }) {
+    owner?.dispose();
+    graph?.dispose();
+    graph = undefined;
+    renderer.setPixelRatio(1);
+    renderer.setSize(80, 60);
+    renderer.setViewport(0, 0, 80, 60);
+    renderer.setScissorTest(false);
+    renderer.toneMapping = options.tone ? THREE.AgXToneMapping : THREE.NoToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.opaque = true;
+    renderer.transparent = true;
+    owner = options.composed
+      ? ownCanvasOutput(renderer, () => presents++)
+      : undefined;
+    const material = new THREE.NodeMaterial();
+    material.depthTest = false;
+    material.depthWrite = false;
+    const quad = new THREE.QuadMesh(material);
+    const frames = [];
+    const frame = async (name: string, color: number[], viewport: number[]) => {
+      material.fragmentNode = vec4(...(color as [number, number, number, number]));
+      material.needsUpdate = true;
+      renderer.setViewport(...(viewport as [number, number, number, number]));
+      renderer.render(quad, quad.camera);
+      renderer.setViewport(0, 0, 80, 60);
+      frames.push({ name, raw: await readSurface() });
+      await tick();
+    };
+    renderer.autoClear = true;
+    renderer.autoClearColor = true;
+    renderer.setClearColor("#386a9c", 1);
+    await frame("plain-full", [0.9, 0.2, 0.1, 1], [0, 0, 80, 60]);
+    await frame("plain-again", [0.1, 0.8, 0.3, 1], [0, 0, 80, 60]);
+    const unregister = options.overlay ? owner?.register(identity) : undefined;
+    // Keep depth/stencil clears on; only color loads the previous frame.
+    renderer.autoClearColor = false;
+    await frame("load-left", [0.2, 0.3, 0.9, 1], [0, 0, 40, 60]);
+    await frame("load-right", [0.7, 0.7, 0.2, 1], [40, 0, 40, 60]);
+    unregister?.();
+    await Promise.resolve();
+    await frame("load-after", [0.5, 0.1, 0.6, 1], [20, 20, 40, 20]);
+    renderer.autoClearColor = true;
+    material.dispose();
+    return frames;
+  },
   async reactOverlay() {
     // Exercise actual R3F creation timing: onCreated installs the owner,
     // then the Canvas child registers through the public hook.

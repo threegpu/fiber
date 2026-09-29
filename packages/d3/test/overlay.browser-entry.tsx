@@ -147,13 +147,17 @@ window.d3OverlayProof = {
     backgrounds.background = new THREE.Color("white");
     for (const patch of patches) patch.visible = false;
     const saved = { auto: renderer.autoClear, color: renderer.autoClearColor, depth: renderer.autoClearDepth, stencil: renderer.autoClearStencil, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+    // Canvas retains its completed scene only while an overlay is registered
+    // (plain Three keeps nothing across presented frames). So the baseline and
+    // the retained scene both come from explicit full-clear frames, never from
+    // whatever an earlier, unpresented swapchain texture happened to hold.
     renderer.autoClear = true;
-    renderer.autoClearColor = false;
+    renderer.autoClearColor = true;
     renderer.autoClearDepth = false;
     renderer.autoClearStencil = false;
     renderer.setClearColor("#37ad82", 0.7);
     const flags = () => JSON.stringify([renderer.autoClear, renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil, renderer.getClearColor(new THREE.Color()).toArray(), renderer.getClearAlpha()]);
-    const before = flags();
+    let before = "";
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const build = (node: Element | GpuElement) => {
       const group = select(node as Element).append("g").attr("opacity", 0.5).append("g").attr("opacity", 0.5);
@@ -167,6 +171,11 @@ window.d3OverlayProof = {
       const baseline = canvas.toDataURL();
       root.render(<D3 key="clear-reuse" width={160} height={120} draw={(node) => { gpu = build(node); }} />);
       for (let i = 0; i < 8; i++) await tick();
+      // Fill the retained scene with the baseline. From here on the scene
+      // loads it instead of clearing color, and overlays must not leak in.
+      renderer.render(backgrounds, backgroundCamera);
+      renderer.autoClearColor = false;
+      before = flags();
       for (const stage of ["initial", "moved", "empty", "empty-again"]) {
         if (stage === "moved") for (const node of [dom[0], gpu![0]]) node.setAttribute("y", "68");
         if (stage === "empty") for (const node of [...dom, ...gpu!]) node.setAttribute("fill-opacity", "0");
@@ -202,7 +211,6 @@ window.d3OverlayProof = {
     render();
     await renderer.backend.device.queue.onSubmittedWorkDone();
     const baseline = canvas.toDataURL();
-    const rawBaseline = await rawPixels(output!.image);
     root.render(<D3 key={`strict:${mode}:${background}:${mutation}:${dpr}`} width={160} height={120} draw={(svg) => strictDraw(svg, mode, mutation)} />);
     for (let i = 0; i < 8; i++) await tick();
     const start = presents;
@@ -210,6 +218,10 @@ window.d3OverlayProof = {
     await renderer.backend.device.queue.onSubmittedWorkDone();
     const actual = canvas.toDataURL();
     const rawActual = await rawPixels(lastComposition!);
+    // Canvas keeps a completed image only while an overlay is registered.
+    // This frame's image is the overlay's own input: the same scene as the
+    // baseline frame, completed before any overlay ran.
+    const rawBaseline = await rawPixels(output!.image!);
     const expected = await reference(baseline, mode, dpr);
     graph?.dispose();
     return { actual, expected, baseline, rawActual, rawBaseline, presents: presents - start, width: canvas.width, height: canvas.height };

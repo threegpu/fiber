@@ -342,6 +342,48 @@ try {
       for (const stage of ["plain", "empty", "overlaid", "after"])
         assert.equal(t[stage].presents, stage === "plain" ? 0 : 1, `${label} ${stage} presents`);
     }
+    // Frames that load prior color (autoClearColor=false) after presented
+    // plain frames. Plain Three keeps nothing across presented frames; the
+    // no-overlay owner must match that exactly. With an overlay registered
+    // mid-session, the first loading frame matches plain Three too (the
+    // retained image starts empty), and later ones keep what Canvas retained.
+    for (const tone of [false, true]) {
+      const run = (options) =>
+        page.evaluate((options) => window.canvasProof.retainedLoad(options), {
+          ...options,
+          tone,
+        });
+      const plain = await run({ composed: false, overlay: false });
+      const empty = await run({ composed: true, overlay: false });
+      const over = await run({ composed: true, overlay: true });
+      const label = `${surface}-retained-load-tone=${tone}`;
+      const at = (raw, x, y, c) => raw[(y * 80 + x) * 4 + c];
+      let emptyMismatches = 0,
+        seamMismatches = 0,
+        retainedMismatches = 0;
+      for (let index = 0; index < plain.length; index++)
+        emptyMismatches += compareRaw(plain[index].raw, empty[index].raw).rawMismatches;
+      for (const name of ["plain-full", "plain-again", "load-left", "load-after"]) {
+        const index = plain.findIndex((frame) => frame.name === name);
+        seamMismatches += compareRaw(plain[index].raw, over[index].raw).rawMismatches;
+      }
+      const left = over.findIndex((frame) => frame.name === "load-left");
+      const right = over.findIndex((frame) => frame.name === "load-right");
+      for (let y = 0; y < 60; y++)
+        for (let x = 0; x < 80; x++)
+          for (let c = 0; c < 4; c++) {
+            const expected =
+              x < 40 ? at(over[left].raw, x, y, c) : at(plain[right].raw, x, y, c);
+            if (at(over[right].raw, x, y, c) !== expected) retainedMismatches++;
+          }
+      // The retained half is real content, not zeros that happen to match.
+      assert.notEqual(at(over[right].raw, 10, 30, 3), 0, `${label} retained alpha`);
+      assert.equal(at(plain[right].raw, 10, 30, 3), 0, `${label} plain keeps nothing`);
+      const result = { name: label, emptyMismatches, seamMismatches, retainedMismatches };
+      console.log(JSON.stringify(result));
+      results.push({ ...result, rawMismatches: emptyMismatches + seamMismatches + retainedMismatches });
+      if (emptyMismatches || seamMismatches || retainedMismatches) pixelFailures.push(label);
+    }
     // Restore a sized owner for the existing lifecycle proofs.
     await page.evaluate(() =>
       window.canvasProof.render({ composed: true, identity: true }),
