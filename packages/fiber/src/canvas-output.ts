@@ -7,7 +7,9 @@ import type { CanvasOverlay } from "./canvas-overlay";
  * normal linear-light work; Three's output conversion lands in this image.
  * NoColorSpace keeps the display values intact in the final identity pass. */
 export interface CanvasOutput {
-  readonly image: THREE.RenderTarget;
+  /** Exists only while at least one overlay is registered and a frame has
+   * rendered since. With no overlay, Canvas renders exactly like plain Three. */
+  readonly image: THREE.RenderTarget | undefined;
   /** A failing overlay is removed and reported once to onError (default
    * console.error); the display image still presents that frame. */
   register(
@@ -26,9 +28,22 @@ export function canvasOutputFor(
   return outputs.get(renderer);
 }
 
+/** Storage and passes that exist only while overlays are registered. */
+interface DisplaySurface {
+  readonly captureImage: THREE.RenderTarget;
+  readonly image: THREE.RenderTarget;
+  readonly snapshotMaterial: THREE.NodeMaterial;
+  readonly snapshot: THREE.QuadMesh;
+  readonly material: THREE.NodeMaterial;
+  readonly imageNode: THREE.Node;
+  readonly display: THREE.QuadMesh;
+}
+
 /** Install once, after renderer.init(). Uses only public Three renderer APIs.
- * Explicit offscreen renders pass through, including Effects' scene passes.
- * Every screen render completes into our image, then displays and presents it. */
+ * With no overlay registered, a screen render is plain Three plus present(),
+ * and nothing else is allocated or drawn. With overlays, explicit offscreen
+ * renders (including Effects' scene passes) pass through, and every screen
+ * render completes into our image, then displays and presents it. */
 export function ownCanvasOutput(
   renderer: THREE.WebGPURenderer,
   present: () => void,
@@ -36,39 +51,6 @@ export function ownCanvasOutput(
   const existing = outputs.get(renderer);
   if (existing) return existing;
 
-  // Three retains scene samples (and its linear conversion buffer) here.
-  // Presentation must never render into this storage.
-  const captureImage = new THREE.RenderTarget(1, 1, {
-    type: THREE.HalfFloatType,
-    colorSpace: THREE.NoColorSpace,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    depthBuffer: renderer.depth,
-    stencilBuffer: renderer.stencil,
-    samples: renderer.samples,
-  });
-  captureImage.texture.name = "Canvas scene output capture";
-  const image = new THREE.RenderTarget(1, 1, {
-    type: THREE.HalfFloatType,
-    colorSpace: THREE.NoColorSpace,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    depthBuffer: false,
-  });
-  image.texture.name = "Canvas completed display image";
-  const snapshotMaterial = new THREE.NodeMaterial();
-  snapshotMaterial.name = "Canvas completed image copy";
-  snapshotMaterial.fragmentNode = texture(captureImage.texture, screenUV);
-  snapshotMaterial.depthTest = false;
-  snapshotMaterial.depthWrite = false;
-  const snapshot = new THREE.QuadMesh(snapshotMaterial);
-  const material = new THREE.NodeMaterial();
-  material.name = "Canvas final display";
-  const imageNode = texture(image.texture, screenUV);
-  material.fragmentNode = imageNode;
-  material.depthTest = false;
-  material.depthWrite = false;
-  const display = new THREE.QuadMesh(material);
   const size = new THREE.Vector2();
   const viewport = new THREE.Vector4();
   const scissor = new THREE.Vector4();
@@ -76,7 +58,10 @@ export function ownCanvasOutput(
   const originalClear = renderer.clear;
   const originalDispose = renderer.dispose;
   let rendering = false;
-  let matchedSurface = false;
+  // Surface precision, read once from the context on the first composed frame.
+  let surfaceType: THREE.TextureDataType | undefined;
+  let surface: DisplaySurface | undefined;
+  let releaseQueued = false;
   let disposed = false;
   const overlays = createCanvasOverlays((scene, camera, target, options) => {
     const previousTarget = renderer.getRenderTarget();
@@ -118,15 +103,91 @@ export function ownCanvasOutput(
     }
   });
 
-  const isExplicitTarget = () =>
-    rendering ||
-    renderer.getRenderTarget() !== null ||
-    renderer.getOutputRenderTarget() !== null;
+  function allocate(type: THREE.TextureDataType): DisplaySurface {
+    // Three retains scene samples (and its linear conversion buffer) here.
+    // Presentation must never render into this storage.
+    const captureImage = new THREE.RenderTarget(1, 1, {
+      type,
+      colorSpace: THREE.NoColorSpace,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: renderer.depth,
+      stencilBuffer: renderer.stencil,
+      samples: renderer.samples,
+    });
+    captureImage.texture.name = "Canvas scene output capture";
+    const image = new THREE.RenderTarget(1, 1, {
+      type,
+      colorSpace: THREE.NoColorSpace,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: false,
+    });
+    image.texture.name = "Canvas completed display image";
+    const snapshotMaterial = new THREE.NodeMaterial();
+    snapshotMaterial.name = "Canvas completed image copy";
+    snapshotMaterial.fragmentNode = texture(captureImage.texture, screenUV);
+    snapshotMaterial.depthTest = false;
+    snapshotMaterial.depthWrite = false;
+    const material = new THREE.NodeMaterial();
+    material.name = "Canvas final display";
+    const imageNode = texture(image.texture, screenUV);
+    material.fragmentNode = imageNode;
+    material.depthTest = false;
+    material.depthWrite = false;
+    return {
+      captureImage,
+      image,
+      snapshotMaterial,
+      snapshot: new THREE.QuadMesh(snapshotMaterial),
+      material,
+      imageNode,
+      display: new THREE.QuadMesh(material),
+    };
+  }
 
-  function capture(draw: () => void, compose: boolean, clearColor = false) {
-    if (!matchedSurface) {
+  function release(): unknown[] {
+    const current = surface;
+    surface = undefined;
+    const errors: unknown[] = [];
+    if (!current) return errors;
+    for (const resource of [
+      current.material,
+      current.snapshotMaterial,
+      current.image,
+      current.captureImage,
+    ]) {
+      try {
+        resource.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    return errors;
+  }
+
+  // Release when the last overlay leaves, deferred to a microtask so that a
+  // React commit which unregisters and re-registers (a changed declaration)
+  // keeps its storage instead of reallocating a full-screen surface.
+  function releaseWhenEmpty() {
+    if (releaseQueued || !surface || overlays.size > 0) return;
+    releaseQueued = true;
+    queueMicrotask(() => {
+      releaseQueued = false;
+      if (disposed || overlays.size > 0) return;
+      const errors = release();
+      if (errors.length)
+        console.error(
+          "[@react-native-three/fiber] Canvas output release failed",
+          new AggregateError(errors, "Canvas output release failed"),
+        );
+    });
+  }
+
+  function surfaceFor(): DisplaySurface {
+    if (surfaceType === undefined) {
       // Context configuration is lazy in Three. Ask the renderer for its
-      // public context only when the first sized frame is ready to render.
+      // public context only when the first composed frame is ready to render.
       // Matching precision avoids a second rounding on 8-bit surfaces.
       const format = (
         renderer.getContext() as GPUCanvasContext
@@ -140,11 +201,20 @@ export function ownCanvasOutput(
           `[@react-native-three/fiber] Unsupported Canvas output format: ${format}`,
         );
       }
-      image.texture.type =
+      surfaceType =
         format === "rgba16float" ? THREE.HalfFloatType : THREE.UnsignedByteType;
-      captureImage.texture.type = image.texture.type;
-      matchedSurface = true;
     }
+    return (surface ??= allocate(surfaceType));
+  }
+
+  const isExplicitTarget = () =>
+    rendering ||
+    renderer.getRenderTarget() !== null ||
+    renderer.getOutputRenderTarget() !== null;
+
+  function capture(draw: () => void, compose: boolean, clearColor = false) {
+    const { captureImage, image, snapshot, material, imageNode, display } =
+      surfaceFor();
     renderer.getDrawingBufferSize(size);
     image.setSize(size.x, size.y);
     captureImage.setSize(size.x, size.y);
@@ -228,16 +298,27 @@ export function ownCanvasOutput(
       renderer.setViewport(viewport);
       renderer.setScissorTest(scissorTest);
       rendering = false;
+      // A failing overlay may have been the last one.
+      releaseWhenEmpty();
     }
   }
 
   renderer.render = function (scene, camera) {
+    if (!rendering && overlays.size === 0) {
+      // No overlay: the pre-overlay path, byte for byte. Present only the
+      // frame that lands on the swapchain; post-processing renders its scene
+      // pass offscreen through this same render(), and presenting then would
+      // flush a blank surface.
+      const result = originalRender.call(renderer, scene, camera);
+      if (renderer.getRenderTarget() === null) present();
+      return result;
+    }
     if (isExplicitTarget()) return originalRender.call(renderer, scene, camera);
     return capture(() => originalRender.call(renderer, scene, camera), true);
   };
 
   renderer.clear = function (color = true, depth = true, stencil = true) {
-    if (isExplicitTarget())
+    if (overlays.size === 0 || isExplicitTarget())
       return originalClear.call(renderer, color, depth, stencil);
     return capture(
       () => originalClear.call(renderer, color, depth, stencil),
@@ -247,8 +328,16 @@ export function ownCanvasOutput(
   };
 
   const owner: CanvasOutput = {
-    image,
-    register: (overlay, onError) => overlays.register(overlay, onError),
+    get image() {
+      return surface?.image;
+    },
+    register(overlay, onError) {
+      const unregister = overlays.register(overlay, onError);
+      return () => {
+        unregister();
+        releaseWhenEmpty();
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -257,19 +346,12 @@ export function ownCanvasOutput(
       renderer.dispose = originalDispose;
       outputs.delete(renderer);
       const errors: unknown[] = [];
-      for (const resource of [
-        overlays,
-        material,
-        snapshotMaterial,
-        image,
-        captureImage,
-      ]) {
-        try {
-          resource.dispose();
-        } catch (error) {
-          errors.push(error);
-        }
+      try {
+        overlays.dispose();
+      } catch (error) {
+        errors.push(error);
       }
+      errors.push(...release());
       if (errors.length)
         throw new AggregateError(errors, "Canvas output cleanup failed");
     },

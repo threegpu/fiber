@@ -171,6 +171,10 @@ export function createCanvasOverlays(
   }
 
   return {
+    /** Live registrations, including ones whose pass is not created yet. */
+    get size() {
+      return entries.size;
+    },
     /** A registration that throws while composing or drawing is disposed and
      * removed; the frame continues without it. Its error (with any cleanup
      * failure aggregated) goes to onError once, after composition finishes.

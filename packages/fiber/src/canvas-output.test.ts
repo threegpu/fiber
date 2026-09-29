@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three/webgpu";
 import { ownCanvasOutput } from "./canvas-output";
 
@@ -82,6 +82,12 @@ function rendererStub() {
 }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera();
+// The capture path runs only while an overlay is registered. This one passes
+// the completed image through its own target unchanged.
+const passthrough = {
+  order: 0,
+  create: () => ({ compose: (input: { node: THREE.Node }) => input.node }),
+};
 
 function settings(renderer: ReturnType<typeof rendererStub>) {
   return {
@@ -114,8 +120,9 @@ describe("Canvas completed output owner", () => {
       const renderer = rendererStub();
       renderer.getContext = () => ({ getCurrentTexture: () => ({ format }) });
       const owner = ownCanvasOutput(renderer as never, vi.fn());
+      owner.register(passthrough);
       renderer.render(scene, camera);
-      expect(owner.image.texture.type).toBe(
+      expect(owner.image!.texture.type).toBe(
         format === "rgba16float" ? THREE.HalfFloatType : THREE.UnsignedByteType,
       );
       owner.dispose();
@@ -127,6 +134,7 @@ describe("Canvas completed output owner", () => {
     const original = renderer.render;
     const present = vi.fn();
     const owner = ownCanvasOutput(renderer as never, present);
+    owner.register(passthrough);
     const before = settings(renderer);
     let capture: THREE.RenderTarget;
     original
@@ -134,7 +142,7 @@ describe("Canvas completed output owner", () => {
         capture = renderer.getOutputRenderTarget()!;
         expect(capture).not.toBe(owner.image);
         expect(capture.samples).toBe(renderer.samples);
-        expect(owner.image.samples).toBe(0);
+        expect(owner.image!.samples).toBe(0);
         // Three's color-output path may leave its output target bound.
         renderer.setRenderTarget(capture);
       })
@@ -146,8 +154,13 @@ describe("Canvas completed output owner", () => {
         expect(renderer.getOutputRenderTarget()).toBe(null);
         expect(renderer.toneMapping).toBe(THREE.NoToneMapping);
         expect(renderer.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
-        expect(owner.image.viewport.toArray()).toEqual([0, 0, 200, 160]);
-        expect(owner.image.scissorTest).toBe(false);
+        expect(owner.image!.viewport.toArray()).toEqual([0, 0, 200, 160]);
+        expect(owner.image!.scissorTest).toBe(false);
+      })
+      .mockImplementationOnce((quad) => {
+        expect((quad as THREE.QuadMesh).material.name).toBe(
+          "Canvas overlay composition",
+        );
       })
       .mockImplementationOnce((quad) => {
         expect((quad as THREE.QuadMesh).isQuadMesh).toBe(true);
@@ -165,7 +178,7 @@ describe("Canvas completed output owner", () => {
         expect(present).not.toHaveBeenCalled();
       });
     renderer.render(scene, camera);
-    expect(original).toHaveBeenCalledTimes(3);
+    expect(original).toHaveBeenCalledTimes(4);
     expect(present).toHaveBeenCalledTimes(1);
     expect(settings(renderer)).toEqual(before);
     expect(capture!.viewport.toArray()).toEqual([6, 8, 100, 80]);
@@ -184,10 +197,11 @@ describe("Canvas completed output owner", () => {
         if (stage === "present") throw failure;
       });
       const owner = ownCanvasOutput(renderer as never, present);
+      owner.register(passthrough);
       const before = settings(renderer);
       if (stage === "capture")
         original.mockImplementationOnce(() => {
-          renderer.setRenderTarget(owner.image);
+          renderer.setRenderTarget(renderer.getOutputRenderTarget());
           throw failure;
         });
       if (stage === "snapshot")
@@ -198,6 +212,7 @@ describe("Canvas completed output owner", () => {
           });
       if (stage === "display")
         original
+          .mockImplementationOnce(() => {})
           .mockImplementationOnce(() => {})
           .mockImplementationOnce(() => {})
           .mockImplementationOnce(() => {
@@ -221,6 +236,7 @@ describe("Canvas completed output owner", () => {
       const originalClear = renderer.clear;
       const present = vi.fn();
       const owner = ownCanvasOutput(renderer as never, present);
+      owner.register(passthrough);
       const before = settings(renderer);
       renderer.render(scene, camera);
       renderer.clear(false, true, false);
@@ -244,17 +260,20 @@ describe("Canvas completed output owner", () => {
       const clear = renderer.clear;
       const originalRender = renderer.render;
       const owner = ownCanvasOutput(renderer as never, vi.fn());
+      owner.register(passthrough);
       const before = settings(renderer);
+      let image: THREE.RenderTarget;
       clear.mockImplementationOnce((color, depth, stencil) => {
         expect([color, depth, stencil]).toEqual([true, false, false]);
         const capture = renderer.getOutputRenderTarget();
-        expect(capture).not.toBe(owner.image);
+        image = owner.image!;
+        expect(capture).not.toBe(image);
         expect(capture).not.toBe(null);
         expect(renderer.getRenderTarget()).toBe(converted ? null : capture);
       });
       originalRender
         .mockImplementationOnce(() => {
-          expect(renderer.getRenderTarget()).toBe(owner.image);
+          expect(renderer.getRenderTarget()).toBe(image);
         })
         .mockImplementationOnce(() => {
           expect(renderer.opaque).toBe(true);
@@ -277,9 +296,10 @@ describe("Canvas completed output owner", () => {
     const clear = renderer.clear;
     const present = vi.fn();
     const owner = ownCanvasOutput(renderer as never, present);
+    owner.register(passthrough);
     const before = settings(renderer);
     clear.mockImplementationOnce(() => {
-      renderer.setRenderTarget(owner.image);
+      renderer.setRenderTarget(renderer.getOutputRenderTarget());
       throw new Error("clear failed");
     });
     expect(() => renderer.clear()).toThrow("clear failed");
@@ -361,11 +381,14 @@ describe("Canvas completed output owner", () => {
     const disposeMaterial = vi.spyOn(THREE.NodeMaterial.prototype, "dispose");
     const owner = ownCanvasOutput(renderer as never, vi.fn());
     expect(ownCanvasOutput(renderer as never, vi.fn())).toBe(owner);
+    owner.register(passthrough);
+    renderer.render(scene, camera);
     const disposeImage = vi.fn();
-    owner.image.addEventListener("dispose", disposeImage);
+    owner.image!.addEventListener("dispose", disposeImage);
+    // Display + snapshot materials, and the overlay's composition material.
     originalDispose.mockImplementation(() => {
       expect(disposeImage).toHaveBeenCalledTimes(1);
-      expect(disposeMaterial).toHaveBeenCalledTimes(2);
+      expect(disposeMaterial).toHaveBeenCalledTimes(3);
     });
     renderer.dispose();
     owner.dispose();
@@ -374,7 +397,211 @@ describe("Canvas completed output owner", () => {
     expect(renderer.dispose).toBe(originalDispose);
     expect(originalDispose).toHaveBeenCalledTimes(1);
     expect(disposeImage).toHaveBeenCalledTimes(1);
-    expect(disposeMaterial).toHaveBeenCalledTimes(2);
+    expect(disposeMaterial).toHaveBeenCalledTimes(3);
     disposeMaterial.mockRestore();
+  });
+});
+
+/** Records render targets constructed and disposed, and counts materials
+ * constructed, from now until restore(). */
+function allocations() {
+  const created = new Set<THREE.RenderTarget>();
+  const disposed = new Set<THREE.RenderTarget>();
+  const prototype = THREE.RenderTarget.prototype as unknown as {
+    _setTextureOptions(this: THREE.RenderTarget, ...args: unknown[]): void;
+  };
+  // Every RenderTarget constructor calls this exactly once.
+  const setTextureOptions = prototype._setTextureOptions;
+  const construct = vi
+    .spyOn(prototype, "_setTextureOptions")
+    .mockImplementation(function (this: THREE.RenderTarget, ...args) {
+      created.add(this);
+      return setTextureOptions.apply(this, args);
+    });
+  const dispose = THREE.RenderTarget.prototype.dispose;
+  const release = vi
+    .spyOn(THREE.RenderTarget.prototype, "dispose")
+    .mockImplementation(function (this: THREE.RenderTarget) {
+      disposed.add(this);
+      return dispose.call(this);
+    });
+  // Material ids are a global counter; subtract our own probes.
+  let probes = 0;
+  const materialId = () => (probes++, new THREE.Material().id);
+  const start = materialId();
+  return {
+    created,
+    disposed,
+    materials: () => materialId() - start - (probes - 1),
+    restore() {
+      construct.mockRestore();
+      release.mockRestore();
+    },
+  };
+}
+
+describe("Canvas output with no overlay (V2)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  function install() {
+    const renderer = rendererStub();
+    const getCurrentTexture = vi.fn(() => ({ format: "rgba16float" }));
+    renderer.getContext = () => ({ getCurrentTexture });
+    const original = renderer.render;
+    const originalClear = renderer.clear;
+    const present = vi.fn();
+    const counts = allocations();
+    const owner = ownCanvasOutput(renderer as never, present);
+    return {
+      renderer,
+      getCurrentTexture,
+      original,
+      originalClear,
+      present,
+      counts,
+      owner,
+    };
+  }
+
+  it("renders exactly like plain Three: no storage, no quads, one present per frame", () => {
+    const { renderer, getCurrentTexture, original, originalClear, present, counts, owner } =
+      install();
+    const before = settings(renderer);
+    const frames = 5;
+    for (let frame = 0; frame < frames; frame++) renderer.render(scene, camera);
+    // Main's contract: one render call with the caller's arguments, then one
+    // present, and nothing else touches the renderer.
+    expect(original).toHaveBeenCalledTimes(frames);
+    for (const call of original.mock.calls) expect(call).toEqual([scene, camera]);
+    expect(present).toHaveBeenCalledTimes(frames);
+    expect(getCurrentTexture).not.toHaveBeenCalled();
+    expect(counts.created.size).toBe(0);
+    expect(counts.materials()).toBe(0);
+    expect(owner.image).toBeUndefined();
+    expect(settings(renderer)).toEqual(before);
+    // A screen clear passes straight through and does not present (main).
+    renderer.clear(true, false, true);
+    expect(originalClear).toHaveBeenCalledTimes(1);
+    expect(originalClear).toHaveBeenCalledWith(true, false, true);
+    expect(original).toHaveBeenCalledTimes(frames);
+    expect(present).toHaveBeenCalledTimes(frames);
+    // An offscreen render passes through without presenting.
+    const target = new THREE.RenderTarget(4, 4);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    expect(present).toHaveBeenCalledTimes(frames);
+    owner.dispose();
+    target.dispose();
+    expect(counts.created).toEqual(new Set([target]));
+    counts.restore();
+  });
+
+  it("allocates on the first overlay frame and releases after the last overlay leaves", async () => {
+    const { renderer, getCurrentTexture, original, present, counts, owner } =
+      install();
+    renderer.render(scene, camera);
+    const unregister = owner.register(passthrough);
+    // Registration alone allocates nothing; the next frame does.
+    expect(counts.created.size).toBe(0);
+    expect(owner.image).toBeUndefined();
+    original.mockClear();
+    renderer.render(scene, camera);
+    const image = owner.image!;
+    expect(image).toBeDefined();
+    // Capture, display image, and the overlay's own target.
+    expect(counts.created.size).toBe(3);
+    expect(original).toHaveBeenCalledTimes(4);
+    expect(present).toHaveBeenCalledTimes(2);
+    expect(getCurrentTexture).toHaveBeenCalledTimes(1);
+
+    unregister();
+    // Released at the end of the current task, not synchronously.
+    expect(owner.image).toBe(image);
+    await Promise.resolve();
+    expect(owner.image).toBeUndefined();
+    expect(counts.disposed).toEqual(counts.created);
+
+    original.mockClear();
+    renderer.render(scene, camera);
+    expect(original).toHaveBeenCalledTimes(1);
+    expect(original).toHaveBeenCalledWith(scene, camera);
+    expect(present).toHaveBeenCalledTimes(3);
+    expect(counts.created.size).toBe(3);
+
+    // A second overlay session reallocates; precision is not queried again.
+    owner.register(passthrough);
+    renderer.render(scene, camera);
+    expect(owner.image).not.toBe(image);
+    expect(owner.image!.texture.type).toBe(THREE.HalfFloatType);
+    expect(counts.created.size).toBe(6);
+    expect(getCurrentTexture).toHaveBeenCalledTimes(1);
+    expect(present).toHaveBeenCalledTimes(4);
+
+    owner.dispose();
+    expect(counts.disposed).toEqual(counts.created);
+    counts.restore();
+  });
+
+  it("keeps storage when a commit replaces the only overlay", async () => {
+    const { renderer, original, counts, owner } = install();
+    const unregister = owner.register(passthrough);
+    let capture: THREE.RenderTarget | null = null;
+    original.mockImplementationOnce(() => {
+      capture = renderer.getOutputRenderTarget();
+    });
+    renderer.render(scene, camera);
+    const image = owner.image!;
+    const released = vi.fn();
+    image.addEventListener("dispose", released);
+    capture!.addEventListener("dispose", released);
+    unregister();
+    owner.register({ ...passthrough });
+    await Promise.resolve();
+    renderer.render(scene, camera);
+    expect(owner.image).toBe(image);
+    expect(released).not.toHaveBeenCalled();
+    // Only the replacement overlay's own target is new.
+    expect(counts.created.size).toBe(4);
+    owner.dispose();
+    expect(released).toHaveBeenCalledTimes(2);
+    expect(counts.disposed).toEqual(counts.created);
+    counts.restore();
+  });
+
+  it("releases after the last overlay fails and returns to plain rendering", async () => {
+    const { renderer, original, present, counts, owner } = install();
+    const onError = vi.fn();
+    owner.register(
+      {
+        order: 0,
+        create: () => ({
+          compose() {
+            throw new Error("overlay failed");
+          },
+        }),
+      },
+      onError,
+    );
+    renderer.render(scene, camera);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(present).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(owner.image).toBeUndefined();
+    expect(counts.disposed).toEqual(counts.created);
+    original.mockClear();
+    renderer.render(scene, camera);
+    expect(original).toHaveBeenCalledTimes(1);
+    expect(present).toHaveBeenCalledTimes(2);
+    owner.dispose();
+    counts.restore();
+  });
+
+  it("disposes without allocating when no overlay ever rendered", () => {
+    const { renderer, counts, owner } = install();
+    renderer.render(scene, camera);
+    owner.register(passthrough);
+    owner.dispose();
+    expect(counts.created.size).toBe(0);
+    counts.restore();
   });
 });
