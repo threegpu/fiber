@@ -6,6 +6,7 @@ import { Canvas } from "@react-native-three/fiber";
 import { D3 } from "@react-native-three/d3";
 import {
   drawTwinFixture,
+  exampleSize,
   TWIN_HEIGHT,
   TWIN_WIDTH,
   twinFixture,
@@ -53,6 +54,7 @@ function ReadySignal() {
 }
 
 function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
+  const size = exampleSize(fixture);
   useEffect(() => {
     window.__d3TwinReady = false;
   }, [fixture]);
@@ -61,16 +63,16 @@ function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
     <Canvas
       flat
       dpr={[1, 1]}
-      style={canvasStyle}
+      style={{ ...canvasStyle, height: TWIN_WIDTH * size.height / size.width }}
     >
       <color attach="background" args={["white"]} />
-      <D3 width={TWIN_WIDTH} height={TWIN_HEIGHT} draw={(svg) => drawTwinFixture(fixture, svg)} />
+      <D3 width={size.width} height={size.height} draw={(svg) => drawTwinFixture(fixture, svg)} />
       <ReadySignal />
     </Canvas>
   );
 }
 
-const captureStyle: CSSProperties = { width: TWIN_WIDTH, height: TWIN_HEIGHT, display: "block" };
+const captureStyle: CSSProperties = { width: TWIN_WIDTH, height: TWIN_HEIGHT, minWidth: TWIN_WIDTH, minHeight: TWIN_HEIGHT, display: "block", background: "white" };
 const canvasStyle = { width: TWIN_WIDTH, height: TWIN_HEIGHT, backgroundColor: "white" } as const;
 
 declare global {

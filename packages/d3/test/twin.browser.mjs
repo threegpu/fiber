@@ -51,7 +51,7 @@ async function compare(first, second, masks = []) {
   ]);
   const { width, height, channels } = firstRaw.info;
   if (width !== WIDTH || height !== HEIGHT || secondRaw.info.width !== WIDTH || secondRaw.info.height !== HEIGHT) {
-    throw new Error(`expected ${WIDTH}x${HEIGHT} screenshots`);
+    throw new Error(`expected ${WIDTH}x${HEIGHT} screenshots: ${JSON.stringify({ first: firstRaw.info, second: secondRaw.info })}`);
   }
   let differingPixels = 0;
   let sampledPixels = 0;
@@ -114,6 +114,14 @@ try {
   const reversed = await compare(paintOrderSvg, reversedGpu, MASKS);
   const untransformed = await compare(paintOrderSvg, untransformedGpu, MASKS);
   const opacityResults = [];
+  const exampleResults = [];
+  for (const fixture of ["bar-chart", "line-chart", "scatterplot"]) {
+    const reference = await screenshot(page, fixture, "svg");
+    const actual = await screenshot(page, fixture, "gpu");
+    const result = await compare(reference, actual, MASKS);
+    exampleResults.push({ fixture, ...result });
+    print(`${fixture} svg vs gpu`, result);
+  }
   for (const fixture of ["nested-opacity", "element-group-opacity", "transparent-color", "translucent-stroke"]) {
     const reference = await screenshot(page, fixture, "svg");
     const actual = await screenshot(page, fixture, "gpu");
@@ -137,6 +145,7 @@ try {
 
   if (
     errors.length > 0 ||
+    exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -151,6 +160,7 @@ try {
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
       opacityResults,
+      exampleResults,
       matching,
       shifted,
       shapes,

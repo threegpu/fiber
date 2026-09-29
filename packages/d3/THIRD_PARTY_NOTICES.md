@@ -1,5 +1,43 @@
 # Third-party notices
 
+## Bar chart, Mike Bostock
+
+The chart drawing cell in `apps/example/src/lib/d3-examples-original/bar-chart.ts`
+comes from https://observablehq.com/@d3/bar-chart/2. Copyright 2017–2023 Observable, Inc.
+Licensed under ISC: https://observablehq.com/@d3/bar-chart/2/license.
+The adjacent adapted source changes only the SVG root and removes its return.
+
+## Line chart, Mike Bostock
+
+The chart drawing cell in `apps/example/src/lib/d3-examples-original/line-chart.ts`
+comes from https://observablehq.com/@d3/line-chart/2. Copyright 2017–2020 Observable, Inc.
+Licensed under ISC: https://observablehq.com/@d3/line-chart/2/license.
+The adjacent adapted source changes only the SVG root and removes its return.
+
+## Scatterplot, Mike Bostock
+
+The chart drawing cell in `apps/example/src/lib/d3-examples-original/scatterplot.ts`
+comes from https://observablehq.com/@d3/scatterplot/2. Copyright 2017–2023 Observable, Inc.
+Licensed under ISC: https://observablehq.com/@d3/scatterplot/2/license.
+The adjacent adapted source changes only the SVG root and removes its return.
+
+### ISC license for the three chart cells
+
+Copyright 2017–2023 Observable, Inc. (bar chart and scatterplot).
+Copyright 2017–2020 Observable, Inc. (line chart).
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
 ## Observable line chart
 
 `test/clone-line-chart.js` preserves the chart function published at

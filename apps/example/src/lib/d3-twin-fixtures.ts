@@ -1,11 +1,20 @@
 import { select } from "d3-selection";
 import type { GpuElement } from "@react-native-three/d3";
 import { drawPathFixture, PATH_FIXTURES, type PathFixture } from "./d3-path-fixtures";
+import { drawBarChart } from "./d3-examples/bar-chart";
+import { drawLineChart } from "./d3-examples/line-chart";
+import { drawScatterplot } from "./d3-examples/scatterplot";
+
+export const EXAMPLE_DRAWS = { "bar-chart": drawBarChart, "line-chart": drawLineChart, scatterplot: drawScatterplot };
+export type ExampleFixture = keyof typeof EXAMPLE_DRAWS;
+export function exampleSize(name: string): { width: number; height: number } {
+  return name in EXAMPLE_DRAWS ? { width: 928, height: name === "scatterplot" ? 600 : 500 } : { width: TWIN_WIDTH, height: TWIN_HEIGHT };
+}
 
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
+export type TwinFixtureName = ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -20,12 +29,14 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
   return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name in EXAMPLE_DRAWS) { EXAMPLE_DRAWS[name as ExampleFixture](root as GpuElement); return; }
   if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
   if (name === "shapes") return drawShapes(root);
