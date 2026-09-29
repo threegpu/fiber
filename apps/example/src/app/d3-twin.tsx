@@ -33,6 +33,11 @@ function SvgTwin({ fixture }: { fixture: TwinFixtureName }) {
     svg.style.background = "white";
     container.replaceChildren(svg);
     drawTwinFixture(fixture, svg);
+    // Draws may set root dimensions or height:auto. Both surfaces use the capture viewport.
+    svg.setAttribute("width", String(TWIN_WIDTH));
+    svg.setAttribute("height", String(TWIN_HEIGHT));
+    svg.style.width = `${TWIN_WIDTH}px`;
+    svg.style.height = `${TWIN_HEIGHT}px`;
     window.__d3TwinReady = true;
     return () => {
       window.__d3TwinReady = false;
@@ -63,7 +68,7 @@ function GpuTwin({ fixture }: { fixture: TwinFixtureName }) {
     <Canvas
       flat
       dpr={[1, 1]}
-      style={{ ...canvasStyle, height: TWIN_WIDTH * size.height / size.width }}
+      style={canvasStyle}
     >
       <color attach="background" args={["white"]} />
       <D3 width={size.width} height={size.height} draw={(svg) => drawTwinFixture(fixture, svg)} />

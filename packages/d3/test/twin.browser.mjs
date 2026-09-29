@@ -12,6 +12,7 @@
 import { existsSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import { captureTwin } from "./twin-viewport.mjs";
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -35,10 +36,6 @@ const option = (name) => {
   return process.argv.slice(2).find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 };
 const url = option("url") ?? "http://localhost:8081";
-
-function route(fixture, target) {
-  return `${url}/d3-twin?fixture=${fixture}&target=${target}`;
-}
 
 function masked(x, y, masks) {
   return masks.some((mask) => x >= mask.x && x < mask.x + mask.width && y >= mask.y && y < mask.y + mask.height);
@@ -70,11 +67,8 @@ async function compare(first, second, masks = []) {
 }
 
 async function screenshot(page, fixture, target) {
-  await page.goto(route(fixture, target), { waitUntil: "domcontentloaded", timeout: 120_000 });
-  await page.waitForFunction(() => window.__d3TwinReady === true, { timeout: 120_000 });
-  const capture = await page.$("#d3-twin-capture");
-  if (!capture) throw new Error("d3 twin capture region is missing");
-  return capture.screenshot({ type: "png" });
+  const { png } = await captureTwin(page, { fixture, target, url, width: WIDTH, height: HEIGHT });
+  return png;
 }
 
 function print(name, result) {
