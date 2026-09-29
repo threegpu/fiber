@@ -245,6 +245,26 @@ is not rendering support. Stylesheets, gradients, patterns, dashed strokes,
 HTML, DOM events, and general browser APIs are unsupported. Use only the documented
 paint and geometry properties when rendering.
 
+## Cost and known limits
+
+Rendering cost is not tuned. Each text mark costs a full-target clear and a
+full-screen composite; each path costs two full-target clears into
+multisampled targets plus a composite. Frames with no document change skip
+mark traversal, but there is no per-mark dirty tracking: changing any path or
+text element rebuilds the GPU resources of the whole document, and fill,
+stroke and opacity are compiled into materials, so a transition on a path
+`d`, text or opacity rebuilds them every frame. Expect this to matter for
+large documents and animated paths. Circles, ellipses and rects update in place.
+
+The `style` attribute string (for example `attr("style", "font: 10px sans-serif")`)
+is stored but not parsed. Set properties with `.style("fill", ...)` or
+`.attr("fill", ...)`. `display` and `visibility` are not applied.
+
+Rendering was pixel-compared with browser SVG in Chrome only. iOS and Android
+render the same charts, but no native pixel comparison exists. On iOS, the
+scatterplot y-axis title (`↑ Horsepower`) is visibly clipped at the left edge
+and is not yet explained.
+
 ## Local checks
 
 Run `pnpm --filter @react-native-three/d3 check:text` for the text box baseline

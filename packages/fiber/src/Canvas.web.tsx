@@ -19,8 +19,8 @@ export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
 
 /**
  * Web entry: R3F's own Canvas, defaulted to three's WebGPURenderer so the
- * same code renders through WebGPU on every platform. WebGPURenderer falls
- * back to WebGL2 automatically where navigator.gpu is unavailable.
+ * same code renders through WebGPU on every platform. WebGPU only: there is
+ * no WebGL2 fallback, and Canvas output capture requires a WebGPU context.
  */
 // A re-render while the async factory is still initializing can make R3F
 // invoke the factory again for the same canvas. Two renderers then share one

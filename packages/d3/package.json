@@ -9,6 +9,8 @@
   },
   "files": [
     "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "src/fonts/Roboto-msdf.png",
     "src/fonts/Roboto-Regular.json",
     "LICENSE",
