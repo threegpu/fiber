@@ -19,7 +19,7 @@ const mutations = {
   hole: ["path-geometry.ts", "const shapes = flat.toShapes();", "const shapes = flat.toShapes(); for (const shape of shapes) shape.holes = [];"],
   cap: ["path-geometry.ts", "function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null {", 'function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null { mark = { ...mark, cap: "butt" };'],
   join: ["path-geometry.ts", "function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null {", 'function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null { mark = { ...mark, join: "bevel" };'],
-  order: ["shape-renderer.ts", "path.mesh.renderOrder = order;", "path.mesh.renderOrder = -1;"],
+  order: ["shape-renderer.ts", "for (const operation of operations) {", "for (const operation of [...operations].reverse()) {"],
   opacity: ["shape-renderer.ts", "material.fragmentNode = vec4(rgb, alpha).mul(mark.opacity);", "material.fragmentNode = vec4(rgb, alpha);"],
 };
 if (mutation) assert.ok(mutations[mutation], "Unknown source mutation");
