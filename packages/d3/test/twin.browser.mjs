@@ -269,6 +269,28 @@ try {
   const paintOrderGpu = await screenshot(page, "paint-order", "gpu");
   const reversedGpu = await screenshot(page, "paint-order-reversed", "gpu");
   const untransformedGpu = await screenshot(page, "root-untransformed", "gpu");
+  const capture = (fixture, target) => captureTwin(page, { fixture, target, url, width: WIDTH, height: HEIGHT });
+  const overlapSvg = await capture("text-translucent", "svg"), overlapGpu = await capture("text-translucent", "gpu");
+  const overlapReversed = await capture("text-translucent-reversed", "gpu");
+  for (const [name, row] of [["svg", overlapSvg], ["gpu", overlapGpu], ["reversed-gpu", overlapReversed]]) writeFileSync(join(artifacts, `text-translucent-${name}.png`), row.png);
+  const overlapMasks = textMasks(overlapSvg.textBounds, overlapGpu.textBounds);
+  assert.ok(overlapMasks.length === 1, `text-translucent: expected one label, got ${overlapMasks.length} (svg ${overlapSvg.textBounds.length}, gpu ${overlapGpu.textBounds.length})`);
+  const textOverTranslucent = await compare(overlapSvg.png, overlapGpu.png, overlapMasks);
+  const textOverReversed = await compare(overlapSvg.png, overlapReversed.png, overlapMasks);
+  // Text must stay dark on top of the bar: a bar drawn over it tints ink above the threshold.
+  const inkPixels = async (png) => {
+    const data = await sharp(png).removeAlpha().raw().toBuffer(); let count = 0;
+    for (let y = overlapMasks[0].y; y < overlapMasks[0].y + overlapMasks[0].height; y++) for (let x = overlapMasks[0].x; x < overlapMasks[0].x + overlapMasks[0].width; x++) {
+      const o = (y * WIDTH + x) * 3; if (Math.max(data[o], data[o + 1], data[o + 2]) < 80) count++;
+    }
+    return count;
+  };
+  const [svgInk, gpuInk] = [await inkPixels(overlapSvg.png), await inkPixels(overlapGpu.png)];
+  const textOverInk = { svgInk, gpuInk, passed: svgInk > 0 && gpuInk >= svgInk * 0.5 };
+  print("text-translucent svg vs gpu (outside label)", textOverTranslucent);
+  print("text-translucent svg vs reversed gpu (outside label)", textOverReversed);
+  console.log(`text-translucent dark ink pixels: svg=${svgInk} gpu=${gpuInk} passed=${textOverInk.passed}`);
+  writeFileSync(join(artifacts, "text-translucent.json"), JSON.stringify({ textOverTranslucent, textOverReversed, textOverInk, masks: overlapMasks }, null, 2));
   const paintOrder = await compare(paintOrderSvg, paintOrderGpu);
   const reversed = await compare(paintOrderSvg, reversedGpu);
   const untransformed = await compare(paintOrderSvg, untransformedGpu);
@@ -312,6 +334,9 @@ try {
     paths.differingPixels > MAX_DIFFERING_PIXELS ||
     paintOrder.differingPixels > MAX_DIFFERING_PIXELS ||
     reversed.differingPixels <= MAX_DIFFERING_PIXELS ||
+    textOverTranslucent.differingPixels > MAX_DIFFERING_PIXELS ||
+    textOverReversed.differingPixels <= MAX_DIFFERING_PIXELS ||
+    !textOverInk.passed ||
     untransformed.differingPixels <= MAX_DIFFERING_PIXELS ||
     shifted.differingPixels <= MAX_DIFFERING_PIXELS
   ) {

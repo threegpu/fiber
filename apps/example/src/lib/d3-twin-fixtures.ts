@@ -14,7 +14,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke";
+export type TwinFixtureName = ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -32,6 +32,7 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
+  if (name === "text-translucent" || name === "text-translucent-reversed") return name;
   return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
@@ -39,6 +40,7 @@ export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
   if (name in EXAMPLE_DRAWS) { EXAMPLE_DRAWS[name as ExampleFixture](root as GpuElement); return; }
   if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
+  if (name === "text-translucent" || name === "text-translucent-reversed") return drawTextOverTranslucent(root, name);
   if (name === "shapes") return drawShapes(root);
   if (name === "groups") return drawGroups(root);
   if (name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed") return drawPaintOrder(root, name);
@@ -92,6 +94,19 @@ function drawPaintOrder(root: TwinRoot, name: TwinFixtureName): void {
   }
 }
 
+
+// Text over a translucent bar over a gridline, in document order. The label sits
+// clear of the gridline so the bar/gridline order is compared outside the text mask.
+function drawTextOverTranslucent(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  svg.append("line").attr("x1", 20).attr("x2", 380).attr("y1", 190).attr("y2", 190).attr("stroke", "#ef4444").attr("stroke-width", 6);
+  svg.append("rect").attr("x", 90).attr("y", 60).attr("width", 220).attr("height", 180).attr("fill", "#2563eb").attr("fill-opacity", 0.7);
+  svg.append("text").attr("x", 200).attr("y", 120).attr("text-anchor", "middle").attr("font-size", 28).attr("fill", "#0f172a").text("Overlap");
+  if (name === "text-translucent-reversed") {
+    const children = Array.from(svg.node()!.children);
+    for (const child of children.reverse()) svg.node()!.appendChild(child);
+  }
+}
 
 function drawOpacity(root: TwinRoot, name: TwinFixtureName): void {
   const svg = select(root as unknown as Element);
