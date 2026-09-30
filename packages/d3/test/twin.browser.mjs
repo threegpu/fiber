@@ -27,6 +27,29 @@ const MAX_DIFFERING_PIXELS = 32;
 // Ratified D13 full-chart text contract: ticks, axis titles, and annotations.
 // D11's isolated glyph-run gate retains its separate 2px edge tolerance.
 const IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE = 12;
+// Frozen from measurement on the three canonical charts (per-label 0.524-1.841, per-chart
+// 0.915-1.016, largest mask 252 px, total mask area 1.90% of the canvas). They catch blank,
+// doubled or wrongly sized text inside a mask, which the edge tolerance cannot see.
+const INK_MASS_LABEL_BAND = [0.4, 2.2];
+const INK_MASS_CHART_BAND = [0.85, 1.18];
+const MASK_CAPS = { singlePixels: 300, totalFraction: 0.02 };
+
+function inkGuardFailures(rows, masks, expectedLabels) {
+  const failures = [];
+  if (masks.length !== expectedLabels) failures.push(`mask count ${masks.length} != text count ${expectedLabels}`);
+  masks.forEach((mask, i) => { if (mask.width * mask.height > MASK_CAPS.singlePixels) failures.push(`mask ${i} covers ${mask.width * mask.height} px`); });
+  const total = masks.reduce((sum, mask) => sum + mask.width * mask.height, 0);
+  if (total > MASK_CAPS.totalFraction * WIDTH * HEIGHT) failures.push(`masks cover ${total} px`);
+  rows.forEach((row) => {
+    if (!(row.svgMass > 0)) return;
+    const ratio = row.gpuMass / row.svgMass;
+    if (!(ratio >= INK_MASS_LABEL_BAND[0] && ratio <= INK_MASS_LABEL_BAND[1])) failures.push(`label ${row.label} ink ratio ${ratio.toFixed(3)}`);
+  });
+  const svgTotal = rows.reduce((sum, row) => sum + row.svgMass, 0), gpuTotal = rows.reduce((sum, row) => sum + row.gpuMass, 0);
+  const aggregate = gpuTotal / svgTotal;
+  if (!(aggregate >= INK_MASS_CHART_BAND[0] && aggregate <= INK_MASS_CHART_BAND[1])) failures.push(`chart ink ratio ${aggregate.toFixed(3)}`);
+  return failures;
+}
 
 function measuredTextStatus(actual, expected) {
   if (!actual || !expected) return { status: "unmeasurable-at-ink-threshold", max: null, passed: null };
@@ -162,6 +185,31 @@ async function canonicalProof(page, fixture) {
     return { label, domIndex, axisIndex, tickIndex, expected, actual, expectedPaint, actualPaint,
       ...measuredTextStatus(actual, expected) };
   });
+  // Ink mass: summed coverage (255 - darkest channel) per label region, SVG vs GPU.
+  const coverage = (data, region) => {
+    let sum = 0;
+    for (let y = Math.max(0, Math.floor(region[1])); y < Math.min(HEIGHT, Math.ceil(region[3])); y++) for (let x = Math.max(0, Math.floor(region[0])); x < Math.min(WIDTH, Math.ceil(region[2])); x++) {
+      const o = (y * WIDTH + x) * 4; sum += (255 - Math.max(data[o], data[o + 1], data[o + 2])) * (data[o + 3] / 255) / 255;
+    }
+    return sum;
+  };
+  const inkMass = masks.map((mask, i) => {
+    const region = [mask.x - 1, mask.y - 1, mask.x + mask.width + 1, mask.y + mask.height + 1];
+    const svgMass = coverage(svgInk, region), gpuMass = coverage(gpuInk, region);
+    return { label: reference.textBounds[i].text, svgMass, gpuMass, ratio: svgMass > 0 ? gpuMass / svgMass : null };
+  });
+  const labelCount = reference.textBounds.length;
+  const guard = inkGuardFailures(inkMass, masks, labelCount);
+  assert.deepEqual(guard, [], `${fixture}: ink-mass guard`);
+  const guardMutations = {
+    blankLabel: inkGuardFailures(inkMass.map((row, i) => i === 0 ? { ...row, gpuMass: 0 } : row), masks, labelCount),
+    doubledText: inkGuardFailures(inkMass.map((row, i) => i === 0 ? { ...row, gpuMass: row.svgMass * 2.5 } : row), masks, labelCount),
+    allTextThin: inkGuardFailures(inkMass.map((row) => ({ ...row, gpuMass: row.gpuMass * 0.7 })), masks, labelCount),
+    inflatedMask: inkGuardFailures(inkMass, masks.map((mask, i) => i === 0 ? { ...mask, width: mask.width + 40, height: mask.height + 20 } : mask), labelCount),
+    droppedMask: inkGuardFailures(inkMass, masks.slice(1), labelCount),
+  };
+  for (const [name, failures] of Object.entries(guardMutations)) assert.ok(failures.length > 0, `${fixture}: ink guard mutation ${name} survived`);
+  if (process.env.D3_INK_MASS_REPORT) console.log(`${fixture} ink-mass ratios: ${JSON.stringify(inkMass.map((row) => [row.label, +row.svgMass.toFixed(2), +row.gpuMass.toFixed(2), row.ratio && +row.ratio.toFixed(3)]))}`);
   const swappedTickPositions = swappedTickPositionMutation(boxes, fixture);
   const textTolerance = textToleranceMutation(boxes, fixture);
   // A missing/misplaced mask must leave text pixels in the pixel gate, even when
@@ -198,7 +246,8 @@ async function canonicalProof(page, fixture) {
     textBboxPassed: boxes.filter((box) => box.max !== null).every((box) => box.passed),
     textEdgeTolerance: IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE,
     textToleranceScope: "canonical-full-chart-text: ticks, axis titles, and annotations; unmeasurable labels excluded",
-    mutations: { missingMask, wrongMask, outsideMaskMutation, swappedTickPositions, textTolerance } };
+    inkMass, inkGuard: { labelBand: INK_MASS_LABEL_BAND, chartBand: INK_MASS_CHART_BAND, maskCaps: MASK_CAPS, failures: guard },
+    mutations: { missingMask, wrongMask, outsideMaskMutation, swappedTickPositions, textTolerance, guardMutations } };
   writeFileSync(join(artifacts, `${fixture}.json`), JSON.stringify(proof, null, 2));
   assert.equal(textResidual.differingPixels, 0, `${fixture}: text pixels escaped masks`);
   assert.equal(geometry.differingPixels, 0, `${fixture}: geometry regressed`);
