@@ -1,6 +1,6 @@
 {
   "name": "@react-native-three/fiber",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "three.js + @react-three/fiber that just works in React Native via WebGPU",
   "scripts": {
     "test": "vitest run",
