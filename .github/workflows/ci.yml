@@ -44,4 +44,5 @@ jobs:
         run: pnpm --filter @react-native-three/d3 check
 
       - name: Test d3
+        if: ${{ !cancelled() }}
         run: pnpm --filter @react-native-three/d3 test
