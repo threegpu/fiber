@@ -476,6 +476,120 @@ function destroy(h: Awaited<ReturnType<typeof harness>>) {
     return { quiet, registered, unregistered };
   },
 
+  /** G: a cold D3 chart with text whose atlas response the server holds.
+   * Records, per Canvas frame, which targets Three keeps a frame buffer for
+   * ("canvas": plain Three frames ran; "capture": the overlay owner's) and
+   * the live texture count. `run` names the atlas URL; the runner releases it. */
+  async d3Atlas(options: { run: string; holdFrames: number }) {
+    const { D3 } = await import("../../d3/src/D3");
+    const { default: data } = await import("../../d3/src/fonts/Roboto-Regular.json");
+    const host = document.createElement("div");
+    host.style.cssText = "position: absolute; left: 500px; top: 400px; width: 160px; height: 120px";
+    document.body.appendChild(host);
+    let gl: THREE.WebGPURenderer | undefined;
+    let composition: THREE.RenderTarget | undefined;
+    const frames: { keys: string[]; textures: number }[] = [];
+    const bufferKeys = () => {
+      const r = gl as any;
+      return [...r._frameBufferTargets.keys()].map((key: any) =>
+        key === r._canvasTarget ? "canvas" : key.texture?.name === "Canvas scene output capture" ? "capture" : "other",
+      ).sort();
+    };
+    const font = { data, atlas: `/__d3-atlas.png?run=${options.run}`, negate: false };
+    const chart = (svg: any) => {
+      // A full-height red rect (shape) left, a text mark right.
+      const rect = svg.ownerDocument.createElementNS(svg.namespaceURI, "rect");
+      svg.appendChild(rect);
+      rect.setAttribute("x", 10); rect.setAttribute("y", 0); rect.setAttribute("width", 60); rect.setAttribute("height", 120); rect.setAttribute("fill", "red");
+      const text = svg.ownerDocument.createElementNS(svg.namespaceURI, "text");
+      text.setAttribute("x", 120); text.setAttribute("y", 75); text.setAttribute("font-size", 48); text.setAttribute("text-anchor", "middle");
+      text.textContent = "88";
+      svg.appendChild(text);
+    };
+    const dom = createDomRoot(host);
+    dom.render(
+      createElement(
+        Canvas,
+        {
+          flat: true,
+          dpr: 1,
+          // Canvas's default renderer, instrumented before Canvas installs its
+          // owner, so the owner's internal draws pass through this wrapper.
+          gl: async (defaults: any) => {
+            const renderer = new THREE.WebGPURenderer({ antialias: true, ...defaults });
+            await renderer.init();
+            const render = renderer.render;
+            renderer.render = function (...args) {
+              const object = args[0] as THREE.QuadMesh;
+              if (object.isQuadMesh && object.material.name === "Canvas overlay composition")
+                composition = renderer.getRenderTarget() ?? undefined;
+              return render.apply(renderer, args);
+            };
+            return renderer;
+          },
+          onCreated: (state: any) => {
+            gl = state.gl;
+            const render = gl!.render;
+            gl!.render = function (...args) {
+              const result = render.apply(gl, args);
+              frames.push({ keys: bufferKeys(), textures: gl!.info.memory.textures });
+              return result;
+            };
+          },
+        },
+        createElement("color", { attach: "background", args: ["white"] }),
+        createElement(D3, { width: 160, height: 120, font, draw: chart }),
+      ),
+    );
+    /** Red pixels in the rect column and dark pixels in the text box of the
+     * last overlay composition (D3 is the only overlay), top-left origin. */
+    const pixels = async () => {
+      const image = composition;
+      if (!image) return { rectRed: -1, textInk: -1 };
+      const { width, height } = image;
+      const data = await gl!.readRenderTargetPixelsAsync(image, 0, 0, width, height);
+      // Byte surfaces read as Uint8Array; half-float ones as raw halfs or Float16Array.
+      const value = (v: number) =>
+        data instanceof Uint8Array ? v / 255 : data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(v) : v;
+      const stride = (Math.ceil((width * 4 * data.BYTES_PER_ELEMENT) / 256) * 256) / data.BYTES_PER_ELEMENT;
+      let rectRed = 0, textInk = 0;
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const at = y * stride + x * 4;
+          const [r, g, b] = [value(data[at]), value(data[at + 1]), value(data[at + 2])];
+          if (x >= 15 && x < 65 && r > 0.9 && g < 0.1 && b < 0.1) rectRed++;
+          if (x >= 85 && x < 155 && y >= 20 && y < 100 && r < 0.5 && g < 0.5 && b < 0.5) textInk++;
+        }
+      return { rectRed, textInk };
+    };
+    for (let frame = 0; frame < 120 && frames.length < options.holdFrames; frame++) await tick();
+    const held = { frames: frames.length, ...(await pixels()) };
+    const bufferInfo = () =>
+      [...(gl as any)._frameBufferTargets.entries()].map(([key, target]: any) => ({
+        key: key === (gl as any)._canvasTarget ? "canvas" : "capture",
+        width: target.width, height: target.height, samples: target.samples, type: target.texture.type,
+      }));
+    (window as any).probeG = async () => {
+      await fetch(`/__d3-atlas-release?run=${options.run}`);
+      let after = await pixels();
+      for (let frame = 0; frame < 120 && after.textInk <= 0; frame++) {
+        await tick();
+        after = await pixels();
+      }
+      // Settle, then take the steady resource state.
+      for (let frame = 0; frame < 5; frame++) await tick();
+      const result = { after, frames: frames.slice(), buffers: bufferInfo(), textures: gl!.info.memory.textures };
+      dom.unmount();
+      for (let frame = 0; frame < 5; frame++) await tick();
+      host.remove();
+      return result;
+    };
+    return held;
+  },
+  d3AtlasRelease() {
+    return (window as any).probeG();
+  },
+
   /** F: transparent Canvas over a magenta page background. The runner
    * screenshots the page between prepare and dispose. */
   async transparent(options: { half: boolean; overlay: boolean; control?: boolean; owner?: boolean }) {
