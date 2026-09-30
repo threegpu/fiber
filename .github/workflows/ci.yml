@@ -34,6 +34,16 @@ jobs:
 
       # Steps below run even when the fiber typecheck (known red) fails, so one
       # failure does not hide the others. The job still fails if any step does.
+      # TEMPORARY diagnostic: does plain Node resolve three/webgpu in this cwd? (vitest cannot)
+      - name: Diagnose three/webgpu resolution
+        if: ${{ !cancelled() }}
+        working-directory: packages/fiber
+        run: |
+          node -e "import('three/webgpu').then(()=>console.log('node import ok'),e=>console.log('node import ERR',e.message))"
+          ls -la node_modules | grep -E ' three| @types' || echo 'no three in packages/fiber/node_modules'
+          ls -d ../../node_modules/three 2>/dev/null || echo 'no root node_modules/three'
+          node -e "console.log(require.resolve('three/package.json'))" || true
+
       - name: Test
         if: ${{ !cancelled() }}
         working-directory: packages/fiber
