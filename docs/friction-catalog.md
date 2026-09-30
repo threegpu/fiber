@@ -176,11 +176,16 @@ upstream, not yet reproduced here.
     `objects/Sky.js` runs `THREE.UniformsUtils.clone(...)` at module scope and
     `three.webgpu.js` doesn't export `UniformsUtils` — so importing the
     @react-three/drei barrel throws before anything renders.
-37. **[V→FIXED via pnpm patch] R3F's async `configure()` is re-entrant:**
+37. **[V→FIXED in Canvas] R3F's async `configure()` is re-entrant:**
     re-rendering the component that owns `<Canvas>` while an async `gl` factory
-    is pending invokes the factory again — two renderers on one canvas. Fix:
-    serialize `configure()` on a promise chain so each call runs against
-    settled state. Shipped as `patches/@react-three__fiber@9.6.1.patch`.
+    is pending invokes the factory again — two renderers on one canvas. R3F
+    keeps the last one but resizes only the first, so the one that draws keeps
+    pixel ratio 1 and its constructor size; its depth buffer no longer matches
+    the surface and the screen stays blank with no JS error (iOS: every second
+    visit to a D3 chart). The old pnpm patch for R3F 9.6.1 is gone. Fix: both
+    Canvas entries route the factory through `createRendererSlot`
+    (`src/renderer-per-root.ts`), one renderer per root; native disposes a
+    renderer that lands after unmount.
 38. **[V] GLSL `ShaderMaterial` renders BLANK on WebGPU, non-fatally:**
     `THREE.NodeBuilder: Material "ShaderMaterial" is not compatible` and three
     substitutes an empty NodeMaterial — drei `<Sky>` becomes a black box,
