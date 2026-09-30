@@ -8,6 +8,7 @@ import {
 import { setLastRenderer } from "./renderer-registry";
 import { configureColorPipeline } from "./make-renderer";
 import { canvasOutputFor, ownCanvasOutput } from "./canvas-output";
+import { createRendererSlot } from "./renderer-per-root";
 
 export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
   gl?: R3FCanvasProps["gl"];
@@ -22,16 +23,6 @@ export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
  * same code renders through WebGPU on every platform. WebGPU only: there is
  * no WebGL2 fallback, and Canvas output capture requires a WebGPU context.
  */
-// A re-render while the async factory is still initializing can make R3F
-// invoke the factory again for the same canvas. Two renderers then share one
-// swapchain: the one that draws is never resized, and every frame fails with
-// "depth stencil attachment size does not match" GPU validation errors.
-// Dedupe by canvas so every invocation gets the same renderer promise.
-const renderers = new WeakMap<
-  HTMLCanvasElement,
-  Promise<THREE.WebGPURenderer>
->();
-
 export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps) {
   // The output owner is installed whenever R3F's root mounts (onCreated) and
   // disposed one microtask after this Canvas's effects are cleaned up and
@@ -52,28 +43,33 @@ export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps)
       });
     };
   }, []);
-  const glFactory = React.useMemo(
-    () =>
-      gl ??
-      ((defaultProps: any) => {
-        const canvas: HTMLCanvasElement = defaultProps.canvas;
-        let renderer = canvas ? renderers.get(canvas) : undefined;
-        if (!renderer) {
-          renderer = (async () => {
-            const r = new THREE.WebGPURenderer({
-              antialias: true,
-              ...defaultProps,
-            });
-            await r.init();
-            setLastRenderer(r);
-            return r;
-          })();
-          if (canvas) renderers.set(canvas, renderer);
-        }
-        return renderer;
-      }),
-    [gl],
+  // A re-render while the async factory is still initializing makes R3F call
+  // it again for the same canvas; two renderers then share one swapchain and
+  // the one that draws is never resized (see renderer-per-root.ts). The slot
+  // gives every call for this canvas one renderer, from the default factory
+  // or from a `gl` function. It is never cleared: R3F owns this root and
+  // keeps its renderer across Activity hide and show.
+  const [slot] = React.useState(() =>
+    createRendererSlot<HTMLCanvasElement, any>({
+      adopt: () => {},
+      orphan: (r) => r?.dispose?.(),
+    }),
   );
+  const glFactory = React.useMemo(() => {
+    if (gl !== undefined && typeof gl !== "function") return gl;
+    const custom = gl;
+    return (defaultProps: any) =>
+      slot.get(defaultProps.canvas, async () => {
+        if (custom) return custom(defaultProps);
+        const r = new THREE.WebGPURenderer({
+          antialias: true,
+          ...defaultProps,
+        });
+        await r.init();
+        setLastRenderer(r);
+        return r;
+      });
+  }, [gl, slot]);
   return (
     <R3FCanvas
       gl={glFactory as R3FCanvasProps["gl"]}
