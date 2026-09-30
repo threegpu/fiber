@@ -74,7 +74,7 @@ function charts() {
     expect(renderer.render).toBe(render);
   };
   const render = renderer.render;
-  return { renderer, scene, frame, owned, unmounted };
+  return { renderer, scene, frame, owned, unmounted, Chart, created };
 }
 const scene3 = new THREE.Scene();
 
@@ -140,6 +140,48 @@ describe("useCanvasOverlay inside our web Canvas (V4)", () => {
     expect(frame()).toEqual(["A", "B"]);
     act(() => root.update(scene(1)));
     expect(frame()).toEqual(["A", "B"]);
+    act(() => root.unmount());
+    await unmounted();
+  });
+
+  // Red-team probe D: Fast Refresh of an overlay component itself (not
+  // Canvas). A is its own component family; the refresh re-runs only A's
+  // memo and effects, so A unregisters and registers again after B. Its
+  // slot must keep it painting first.
+  // Mutant: the hook passes no slot -> ["B", "A"] after the refresh.
+  it("probe-D: Fast Refresh of an overlay component re-registers in place", async () => {
+    const { frame, unmounted, Chart, created } = charts();
+    function ChartA(props: React.ComponentProps<typeof Chart>) {
+      return Chart(props);
+    }
+    RefreshRuntime.register(ChartA, "chart-a.tsx%ChartA");
+    const tree = (
+      <Canvas>
+        <ChartA name="A" revision={0} />
+        <Chart name="B" revision={0} />
+      </Canvas>
+    );
+    let root!: ReturnType<typeof create>;
+    act(() => {
+      root = create(tree);
+    });
+    expect(frame()).toEqual(["A", "B"]);
+    const before = { ...created };
+    let edited = 0;
+    function EditedChartA(props: React.ComponentProps<typeof Chart>) {
+      edited++;
+      return Chart(props);
+    }
+    RefreshRuntime.register(EditedChartA, "chart-a.tsx%ChartA");
+    act(() => {
+      RefreshRuntime.performReactRefresh();
+    });
+    expect(edited).toBeGreaterThan(0);
+    await Promise.resolve();
+    expect(frame()).toEqual(["A", "B"]);
+    // Only A re-registered: it has a fresh pass, B kept its own.
+    expect(created.A).toBeGreaterThan(before.A);
+    expect(created.B).toBe(before.B);
     act(() => root.unmount());
     await unmounted();
   });
