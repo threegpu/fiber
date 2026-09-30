@@ -114,8 +114,9 @@ load browser/system fonts. Missing atlas glyphs throw with the character and
 Unicode code point.
 
 While the atlas loads, D3 draws every other mark and skips text; text appears
-on the first frame after the atlas arrives. If the atlas never loads, the
-shapes stay drawn and text stays absent.
+a frame or two after the atlas arrives. If the atlas request never resolves, the
+shapes stay drawn and text stays absent. If it fails (404, decode error), the
+error is thrown to the Canvas error boundary, as for any failed asset load.
 
 The default has a finite repertoire of 203 characters: printable ASCII
 (U+0020–U+007E), printable Latin-1 (U+00A0–U+00FF), `↑` and `↓`, Unicode minus,
