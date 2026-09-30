@@ -1,6 +1,6 @@
 // Red-team probes of Canvas output + overlays in real Chrome WebGPU:
 // A resize/DPR, B multi-canvas, C offscreen + demand loop, F transparent
-// Canvas over the page. Separate from canvas-output.browser.mjs so a probe
+// Canvas over the page, G D3 overlay before its atlas. Separate from canvas-output.browser.mjs so a probe
 // finding never fails that gate. Exits 1 when any probe FAILs.
 // Run: timeout 590 node packages/fiber/test/canvas-probes.browser.mjs
 import { createServer } from "vite";
@@ -40,7 +40,8 @@ const heldAtlas = new Map(), releasedAtlas = new Set();
 const server = await createServer({
   configFile: false,
   root,
-  optimizeDeps: { exclude: ["expo-asset"] },
+  // Probe G imports D3 at runtime; scan it here so its deps never trigger a reload.
+  optimizeDeps: { entries: ["canvas-probes.html", "../../d3/src/D3.tsx"], exclude: ["expo-asset"] },
   server: { host: "127.0.0.1", port: 0 },
   plugins: [
     {
@@ -224,7 +225,12 @@ try {
     try {
       const mount = async (run, holdFrames, release) => {
         if (release) await page.evaluate((run) => fetch(`/__d3-atlas-release?run=${run}`), run);
-        const held = await page.evaluate((options) => window.probes.d3Atlas(options), { run, holdFrames });
+        const held = await page.evaluate((options) => window.probes.d3Atlas(options), {
+          run,
+          holdFrames,
+          d3Module: `/@fs${resolve(repo, "packages/d3/src/D3.tsx")}`,
+          fontData: `/@fs${resolve(repo, "packages/d3/src/fonts/Roboto-Regular.json")}`,
+        });
         return { held, ...(await page.evaluate(() => window.probes.d3AtlasRelease())) };
       };
       await mount("warm", 1, true);

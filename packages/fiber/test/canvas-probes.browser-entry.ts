@@ -480,9 +480,11 @@ function destroy(h: Awaited<ReturnType<typeof harness>>) {
    * Records, per Canvas frame, which targets Three keeps a frame buffer for
    * ("canvas": plain Three frames ran; "capture": the overlay owner's) and
    * the live texture count. `run` names the atlas URL; the runner releases it. */
-  async d3Atlas(options: { run: string; holdFrames: number }) {
-    const { D3 } = await import("../../d3/src/D3");
-    const { default: data } = await import("../../d3/src/fonts/Roboto-Regular.json");
+  async d3Atlas(options: { run: string; holdFrames: number; d3Module: string; fontData: string }) {
+    // Runtime paths keep D3 (and its react-native imports) out of the dependency
+    // scan that the other gates sharing this root run without those aliases.
+    const { D3 } = await import(/* @vite-ignore */ options.d3Module);
+    const data = await (await fetch(options.fontData)).json();
     const host = document.createElement("div");
     host.style.cssText = "position: absolute; left: 500px; top: 400px; width: 160px; height: 120px";
     document.body.appendChild(host);
