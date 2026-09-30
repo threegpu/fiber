@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
 import { GpuDocument } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
-import { ShapeRenderer } from "./shape-renderer";
+import { ShapeRenderer, type TextFont, type TextFontSlot } from "./shape-renderer";
 
-function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
+function fixture(textFont?: TextFont) {
+  const text: TextFontSlot = { current: textFont, pending: vi.fn() };
   const root = new GpuDocument().documentElement;
   const outer = root.ownerDocument.createElementNS(root.namespaceURI, "g");
   const inner = root.ownerDocument.createElementNS(root.namespaceURI, "g");
@@ -28,7 +29,7 @@ function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
   // see the exact error the app receives.
   const reported: unknown[] = [];
   const unregister = owner.register({ order: 0, create(context) {
-    resource = context.own(new ShapeRenderer(batch, 400, 300, context, textFont));
+    resource = context.own(new ShapeRenderer(batch, 400, 300, context, text));
     return { compose: (input) => resource.compose(input) };
   } }, (error) => reported.push(error));
   const input = { node: vec4(0, 0, 0, 1), width: 800, height: 600, dpr: 2, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
@@ -38,7 +39,7 @@ function fixture(textFont?: ConstructorParameters<typeof ShapeRenderer>[4]) {
     return node;
   };
   const cleanup = () => { unregister(); owner.dispose(); };
-  return { root, outer, inner, batch, rendered, draw, owner, input, frame, cleanup, resource: () => resource! };
+  return { root, outer, inner, batch, rendered, draw, owner, input, frame, cleanup, text, resource: () => resource! };
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
@@ -55,10 +56,25 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.cleanup();
   });
 
-  it("rejects text added later without a resolved font", () => {
+  it("skips text until its font arrives, then draws it in the same renderer", () => {
+    // Replaces "rejects text without a font": D3 now registers before its atlas
+    // loads, so a missing font means "not yet", and shapes must keep drawing.
     const f = fixture(); f.frame();
+    const renderer = f.resource();
     const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text);
-    expect(() => f.frame()).toThrow("D3 text requires a supplied font: FontSource"); f.cleanup();
+    const glyphs = () => f.rendered.filter(({ scene }) => ((scene.children[0] as THREE.Mesh)?.material as THREE.Material)?.blendEquation === THREE.MaxEquation);
+    const circles = () => f.rendered.filter(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh);
+    f.rendered.length = 0; expect(() => f.frame()).not.toThrow();
+    expect(glyphs()).toHaveLength(0); expect(circles()).toHaveLength(1);
+    expect(f.text.pending).toHaveBeenCalled();
+    f.text.current = { atlas: new THREE.Texture(), font: { atlas: "unused", data: {
+      info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+      chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+    } } };
+    f.rendered.length = 0; f.frame();
+    expect(glyphs()).toHaveLength(1); expect(circles()).toHaveLength(1);
+    expect(f.resource()).toBe(renderer);
+    f.cleanup();
   });
 
   it("retains text geometry, replaces changed content, and rejects missing glyphs", () => {

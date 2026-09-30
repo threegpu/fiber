@@ -30,7 +30,10 @@ export class ShapeRenderer {
   private readonly background: THREE.Mesh;
   private readonly fallbackSize: readonly [number, number];
 
-  constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly textFont?: { font: FontSource; atlas: THREE.Texture }) {
+  /** The font the current text resources were built with. */
+  private builtFont?: TextFont;
+
+  constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly text: TextFontSlot = {}) {
     this.fallbackSize = [width, height];
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
@@ -55,6 +58,8 @@ export class ShapeRenderer {
       this.revision = -1;
     }
     this.rootTarget ??= this.context.createTarget();
+    // A font arriving (or changing) rebuilds the passes; the overlay stays registered.
+    if (this.text.current !== this.builtFont) this.revision = -1;
     this.update(this.batch.sync([this.width / 2, this.height / 2]));
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
@@ -162,8 +167,10 @@ export class ShapeRenderer {
     this.group.add(this.background);
     const sceneFor = (mesh: THREE.Object3D) => { const scene = new THREE.Scene(); scene.add(mesh); return scene; };
     let maxDepth = 0;
+    const textFont = this.builtFont = this.text.current;
+    let textPending = false;
     const build = (pass: ShapePass, depth: number): PaintOperation[] => {
-      return pass.operations.map((operation): PaintOperation => {
+      return pass.operations.flatMap((operation): PaintOperation | [] => {
         if (operation.kind === "run") {
           const run = createRun(this.batch, operation.start, operation.count, this.width, this.height);
           this.runs.push(run);
@@ -177,9 +184,10 @@ export class ShapeRenderer {
           this.paths.push(path);
           return { kind: "path", path, scene: sceneFor(path.mesh) };
         } else if (operation.kind === "text") {
-          if (!this.textFont) throw new Error("D3 text requires a supplied font: FontSource");
+          // Text waits for its font; the rest of the document draws meanwhile.
+          if (!textFont) { textPending = true; return []; }
           this.textTarget ??= this.context.createTarget();
-          const text = createTextResource(operation.mark, this.textFont, this.width, this.height, this.textTarget);
+          const text = createTextResource(operation.mark, textFont, this.width, this.height, this.textTarget);
           this.texts.push(text);
           return { kind: "text", text, scene: sceneFor(text.mesh) };
         } else {
@@ -208,7 +216,18 @@ export class ShapeRenderer {
     // rather than retaining the largest historical tree until unmount.
     while (this.opacityTargets.length > maxDepth) this.context.releaseTarget(this.opacityTargets.pop()!);
     this.revision = this.batch.passRevision;
+    if (textPending) this.text.pending?.();
   }
+}
+
+export type TextFont = { font: FontSource; atlas: THREE.Texture };
+
+/** Where the renderer finds its text font. `current` is read on every compose,
+ * so a font that arrives later is picked up without a new renderer. Until then,
+ * text marks are skipped and `pending` runs after each rebuild that skipped one. */
+export interface TextFontSlot {
+  current?: TextFont;
+  pending?(): void;
 }
 
 type PaintOperation =

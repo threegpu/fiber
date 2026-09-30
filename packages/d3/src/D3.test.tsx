@@ -19,10 +19,16 @@ const fiber = vi.hoisted(() => {
   return {
     state, frames: new Set<() => void>(), scenes: [] as THREE.Scene[],
     registered: [] as CanvasOverlay[], unregistered: 0,
+    // The registration's error channel, as Canvas's useCanvasOverlay supplies it.
+    errors: [] as unknown[], invalidate: vi.fn(),
     // While pending, useTexture suspends like the real Suspense loader.
     atlas: undefined as { pending: Promise<void> | null; texture: THREE.Texture } | undefined,
   };
 });
+
+vi.mock("@react-three/fiber", () => ({
+  useThree: (selector: (state: { invalidate: () => void }) => unknown) => selector({ invalidate: fiber.invalidate }),
+}));
 
 vi.mock("./default-font", async () => {
   const { default: data } = await import("../test/fonts/Roboto-Regular.json");
@@ -43,7 +49,7 @@ vi.mock("@react-native-three/fiber", async () => {
       const owner = createCanvasOverlays((scene) => {
         if (scene instanceof THREE.Scene) fiber.scenes.push(scene);
       });
-      const unregister = owner.register(overlay);
+      const unregister = owner.register(overlay, (error) => fiber.errors.push(error));
       const input = { node: vec4(0, 0, 0, 1), width: 100, height: 100, dpr: 1, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
       const frame = () => owner.compose(input, THREE.HalfFloatType);
       fiber.frames.add(frame);
@@ -63,6 +69,8 @@ afterEach(() => {
   fiber.scenes.length = 0;
   fiber.registered.length = 0;
   fiber.unregistered = 0;
+  fiber.errors.length = 0;
+  fiber.invalidate.mockClear();
   fiber.atlas = undefined;
   vi.restoreAllMocks();
   vi.mocked(defaultFont).mockClear();
@@ -305,13 +313,102 @@ describe("D3 draw lifecycle", () => {
     expect(fiber.atlas.pending).not.toBeNull();
     expect(shown()).toContain("sibling-mesh");
     expect(shown()).not.toContain("outer-fallback");
-    expect(fiber.frames.size).toBe(0);
+    // The overlay itself does not wait for the atlas (see "registers at mount").
+    expect(fiber.frames.size).toBe(1);
 
     await act(async () => { fiber.atlas!.pending = null; resolve(); });
     expect(shown()).toContain("sibling-mesh");
     act(() => { for (const frame of fiber.frames) frame(); });
     expect(fiber.frames.size).toBe(1);
     expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
+  });
+});
+
+describe("D3 overlay registers at mount, before the font atlas", () => {
+  // Mutant: registering the overlay only after the atlas resolves (the V8 shape)
+  // fails (a), (c) and (d). Canvas then runs plain Three frames first and keeps
+  // Three's own canvas frame buffer next to the capture target for good.
+  let resolveAtlas!: () => void;
+  const holdAtlas = () => {
+    fiber.atlas = { pending: new Promise<void>((done) => { resolveAtlas = done; }), texture: new THREE.Texture() };
+  };
+  const releaseAtlas = async () => { await act(async () => { fiber.atlas!.pending = null; resolveAtlas(); }); };
+  /** One Canvas frame: instanced shapes and MSDF glyph masks drawn by D3. */
+  const frame = () => {
+    fiber.scenes.length = 0;
+    act(() => { for (const run of fiber.frames) run(); });
+    const meshes = fiber.scenes.flatMap((scene) => scene.children);
+    return {
+      shapes: meshes.filter((mesh) => mesh instanceof THREE.InstancedMesh).reduce((sum, mesh) => sum + (mesh as THREE.InstancedMesh).count, 0),
+      glyphs: meshes.filter((mesh) => mesh instanceof THREE.Mesh && ((mesh as THREE.Mesh).material as THREE.Material).blendEquation === THREE.MaxEquation).length,
+    };
+  };
+  const chart = (svg: GpuElement) => {
+    const root = select(svg as unknown as Element);
+    root.append("circle").attr("cx", 20).attr("cy", 20).attr("r", 5);
+    root.append("text").attr("x", 40).attr("y", 40).text("10");
+  };
+
+  it("(a) registers on the first render and draws shapes while the atlas is pending", () => {
+    holdAtlas();
+    act(() => { renderer = create(<D3 width={100} height={100} draw={chart} />); });
+    expect(fiber.atlas!.pending).not.toBeNull();
+    expect(fiber.registered).toHaveLength(1);
+    expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    expect(fiber.errors).toEqual([]);
+  });
+
+  it("(b) adds text when the atlas resolves without re-registering or disposing", async () => {
+    const dispose = vi.spyOn(ShapeRenderer.prototype, "dispose");
+    holdAtlas();
+    act(() => { renderer = create(<D3 width={100} height={100} draw={chart} />); });
+    expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    const overlay = fiber.registered[0];
+    fiber.invalidate.mockClear();
+    await releaseAtlas();
+    // A demand frame loop has no other reason to draw the arriving text.
+    expect(fiber.invalidate).toHaveBeenCalled();
+    expect(frame()).toEqual({ shapes: 1, glyphs: 1 });
+    expect(fiber.registered).toEqual([overlay]);
+    expect(fiber.unregistered).toBe(0);
+    expect(dispose).not.toHaveBeenCalled();
+    expect(fiber.errors).toEqual([]);
+  });
+
+  it("(c) keeps drawing shapes when the atlas never resolves", () => {
+    fiber.atlas = { pending: new Promise<void>(() => {}), texture: new THREE.Texture() };
+    act(() => { renderer = create(<D3 width={100} height={100} draw={chart} />); });
+    for (let i = 0; i < 5; i++) expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    expect(fiber.registered).toHaveLength(1);
+    expect(fiber.errors).toEqual([]);
+  });
+
+  it("(d) keeps the running overlay when text is appended after mount", async () => {
+    holdAtlas();
+    let svg: GpuElement | undefined;
+    act(() => { renderer = create(<D3 width={100} height={100} draw={(root) => { svg = root; select(root as unknown as Element).append("circle").attr("r", 5); }} />); });
+    expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    const overlay = fiber.registered[0];
+    act(() => { select(svg as unknown as Element).append("text").text("10"); });
+    expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    expect(frame()).toEqual({ shapes: 1, glyphs: 0 });
+    expect(defaultFont).toHaveBeenCalled();
+    await releaseAtlas();
+    expect(frame()).toEqual({ shapes: 1, glyphs: 1 });
+    expect(fiber.registered).toEqual([overlay]);
+    expect(fiber.unregistered).toBe(0);
+    expect(fiber.errors).toEqual([]);
+  });
+
+  it("(e) reports a glyph missing from the resolved atlas once, with its code point", async () => {
+    holdAtlas();
+    act(() => { renderer = create(<D3 width={100} height={100} draw={(svg) => { select(svg as unknown as Element).append("text").text("→"); }} />); });
+    frame(); frame();
+    expect(fiber.errors).toEqual([]);
+    await releaseAtlas();
+    frame(); frame();
+    expect(fiber.errors).toHaveLength(1);
+    expect(String(fiber.errors[0])).toContain('D3 font lacks glyph "→" (U+2192)');
   });
 });
 
