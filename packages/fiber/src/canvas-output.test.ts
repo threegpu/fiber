@@ -43,7 +43,7 @@ describe("Canvas completed output owner", () => {
     (format) => {
       const renderer = rendererStub();
       renderer.getContext = () => ({ getCurrentTexture: () => ({ format }) });
-      const owner = ownCanvasOutput(renderer as never, vi.fn());
+      const owner = ownCanvasOutput(renderer as never, vi.fn<() => void>());
       owner.register(passthrough);
       renderer.render(scene, camera);
       expect(owner.image!.texture.type).toBe(
@@ -71,7 +71,7 @@ describe("Canvas completed output owner", () => {
         renderer.setRenderTarget(capture);
       })
       .mockImplementationOnce((quad) => {
-        expect((quad as THREE.QuadMesh).material.name).toBe(
+        expect(((quad as THREE.QuadMesh).material as THREE.Material).name).toBe(
           "Canvas completed image copy",
         );
         expect(renderer.getRenderTarget()).toBe(owner.image);
@@ -82,7 +82,7 @@ describe("Canvas completed output owner", () => {
         expect(owner.image!.scissorTest).toBe(false);
       })
       .mockImplementationOnce((quad) => {
-        expect((quad as THREE.QuadMesh).material.name).toBe(
+        expect(((quad as THREE.QuadMesh).material as THREE.Material).name).toBe(
           "Canvas overlay composition",
         );
       })
@@ -183,7 +183,7 @@ describe("Canvas completed output owner", () => {
         : THREE.LinearSRGBColorSpace;
       const clear = renderer.clear;
       const originalRender = renderer.render;
-      const owner = ownCanvasOutput(renderer as never, vi.fn());
+      const owner = ownCanvasOutput(renderer as never, vi.fn<() => void>());
       owner.register(passthrough);
       const before = settings(renderer);
       let image: THREE.RenderTarget;
@@ -303,8 +303,8 @@ describe("Canvas completed output owner", () => {
     const originalClear = renderer.clear;
     const originalDispose = renderer.dispose;
     const disposeMaterial = vi.spyOn(THREE.NodeMaterial.prototype, "dispose");
-    const owner = ownCanvasOutput(renderer as never, vi.fn());
-    expect(ownCanvasOutput(renderer as never, vi.fn())).toBe(owner);
+    const owner = ownCanvasOutput(renderer as never, vi.fn<() => void>());
+    expect(ownCanvasOutput(renderer as never, vi.fn<() => void>())).toBe(owner);
     owner.register(passthrough);
     renderer.render(scene, camera);
     const disposeImage = vi.fn();
@@ -351,7 +351,7 @@ function allocations() {
     });
   // Material ids are a global counter; subtract our own probes.
   let probes = 0;
-  const materialId = () => (probes++, new THREE.Material().id);
+  const materialId = () => (probes++, (new THREE.Material() as THREE.Material & { id: number }).id);
   const start = materialId();
   return {
     created,
@@ -811,12 +811,12 @@ describe("Canvas output owner survives install/dispose cycles (V4)", () => {
   // second time and its hook cannot find the running Canvas's owner.
   it("a hot-reloaded module finds the running owner instead of wrapping again", async () => {
     const renderer = rendererStub();
-    const owner = ownCanvasOutput(renderer as never, vi.fn());
+    const owner = ownCanvasOutput(renderer as never, vi.fn<() => void>());
     const wrapped = renderer.render;
     vi.resetModules();
     const reloaded = await import("./canvas-output");
     expect(reloaded.canvasOutputFor(renderer as never)).toBe(owner);
-    expect(reloaded.ownCanvasOutput(renderer as never, vi.fn())).toBe(owner);
+    expect(reloaded.ownCanvasOutput(renderer as never, vi.fn<() => void>())).toBe(owner);
     expect(renderer.render).toBe(wrapped);
     owner.dispose();
     expect(reloaded.canvasOutputFor(renderer as never)).toBeUndefined();

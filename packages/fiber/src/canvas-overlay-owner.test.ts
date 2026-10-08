@@ -212,7 +212,7 @@ describe("Canvas ordered overlays", () => {
     (stage) => {
       const failure = new Error(stage);
       let draws = 0;
-      const draw = vi.fn(() => {
+      const draw = vi.fn((..._args: any[]) => {
         // The failing overlay has order 0, so it issues the first draw.
         if (stage === "draw" && draws++ === 0) throw failure;
       });
