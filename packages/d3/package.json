@@ -55,6 +55,8 @@
     "@types/d3-selection": "^3.0.12",
     "@types/d3-shape": "^3.2.0",
     "@types/d3-transition": "^3.0.9",
+    "@types/react": "19.2.18",
+    "@types/three": "0.185.0",
     "d3-array": "3.2.4",
     "d3-axis": "^3.0.0",
     "d3-scale": "^4.0.2",
