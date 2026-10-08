@@ -4,3 +4,6 @@ dist/
 build/
 *.tsbuildinfo
 .private/
+.env
+.envrc
+.vscode/
