@@ -49,11 +49,11 @@ describe("verdictFor", () => {
 });
 
 describe("the real iOS logs", () => {
-  it("bar chart renders, donut hits the loud path-children failure", () => {
+  it("bar chart renders, donut hits the loud text-children failure", () => {
     expect(verdictFor("d3__bar-chart__2", real("ios/d3__bar-chart__2.log"))).toMatchObject({ status: "rendered", counts: { rect: 26, text: 40 } });
     expect(verdictFor("d3__donut-chart__2", real("ios/d3__donut-chart__2.log"))).toMatchObject({
       status: "render-error",
-      error: "SVG path children are not supported in @react-native-three/d3",
+      error: "SVG text children are not supported in @react-native-three/d3",
     });
   });
 });

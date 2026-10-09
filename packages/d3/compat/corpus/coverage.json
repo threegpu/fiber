@@ -8,14 +8,7 @@
     "of": 15
   },
   "knownDefects": {
-    "ios": [
-      {
-        "id": "F2",
-        "summary": "Colors are double sRGB-encoded: steelblue rgb(70,130,180) renders rgb(143,189,219). Android renders it exactly; web is exact.",
-        "evidence": "compat/corpus/results/ios-notebook-bar-chart.png and ios-handwritten-bar-chart.png (same pale blue in the hand-written route); Android screenshot samples rgb(70,130,180).",
-        "item": "F2 on plan d3-compat"
-      }
-    ],
+    "ios": [],
     "android": [],
     "web": []
   },
@@ -52,9 +45,6 @@
         },
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
-        ],
-        "defects": [
-          "F2"
         ]
       },
       "android": {
@@ -118,7 +108,7 @@
           "circle": 0,
           "text": 18
         },
-        "error": "SVG path children are not supported in @react-native-three/d3",
+        "error": "SVG text children are not supported in @react-native-three/d3",
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
         ]
@@ -131,30 +121,22 @@
           "circle": 0,
           "text": 18
         },
-        "error": "SVG path children are not supported in @react-native-three/d3",
+        "error": "SVG text children are not supported in @react-native-three/d3",
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
         ]
       },
       "missing": [
         {
-          "feature": "svg:path-children",
-          "severity": "blocks",
-          "evidence": "SVG path children are not supported in @react-native-three/d3",
-          "platforms": [
-            "ios",
-            "android"
-          ],
-          "count": 2
-        },
-        {
           "feature": "svg:text-children",
           "severity": "blocks",
           "evidence": "page error: SVG text children are not supported in @react-native-three/d3",
           "platforms": [
-            "web"
+            "web",
+            "ios",
+            "android"
           ],
-          "count": 1
+          "count": 3
         },
         {
           "feature": "svg:style-attribute",
@@ -204,9 +186,6 @@
         },
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
-        ],
-        "defects": [
-          "F2"
         ]
       },
       "android": {
@@ -286,9 +265,6 @@
         },
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; height: intrinsic;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
-        ],
-        "defects": [
-          "F2"
         ]
       },
       "android": {
@@ -359,9 +335,6 @@
         },
         "warnings": [
           "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; font: 10px sans-serif;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
-        ],
-        "defects": [
-          "F2"
         ]
       },
       "android": {

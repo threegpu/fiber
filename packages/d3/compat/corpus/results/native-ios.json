@@ -15,7 +15,7 @@
     },
     "d3__donut-chart__2": {
       "status": "render-error",
-      "error": "SVG path children are not supported in @react-native-three/d3",
+      "error": "SVG text children are not supported in @react-native-three/d3",
       "counts": {
         "rect": 0,
         "path": 18,

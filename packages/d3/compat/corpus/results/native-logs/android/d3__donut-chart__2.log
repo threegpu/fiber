@@ -1,8 +1,8 @@
-Android Bundled 47ms node_modules/expo-router/entry.js (1 module)
+Android Bundled 281ms node_modules/expo-router/entry.js (1 module)
  LOG  D3NOTEBOOK {"slug":"d3__donut-chart__2","platform":"android","ok":true,"counts":{"rect":0,"path":18,"circle":0,"text":18}}
  WARN  [@react-native-three/d3] The SVG style attribute ("max-width: 100%; height: auto;" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.
- ERROR  [Error: SVG path children are not supported in @react-native-three/d3]
- ERROR  [Error: SVG path children are not supported in @react-native-three/d3] 
+ ERROR  [Error: SVG text children are not supported in @react-native-three/d3]
+ ERROR  [Error: SVG text children are not supported in @react-native-three/d3] 
 
 Code: D3.tsx
   77 | }
@@ -15,4 +15,4 @@ Code: D3.tsx
 Call Stack
   D3Overlay (packages/d3/src/D3.tsx:79)
   D3 (packages/d3/src/D3.tsx:26:8)
-  ErrorBoundary (packages/fiber/src/Canvas.tsx:73)
+  ErrorBoundary (packages/fiber/src/Canvas.tsx:74)
