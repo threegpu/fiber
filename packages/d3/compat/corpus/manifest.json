@@ -1,0 +1,110 @@
+{
+  "notebooks": [
+    {
+      "name": "@d3/bar-chart/2",
+      "id": "f21f1667caefea2b",
+      "version": 585,
+      "title": "Bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bar-chart/2",
+      "updateTime": "2023-08-01T14:24:43.082Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "3d505f69bffc4ff6b7aac438645af081539991218c957e69702a792a04a992a8",
+      "files": [
+        {
+          "name": "alphabet.csv",
+          "bytes": 275,
+          "sha256": "383ec39e9fc4f2aa1d269deceb9f55e350e1d9f7efd354c909e16ceb0748270e",
+          "url": "https://static.observableusercontent.com/files/09f63bb9ff086fef80717e2ea8c974f918a996d2bfa3d8773d3ae12753942c002d0dfab833d7bee1e0c9cd358cd3578c1cd0f9435595e76901508adc3964bbdc"
+        }
+      ]
+    },
+    {
+      "name": "@d3/donut-chart/2",
+      "id": "cfd975ba56294bd5",
+      "version": 445,
+      "title": "Donut chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2021 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/donut-chart/2",
+      "updateTime": "2024-09-23T09:47:16.546Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "195f19f0a49770ed164d0e565fd5f5016b7ddc381e960a2aca279a98af3e4454",
+      "files": [
+        {
+          "name": "population-by-age.csv",
+          "bytes": 273,
+          "sha256": "979779dd29ec0b33b999a27bea08ce4164582d12a43a3137d8ddf28faa227945",
+          "url": "https://static.observableusercontent.com/files/bee673b386dd058ab8d2cf353acbedc6aa01ebd1e6f63e2a9ab1b4273c7e6efd1eeea526345e4be7f0012d5db3ec743ef39ad9e6a043c196670bf9658cb02e79"
+        }
+      ]
+    },
+    {
+      "name": "@d3/histogram/2",
+      "id": "7008582edbb4279c",
+      "version": 571,
+      "title": "Histogram",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/histogram/2",
+      "updateTime": "2023-08-01T14:15:35.688Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "f68f53e8161669b13987ddc5d2a6abccaae53da0c5ec4c603639b1c1b6f16b4b",
+      "files": [
+        {
+          "name": "unemployment-x.csv",
+          "bytes": 109820,
+          "sha256": "a67788d4614784bdfab37e150506cdc4c8f4367301221da7203a145ed706c035",
+          "url": "https://static.observableusercontent.com/files/8a6057f29caa4e010854bfc31984511e074ff9042ec2a99f30924984821414fbaeb75e59654e9303db359dfa0c1052534691dac86017c4c2f992d23b874f9b6e"
+        }
+      ]
+    },
+    {
+      "name": "@d3/line-chart/2",
+      "id": "ad8a40ba2e40685c",
+      "version": 350,
+      "title": "Line chart",
+      "license": "isc",
+      "copyright": "Copyright 2017–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/line-chart/2",
+      "updateTime": "2023-08-01T14:27:28.127Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "13129e9d1b01f54abcceddb635a78d8893e70bd167150b2c9f7a1a1be05d8423",
+      "files": [
+        {
+          "name": "aapl.csv",
+          "bytes": 22707,
+          "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
+          "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7"
+        }
+      ]
+    },
+    {
+      "name": "@d3/scatterplot/2",
+      "id": "670c39ee5be5505d",
+      "version": 368,
+      "title": "Scatterplot",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/scatterplot/2",
+      "updateTime": "2023-08-01T14:32:16.928Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "df9fa0a0ae2b4dfe06d80dbabdb0f03b83ec74c2ee442d2a6af429cac2325bb9",
+      "files": [
+        {
+          "name": "mtcars.csv",
+          "bytes": 1699,
+          "sha256": "085216ae1ae3213966ec85799908241716db56c581e7c5a49f41fe8b78fccac4",
+          "url": "https://static.observableusercontent.com/files/3be91571d46a82b1286ccf27a66b68757766ecb7b2f98bf4a5f482957843a93683123bcf034a35964084b2b363435b72f0423a50b210f6d5781baf37cc033c40"
+        }
+      ]
+    }
+  ],
+  "rejected": []
+}

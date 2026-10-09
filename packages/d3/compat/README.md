@@ -44,3 +44,19 @@ equal a fresh scan, so a hand-edited class fails the suite.
 
 - Hermes `Float64Array.from(iterable)` returns an empty array for any non-array iterable, so `d3.median`
   and `d3.quantile` return `undefined` on iOS and Android. Recorded in `modules.json` (d3-array: different).
+
+## The gallery corpus (compat/corpus)
+
+Reviewed, hash-pinned copies of Observable notebooks. The app never fetches notebooks; only
+`corpus/ingest.mjs` talks to Observable, at build time.
+
+- `notebooks.json` lists what to vendor. `node compat/corpus/ingest.mjs` fetches each notebook's API record
+  and attachments, one request at a time at least 3 s apart, honouring `Retry-After`, caching every response
+  in `corpus/.cache` (git-ignored) so a rerun asks for nothing.
+- A notebook is kept only if its own record names a permissive license (isc, mit, bsd, apache-2.0, 0bsd).
+  Anything else is listed under `rejected` in `manifest.json` and nothing is written.
+- `manifest.json` has version, license, copyright, imports and the sha256 of every vendored byte;
+  `verifyCorpus` fails if any file is edited, missing or unlisted. `NOTICE.md` is rendered from the manifest.
+- `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
+- Datasets travel with their notebook. Their upstream terms are **not** verified; `NOTICE.md` says so.
+
