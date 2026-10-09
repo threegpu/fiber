@@ -364,7 +364,8 @@ export const PROBES = {
     symbols: () => [Shape.symbol(Shape.symbolCircle, 100)(), Shape.symbol(Shape.symbolStar, 64)(), Shape.linkHorizontal()({ source: [0, 0], target: [10, 20] })],
   },
   // d3-timer needs a real host clock and frame callback. The checks avoid exact timings:
-  // order of firing (spaced 25 ms apart), counts, and elapsed >= delay.
+  // order of firing (spaced 25 ms apart), counts, and elapsed >= delay. Never an upper bound:
+  // a throttled tab or a busy device is allowed to be late.
   "d3-timer": {
     flush: () => {
       const log = [];
@@ -390,7 +391,7 @@ export const PROBES = {
       }).then((log) => new Promise((r) => Timer.timeout(() => r(log), 150))),
     elapsed: () =>
       new Promise((resolve) => {
-        Timer.timeout((elapsed) => resolve([elapsed >= 40, elapsed < 40 + 100]), 40);
+        Timer.timeout((elapsed) => resolve([elapsed >= 40, typeof elapsed === "number"]), 40);
       }),
   },
   "d3-time": {

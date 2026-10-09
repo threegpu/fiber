@@ -12,7 +12,11 @@
       "totalFiles": 61,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -78,7 +82,11 @@
       "totalFiles": 6,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -91,7 +99,20 @@
       "totalFiles": 6,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "close",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {
+            "hcl": {
+              "verdict": "close",
+              "maxRel": 8.388685673191144e-16
+            },
+            "lab": {
+              "verdict": "close",
+              "maxRel": 8.656525325902096e-16
+            }
+          }
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -104,7 +125,11 @@
       "totalFiles": 9,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -117,7 +142,11 @@
       "totalFiles": 5,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -130,7 +159,11 @@
       "totalFiles": 2,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -187,7 +220,11 @@
       "totalFiles": 5,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -200,7 +237,11 @@
       "totalFiles": 12,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -253,7 +294,11 @@
         }
       ],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -272,7 +317,11 @@
         }
       ],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -285,7 +334,11 @@
       "totalFiles": 58,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -298,7 +351,11 @@
       "totalFiles": 34,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -317,7 +374,11 @@
         }
       ],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -330,7 +391,11 @@
       "totalFiles": 2,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -343,7 +408,11 @@
       "totalFiles": 7,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -356,7 +425,11 @@
       "totalFiles": 15,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -369,7 +442,11 @@
       "totalFiles": 20,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -382,7 +459,11 @@
       "totalFiles": 24,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -395,7 +476,11 @@
       "totalFiles": 48,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -492,7 +577,11 @@
       "totalFiles": 60,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -505,7 +594,11 @@
       "totalFiles": 12,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -518,7 +611,11 @@
       "totalFiles": 5,
       "reasons": [],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
@@ -537,7 +634,11 @@
         }
       ],
       "platforms": {
-        "web": "not run",
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
         "ios": "not run",
         "android": "not run"
       }
