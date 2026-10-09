@@ -47,8 +47,17 @@ function attachment(name, bytes, d3) {
   };
 }
 
-function bindD3(d3, document) {
-  const create = (name) => d3.select(d3.creator(name).call(document.documentElement));
+// With a root, the first d3.create("svg") returns that element, so a chart draws straight into the host's
+// tree (for <D3>, its own root) and no copying is needed. Any later create() makes an ordinary new element.
+function bindD3(d3, document, root) {
+  let rootFree = root !== undefined;
+  const create = (name) => {
+    if (rootFree && name === "svg") {
+      rootFree = false;
+      return d3.select(root);
+    }
+    return d3.select(d3.creator(name).call(document.documentElement));
+  };
   return Object.assign(Object.create(null), d3, { create });
 }
 
@@ -65,14 +74,15 @@ const deferred = () => {
  * @param document   a GpuDocument (anything with documentElement) that d3.create builds into
  * @param d3         the d3 namespace
  * @param files      Map of attachment file name to bytes (Buffer or Uint8Array)
+ * @param root       optional element that the first d3.create("svg") returns (see bindD3)
  * @param observe    names of the cells whose values you want
  * @returns {values, errors, dispose}; rejects if an observed cell never settles within timeoutMs
  */
-export async function runNotebook({ define, document, d3, files, width = 640, observe = [], timeoutMs = 10_000 }) {
+export async function runNotebook({ define, document, d3, files, root, width = 640, observe = [], timeoutMs = 10_000 }) {
   const values = new Map();
   const errors = new Map();
   const pending = new Map(observe.map((name) => [name, deferred()]));
-  const bound = bindD3(d3, document);
+  const bound = bindD3(d3, document, root);
 
   const require = async (name) => {
     if (!REQUIRE_ALLOWLIST.includes(name)) throw new Error(`require(${JSON.stringify(name)}) is not on the allowlist (${REQUIRE_ALLOWLIST.join(", ")})`);
