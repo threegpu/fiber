@@ -11,6 +11,7 @@ import { Delaunay } from "d3-delaunay";
 import { dispatch } from "d3-dispatch";
 import * as Dsv from "d3-dsv";
 import * as Ease from "d3-ease";
+import * as Force from "d3-force";
 import * as Format from "d3-format";
 import * as Geo from "d3-geo";
 import * as H from "d3-hierarchy";
@@ -23,6 +24,7 @@ import * as S from "d3-scale";
 import * as Chromatic from "d3-scale-chromatic";
 import * as Shape from "d3-shape";
 import * as T from "d3-time";
+import * as Timer from "d3-timer";
 import * as TF from "d3-time-format";
 
 const utc = (...a) => new Date(Date.UTC(...a));
@@ -158,6 +160,36 @@ export const PROBES = {
       ),
     polyExponent: () => [Ease.easePoly.exponent(3)(0.5), Ease.easeElasticOut.amplitude(1.5).period(0.4)(0.3), Ease.easeBackIn.overshoot(2)(0.5)],
     inOut: () => [Ease.easeQuadInOut(0.3), Ease.easeBounceOut(0.8), Ease.easeSinIn(0.5)],
+  },
+  "d3-force": {
+    // forceSimulation starts a timer; stop() it at once and step by hand. Positions start on
+    // d3-force's phyllotaxis spiral and jiggle uses its own LCG, so this is deterministic.
+    manyBody: () => {
+      const nodes = Array.from({ length: 6 }, () => ({}));
+      Force.forceSimulation(nodes).force("charge", Force.forceManyBody()).force("center", Force.forceCenter(0, 0)).stop().tick(40);
+      return nodes.map((n) => [n.x, n.y]);
+    },
+    links: () => {
+      const nodes = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+      const links = [{ source: "a", target: "b" }, { source: "b", target: "c" }, { source: "c", target: "d" }];
+      Force.forceSimulation(nodes)
+        .force("link", Force.forceLink(links).id((d) => d.id).distance(30))
+        .force("charge", Force.forceManyBody().strength(-50))
+        .stop()
+        .tick(60);
+      return [nodes.map((n) => [n.x, n.y]), links.map((l) => [l.source.id, l.target.id])];
+    },
+    collideRadial: () => {
+      const nodes = Array.from({ length: 5 }, () => ({}));
+      const sim = Force.forceSimulation(nodes)
+        .force("collide", Force.forceCollide(8))
+        .force("radial", Force.forceRadial(40, 0, 0))
+        .force("x", Force.forceX(5).strength(0.05))
+        .force("y", Force.forceY(-5).strength(0.05))
+        .stop();
+      sim.tick(30);
+      return [nodes.map((n) => [n.x, n.y, n.vx, n.vy]), sim.alpha()];
+    },
   },
   "d3-format": {
     common: () => [
@@ -330,6 +362,36 @@ export const PROBES = {
     stack: () =>
       Shape.stack().keys(["a", "b"])([{ a: 1, b: 2 }, { a: 3, b: 4 }]).map((s) => s.map((p) => [p[0], p[1]])),
     symbols: () => [Shape.symbol(Shape.symbolCircle, 100)(), Shape.symbol(Shape.symbolStar, 64)(), Shape.linkHorizontal()({ source: [0, 0], target: [10, 20] })],
+  },
+  // d3-timer needs a real host clock and frame callback. The checks avoid exact timings:
+  // order of firing (spaced 25 ms apart), counts, and elapsed >= delay.
+  "d3-timer": {
+    flush: () => {
+      const log = [];
+      Timer.timeout(() => log.push("timeout"), 0);
+      Timer.timerFlush();
+      return [log, typeof Timer.now(), Timer.now() <= Timer.now()];
+    },
+    ordering: () =>
+      new Promise((resolve) => {
+        const log = [];
+        const start = Timer.now();
+        Timer.timeout(() => log.push("A75"), 75);
+        Timer.timeout(() => {
+          log.push("B125");
+          resolve(log);
+        }, 125);
+        let n = 0;
+        const t = Timer.interval(() => {
+          log.push(`C${(n += 1)}`);
+          if (n === 3) t.stop();
+        }, 50);
+        Timer.timeout(() => log.push(Timer.now() - start >= 125 ? "late-ok" : "late-early"), 126);
+      }).then((log) => new Promise((r) => Timer.timeout(() => r(log), 150))),
+    elapsed: () =>
+      new Promise((resolve) => {
+        Timer.timeout((elapsed) => resolve([elapsed >= 40, elapsed < 40 + 100]), 40);
+      }),
   },
   "d3-time": {
     floor: () => {

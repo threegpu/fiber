@@ -26,13 +26,13 @@ export function norm(v) {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, norm(x)]));
 }
 
-export function runProbes(probes = PROBES) {
+export async function runProbes(probes = PROBES) {
   const out = {};
   for (const name of Object.keys(probes).sort()) {
     out[name] = {};
     for (const key of Object.keys(probes[name]).sort()) {
       try {
-        out[name][key] = norm(probes[name][key]());
+        out[name][key] = norm(await probes[name][key]());
       } catch (error) {
         out[name][key] = { error: String(error?.message ?? error) };
       }
@@ -42,7 +42,7 @@ export function runProbes(probes = PROBES) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const results = runProbes();
+  const results = await runProbes();
   const text = `${JSON.stringify(results, null, 2)}\n`;
   if (process.argv.includes("--write")) {
     const file = join(dirname(fileURLToPath(import.meta.url)), "golden.json");

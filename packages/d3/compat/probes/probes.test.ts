@@ -15,15 +15,15 @@ const modules = JSON.parse(readFileSync(join(here, "..", "modules.json"), "utf8"
   class: string;
 }>;
 
-// d3-format and d3-interpolate are not pure (locale-aware formatting, one DOM function) but
-// their pure exports are probed too. d3-timer and d3-force have no Node golden; they run on device.
-const EXTRA = ["d3-format", "d3-interpolate"];
+// Not pure, but probed too: d3-format (locale-aware formatting), d3-interpolate (one DOM function),
+// d3-force and d3-timer (host timers; both are deterministic enough for a Node golden).
+const EXTRA = ["d3-force", "d3-format", "d3-interpolate", "d3-timer"];
 const expected = [...modules.filter((m) => m.class === "pure").map((m) => m.name), ...EXTRA].sort();
 
 describe("probe coverage", () => {
-  it("probes every pure module plus the two partial ones, and nothing else", () => {
+  it("probes every pure module plus the four host/partial ones, and nothing else", () => {
     expect(Object.keys(PROBES).sort()).toEqual(expected);
-    expect(expected).toHaveLength(21);
+    expect(expected).toHaveLength(23);
   });
 
   it.each(expected)("%s has at least 3 cases", (name) => {
@@ -32,9 +32,8 @@ describe("probe coverage", () => {
 });
 
 describe("golden file", () => {
-  const actual = runProbes();
-
-  it("no case throws, and none returns an empty value", () => {
+  it("no case throws, and none returns an empty value", async () => {
+    const actual = await runProbes();
     for (const [name, cases] of Object.entries(actual as Record<string, Record<string, unknown>>)) {
       for (const [key, value] of Object.entries(cases)) {
         expect(value, `${name}/${key}`).not.toEqual(expect.objectContaining({ error: expect.anything() }));
@@ -43,8 +42,8 @@ describe("golden file", () => {
     }
   });
 
-  it("Node reproduces golden.json exactly", () => {
-    expect(actual).toEqual(golden);
+  it("Node reproduces golden.json exactly", async () => {
+    expect(await runProbes()).toEqual(golden);
   });
 
   it("is independent of time zone and locale", () => {
