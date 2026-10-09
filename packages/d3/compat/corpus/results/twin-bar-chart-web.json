@@ -1,0 +1,35 @@
+{
+  "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "width": 400,
+  "height": 300,
+  "rows": [
+    {
+      "slug": "d3__bar-chart__2",
+      "labels": 40,
+      "gpuLabels": 40,
+      "masks": 40,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 24,
+      "maxEdge": 3,
+      "blankLabels": [
+        "H"
+      ],
+      "labelInkRatioMin": 0,
+      "labelInkRatioMax": 1.812095032397408,
+      "chartInkRatio": 0.9286222905807631,
+      "maxMaskPx": 217,
+      "maskTotalFraction": 0.011083333333333334,
+      "failures": [
+        "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"I\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"H\" is blank on the GPU where the SVG has ink",
+        "label \"H\" ink ratio 0.164 is outside [0.4, 2.2]",
+        "label \"7\" ink ratio 0.343 is outside [0.4, 2.2]"
+      ],
+      "warnings": [],
+      "pass": false
+    }
+  ]
+}

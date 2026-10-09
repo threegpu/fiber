@@ -70,13 +70,20 @@ const deferred = () => {
 };
 
 /**
- * @param define     the notebook's compiled module default export
- * @param document   a GpuDocument (anything with documentElement) that d3.create builds into
- * @param d3         the d3 namespace
- * @param files      Map of attachment file name to bytes (Buffer or Uint8Array)
- * @param root       optional element that the first d3.create("svg") returns (see bindD3)
- * @param observe    names of the cells whose values you want
- * @returns {values, errors, dispose}; rejects if an observed cell never settles within timeoutMs
+ * Run a vendored notebook and collect the values of the cells in `observe`.
+ *
+ * - define: the notebook's compiled module default export
+ * - document: a GpuDocument (anything with documentElement) that d3.create builds into
+ * - d3: the d3 namespace
+ * - files: attachment file name to bytes (Buffer or Uint8Array)
+ * - root: optional element the first d3.create("svg") returns (see bindD3)
+ * - observe: names of the cells whose values you want
+ *
+ * Rejects if an observed cell never settles within timeoutMs.
+ *
+ * @param {{ define: any, document: { documentElement: any }, d3: any, files: Map<string, Uint8Array>,
+ *           root?: any, width?: number, observe?: string[], timeoutMs?: number }} options
+ * @returns {Promise<{ values: Map<string, any>, errors: Map<string, any>, dispose: () => void }>}
  */
 export async function runNotebook({ define, document, d3, files, root, width = 640, observe = [], timeoutMs = 10_000 }) {
   const values = new Map();

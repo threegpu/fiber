@@ -23,6 +23,9 @@ importers:
       '@callstack/react-native-draco':
         specifier: 0.3.0
         version: 0.3.0(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+      '@observablehq/runtime':
+        specifier: 6.0.1
+        version: 6.0.1
       '@react-native-three/d3':
         specifier: workspace:*
         version: link:../../packages/d3
@@ -38,6 +41,9 @@ importers:
       cannon-es:
         specifier: ^0.20.0
         version: 0.20.0
+      d3:
+        specifier: 7.9.0
+        version: 7.9.0
       d3-selection:
         specifier: ^3.0.0
         version: 3.0.0
