@@ -33,9 +33,9 @@
     },
     {
       "slug": "d3__donut-chart__2",
-      "error": "page error: SVG path children are not supported in @react-native-three/d3",
+      "error": "page error: SVG text children are not supported in @react-native-three/d3",
       "failures": [
-        "capture failed: page error: SVG path children are not supported in @react-native-three/d3"
+        "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
       ],
       "warnings": [],
       "pass": false

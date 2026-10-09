@@ -143,6 +143,39 @@ describe("ShapeBatch", () => {
     rect.setAttribute("width", 42);
     expect(batch.sync()).toMatchObject({ uploads: 1, ranges: [{ start: 0, count: 1 }] });
   });
+  describe("a <title> child (a tooltip) on a mark", () => {
+    const build = (tag: string, childTag: string) => {
+      const root = new GpuDocument().documentElement;
+      const mark = root.ownerDocument.createElementNS(root.namespaceURI, tag);
+      if (tag === "path") mark.setAttribute("d", "M0,0L10,10");
+      if (tag === "rect") { mark.setAttribute("width", 4); mark.setAttribute("height", 4); }
+      if (tag === "circle") mark.setAttribute("r", 2);
+      const child = root.ownerDocument.createElementNS(root.namespaceURI, childTag);
+      child.textContent = "tooltip";
+      mark.appendChild(child);
+      root.appendChild(mark);
+      return new ShapeBatch(root);
+    };
+    it.each(["rect", "circle"])("%s still draws and the title adds no mark", (tag) => {
+      const batch = build(tag, "title");
+      expect(batch.sync().uploads).toBe(1);
+      expect(batch.pass.operations).toEqual([{ kind: "run", start: 0, count: 1 }]);
+    });
+    it("a <desc> child is ignored the same way", () => {
+      expect(build("rect", "desc").sync().uploads).toBe(1);
+    });
+    it("path still draws", () => {
+      const batch = build("path", "title");
+      batch.sync();
+      expect(batch.pass.operations).toEqual([expect.objectContaining({ kind: "path" })]);
+    });
+    it.each(["rect", "circle", "path"])("any other child of %s is still refused", (tag) => {
+      expect(() => build(tag, "g").sync()).toThrow(`SVG ${tag} children are not supported`);
+    });
+    it("text keeps refusing children, because a title would be read as label text", () => {
+      expect(() => build("text", "title").sync()).toThrow("SVG text children are not supported");
+    });
+  });
   it("compiles ordered runs and nested local opacity without inheriting it onto marks", () => {
     const root = new GpuDocument().documentElement;
     const append = (parent: typeof root, tag: string, opacity?: number) => {

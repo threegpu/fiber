@@ -105,10 +105,10 @@
       "web": {
         "status": "error",
         "failures": [
-          "capture failed: page error: SVG path children are not supported in @react-native-three/d3"
+          "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
         ],
         "warnings": [],
-        "error": "page error: SVG path children are not supported in @react-native-three/d3"
+        "error": "page error: SVG text children are not supported in @react-native-three/d3"
       },
       "ios": {
         "status": "render-error",
@@ -140,13 +140,21 @@
         {
           "feature": "svg:path-children",
           "severity": "blocks",
-          "evidence": "page error: SVG path children are not supported in @react-native-three/d3",
+          "evidence": "SVG path children are not supported in @react-native-three/d3",
           "platforms": [
-            "web",
             "ios",
             "android"
           ],
-          "count": 3
+          "count": 2
+        },
+        {
+          "feature": "svg:text-children",
+          "severity": "blocks",
+          "evidence": "page error: SVG text children are not supported in @react-native-three/d3",
+          "platforms": [
+            "web"
+          ],
+          "count": 1
         },
         {
           "feature": "svg:style-attribute",

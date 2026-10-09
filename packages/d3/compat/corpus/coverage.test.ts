@@ -12,6 +12,7 @@ describe("classify: failure messages become named missing features", () => {
   it.each([
     ["SVG path children are not supported in @react-native-three/d3", "svg:path-children", "blocks"],
     ['notebook: SVG path children are not supported in @react-native-three/d3', "svg:path-children", "blocks"],
+    ["page error: SVG text children are not supported in @react-native-three/d3", "svg:text-children", "blocks"],
     ['D3 font lacks glyph "→" (U+2192)', "font:glyph-U+2192", "blocks"],
     ['label "H" is blank on the GPU where the SVG has ink', "text:thin-glyph-ink-at-small-size", "degrades"],
     ['label "T" ink ratio 0.000 is outside [0.4, 2.2]', "text:thin-glyph-ink-at-small-size", "degrades"],

@@ -180,7 +180,9 @@ function assertSupported(element: GpuElement, isRoot: boolean): void {
   if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName))) {
     throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
   }
-  if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) && element.children.length > 0) {
+  // A <title> or <desc> child is a tooltip or description. Marks never walk their children, so it is ignored; text reads its children as label text, so it keeps refusing.
+  const tooltipOnly = element.tagName !== "text" && element.children.every((child) => ["title", "desc"].includes(child.tagName));
+  if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) && element.children.length > 0 && !tooltipOnly) {
     throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
   }
   for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"], ["stroke-dasharray", "none"], ["stroke-dashoffset", "0"], ["vector-effect", "none"], ["marker-start", "none"], ["marker-mid", "none"], ["marker-end", "none"]]) {
