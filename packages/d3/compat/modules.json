@@ -18,28 +18,14 @@
           "cases": {}
         },
         "ios": {
-          "status": "different",
+          "status": "equal",
           "engine": "hermes 250829098.0.14 Release (ios 27.0)",
-          "cases": {
-            "stats": {
-              "verdict": "different",
-              "at": "[2]",
-              "actual": "undefined",
-              "golden": 4
-            }
-          }
+          "cases": {}
         },
         "android": {
-          "status": "different",
+          "status": "equal",
           "engine": "hermes 250829098.0.14 Release (android 35)",
-          "cases": {
-            "stats": {
-              "verdict": "different",
-              "at": "[2]",
-              "actual": "undefined",
-              "golden": 4
-            }
-          }
+          "cases": {}
         }
       }
     },

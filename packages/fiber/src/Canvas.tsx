@@ -1,3 +1,4 @@
+import "./install-typed-array-from";
 import * as THREE from "three/webgpu";
 import * as React from "react";
 import {
