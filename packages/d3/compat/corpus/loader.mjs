@@ -1,0 +1,121 @@
+// Run a vendored Observable notebook (its compiled module) with Observable's open-source runtime,
+// without a browser. The notebook's own cell code is never edited. What this file supplies is the
+// notebook's environment, and every part of it is local and explicit:
+//
+//   d3              the d3 you pass in, with create() bound to YOUR document (a GpuDocument), so there is
+//                   no global document to install and two notebooks never share one
+//   width           a number you choose
+//   md              a tag that records its text (documentation cells; nothing renders it here)
+//   FileAttachment  reads only the vendored bytes you pass in, by file name; the URL the notebook names
+//                   is never used, so there is no way for it to reach the network
+//   require         an allowlist of exactly the d3 names below; anything else throws
+//
+// No fetch, no XMLHttpRequest, no eval, no dynamic import. Cells you do not ask for (observe) and that no
+// observed cell needs are never computed, so documentation cells needing Plot or Inputs never run.
+
+import { Runtime } from "@observablehq/runtime";
+
+export const REQUIRE_ALLOWLIST = ["d3", "d3@7", "d3@7.9.0"];
+
+const decode = (bytes) => new TextDecoder("utf-8").decode(bytes);
+
+function attachment(name, bytes, d3) {
+  const parse = (text, parser, rows, { typed = false, array = false } = {}) => {
+    if (array) return rows(text);
+    return typed ? parser(text, d3.autoType) : parser(text);
+  };
+  return {
+    name,
+    async url() {
+      return `vendored:${name}`;
+    },
+    async arrayBuffer() {
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    },
+    async text() {
+      return decode(bytes);
+    },
+    async json() {
+      return JSON.parse(decode(bytes));
+    },
+    async csv(options) {
+      return parse(decode(bytes), d3.csvParse, d3.csvParseRows, options);
+    },
+    async tsv(options) {
+      return parse(decode(bytes), d3.tsvParse, d3.tsvParseRows, options);
+    },
+  };
+}
+
+function bindD3(d3, document) {
+  const create = (name) => d3.select(d3.creator(name).call(document.documentElement));
+  return Object.assign(Object.create(null), d3, { create });
+}
+
+const md = (strings, ...values) => ({ kind: "md", text: String.raw({ raw: strings }, ...values) });
+
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+/**
+ * @param define     the notebook's compiled module default export
+ * @param document   a GpuDocument (anything with documentElement) that d3.create builds into
+ * @param d3         the d3 namespace
+ * @param files      Map of attachment file name to bytes (Buffer or Uint8Array)
+ * @param observe    names of the cells whose values you want
+ * @returns {values, errors, dispose}; rejects if an observed cell never settles within timeoutMs
+ */
+export async function runNotebook({ define, document, d3, files, width = 640, observe = [], timeoutMs = 10_000 }) {
+  const values = new Map();
+  const errors = new Map();
+  const pending = new Map(observe.map((name) => [name, deferred()]));
+  const bound = bindD3(d3, document);
+
+  const require = async (name) => {
+    if (!REQUIRE_ALLOWLIST.includes(name)) throw new Error(`require(${JSON.stringify(name)}) is not on the allowlist (${REQUIRE_ALLOWLIST.join(", ")})`);
+    return bound;
+  };
+  // A builtin whose value is a function is called to produce its value, so functions are wrapped.
+  const runtime = new Runtime({ d3: bound, width, md: () => md, require: () => require }, () => undefined);
+  runtime.fileAttachments = () => (name) => {
+    const bytes = files.get(name);
+    if (!bytes) throw new Error(`Unable to load file: ${name} (not among the vendored attachments)`);
+    return attachment(name, bytes, bound);
+  };
+
+  const observer = (name) =>
+    name !== undefined && pending.has(name)
+      ? {
+          fulfilled(value) {
+            errors.delete(name);
+            values.set(name, value);
+            pending.get(name).resolve();
+          },
+          rejected(error) {
+            values.delete(name);
+            errors.set(name, error);
+            pending.get(name).resolve();
+          },
+        }
+      : undefined;
+
+  runtime.module(define, observer);
+
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      runtime.dispose();
+      const waiting = [...pending].filter(([name]) => !values.has(name) && !errors.has(name)).map(([name]) => name);
+      reject(new Error(`notebook timed out after ${timeoutMs} ms waiting for: ${waiting.join(", ")}`));
+    }, timeoutMs);
+  });
+  try {
+    await Promise.race([Promise.all([...pending.values()].map((d) => d.promise)), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+  return { values, errors, dispose: () => runtime.dispose() };
+}

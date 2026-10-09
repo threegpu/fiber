@@ -60,3 +60,12 @@ Reviewed, hash-pinned copies of Observable notebooks. The app never fetches note
 - `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
 - Datasets travel with their notebook. Their upstream terms are **not** verified; `NOTICE.md` says so.
 
+### Running a vendored notebook (compat/corpus/loader.mjs)
+
+`runNotebook({ define, document, d3, files, observe })` runs a notebook's compiled module with
+`@observablehq/runtime`. The cell code is never edited. The notebook gets: your `d3` with `create()` bound to
+the GPU document you pass (no global `document`), a `width` you choose, a `md` that records its text, a
+`FileAttachment` that reads only the vendored bytes by file name (the URL the notebook names is never used),
+and a `require` that accepts only `d3`, `d3@7` and `d3@7.9.0`. There is no fetch, XHR, eval or dynamic import
+in the loader (a test greps for it). Cells you do not observe, and that no observed cell needs, never run.
+

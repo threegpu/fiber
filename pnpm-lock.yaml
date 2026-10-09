@@ -133,6 +133,9 @@ importers:
         specifier: '>=0.185'
         version: 0.185.1
     devDependencies:
+      '@observablehq/runtime':
+        specifier: 6.0.1
+        version: 6.0.1
       '@react-native-three/fiber':
         specifier: workspace:*
         version: link:../fiber
@@ -1116,6 +1119,9 @@ packages:
 
   '@nicolo-ribaudo/eslint-scope-5-internals@5.1.1-v1':
     resolution: {integrity: sha512-54/JRvkLIzzDWshCWfuhadfrfZVPiElY8Fcgmg1HroEly/EDSszzhBAsarCux+D/kOslTRquNzuyGSmUSTTHGg==}
+
+  '@observablehq/runtime@6.0.1':
+    resolution: {integrity: sha512-FDPxasOwRnRqb6gzZKXk4zQNLj0HIaYrYnoGv+PVuklSuH5MK553I9GrtuRtvTSqRKmNwBeVAhNcEeGMNYHRYQ==}
 
   '@oxc-project/types@0.144.0':
     resolution: {integrity: sha512-nuhZIOLuI6TFQ32I/WnUx+SCPY7SdSKwgnFHydAuoS1+Z4BRcaP+RRJmGzl9lw+0OFF7UmaESf7KQRXaNLHypg==}
@@ -6008,6 +6014,8 @@ snapshots:
   '@nicolo-ribaudo/eslint-scope-5-internals@5.1.1-v1':
     dependencies:
       eslint-scope: 5.1.1
+
+  '@observablehq/runtime@6.0.1': {}
 
   '@oxc-project/types@0.144.0': {}
 
