@@ -1,0 +1,3 @@
+Android Bundled 41ms node_modules/expo-router/entry.js (1 module)
+ LOG  D3NOTEBOOK {"slug":"d3__bar-chart__2","platform":"android","ok":true,"counts":{"rect":26,"path":1,"circle":0,"text":40}}
+ WARN  [@react-native-three/d3] The SVG style attribute ("max-width: 100%; height: auto;" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.

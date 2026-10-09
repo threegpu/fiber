@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Android emulator probe run with the Debug APK. Override: AVD, ANDROID_APK, WAIT_LOOPS.
+# The emulator runs with the host GPU and 3 GB (EMU_GPU, EMU_MEMORY): with `-gpu swiftshader_indirect` and the
+# AVD'"'"'s 1.5 GB, Dawn'"'"'s Vulkan adapter creation SEGVs (dawn::native::vulkan::PhysicalDevice) and any route with a
+# Canvas kills the app. The probe route has no Canvas, so it would not notice.
 # Why this is not just `adb reverse` (see the android-emulator-metro-recipe memory):
 #  - the APK bakes in a dev port (react_native_dev_server_port) and an emulator ignores adb reverse,
 #    dialing 10.0.2.2:<port>, so the app's debug_http_host preference is pointed at our forwarder;
@@ -14,7 +17,7 @@ APK="${ANDROID_APK:-$ROOT/apps/example/android/app/build/outputs/apk/debug/app-d
 STARTED_EMU=0
 trap 'stop_servers; "$ADB" shell am force-stop "$PKG" 2>/dev/null; "$ADB" shell "run-as $PKG rm -f shared_prefs/${PKG}_preferences.xml" 2>/dev/null; [ "$STARTED_EMU" = 1 ] && "$ADB" emu kill >/dev/null 2>&1; true' EXIT
 if ! "$ADB" devices | grep -q "emulator-.*device"; then
-  "$SDK/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect >/tmp/emulator.log 2>&1 &
+  "$SDK/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu "${EMU_GPU:-host}" -memory "${EMU_MEMORY:-3072}" >/tmp/emulator.log 2>&1 &
   STARTED_EMU=1
 fi
 "$ADB" wait-for-device

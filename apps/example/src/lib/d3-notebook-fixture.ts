@@ -13,12 +13,15 @@ import { runNotebook } from "../../../../packages/d3/compat/corpus/loader.mjs";
 export const NOTEBOOK_PREFIX = "notebook:";
 export const NOTEBOOK_WIDTH = 928;
 
-type Notebook = { name: string; define: unknown; files: Map<string, Uint8Array> };
+type Notebook = { name: string; glyphs: string[]; define: unknown; files: Map<string, Uint8Array> };
 const books = NOTEBOOKS as Record<string, Notebook>;
 
 export const NOTEBOOK_SLUGS: string[] = Object.keys(books).sort();
 export const slugOf = (fixture: string) => fixture.slice(NOTEBOOK_PREFIX.length);
 export const isNotebookFixture = (fixture: string) => fixture.startsWith(NOTEBOOK_PREFIX) && slugOf(fixture) in books;
+
+/** The default font lacks "\u2192"; a notebook whose code uses it needs the symbols face (bundle.generated.mjs records the glyphs). */
+export const notebookNeedsArrowFont = (fixture: string) => isNotebookFixture(fixture) && books[slugOf(fixture)].glyphs.includes("\u2192");
 
 export type NotebookRun = { dispose(): void };
 

@@ -69,3 +69,21 @@ the GPU document you pass (no global `document`), a `width` you choose, a `md` t
 and a `require` that accepts only `d3`, `d3@7` and `d3@7.9.0`. There is no fetch, XHR, eval or dynamic import
 in the loader (a test greps for it). Cells you do not observe, and that no observed cell needs, never run.
 
+## coverage.json: by gallery example
+
+`node compat/corpus/coverage.mjs` combines recorded results into one row per vendored notebook with a
+`web`, `ios` and `android` column. It measures nothing: a platform nobody ran says `"not run"`, never pass.
+
+| column | how it is produced | statuses |
+| --- | --- | --- |
+| web | `bash compat/run/twin.sh --allow-failures --json=compat/corpus/results/twin-web.json`: the notebook run as browser SVG and through `<D3>`, scored with the frozen D13 thresholds | `pass`, `pixel-pass-text-fail`, `fail`, `error` |
+| ios, android | `bash compat/run/native-notebooks.sh ios` (or `android`): a fresh app launch per notebook, status read from Metro's log (`native-verdict.mjs`); raw log windows kept in `results/native-logs/` | `rendered`, `render-error` (ran, then the renderer threw), `run-error`, `no-status` |
+
+`score` is `renders` (did it draw) and `correct` (drew it right) out of 3 platforms. A native `rendered` row
+carries the platform's known defects from `known-defects.json` and does not count as correct. `missing` names
+each feature that stood in the way, taken from the real messages (`classify` in `coverage.mjs`), with a
+severity (`blocks`, `degrades`, `warns`) and the platforms it hit; an unrecognised message is `unknown`.
+
+Native runs need the host GPU and 3 GB for the Android emulator (`EMU_GPU`, `EMU_MEMORY`): with the headless
+SwiftShader mode Dawn's Vulkan adapter creation crashes the app as soon as a route has a Canvas.
+

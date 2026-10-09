@@ -1,0 +1,12 @@
+{
+  "ios": [
+    {
+      "id": "F2",
+      "summary": "Colors are double sRGB-encoded: steelblue rgb(70,130,180) renders rgb(143,189,219). Android renders it exactly; web is exact.",
+      "evidence": "compat/corpus/results/ios-notebook-bar-chart.png and ios-handwritten-bar-chart.png (same pale blue in the hand-written route); Android screenshot samples rgb(70,130,180).",
+      "item": "F2 on plan d3-compat"
+    }
+  ],
+  "android": [],
+  "web": []
+}

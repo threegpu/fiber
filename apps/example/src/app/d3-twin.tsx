@@ -15,11 +15,11 @@ import {
   twinFixture,
   type TwinFixtureName,
 } from "../lib/d3-twin-fixtures";
-import { isNotebookFixture, runNotebookFixture, type NotebookRun } from "../lib/d3-notebook-fixture";
+import { isNotebookFixture, notebookNeedsArrowFont, runNotebookFixture, type NotebookRun } from "../lib/d3-notebook-fixture";
 
 type TwinTarget = "svg" | "gpu";
-// The scatterplot labels include "\u2192", which needs the symbols face; notebooks follow the same rule.
-const needsArrowFont = (fixture: string) => fixture === "scatterplot" || fixture.endsWith("scatterplot__2");
+// The scatterplot labels include "\u2192", which needs the symbols face. A notebook says so itself (its recorded glyphs).
+const needsArrowFont = (fixture: string) => fixture === "scatterplot" || notebookNeedsArrowFont(fixture);
 // While a notebook is still running, frames must not count toward readiness.
 let notebookPending = false;
 type TwinFontProof = { family: string; faces: { source: string; sha256: string; status: string; unicodeRange: string }[]; textFamilies: string[] };

@@ -1,0 +1,112 @@
+{
+  "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "width": 400,
+  "height": 300,
+  "rows": [
+    {
+      "slug": "d3__bar-chart__2",
+      "labels": 40,
+      "gpuLabels": 40,
+      "masks": 40,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 24,
+      "maxEdge": 3,
+      "blankLabels": [
+        "H"
+      ],
+      "labelInkRatioMin": 0,
+      "labelInkRatioMax": 1.812095032397408,
+      "chartInkRatio": 0.9286222905807631,
+      "maxMaskPx": 217,
+      "maskTotalFraction": 0.011083333333333334,
+      "failures": [
+        "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"I\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"H\" is blank on the GPU where the SVG has ink",
+        "label \"H\" ink ratio 0.164 is outside [0.4, 2.2]",
+        "label \"7\" ink ratio 0.343 is outside [0.4, 2.2]"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__donut-chart__2",
+      "error": "page error: SVG path children are not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG path children are not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__histogram__2",
+      "labels": 24,
+      "gpuLabels": 24,
+      "masks": 24,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 16,
+      "maxEdge": 6,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.4425817267393127,
+      "labelInkRatioMax": 1.130990415335463,
+      "chartInkRatio": 0.8441302399681371,
+      "maxMaskPx": 324,
+      "maskTotalFraction": 0.01145,
+      "failures": [
+        "chart ink ratio 0.844 is outside [0.85, 1.18]"
+      ],
+      "warnings": [
+        "largest label mask is 324 px (calibration cap 300)"
+      ],
+      "pass": false
+    },
+    {
+      "slug": "d3__line-chart__2",
+      "labels": 34,
+      "gpuLabels": 34,
+      "masks": 34,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 30,
+      "maxEdge": 8,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.597784405624201,
+      "labelInkRatioMax": 1.4233226837060702,
+      "chartInkRatio": 1.0326562160334296,
+      "maxMaskPx": 217,
+      "maskTotalFraction": 0.021116666666666666,
+      "failures": [],
+      "warnings": [
+        "masks cover 2.11% of the canvas (calibration cap 2%)"
+      ],
+      "pass": true
+    },
+    {
+      "slug": "d3__scatterplot__2",
+      "labels": 63,
+      "gpuLabels": 63,
+      "masks": 63,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 59,
+      "maxEdge": 10,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.44671781756180734,
+      "labelInkRatioMax": 1.4086870681145114,
+      "chartInkRatio": 0.8850030942318237,
+      "maxMaskPx": 296,
+      "maskTotalFraction": 0.06441666666666666,
+      "failures": [],
+      "warnings": [
+        "masks cover 6.44% of the canvas (calibration cap 2%)"
+      ],
+      "pass": true
+    }
+  ]
+}

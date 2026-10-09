@@ -38,18 +38,24 @@ const slugs = manifest.notebooks.map((n) => slugOf(n.name)).filter((s) => !only 
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ["--enable-unsafe-webgpu"] });
 const rows = [];
 try {
-  const page = await browser.newPage();
-  await page.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 });
-  page.setDefaultTimeout(180_000);
-  let errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
-  page.on("pageerror", (e) => errors.push(String(e.stack ?? e.message).slice(0, 300)));
-
   for (const slug of slugs) {
     const fixture = `notebook:${slug}`;
-    errors = [];
+    // A fresh page per notebook: a slow console error from the previous one must not land in this one's log.
+    const page = await browser.newPage();
+    await page.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(180_000);
+    const errors = [];
+    let failFast;
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
+    page.on("pageerror", (e) => {
+      errors.push(String(e.stack ?? e.message).slice(0, 300));
+      failFast?.(new Error(`page error: ${String(e.message).slice(0, 300)}`));
+    });
+    // A page error (a missing glyph, an unsupported element) ends this notebook now, not after a 120 s wait.
+    const aborted = new Promise((_, reject) => { failFast = reject; });
+    aborted.catch(() => {});
     try {
-      const capture = (target, layer = "all") => captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT });
+      const capture = (target, layer = "all") => Promise.race([captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT }), aborted]);
       const svg = await capture("svg");
       const gpu = await capture("gpu");
       const gs = await capture("svg", "geometry");
@@ -69,6 +75,8 @@ try {
       rows.push({ slug, ...score, pass: score.failures.length === 0 });
     } catch (error) {
       rows.push({ slug, error: String(error?.message ?? error), failures: [`capture failed: ${String(error?.message ?? error)}`], warnings: [], pass: false });
+    } finally {
+      await page.close();
     }
   }
 } finally {

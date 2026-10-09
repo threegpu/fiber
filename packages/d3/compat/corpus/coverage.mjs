@@ -1,0 +1,102 @@
+// Build compat/corpus/coverage.json: one row per vendored notebook, three platform columns, and the named
+// features that stood in the way. It only combines recorded results (the web twin gate, the native runs, the
+// known-defects list): it measures nothing itself, and a platform nobody ran says "not run", never pass.
+//   node compat/corpus/coverage.mjs
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PLATFORMS = ["web", "ios", "android"];
+const SEVERITY = ["warns", "degrades", "blocks"];
+
+/** A failure or warning message -> the missing feature it names, or null if it is only informational. */
+export function classify(message) {
+  const m = String(message);
+  // Console-error echoes restate (or, from a slow page, misattribute) other messages: never a feature.
+  if (/^\d+ browser console error|^capture failed/.test(m)) return null;
+  let hit;
+  if (/SVG path children are not supported/.test(m)) return { feature: "svg:path-children", severity: "blocks", evidence: m };
+  if ((hit = /font lacks glyph "(.+?)" \(U\+([0-9A-Fa-f]+)\)/.exec(m))) return { feature: `font:glyph-U+${hit[2].toUpperCase().padStart(4, "0")}`, severity: "blocks", evidence: m };
+  if (/is blank on the GPU where the SVG has ink|ink ratio [\d.]+ is outside \[0\.4, 2\.2\]/.test(m)) return { feature: "text:thin-glyph-ink-at-small-size", severity: "degrades", evidence: m };
+  if (/chart ink ratio/.test(m)) return { feature: "text:chart-ink-ratio", severity: "degrades", evidence: m };
+  if (/ink edge differs/.test(m)) return { feature: "text:position", severity: "degrades", evidence: m };
+  if (/non-text pixels differ|geometry layer differs|text pixels escaped/.test(m)) return { feature: "geometry:pixel-difference", severity: "blocks", evidence: m };
+  if (/could not pair text labels/.test(m)) return { feature: "text:label-count-mismatch", severity: "blocks", evidence: m };
+  if (/SVG style attribute .* is not parsed/.test(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
+  if (/masks cover|largest label mask/.test(m)) return { feature: "text:mask-size-over-calibration", severity: "warns", evidence: m };
+  return { feature: "unknown", severity: "blocks", evidence: m };
+}
+
+export function webStatus(row) {
+  if (row.error) return "error";
+  if (row.pass) return "pass";
+  if (row.nonTextDiffPx === 0 && row.geometryDiffPx === 0 && row.textResidualPx === 0) return "pixel-pass-text-fail";
+  return "fail";
+}
+
+const drop = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
+  const slugOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
+  const rows = [...manifest.notebooks]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((n) => {
+      const slug = slugOf(n.name);
+      const found = new Map();
+      const note = (platform, message) => {
+        const c = classify(message);
+        if (!c) return;
+        const prior = found.get(c.feature);
+        if (!prior) found.set(c.feature, { ...c, platforms: [platform], count: 1 });
+        else {
+          prior.count++;
+          if (!prior.platforms.includes(platform)) prior.platforms.push(platform);
+          if (SEVERITY.indexOf(c.severity) > SEVERITY.indexOf(prior.severity)) prior.severity = c.severity;
+        }
+      };
+
+      const w = web?.rows?.find((r) => r.slug === slug);
+      const webCol = w
+        ? drop({ status: webStatus(w), labels: w.labels, nonTextDiffPx: w.nonTextDiffPx, geometryDiffPx: w.geometryDiffPx, textResidualPx: w.textResidualPx, maxEdge: w.maxEdge, chartInkRatio: w.chartInkRatio, failures: w.failures, warnings: w.warnings, error: w.error })
+        : "not run";
+      if (w) for (const message of [w.error, ...(w.failures ?? []), ...(w.warnings ?? [])].filter(Boolean)) note("web", message);
+
+      const col = { web: webCol };
+      for (const p of ["ios", "android"]) {
+        const v = native[p]?.notebooks?.[slug];
+        if (!v) {
+          col[p] = "not run";
+          continue;
+        }
+        col[p] = drop({ status: v.status, counts: v.counts, error: v.error, warnings: v.warnings, defects: v.status === "rendered" && (defects[p] ?? []).length ? defects[p].map((d) => d.id) : undefined });
+        for (const message of [v.error, ...(v.warnings ?? [])].filter(Boolean)) note(p, message);
+      }
+
+      const renders = PLATFORMS.filter((p) => (p === "web" ? col.web !== "not run" && col.web.status !== "error" : col[p] !== "not run" && col[p].status === "rendered")).length;
+      const correct = PLATFORMS.filter((p) => (p === "web" ? col.web !== "not run" && col.web.status === "pass" : col[p] !== "not run" && col[p].status === "rendered" && !col[p].defects)).length;
+      const missing = [...found.values()].sort((a, b) => SEVERITY.indexOf(b.severity) - SEVERITY.indexOf(a.severity) || a.feature.localeCompare(b.feature));
+      return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, score: { renders, correct, of: PLATFORMS.length } };
+    });
+  const sum = (key) => rows.reduce((total, r) => total + r.score[key], 0);
+  return {
+    totals: { examples: rows.length, platformsPerExample: PLATFORMS.length, renders: sum("renders"), correct: sum("correct"), of: rows.length * PLATFORMS.length },
+    knownDefects: defects,
+    rows,
+  };
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const read = (p) => JSON.parse(readFileSync(join(here, p), "utf8"));
+  const coverage = buildCoverage({
+    manifest: read("manifest.json"),
+    web: read("results/twin-web.json"),
+    native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
+    defects: read("known-defects.json"),
+  });
+  writeFileSync(join(here, "coverage.json"), `${JSON.stringify(coverage, null, 2)}\n`);
+  const t = coverage.totals;
+  console.log(`coverage.json: ${t.examples} notebooks x ${t.platformsPerExample} platforms; renders ${t.renders}/${t.of}, correct ${t.correct}/${t.of}`);
+  for (const r of coverage.rows) console.log(`  ${r.slug.padEnd(20)} web=${(r.web.status ?? r.web).padEnd(21)} ios=${(r.ios.status ?? r.ios).padEnd(13)} android=${(r.android.status ?? r.android).padEnd(13)} missing: ${r.missing.map((m) => m.feature).join(", ") || "-"}`);
+}

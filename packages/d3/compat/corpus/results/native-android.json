@@ -1,0 +1,66 @@
+{
+  "platform": "android",
+  "notebooks": {
+    "d3__bar-chart__2": {
+      "status": "rendered",
+      "counts": {
+        "rect": 26,
+        "path": 1,
+        "circle": 0,
+        "text": 40
+      },
+      "warnings": [
+        "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+      ]
+    },
+    "d3__donut-chart__2": {
+      "status": "render-error",
+      "error": "SVG path children are not supported in @react-native-three/d3",
+      "counts": {
+        "rect": 0,
+        "path": 18,
+        "circle": 0,
+        "text": 18
+      },
+      "warnings": [
+        "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+      ]
+    },
+    "d3__histogram__2": {
+      "status": "rendered",
+      "counts": {
+        "rect": 50,
+        "path": 1,
+        "circle": 0,
+        "text": 24
+      },
+      "warnings": [
+        "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+      ]
+    },
+    "d3__line-chart__2": {
+      "status": "rendered",
+      "counts": {
+        "rect": 0,
+        "path": 2,
+        "circle": 0,
+        "text": 34
+      },
+      "warnings": [
+        "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; height: intrinsic;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+      ]
+    },
+    "d3__scatterplot__2": {
+      "status": "rendered",
+      "counts": {
+        "rect": 0,
+        "path": 0,
+        "circle": 32,
+        "text": 63
+      },
+      "warnings": [
+        "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; font: 10px sans-serif;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+      ]
+    }
+  }
+}
