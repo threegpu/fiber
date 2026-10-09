@@ -6,7 +6,7 @@
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -122,6 +122,13 @@ export async function ingestNotebook(name, fetcher) {
   }
   if (!isPermissive(doc.license)) return { rejected: `license "${doc.license ?? "none"}" is not on the permissive list` };
 
+  // The compiled module is plain cell functions plus define(runtime, observer): ordinary source an app
+  // bundler can include, so nothing is evaluated from the network at runtime.
+  const moduleUrl = `https://api.observablehq.com/${name}@${doc.version}.js?v=4`;
+  const compiled = await fetcher.get(moduleUrl);
+  if (compiled.status !== 200) return { rejected: `compiled module ${moduleUrl}: HTTP ${compiled.status}` };
+  const moduleText = compiled.body.toString("utf8");
+
   const attachments = new Map();
   const files = [];
   for (const file of doc.files ?? []) {
@@ -134,6 +141,7 @@ export async function ingestNotebook(name, fetcher) {
   files.sort((a, b) => a.name.localeCompare(b.name));
   return {
     documentText,
+    moduleText,
     attachments,
     entry: {
       name,
@@ -147,15 +155,18 @@ export async function ingestNotebook(name, fetcher) {
       imports: extractImports(doc.nodes),
       nodeCount: (doc.nodes ?? []).length,
       documentSha256: sha256(documentText),
+      moduleUrl,
+      moduleSha256: sha256(moduleText),
       files,
     },
   };
 }
 
-export function writeNotebook(corpusDir, { entry, documentText, attachments }) {
+export function writeNotebook(corpusDir, { entry, documentText, moduleText, attachments }) {
   const folder = join(corpusDir, "notebooks", folderFor(entry.name));
   mkdirSync(join(folder, "files"), { recursive: true });
   writeFileSync(join(folder, "document.json"), documentText);
+  writeFileSync(join(folder, "module.js"), moduleText);
   for (const [fileName, body] of attachments) writeFileSync(join(folder, "files", fileName), body);
   return folder;
 }
@@ -184,7 +195,10 @@ export function verifyCorpus(corpusDir) {
     const docPath = join(folder, "document.json");
     if (!existsSync(docPath)) problems.push(`${entry.name}: document.json is missing`);
     else if (sha256(readFileSync(docPath)) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
-    const expected = new Set(["document.json"]);
+    const expected = new Set(["document.json", "module.js"]);
+    const modulePath = join(folder, "module.js");
+    if (!existsSync(modulePath)) problems.push(`${entry.name}: module.js is missing`);
+    else if (sha256(readFileSync(modulePath)) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
     for (const file of entry.files) {
       expected.add(`files/${file.name}`);
       const path = join(folder, "files", file.name);
@@ -248,7 +262,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   writeFileSync(join(here, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(here, "NOTICE.md"), `${renderNotice(entries)}\n`);
-  // A fully cached rerun makes no requests; it must not overwrite the evidence of the run that did.
-  if (fetcher.log.length) writeFileSync(join(here, "requests.log"), `${fetcher.log.map((l) => `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`).join("\n")}\n`);
+  // The log is evidence of every request ever made for this corpus: append, never overwrite.
+  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map((l) => `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`).join("\n")}\n`);
   console.log(`${fetcher.log.length} network requests this run`);
 }

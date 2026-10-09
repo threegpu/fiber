@@ -147,10 +147,11 @@ const DOC = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 
-function api(doc: string, file = "a,b\n1,2\n") {
+const MODULE = "export default function define(runtime, observer) {}\n";
+function api(doc: string, file = "a,b\n1,2\n", mod = MODULE) {
   const c = clock();
   const impl = async (url: string) => {
-    const body = url.includes("/document/") ? doc : file;
+    const body = url.includes("/document/") ? doc : url.endsWith(".js?v=4") ? mod : file;
     return { status: 200, headers: { get: () => null }, arrayBuffer: async () => Buffer.from(body) };
   };
   return createFetcher({ fetchImpl: impl, sleep: c.sleep, now: c.now, minIntervalMs: 1 });
@@ -172,6 +173,9 @@ describe("ingestNotebook", () => {
       nodeCount: 2,
     });
     expect(out.entry.documentSha256).toBe(sha(out.documentText));
+    expect(out.entry.moduleUrl).toBe("https://api.observablehq.com/@d3/bar-chart/2@12.js?v=4");
+    expect(out.entry.moduleSha256).toBe(sha(MODULE));
+    expect(out.moduleText).toBe(MODULE);
     expect(out.entry.files).toEqual([{ name: "alphabet.csv", bytes: 8, sha256: sha("a,b\n1,2\n"), url: "https://static.test/files/f1" }]);
     expect(out.attachments.get("alphabet.csv")!.toString()).toBe("a,b\n1,2\n");
   });
@@ -185,6 +189,20 @@ describe("ingestNotebook", () => {
 
   it("rejects a notebook with no license", async () => {
     expect((await ingestNotebook("@x/y", api(DOC({ license: null })))).rejected).toMatch(/license/);
+  });
+
+  it("rejects a notebook whose compiled module cannot be fetched", async () => {
+    const c = clock();
+    const f = createFetcher({
+      fetchImpl: async (url: string) => ({
+        status: url.endsWith(".js?v=4") ? 404 : 200,
+        headers: { get: () => null },
+        arrayBuffer: async () => Buffer.from(url.includes("/document/") ? DOC() : "a,b\n"),
+      }),
+      sleep: c.sleep,
+      now: c.now,
+    });
+    expect((await ingestNotebook("@d3/bar-chart/2", f)).rejected).toMatch(/module.*HTTP 404/);
   });
 
   it("reports a missing notebook instead of throwing", async () => {
@@ -220,6 +238,12 @@ describe("verifyCorpus", () => {
     expect(r.problems.join("\n")).toMatch(/alphabet\.csv/);
   });
 
+  it("fails when the compiled module is edited", async () => {
+    const { dir } = await built();
+    writeFileSync(join(dir, "notebooks", "d3__bar-chart__2", "module.js"), `${MODULE}// injected\n`);
+    expect(verifyCorpus(dir).problems.join("\n")).toMatch(/module\.js does not match/);
+  });
+
   it("fails when the document is edited or a listed file is missing", async () => {
     const { dir, out } = await built();
     const folder = join(dir, "notebooks", "d3__bar-chart__2");
@@ -232,6 +256,14 @@ describe("verifyCorpus", () => {
     const dir = mkdtempSync(join(tmpdir(), "corpus-"));
     writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [{ name: "@d3/ghost", documentSha256: "x", files: [] }] }));
     expect(verifyCorpus(dir).ok).toBe(false);
+  });
+
+  it("every committed notebook carries a hashed compiled module", () => {
+    const m = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
+    for (const n of m.notebooks) {
+      expect(n.moduleSha256, n.name).toMatch(/^[0-9a-f]{64}$/);
+      expect(n.moduleUrl, n.name).toContain(`@${n.version}.js?v=4`);
+    }
   });
 
   it("the committed corpus verifies", () => {
@@ -260,9 +292,9 @@ describe("hostile input", () => {
     const c = clock();
     const f = createFetcher({
       fetchImpl: async (url: string) => ({
-        status: url.includes("/document/") ? 200 : 403,
+        status: url.includes("/document/") || url.endsWith(".js?v=4") ? 200 : 403,
         headers: { get: () => null },
-        arrayBuffer: async () => Buffer.from(url.includes("/document/") ? DOC() : ""),
+        arrayBuffer: async () => Buffer.from(url.includes("/document/") ? DOC() : url.endsWith(".js?v=4") ? MODULE : ""),
       }),
       sleep: c.sleep,
       now: c.now,

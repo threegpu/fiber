@@ -8,3 +8,8 @@
 200 https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7
 200 https://api.observablehq.com/document/@d3/scatterplot/2
 200 https://static.observableusercontent.com/files/3be91571d46a82b1286ccf27a66b68757766ecb7b2f98bf4a5f482957843a93683123bcf034a35964084b2b363435b72f0423a50b210f6d5781baf37cc033c40
+200 https://api.observablehq.com/@d3/bar-chart/2@585.js?v=4
+200 https://api.observablehq.com/@d3/donut-chart/2@445.js?v=4
+200 https://api.observablehq.com/@d3/histogram/2@571.js?v=4
+200 https://api.observablehq.com/@d3/line-chart/2@350.js?v=4
+200 https://api.observablehq.com/@d3/scatterplot/2@368.js?v=4

@@ -12,6 +12,8 @@
       "imports": [],
       "nodeCount": 5,
       "documentSha256": "3d505f69bffc4ff6b7aac438645af081539991218c957e69702a792a04a992a8",
+      "moduleUrl": "https://api.observablehq.com/@d3/bar-chart/2@585.js?v=4",
+      "moduleSha256": "d53ee552b9f94063a8667038ae236cfe3bff3e214699c439cd60a1f2a1857d76",
       "files": [
         {
           "name": "alphabet.csv",
@@ -33,6 +35,8 @@
       "imports": [],
       "nodeCount": 3,
       "documentSha256": "195f19f0a49770ed164d0e565fd5f5016b7ddc381e960a2aca279a98af3e4454",
+      "moduleUrl": "https://api.observablehq.com/@d3/donut-chart/2@445.js?v=4",
+      "moduleSha256": "bf7d9e355ea82c3f8d97cbd3d73f51495e636302bcae7d063472be196909724e",
       "files": [
         {
           "name": "population-by-age.csv",
@@ -54,6 +58,8 @@
       "imports": [],
       "nodeCount": 7,
       "documentSha256": "f68f53e8161669b13987ddc5d2a6abccaae53da0c5ec4c603639b1c1b6f16b4b",
+      "moduleUrl": "https://api.observablehq.com/@d3/histogram/2@571.js?v=4",
+      "moduleSha256": "3108862ecece198c3cb7ed93d14ff37cae42823a399f11f8fc0f7f3b11dc1f8a",
       "files": [
         {
           "name": "unemployment-x.csv",
@@ -75,6 +81,8 @@
       "imports": [],
       "nodeCount": 5,
       "documentSha256": "13129e9d1b01f54abcceddb635a78d8893e70bd167150b2c9f7a1a1be05d8423",
+      "moduleUrl": "https://api.observablehq.com/@d3/line-chart/2@350.js?v=4",
+      "moduleSha256": "2e64f5983f769782016c6bd633fd882860070230279303127f15c69ebe3c2684",
       "files": [
         {
           "name": "aapl.csv",
@@ -96,6 +104,8 @@
       "imports": [],
       "nodeCount": 5,
       "documentSha256": "df9fa0a0ae2b4dfe06d80dbabdb0f03b83ec74c2ee442d2a6af429cac2325bb9",
+      "moduleUrl": "https://api.observablehq.com/@d3/scatterplot/2@368.js?v=4",
+      "moduleSha256": "fb3f3e59efe6b1839d05eb42318455ff3797b00efae6ed99b6306683d51fd272",
       "files": [
         {
           "name": "mtcars.csv",
