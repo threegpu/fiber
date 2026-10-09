@@ -31,9 +31,14 @@ const server = createServer((req, res) => {
       if (!PLATFORMS.includes(body.platform) || typeof body.engine !== "string" || typeof body.results !== "object") throw new Error("bad run");
       mkdirSync(runs, { recursive: true });
       writeFileSync(join(runs, `${body.platform}.json`), `${JSON.stringify(body, null, 2)}\n`);
-      res.writeHead(200, cors).end("saved");
+      res.writeHead(200, { ...cors, connection: "close" }).end("saved");
       console.log(`saved runs/${body.platform}.json (${body.engine}, ${Object.keys(body.results).length} modules)`);
-      server.close();
+      // One result is all we wait for. A browser's keep-alive connection must not hold the process open.
+      res.on("finish", () => {
+        server.closeAllConnections();
+        server.close();
+        setTimeout(() => process.exit(0), 200).unref();
+      });
     } catch (e) {
       res.writeHead(400, cors).end(String(e.message));
     }

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script, not part of the typechecked package
-import { CLASSES, buildInventory, findPackageDir, scanModule } from "./inventory.mjs";
+import { CLASSES, buildInventory, findPackageDir, scanModule, withExistingPlatforms } from "./inventory.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -115,3 +115,26 @@ describe("d3 7.x inventory", () => {
     expect(strip(committed)).toEqual(strip(JSON.parse(JSON.stringify(inventory))));
   });
 });
+
+describe("withExistingPlatforms", () => {
+  const NOT_RUN = { web: "not run", ios: "not run", android: "not run" };
+  const fresh = { umbrella: { name: "d3", version: "7.9.0" }, modules: [{ name: "d3-a", class: "pure", platforms: { ...NOT_RUN } }, { name: "d3-b", class: "dom", platforms: { ...NOT_RUN } }] };
+
+  it("keeps recorded platform results across a rescan", () => {
+    const recorded = { status: "equal", engine: "e", cases: {} };
+    const existing = { modules: [{ name: "d3-a", class: "pure", platforms: { ...NOT_RUN, ios: recorded } }] };
+    const out = withExistingPlatforms(fresh, existing);
+    expect(out.modules[0].platforms).toEqual({ ...NOT_RUN, ios: recorded });
+    expect(out.modules[1].platforms).toEqual(NOT_RUN);
+  });
+
+  it("takes class and files from the fresh scan, not from the old file", () => {
+    const existing = { modules: [{ name: "d3-a", class: "dom", platforms: { ...NOT_RUN } }] };
+    expect(withExistingPlatforms(fresh, existing).modules[0].class).toBe("pure");
+  });
+
+  it("works when there is no existing file", () => {
+    expect(withExistingPlatforms(fresh, undefined)).toEqual(fresh);
+  });
+});
+

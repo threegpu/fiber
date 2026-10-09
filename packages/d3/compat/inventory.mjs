@@ -94,10 +94,18 @@ export function buildInventory(from) {
   return { umbrella: { name: "d3", version: umbrella.version }, modules };
 }
 
+// A rescan must not erase recorded platform runs: class and file counts come from the scan,
+// platform columns from the existing file.
+export function withExistingPlatforms(fresh, existing) {
+  const recorded = new Map((existing?.modules ?? []).map((m) => [m.name, m.platforms]));
+  return { ...fresh, modules: fresh.modules.map((m) => (recorded.has(m.name) ? { ...m, platforms: recorded.get(m.name) } : m)) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = dirname(fileURLToPath(import.meta.url));
-  const inventory = buildInventory(here);
-  writeFileSync(join(here, "modules.json"), `${JSON.stringify(inventory, null, 2)}\n`);
+  const file = join(here, "modules.json");
+  const inventory = withExistingPlatforms(buildInventory(here), existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined);
+  writeFileSync(file, `${JSON.stringify(inventory, null, 2)}\n`);
   const counts = {};
   for (const m of inventory.modules) counts[m.class] = (counts[m.class] ?? 0) + 1;
   console.log(`d3@${inventory.umbrella.version}: ${inventory.modules.length} modules`, counts);
