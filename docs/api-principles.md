@@ -45,7 +45,7 @@ replacing it unregisters and disposes the old pass.
 Overlays cost memory; no overlay costs nothing. With none registered, Canvas
 renders and presents exactly like plain Three. The first overlay frame allocates
 a full-screen capture surface: on a 1179x2556 half-float phone surface with
-antialiasing, about 190 MB. Under tone mapping, Three can also hold a second
+antialiasing, about 190 MB (iOS uses an 8-bit surface, so about half that). Under tone mapping, Three can also hold a second
 frame buffer of about 170 MB while overlays are active. Canvas releases both
 shortly after the last overlay unregisters.
 
