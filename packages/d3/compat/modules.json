@@ -17,7 +17,18 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "different",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {
+            "stats": {
+              "verdict": "different",
+              "at": "[2]",
+              "actual": "undefined",
+              "golden": 4
+            }
+          }
+        },
         "android": "not run"
       }
     },
@@ -87,7 +98,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -113,7 +128,20 @@
             }
           }
         },
-        "ios": "not run",
+        "ios": {
+          "status": "close",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {
+            "hcl": {
+              "verdict": "close",
+              "maxRel": 8.388685673191144e-16
+            },
+            "lab": {
+              "verdict": "close",
+              "maxRel": 8.656525325902096e-16
+            }
+          }
+        },
         "android": "not run"
       }
     },
@@ -130,7 +158,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -147,7 +179,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -164,7 +200,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -225,7 +265,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -242,7 +286,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -299,7 +347,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -322,7 +374,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -339,7 +395,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -356,7 +416,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -379,7 +443,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -396,7 +464,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -413,7 +485,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -430,7 +506,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -447,7 +527,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -464,7 +548,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -481,7 +569,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -582,7 +674,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -599,7 +695,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -616,7 +716,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
@@ -639,7 +743,11 @@
           "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
           "cases": {}
         },
-        "ios": "not run",
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
         "android": "not run"
       }
     },
