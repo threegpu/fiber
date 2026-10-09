@@ -8,6 +8,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLATFORMS = ["web", "ios", "android"];
+// Only web is scored against pixels. A native "rendered" means the notebook ran and the log had no ERROR,
+// so it counts toward renders and never toward correct until a native pixel gate exists.
+const PIXEL_GATED = ["web"];
 const SEVERITY = ["warns", "degrades", "blocks"];
 
 /** A failure or warning message -> the missing feature it names, or null if it is only informational. */
@@ -74,13 +77,13 @@ export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
       }
 
       const renders = PLATFORMS.filter((p) => (p === "web" ? col.web !== "not run" && col.web.status !== "error" : col[p] !== "not run" && col[p].status === "rendered")).length;
-      const correct = PLATFORMS.filter((p) => (p === "web" ? col.web !== "not run" && col.web.status === "pass" : col[p] !== "not run" && col[p].status === "rendered" && !col[p].defects)).length;
+      const correct = PIXEL_GATED.filter((p) => col[p] !== "not run" && col[p].status === "pass").length;
       const missing = [...found.values()].sort((a, b) => SEVERITY.indexOf(b.severity) - SEVERITY.indexOf(a.severity) || a.feature.localeCompare(b.feature));
-      return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, score: { renders, correct, of: PLATFORMS.length } };
+      return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, score: { renders, correct, correctOf: PIXEL_GATED.length, of: PLATFORMS.length } };
     });
   const sum = (key) => rows.reduce((total, r) => total + r.score[key], 0);
   return {
-    totals: { examples: rows.length, platformsPerExample: PLATFORMS.length, renders: sum("renders"), correct: sum("correct"), of: rows.length * PLATFORMS.length },
+    totals: { examples: rows.length, platformsPerExample: PLATFORMS.length, renders: sum("renders"), correct: sum("correct"), correctOf: sum("correctOf"), of: rows.length * PLATFORMS.length },
     knownDefects: defects,
     rows,
   };
@@ -97,6 +100,6 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   });
   writeFileSync(join(here, "coverage.json"), `${JSON.stringify(coverage, null, 2)}\n`);
   const t = coverage.totals;
-  console.log(`coverage.json: ${t.examples} notebooks x ${t.platformsPerExample} platforms; renders ${t.renders}/${t.of}, correct ${t.correct}/${t.of}`);
+  console.log(`coverage.json: ${t.examples} notebooks x ${t.platformsPerExample} platforms; renders ${t.renders}/${t.of}, correct ${t.correct}/${t.correctOf} (web only)`);
   for (const r of coverage.rows) console.log(`  ${r.slug.padEnd(20)} web=${(r.web.status ?? r.web).padEnd(21)} ios=${(r.ios.status ?? r.ios).padEnd(13)} android=${(r.android.status ?? r.android).padEnd(13)} missing: ${r.missing.map((m) => m.feature).join(", ") || "-"}`);
 }

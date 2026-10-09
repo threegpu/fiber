@@ -50,24 +50,28 @@ describe("buildCoverage on synthetic inputs", () => {
   const ios = { notebooks: { d3__a__2: { status: "rendered", counts: { rect: 1 } }, d3__b__2: { status: "render-error", error: "SVG path children are not supported in @react-native-three/d3", counts: {} } } };
   const defects = { ios: [{ id: "F2", summary: "colors", evidence: "x", item: "F2" }], android: [], web: [] };
 
-  const doc = buildCoverage({ manifest, web, native: { ios }, defects });
+  const android = { notebooks: { d3__a__2: { status: "rendered", counts: { rect: 1 } } } };
+  const doc = buildCoverage({ manifest, web, native: { ios, android }, defects });
   const a = doc.rows[0];
   const b = doc.rows[1];
 
   it("one row per notebook, in name order", () => expect(doc.rows.map((r: { example: string }) => r.example)).toEqual(["@d3/a/2", "@d3/b/2"]));
   it("a platform that was not run says 'not run', never pass", () => {
-    expect(a.android).toBe("not run");
+    expect(b.android).toBe("not run");
     expect(b.web).toBe("not run");
   });
-  it("native 'rendered' carries the platform's known defects and does not count as correct", () => {
+  it("native 'rendered' carries the platform's known defects", () => {
     expect(a.ios).toMatchObject({ status: "rendered", defects: ["F2"] });
-    expect(a.score).toMatchObject({ renders: 2, correct: 1, of: 3 });
+    expect(a.android).toMatchObject({ status: "rendered" });
+  });
+  it("only the web column can be correct: no native pixel gate exists, so a defect-free native 'rendered' is not 'correct'", () => {
+    expect(a.score).toMatchObject({ renders: 3, correct: 1, correctOf: 1, of: 3 });
   });
   it("every failing platform names at least one missing feature", () => {
     expect(b.ios.status).toBe("render-error");
     expect(b.missing).toEqual([expect.objectContaining({ feature: "svg:path-children", severity: "blocks", platforms: ["ios"] })]);
   });
-  it("totals add up", () => expect(doc.totals).toMatchObject({ examples: 2, platformsPerExample: 3, renders: 2, correct: 1, of: 6 }));
+  it("totals add up", () => expect(doc.totals).toMatchObject({ examples: 2, platformsPerExample: 3, renders: 3, correct: 1, correctOf: 2, of: 6 }));
 });
 
 describe("the committed coverage.json", () => {

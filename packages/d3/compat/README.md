@@ -79,8 +79,10 @@ in the loader (a test greps for it). Cells you do not observe, and that no obser
 | web | `bash compat/run/twin.sh --allow-failures --json=compat/corpus/results/twin-web.json`: the notebook run as browser SVG and through `<D3>`, scored with the frozen D13 thresholds | `pass`, `pixel-pass-text-fail`, `fail`, `error` |
 | ios, android | `bash compat/run/native-notebooks.sh ios` (or `android`): a fresh app launch per notebook, status read from Metro's log (`native-verdict.mjs`); raw log windows kept in `results/native-logs/` | `rendered`, `render-error` (ran, then the renderer threw), `run-error`, `no-status` |
 
-`score` is `renders` (did it draw) and `correct` (drew it right) out of 3 platforms. A native `rendered` row
-carries the platform's known defects from `known-defects.json` and does not count as correct. `missing` names
+`score` is `renders` (did it draw) out of 3 platforms, and `correct` (the pixels pass the frozen D13 gate)
+out of `correctOf`, which is 1: only web has a pixel gate. A native `rendered` row means the notebook ran and the
+log held no ERROR. It carries the platform's known defects from `known-defects.json` and never counts as correct,
+even with no defect listed, until a native pixel gate exists. `missing` names
 each feature that stood in the way, taken from the real messages (`classify` in `coverage.mjs`), with a
 severity (`blocks`, `degrades`, `warns`) and the platforms it hit; an unrecognised message is `unknown`.
 

@@ -3,7 +3,8 @@
     "examples": 5,
     "platformsPerExample": 3,
     "renders": 12,
-    "correct": 6,
+    "correct": 2,
+    "correctOf": 5,
     "of": 15
   },
   "knownDefects": {
@@ -91,7 +92,8 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 1,
+        "correct": 0,
+        "correctOf": 1,
         "of": 3
       }
     },
@@ -160,6 +162,7 @@
       "score": {
         "renders": 0,
         "correct": 0,
+        "correctOf": 1,
         "of": 3
       }
     },
@@ -242,7 +245,8 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 1,
+        "correct": 0,
+        "correctOf": 1,
         "of": 3
       }
     },
@@ -314,7 +318,8 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 2,
+        "correct": 1,
+        "correctOf": 1,
         "of": 3
       }
     },
@@ -386,7 +391,8 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 2,
+        "correct": 1,
+        "correctOf": 1,
         "of": 3
       }
     }
