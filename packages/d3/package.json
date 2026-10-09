@@ -32,6 +32,7 @@
     "check:compositing": "node --test test/compositing-gate.test.mjs && node test/compositing-gate.mjs",
     "test:watch": "vitest",
     "compat:modules": "node compat/inventory.mjs",
+    "compat:probes": "node compat/probes/run.mjs --write",
     "check": "tsc --noEmit",
     "check:core": "tsc --noEmit -p tsconfig.core.json"
   },
