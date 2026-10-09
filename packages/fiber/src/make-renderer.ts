@@ -5,6 +5,7 @@ import type { CanvasShim } from "./canvas-shim";
 import { setLastRenderer } from "./renderer-registry";
 import { claimPresent, ownCanvasOutput, type CanvasOutput } from "./canvas-output";
 import { REFERENCE_EXPOSURE } from "./lighting";
+import { surfaceOutputType } from "./surface-output";
 
 /** Options for the default WebGPURenderer created by `<Canvas>`. */
 export interface RendererOptions {
@@ -58,10 +59,9 @@ export async function makeWebGPURenderer(
 ): Promise<THREE.WebGPURenderer> {
   const renderer = new THREE.WebGPURenderer({
     antialias,
-    // Keep the renderer's final working surface in half-float. On WebGPU,
-    // three asks the canvas context for rgba16float when this is set; H1's
-    // macOS Release spike proves whether a native surface accepts that format.
-    outputType: THREE.HalfFloatType,
+    // Half-float on Android, 8-bit on iOS, where an rgba16float Metal surface
+    // is read as linear and every colour is sRGB-encoded twice (surface-output).
+    outputType: surfaceOutputType,
     canvas: canvas as unknown as HTMLCanvasElement,
     context,
   });

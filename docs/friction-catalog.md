@@ -331,6 +331,17 @@ upstream, not yet reproduced here.
     dark line differs by under the 128 channel threshold, so pick contrasting
     colors when a fixture must kill an ordering mutation.
 
+66. **[V→FIXED in fiber] iOS showed every colour sRGB-encoded twice.**
+    Steelblue (70,130,180) showed as (143,189,219): each channel is exactly
+    one extra sRGB encode. Three wrote correct display values into an
+    rgba16float surface. Dawn's Metal surface ignores SurfaceColorManagement,
+    so the CAMetalLayer keeps a nil colorspace, and Core Animation reads a
+    float16 layer as linear light. Lit scenes were washed out the same way
+    (a /model ground of 133,164,133 showed as 191,210,191). Android's Vulkan
+    surface and web were exact. Fix: makeWebGPURenderer asks for an 8-bit
+    surface on iOS (`src/surface-output.ios.ts`, bgra8unorm), which shows
+    values as written; Android keeps half-float.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
