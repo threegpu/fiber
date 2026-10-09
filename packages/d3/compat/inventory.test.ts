@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,3 +138,26 @@ describe("withExistingPlatforms", () => {
   });
 });
 
+
+describe("findPackageDir in a pnpm layout", () => {
+  // pnpm links node_modules/d3 into .pnpm/d3@x/node_modules/d3 and puts d3's own dependencies beside it,
+  // not above the link. A hoisted layout hides this, which is how a clean CI install broke.
+  it("finds a sub-module that sits beside the real d3, not above the link", () => {
+    const root = mkdtempSync(join(tmpdir(), "d3-pnpm-"));
+    const store = join(root, "node_modules", ".pnpm", "d3@1.0.0", "node_modules");
+    for (const name of ["d3", "d3-brush"]) {
+      mkdirSync(join(store, name), { recursive: true });
+      writeFileSync(join(store, name, "package.json"), JSON.stringify({ name, version: "1.0.0" }));
+    }
+    mkdirSync(join(root, "app", "node_modules"), { recursive: true });
+    mkdirSync(join(root, "app", "compat"));
+    symlinkSync(join(store, "d3"), join(root, "app", "node_modules", "d3"));
+
+    const umbrella = findPackageDir("d3", join(root, "app", "compat"));
+    expect(realpathSync(findPackageDir("d3-brush", umbrella))).toBe(realpathSync(join(store, "d3-brush")));
+  });
+  it("still throws when the module is nowhere", () => {
+    const root = mkdtempSync(join(tmpdir(), "d3-pnpm-"));
+    expect(() => findPackageDir("d3-nope", root)).toThrow(/not installed/);
+  });
+});

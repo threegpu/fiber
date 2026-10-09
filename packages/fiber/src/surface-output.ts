@@ -5,4 +5,4 @@ import * as THREE from "three/webgpu";
  * context for rgba16float, and Android's Vulkan surface shows its values as
  * sRGB display values. iOS differs: see surface-output.ios.ts.
  */
-export const surfaceOutputType: THREE.TextureDataType = THREE.HalfFloatType;
+export const surfaceOutputType = THREE.HalfFloatType;

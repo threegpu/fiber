@@ -8,4 +8,4 @@ import * as THREE from "three/webgpu";
  * one was encoded a second time: steelblue (70,130,180) showed as
  * (143,189,219). A bgra8unorm layer shows values as written, like web.
  */
-export const surfaceOutputType: THREE.TextureDataType = THREE.UnsignedByteType;
+export const surfaceOutputType = THREE.UnsignedByteType;

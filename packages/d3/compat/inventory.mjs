@@ -12,7 +12,7 @@
 // A module's class is the worst thing found in any of its files; flaggedFiles/totalFiles
 // shows how much of the module that is (d3-interpolate is dom through one file of 24).
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -71,8 +71,9 @@ export function scanModule(name, version, dir) {
   };
 }
 
+// Walks up from the real path: pnpm puts a package's own dependencies beside it in the store, not above the link.
 export function findPackageDir(name, from) {
-  for (let dir = resolve(from); ; dir = dirname(dir)) {
+  for (let dir = realpathSync(resolve(from)); ; dir = dirname(dir)) {
     const candidate = join(dir, "node_modules", name);
     if (existsSync(join(candidate, "package.json"))) return candidate;
     if (dirname(dir) === dir) throw new Error(`${name} is not installed above ${from}`);
