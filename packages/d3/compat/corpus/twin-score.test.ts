@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import { FROZEN, scoreTwin } from "./twin-score.mjs";
+// @ts-expect-error plain ESM script, not part of the typechecked package
+import { buildCoverage, webStatus } from "./coverage.mjs";
 
 const W = 400;
 const H = 300;
@@ -89,15 +92,107 @@ describe("scoreTwin", () => {
     expect(r.failures.join("\n")).toMatch(/pair/);
   });
 
-  it("reports mask size against the frozen caps as warnings, not failures", async () => {
-    const big = labels().map((l) => ({ ...l, width: 40, height: 30 }));
-    const p = await pair();
-    const r = await scoreTwin({ ...p, svg: { ...p.svg, textBounds: big }, gpu: { ...p.gpu, textBounds: big } });
-    expect(r.warnings.join("\n")).toMatch(/mask/);
-    expect(r.failures.join("\n")).not.toMatch(/mask cap/);
+  it.each(["total area", "single mask"])("fails the %s mask cap and cannot count as correct", async (cap) => {
+    // Each cap is tested alone, with matching pixels and measurable label ink.
+    const bounds = cap === "total area"
+      ? labels(9).map((l) => ({ ...l, width: 28 }))
+      : labels().map((l, i) => ({ ...l, width: i === 0 ? 31 : l.width }));
+    const p = await pair({ svgText: bounds.map((_, i) => inkRect(i)) });
+    const r = await scoreTwin({ ...p, svg: { ...p.svg, textBounds: bounds }, gpu: { ...p.gpu, textBounds: bounds } });
+    const message = cap === "total area"
+      ? "masks cover 2.10% of the canvas (calibration cap 2%)"
+      : "largest label mask is 310 px (calibration cap 300)";
+    expect(r).toMatchObject({ nonTextDiffPx: 0, geometryDiffPx: 0, textResidualPx: 0, measuredLabels: bounds.length });
+    expect(r.chartInkRatio).toBe(1);
+    expect(r.failures).toEqual([message]);
+    expect(r.warnings).toEqual([]);
+    const row = { slug: "d3__test", ...r, pass: r.failures.length === 0 };
+    expect(webStatus(row)).toBe("pixel-pass-text-fail");
+    const doc = buildCoverage({ manifest: { notebooks: [{ name: "@d3/test", version: 1, license: "isc" }] }, web: { rows: [row] } });
+    expect(doc.rows[0].web.status).toBe("pixel-pass-text-fail");
+    expect(doc.totals.correct).toBe(0);
   });
 
-  it("freezes the canonical thresholds", () => {
-    expect(FROZEN).toMatchObject({ channelTolerance: 128, textEdgeTolerance: 12, inkMassLabelBand: [0.4, 2.2], inkMassChartBand: [0.85, 1.18] });
+  it("passes masks exactly at both caps", async () => {
+    const bounds = labels(8).map((l) => ({ ...l, width: 30 }));
+    const p = await pair({ svgText: bounds.map((_, i) => inkRect(i)) });
+    const r = await scoreTwin({ ...p, svg: { ...p.svg, textBounds: bounds }, gpu: { ...p.gpu, textBounds: bounds } });
+    expect(r).toMatchObject({ maxMaskPx: 300, maskTotalFraction: 0.02, measuredLabels: 8, failures: [], warnings: [] });
+  });
+
+  it("fails identical blank captures without text bounds or geometry ink", async () => {
+    const blank = await image();
+    const r = await scoreTwin({
+      svg: { png: blank, textBounds: [] }, gpu: { png: blank, textBounds: [] },
+      geometry: { svg: blank, gpu: blank }, text: { svg: blank, gpu: blank }, width: W, height: H,
+    });
+    expect(r).toMatchObject({ nonTextDiffPx: 0, geometryDiffPx: 0, textResidualPx: 0, measuredLabels: 0 });
+    expect(r.failures).toEqual(["empty SVG capture: no text bounds and no geometry ink"]);
+    expect(webStatus({ ...r, pass: r.failures.length === 0 })).toBe("pixel-pass-text-fail");
+  });
+
+  it("fails text bounds with no measurable SVG label ink, even with geometry", async () => {
+    const r = await scoreTwin(await pair({ svgText: [] }));
+    expect(r).toMatchObject({ labels: 3, measuredLabels: 0, geometryDiffPx: 0, chartInkRatio: null });
+    expect(r.failures).toEqual(["empty SVG text capture: no measurable label ink"]);
+  });
+
+  it("fails text whose ink never reaches the measurable label threshold", async () => {
+    const r = await scoreTwin(await pair({ svgText: [0, 1, 2].map((i) => inkRect(i, { v: 128 })) }));
+    expect(r).toMatchObject({ labels: 3, measuredLabels: 0, chartInkRatio: 1 });
+    expect(r.failures).toEqual(["empty SVG text capture: no measurable label ink"]);
+  });
+
+  it("does not count transparent black pixels as geometry ink", async () => {
+    const blank = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const r = await scoreTwin({
+      svg: { png: blank, textBounds: [] }, gpu: { png: blank, textBounds: [] },
+      geometry: { svg: blank, gpu: blank }, text: { svg: blank, gpu: blank }, width: W, height: H,
+    });
+    expect(r.failures).toEqual(["empty SVG capture: no text bounds and no geometry ink"]);
+  });
+
+  it("passes a legitimate chart without text when its geometry has ink", async () => {
+    // Colored, faint ink is still real geometry, below inkBox's dark threshold.
+    const blank = await image();
+    const geometry = await sharp({ create: { width: W, height: H, channels: 4, background: "#ffffff" } })
+      .composite([{ input: Buffer.from('<svg width="400" height="300"><rect x="50" y="150" width="100" height="80" fill="#fffffe"/></svg>') }])
+      .png().toBuffer();
+    const r = await scoreTwin({
+      svg: { png: geometry, textBounds: [] }, gpu: { png: geometry, textBounds: [] },
+      geometry: { svg: geometry, gpu: geometry }, text: { svg: blank, gpu: blank }, width: W, height: H,
+    });
+    expect(r.failures).toEqual([]);
+    expect(r).toMatchObject({ labels: 0, geometryDiffPx: 0, measuredLabels: 0 });
+  });
+});
+
+// Read declarations, without importing D13 (which launches Chrome on import).
+const d13Source = readFileSync(new URL("../../test/twin.browser.mjs", import.meta.url), "utf8");
+function d13Constants(source: string) {
+  const number = (name: string) => {
+    const match = source.match(new RegExp(`const ${name} = ([\\d.]+);`));
+    if (!match) throw new Error(`missing D13 constant ${name}`);
+    return Number(match[1]);
+  };
+  const band = (name: string) => {
+    const match = source.match(new RegExp(`const ${name} = (\\[[^;]+\\]);`));
+    if (!match) throw new Error(`missing D13 band ${name}`);
+    return JSON.parse(match[1]);
+  };
+  const caps = source.match(/const MASK_CAPS = \{ singlePixels: ([\d.]+), totalFraction: ([\d.]+) \};/);
+  if (!caps) throw new Error("missing D13 mask caps");
+  return {
+    channelTolerance: number("CHANNEL_TOLERANCE"),
+    textEdgeTolerance: number("IN_CONTEXT_CHART_TEXT_EDGE_TOLERANCE"),
+    inkMassLabelBand: band("INK_MASS_LABEL_BAND"),
+    inkMassChartBand: band("INK_MASS_CHART_BAND"),
+    maskCaps: { singlePixels: Number(caps[1]), totalFraction: Number(caps[2]) },
+  };
+}
+
+describe("frozen D13 constants", () => {
+  it("equals every corresponding constant in the canonical D13 gate", () => {
+    expect(FROZEN).toEqual(d13Constants(d13Source));
   });
 });

@@ -80,7 +80,10 @@ in the loader (a test greps for it). Cells you do not observe, and that no obser
 | ios, android | `bash compat/run/native-notebooks.sh ios` (or `android`): a fresh app launch per notebook, status read from Metro's log (`native-verdict.mjs`); raw log windows kept in `results/native-logs/` | `rendered`, `render-error` (ran, then the renderer threw), `run-error`, `no-status` |
 
 `score` is `renders` (did it draw) out of 3 platforms, and `correct` (the pixels pass the frozen D13 gate)
-out of `correctOf`, which is 1: only web has a pixel gate. A native `rendered` row means the notebook ran and the
+out of `correctOf`, which is 1: only web has a pixel gate. Mask caps count as failures:
+a single label mask over 300 px or total masks over 2% of the canvas cannot pass. An empty
+SVG reference also fails: no text bounds and no geometry ink, or text bounds with no measurable
+ink under any label. A chart without text can pass if its geometry has ink. A native `rendered` row means the notebook ran and the
 log held no ERROR. It carries the platform's known defects from `known-defects.json` and never counts as correct,
 even with no defect listed, until a native pixel gate exists. `missing` names
 each feature that stood in the way, taken from the real messages (`classify` in `coverage.mjs`), with a

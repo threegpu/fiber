@@ -5,8 +5,7 @@
 // Input is already-captured images and text boxes, so this is pure and testable without a browser:
 //   svg, gpu          { png, textBounds }                 the whole render, and each label's box
 //   geometry, text    { svg: png, gpu: png }              the same render with only that layer drawn
-// Pass = no failures. Mask-size caps calibrated on three charts only warn: a chart with 40 labels
-// legitimately covers more area than one with 12.
+// Pass = no failures, including mask caps and empty reference captures.
 
 import sharp from "sharp";
 import { edgeDifference, inkBox } from "../../test/text-bounds.mjs";
@@ -45,13 +44,14 @@ async function compare(first, second, masks, width, height) {
   return differing;
 }
 
-// Summed coverage (255 - darkest channel) of a region, weighted by alpha.
-function coverage(data, width, height, region) {
+// Summed coverage of a region, weighted by alpha. Text needs ink in all RGB
+// channels (Math.max); geometry can have color in any channel (Math.min).
+function coverage(data, width, height, region, channelValue = Math.max) {
   let sum = 0;
   for (let y = Math.max(0, Math.floor(region[1])); y < Math.min(height, Math.ceil(region[3])); y++) {
     for (let x = Math.max(0, Math.floor(region[0])); x < Math.min(width, Math.ceil(region[2])); x++) {
       const o = (y * width + x) * 4;
-      sum += ((255 - Math.max(data[o], data[o + 1], data[o + 2])) * (data[o + 3] / 255)) / 255;
+      sum += ((255 - channelValue(data[o], data[o + 1], data[o + 2])) * (data[o + 3] / 255)) / 255;
     }
   }
   return sum;
@@ -81,6 +81,7 @@ export async function scoreTwin({ svg, gpu, geometry, text, width = 400, height 
   const ratios = [];
   let maxEdge = 0;
   let measured = 0;
+  let svgMeasured = 0;
   let svgTotal = 0;
   let gpuTotal = 0;
   masks.forEach((mask, i) => {
@@ -88,6 +89,7 @@ export async function scoreTwin({ svg, gpu, geometry, text, width = 400, height 
     const label = svg.textBounds[i].text;
     const expected = inkBox(svgInk, width, 1, region);
     const actual = inkBox(gpuInk, width, 1, region);
+    if (expected) svgMeasured++;
     if (expected && !actual) {
       blankLabels.push(label);
       failures.push(`label ${JSON.stringify(label)} is blank on the GPU where the SVG has ink`);
@@ -108,6 +110,15 @@ export async function scoreTwin({ svg, gpu, geometry, text, width = 400, height 
       if (!(ratio >= lo && ratio <= hi)) failures.push(`label ${JSON.stringify(label)} ink ratio ${ratio.toFixed(3)} is outside [${lo}, ${hi}]`);
     }
   });
+  if (svg.textBounds.length === 0) {
+    const reference = await raw(geometry.svg, 4);
+    if (coverage(reference.data, width, height, [0, 0, width, height], Math.min) === 0) {
+      failures.push("empty SVG capture: no text bounds and no geometry ink");
+    }
+  } else if (svgMeasured === 0) {
+    failures.push("empty SVG text capture: no measurable label ink");
+  }
+
   const chartInkRatio = svgTotal > 0 ? gpuTotal / svgTotal : null;
   const [clo, chi] = FROZEN.inkMassChartBand;
   if (chartInkRatio !== null && !(chartInkRatio >= clo && chartInkRatio <= chi)) failures.push(`chart ink ratio ${chartInkRatio.toFixed(3)} is outside [${clo}, ${chi}]`);
@@ -116,8 +127,8 @@ export async function scoreTwin({ svg, gpu, geometry, text, width = 400, height 
   const maxMaskPx = Math.max(0, ...masks.map(area));
   const maskTotalPx = masks.reduce((sum, m) => sum + area(m), 0);
   const maskTotalFraction = maskTotalPx / (width * height);
-  if (maxMaskPx > FROZEN.maskCaps.singlePixels) warnings.push(`largest label mask is ${maxMaskPx} px (calibration cap ${FROZEN.maskCaps.singlePixels})`);
-  if (maskTotalFraction > FROZEN.maskCaps.totalFraction) warnings.push(`masks cover ${(maskTotalFraction * 100).toFixed(2)}% of the canvas (calibration cap ${FROZEN.maskCaps.totalFraction * 100}%)`);
+  if (maxMaskPx > FROZEN.maskCaps.singlePixels) failures.push(`largest label mask is ${maxMaskPx} px (calibration cap ${FROZEN.maskCaps.singlePixels})`);
+  if (maskTotalFraction > FROZEN.maskCaps.totalFraction) failures.push(`masks cover ${(maskTotalFraction * 100).toFixed(2)}% of the canvas (calibration cap ${FROZEN.maskCaps.totalFraction * 100}%)`);
 
   return {
     labels: svg.textBounds.length,
