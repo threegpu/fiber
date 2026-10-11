@@ -57,11 +57,10 @@
       "maxMaskPx": 324,
       "maskTotalFraction": 0.01145,
       "failures": [
-        "chart ink ratio 0.844 is outside [0.85, 1.18]"
-      ],
-      "warnings": [
+        "chart ink ratio 0.844 is outside [0.85, 1.18]",
         "largest label mask is 324 px (calibration cap 300)"
       ],
+      "warnings": [],
       "pass": false
     },
     {
@@ -80,11 +79,11 @@
       "chartInkRatio": 1.0326562160334296,
       "maxMaskPx": 217,
       "maskTotalFraction": 0.021116666666666666,
-      "failures": [],
-      "warnings": [
+      "failures": [
         "masks cover 2.11% of the canvas (calibration cap 2%)"
       ],
-      "pass": true
+      "warnings": [],
+      "pass": false
     },
     {
       "slug": "d3__scatterplot__2",
@@ -102,11 +101,11 @@
       "chartInkRatio": 0.8850030942318237,
       "maxMaskPx": 296,
       "maskTotalFraction": 0.06441666666666666,
-      "failures": [],
-      "warnings": [
+      "failures": [
         "masks cover 6.44% of the canvas (calibration cap 2%)"
       ],
-      "pass": true
+      "warnings": [],
+      "pass": false
     }
   ]
 }

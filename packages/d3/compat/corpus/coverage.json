@@ -3,7 +3,7 @@
     "examples": 5,
     "platformsPerExample": 3,
     "renders": 12,
-    "correct": 2,
+    "correct": 0,
     "correctOf": 5,
     "of": 15
   },
@@ -170,11 +170,10 @@
         "maxEdge": 6,
         "chartInkRatio": 0.8441302399681371,
         "failures": [
-          "chart ink ratio 0.844 is outside [0.85, 1.18]"
-        ],
-        "warnings": [
+          "chart ink ratio 0.844 is outside [0.85, 1.18]",
           "largest label mask is 324 px (calibration cap 300)"
-        ]
+        ],
+        "warnings": []
       },
       "ios": {
         "status": "rendered",
@@ -243,17 +242,17 @@
       "version": 350,
       "license": "isc",
       "web": {
-        "status": "pass",
+        "status": "pixel-pass-text-fail",
         "labels": 34,
         "nonTextDiffPx": 0,
         "geometryDiffPx": 0,
         "textResidualPx": 0,
         "maxEdge": 8,
         "chartInkRatio": 1.0326562160334296,
-        "failures": [],
-        "warnings": [
+        "failures": [
           "masks cover 2.11% of the canvas (calibration cap 2%)"
-        ]
+        ],
+        "warnings": []
       },
       "ios": {
         "status": "rendered",
@@ -302,7 +301,7 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 1,
+        "correct": 0,
         "correctOf": 1,
         "of": 3
       }
@@ -313,17 +312,17 @@
       "version": 368,
       "license": "isc",
       "web": {
-        "status": "pass",
+        "status": "pixel-pass-text-fail",
         "labels": 63,
         "nonTextDiffPx": 0,
         "geometryDiffPx": 0,
         "textResidualPx": 0,
         "maxEdge": 10,
         "chartInkRatio": 0.8850030942318237,
-        "failures": [],
-        "warnings": [
+        "failures": [
           "masks cover 6.44% of the canvas (calibration cap 2%)"
-        ]
+        ],
+        "warnings": []
       },
       "ios": {
         "status": "rendered",
@@ -372,7 +371,7 @@
       ],
       "score": {
         "renders": 3,
-        "correct": 1,
+        "correct": 0,
         "correctOf": 1,
         "of": 3
       }
