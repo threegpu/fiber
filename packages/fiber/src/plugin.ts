@@ -24,7 +24,7 @@ export interface PluginConfig {
 }
 
 export interface ChannelValue {
-  cpu?: (...args: unknown[]) => unknown;
+  cpu?: (...args: any[]) => unknown;
   node?: unknown;
 }
 
@@ -75,7 +75,7 @@ interface RegisteredPlugin {
 }
 
 export interface ResolvedChannel {
-  cpu?: (...args: unknown[]) => unknown;
+  cpu?: (...args: any[]) => unknown;
   node?: unknown;
   provider: string;
   version: number;

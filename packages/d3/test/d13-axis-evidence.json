@@ -1,0 +1,33 @@
+{
+  "item": "D13-C",
+  "fixRound": 1,
+  "classification": "Renderer defect: single-sample opaque path masks omit fractional pixel coverage. Four-sample masks fix it under the unchanged D4 comparison.",
+  "threshold": { "channelTolerance": 128, "maximumDifferingPixels": 32, "masks": [] },
+  "originalRepro": {
+    "maximumChannelDifference": 209,
+    "differingPixels": 383,
+    "maximumSample": { "x": 17, "y": 203, "svg": [222, 222, 222, 255], "gpu": [13, 13, 13, 255] },
+    "artifact": "/private/tmp/d13-c-axis/original-baseline/axis-path-svg.png"
+  },
+  "equalViewport": { "svg": [400, 300], "gpu": [400, 300], "logical": [928, 696], "dpr": 1 },
+  "baseline": {
+    "domain": { "maximumChannelDifference": 77, "differingPixels": 0, "svgNonwhiteValues": [178, 222], "gpuNonwhiteValues": [] },
+    "vertical": { "maximumChannelDifference": 150, "differingPixels": 192, "maximumSample": { "x": 17, "y": 11, "svg": [150, 150, 150, 255], "gpu": [0, 0, 0, 255] } },
+    "ticks": { "maximumChannelDifference": 191, "differingPixels": 2 },
+    "alignedControl": { "maximumChannelDifference": 127, "differingPixels": 0 }
+  },
+  "fixRound1": {
+    "domain": { "maximumChannelDifference": 51, "differingPixels": 0 },
+    "vertical": { "maximumChannelDifference": 41, "differingPixels": 0 },
+    "ticks": { "maximumChannelDifference": 1, "differingPixels": 0 },
+    "alignedControl": { "maximumChannelDifference": 1, "differingPixels": 0 }
+  },
+  "geometryEvidence": "The isolated path coordinates and camera are identical. Changing only mask sample count restores missing coverage. An unscaled, pixel-aligned control passes both modes.",
+  "artifacts": {
+    "baseline": "/private/tmp/d13-c-axis/baseline/result.json",
+    "fixRound1": "/private/tmp/d13-c-axis/fix-round-1/result.json",
+    "mutation": "/private/tmp/d13-c-axis/mutation-no-aa/result.json",
+    "priorPathRegression": "/private/tmp/d13-c-path-regression/baseline/result.json"
+  },
+  "remaining": "Canonical D13 examples need a rebuilt twin rerun. Missing right-arrow font glyph is separate item B. Historical per-example fix-round counts are unknown. This focused proof does not assert pixel-exact SVG rasterization."
+}

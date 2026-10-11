@@ -1,6 +1,6 @@
 {
   "name": "@react-native-three/fiber",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "three.js + @react-three/fiber that just works in React Native via WebGPU",
   "scripts": {
     "test": "vitest run",
@@ -12,6 +12,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./internal/text": "./src/text-resource.ts",
     "./metro": "./metro.js",
     "./three-compat": "./three-compat.js",
     "./terrain": {
@@ -182,9 +183,10 @@
   },
   "devDependencies": {
     "@types/react": "19.2.18",
+    "@types/three": "0.185.0",
     "expo-asset": "57.0.12",
     "react-native-worklets": "0.10.0",
-    "typescript": "^7.0.2",
+    "typescript": "~6.0.3",
     "vitest": "^4.1.10"
   }
 }

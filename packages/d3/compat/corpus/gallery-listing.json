@@ -1,0 +1,746 @@
+{
+  "collection": "@d3/gallery",
+  "source": "https://api.observablehq.com/collection/@d3/gallery",
+  "collectionId": "1b0fbc3b1939d7fa",
+  "title": "Gallery",
+  "description": "Examples featured in the D3 gallery",
+  "listingCount": 147,
+  "note": "One request, made once with curl on 2026-10-08 and logged in requests.log. Names only: the license of each notebook is read from that notebook's own record by ingest.mjs, not from this listing.",
+  "notebooks": [
+    {
+      "name": "@d3/animated-treemap",
+      "title": "Animated treemap",
+      "version": 644
+    },
+    {
+      "name": "@d3/arc-diagram",
+      "title": "Arc diagram",
+      "version": 308
+    },
+    {
+      "name": "@d3/area-chart-missing-data/2",
+      "title": "Area chart with missing data",
+      "version": 373
+    },
+    {
+      "name": "@d3/area-chart/2",
+      "title": "Area chart",
+      "version": 280
+    },
+    {
+      "name": "@d3/band-chart/2",
+      "title": "Band chart",
+      "version": 184
+    },
+    {
+      "name": "@d3/bar-chart-race",
+      "title": "Bar Chart Race",
+      "version": 3087
+    },
+    {
+      "name": "@d3/bar-chart-transitions/2",
+      "title": "Bar chart transitions",
+      "version": 321
+    },
+    {
+      "name": "@d3/beeswarm/2",
+      "title": "Beeswarm",
+      "version": 474
+    },
+    {
+      "name": "@d3/bivariate-choropleth",
+      "title": "Bivariate choropleth",
+      "version": 476
+    },
+    {
+      "name": "@d3/bollinger-bands/2",
+      "title": "Bollinger bands",
+      "version": 347
+    },
+    {
+      "name": "@d3/box-plot/2",
+      "title": "Box plot",
+      "version": 308
+    },
+    {
+      "name": "@d3/brushable-scatterplot",
+      "title": "Brushable scatterplot",
+      "version": 289
+    },
+    {
+      "name": "@d3/brushable-scatterplot-matrix",
+      "title": "Brushable scatterplot matrix",
+      "version": 315
+    },
+    {
+      "name": "@d3/bubble-chart-component",
+      "title": "Bubble chart component",
+      "version": 387
+    },
+    {
+      "name": "@d3/bubble-chart/2",
+      "title": "Bubble chart",
+      "version": 265
+    },
+    {
+      "name": "@d3/bubble-map/2",
+      "title": "Bubble map",
+      "version": 499
+    },
+    {
+      "name": "@d3/calendar/2",
+      "title": "Calendar",
+      "version": 1169
+    },
+    {
+      "name": "@d3/cancer-survival-rates/2",
+      "title": "Cancer survival rates",
+      "version": 276
+    },
+    {
+      "name": "@d3/candlestick-chart/2",
+      "title": "Candlestick chart",
+      "version": 334
+    },
+    {
+      "name": "@d3/cascaded-treemap",
+      "title": "Cascaded treemap",
+      "version": 199
+    },
+    {
+      "name": "@d3/change-line-chart/2",
+      "title": "Line chart, percent change",
+      "version": 367
+    },
+    {
+      "name": "@d3/chord-dependency-diagram/2",
+      "title": "Chord dependency diagram",
+      "version": 367
+    },
+    {
+      "name": "@d3/chord-diagram",
+      "title": "Chord diagram",
+      "version": 417
+    },
+    {
+      "name": "@d3/choropleth/2",
+      "title": "Choropleth",
+      "version": 733
+    },
+    {
+      "name": "@d3/clipped-map-tiles",
+      "title": "Clipped map tiles",
+      "version": 321
+    },
+    {
+      "name": "@d3/cluster/2",
+      "title": "Cluster tree",
+      "version": 229
+    },
+    {
+      "name": "@d3/collapsible-tree",
+      "title": "Collapsible tree",
+      "version": 505
+    },
+    {
+      "name": "@d3/color-legend",
+      "title": "Color legend",
+      "version": 817
+    },
+    {
+      "name": "@d3/color-schemes",
+      "title": "Color Schemes",
+      "version": 321
+    },
+    {
+      "name": "@d3/connected-scatterplot/2",
+      "title": "Connected scatterplot",
+      "version": 369
+    },
+    {
+      "name": "@d3/contours",
+      "title": "Contours",
+      "version": 358
+    },
+    {
+      "name": "@d3/d3-packenclose",
+      "title": "d3.packEnclose",
+      "version": 2107
+    },
+    {
+      "name": "@d3/density-contours",
+      "title": "Density contours",
+      "version": 196
+    },
+    {
+      "name": "@d3/difference-chart/2",
+      "title": "Difference chart",
+      "version": 191
+    },
+    {
+      "name": "@d3/directed-chord-diagram/2",
+      "title": "Directed chord diagram",
+      "version": 757
+    },
+    {
+      "name": "@d3/disjoint-force-directed-graph/2",
+      "title": "Disjoint force-directed graph",
+      "version": 171
+    },
+    {
+      "name": "@d3/diverging-bar-chart/2",
+      "title": "Diverging bar chart",
+      "version": 535
+    },
+    {
+      "name": "@d3/diverging-stacked-bar-chart/2",
+      "title": "Diverging stacked bar chart",
+      "version": 427
+    },
+    {
+      "name": "@d3/donut-chart/2",
+      "title": "Donut chart",
+      "version": 445
+    },
+    {
+      "name": "@d3/dot-plot/2",
+      "title": "Dot plot",
+      "version": 840
+    },
+    {
+      "name": "@d3/force-directed-graph/2",
+      "title": "Force-directed graph",
+      "version": 203
+    },
+    {
+      "name": "@d3/force-directed-tree",
+      "title": "Force-directed tree",
+      "version": 199
+    },
+    {
+      "name": "@d3/geotiff-contours-ii",
+      "title": "GeoTIFF contours II",
+      "version": 149
+    },
+    {
+      "name": "@d3/gradient-encoding",
+      "title": "Gradient encoding",
+      "version": 324
+    },
+    {
+      "name": "@d3/graticule-labels-stereographic",
+      "title": "Graticule labels (stereographic)",
+      "version": 294
+    },
+    {
+      "name": "@d3/grouped-bar-chart/2",
+      "title": "Grouped bar chart",
+      "version": 777
+    },
+    {
+      "name": "@d3/hertzsprung-russell-diagram",
+      "title": "Hertzsprung–Russell diagram",
+      "version": 584
+    },
+    {
+      "name": "@d3/hexbin",
+      "title": "Hexbin",
+      "version": 201
+    },
+    {
+      "name": "@d3/hexbin-area",
+      "title": "Hexbin (area)",
+      "version": 241
+    },
+    {
+      "name": "@d3/hexbin-map",
+      "title": "Hexbin map",
+      "version": 310
+    },
+    {
+      "name": "@d3/hierarchical-bar-chart",
+      "title": "Hierarchical bar chart",
+      "version": 369
+    },
+    {
+      "name": "@d3/hierarchical-edge-bundling",
+      "title": "Hierarchical edge bundling",
+      "version": 439
+    },
+    {
+      "name": "@d3/hierarchical-edge-bundling/2",
+      "title": "Hierarchical edge bundling II",
+      "version": 798
+    },
+    {
+      "name": "@d3/histogram/2",
+      "title": "Histogram",
+      "version": 571
+    },
+    {
+      "name": "@d3/horizon-chart/2",
+      "title": "Horizon chart",
+      "version": 561
+    },
+    {
+      "name": "@d3/horizontal-bar-chart/2",
+      "title": "Horizontal bar chart",
+      "version": 349
+    },
+    {
+      "name": "@d3/icicle/2",
+      "title": "Icicle",
+      "version": 231
+    },
+    {
+      "name": "@d3/indented-tree",
+      "title": "Indented tree",
+      "version": 348
+    },
+    {
+      "name": "@d3/index-chart/2",
+      "title": "Index chart",
+      "version": 797
+    },
+    {
+      "name": "@d3/inequality-in-american-cities",
+      "title": "Inequality in American cities",
+      "version": 771
+    },
+    {
+      "name": "@d3/kernel-density-estimation",
+      "title": "Kernel density estimation",
+      "version": 223
+    },
+    {
+      "name": "@d3/line-chart-missing-data/2",
+      "title": "Line chart, missing data",
+      "version": 362
+    },
+    {
+      "name": "@d3/line-chart/2",
+      "title": "Line chart",
+      "version": 350
+    },
+    {
+      "name": "@d3/line-with-tooltip/2",
+      "title": "Line chart with tooltip",
+      "version": 354
+    },
+    {
+      "name": "@d3/mareys-trains",
+      "title": "Marey’s Trains",
+      "version": 366
+    },
+    {
+      "name": "@d3/marimekko-chart",
+      "title": "Marimekko",
+      "version": 222
+    },
+    {
+      "name": "@d3/mobile-patent-suits",
+      "title": "Mobile patent suits",
+      "version": 254
+    },
+    {
+      "name": "@d3/moving-average",
+      "title": "Moving average",
+      "version": 246
+    },
+    {
+      "name": "@d3/multi-line-chart/2",
+      "title": "Line chart, multiple series",
+      "version": 415
+    },
+    {
+      "name": "@d3/nested-treemap",
+      "title": "Nested treemap",
+      "version": 170
+    },
+    {
+      "name": "@d3/new-zealand-tourists-1921-2018",
+      "title": "New Zealand tourists, 1921–2018",
+      "version": 434
+    },
+    {
+      "name": "@d3/non-contiguous-cartogram",
+      "title": "Non-contiguous cartogram",
+      "version": 503
+    },
+    {
+      "name": "@d3/normal-quantile-plot",
+      "title": "Normal quantile plot",
+      "version": 499
+    },
+    {
+      "name": "@d3/normalized-stacked-area-chart/2",
+      "title": "Normalized stacked area chart",
+      "version": 571
+    },
+    {
+      "name": "@d3/orthographic-to-equirectangular",
+      "title": "Orthographic to equirectangular",
+      "version": 176
+    },
+    {
+      "name": "@d3/pack-component",
+      "title": "Circle packing component",
+      "version": 383
+    },
+    {
+      "name": "@d3/pack/2",
+      "title": "Circle packing",
+      "version": 235
+    },
+    {
+      "name": "@d3/pannable-chart",
+      "title": "Pannable chart",
+      "version": 303
+    },
+    {
+      "name": "@d3/parallel-coordinates",
+      "title": "Parallel coordinates",
+      "version": 208
+    },
+    {
+      "name": "@d3/parallel-sets",
+      "title": "Parallel sets",
+      "version": 274
+    },
+    {
+      "name": "@d3/pie-chart-component",
+      "title": "Pie chart component",
+      "version": 656
+    },
+    {
+      "name": "@d3/pie-chart/2",
+      "title": "Pie chart",
+      "version": 474
+    },
+    {
+      "name": "@d3/projection-comparison",
+      "title": "Projection comparison",
+      "version": 252
+    },
+    {
+      "name": "@d3/psr-b1919-21",
+      "title": "PSR B1919+21",
+      "version": 215
+    },
+    {
+      "name": "@d3/q-q-plot",
+      "title": "Q–Q Plot",
+      "version": 446
+    },
+    {
+      "name": "@d3/radial-area-chart/2",
+      "title": "Radial area chart",
+      "version": 537
+    },
+    {
+      "name": "@d3/radial-cluster/2",
+      "title": "Radial cluster tree",
+      "version": 252
+    },
+    {
+      "name": "@d3/radial-stacked-bar-chart/2",
+      "title": "Radial stacked bar chart",
+      "version": 226
+    },
+    {
+      "name": "@d3/radial-stacked-bar-chart/3",
+      "title": "Radial stacked bar chart, sorted",
+      "version": 204
+    },
+    {
+      "name": "@d3/radial-tree/2",
+      "title": "Radial tidy tree",
+      "version": 280
+    },
+    {
+      "name": "@d3/raster-tiles",
+      "title": "Raster tiles",
+      "version": 181
+    },
+    {
+      "name": "@d3/raster-vector",
+      "title": "Raster & vector",
+      "version": 230
+    },
+    {
+      "name": "@d3/realtime-horizon-chart",
+      "title": "Realtime horizon chart",
+      "version": 749
+    },
+    {
+      "name": "@d3/revenue-by-music-format-1973-2018",
+      "title": "Revenue by music format, 1973–2018",
+      "version": 642
+    },
+    {
+      "name": "@d3/ridgeline-plot",
+      "title": "Ridgeline plot",
+      "version": 340
+    },
+    {
+      "name": "@d3/sankey/2",
+      "title": "Sankey diagram",
+      "version": 339
+    },
+    {
+      "name": "@d3/scatterplot-tour",
+      "title": "Scatterplot tour",
+      "version": 178
+    },
+    {
+      "name": "@d3/scatterplot-with-shapes",
+      "title": "Scatterplot with shapes",
+      "version": 430
+    },
+    {
+      "name": "@d3/scatterplot/2",
+      "title": "Scatterplot",
+      "version": 368
+    },
+    {
+      "name": "@d3/sea-ice-extent-1978-2017",
+      "title": "Sea ice extent, 1978–2017",
+      "version": 403
+    },
+    {
+      "name": "@d3/seamless-zoomable-map-tiles",
+      "title": "Seamless zoomable map tiles",
+      "version": 242
+    },
+    {
+      "name": "@d3/slope-chart/3",
+      "title": "Slope chart",
+      "version": 243
+    },
+    {
+      "name": "@d3/smooth-zooming",
+      "title": "Smooth zooming",
+      "version": 74
+    },
+    {
+      "name": "@d3/solar-path",
+      "title": "Solar path",
+      "version": 326
+    },
+    {
+      "name": "@d3/solar-terminator",
+      "title": "Solar Terminator",
+      "version": 212
+    },
+    {
+      "name": "@d3/spike-map/2",
+      "title": "Spike map",
+      "version": 346
+    },
+    {
+      "name": "@d3/spilhaus-shoreline-map",
+      "title": "Spilhaus shoreline map",
+      "version": 248
+    },
+    {
+      "name": "@d3/splom/2",
+      "title": "Scatterplot matrix",
+      "version": 321
+    },
+    {
+      "name": "@d3/stacked-area-chart/2",
+      "title": "Stacked area chart",
+      "version": 584
+    },
+    {
+      "name": "@d3/stacked-bar-chart/2",
+      "title": "Stacked bar chart",
+      "version": 718
+    },
+    {
+      "name": "@d3/stacked-horizontal-bar-chart/2",
+      "title": "Stacked bar chart, horizontal",
+      "version": 630
+    },
+    {
+      "name": "@d3/stacked-normalized-horizontal-bar/2",
+      "title": "Stacked bar chart, normalized",
+      "version": 659
+    },
+    {
+      "name": "@d3/stacked-to-grouped-bars",
+      "title": "Stacked-to-grouped bars",
+      "version": 281
+    },
+    {
+      "name": "@d3/star-map",
+      "title": "Star map",
+      "version": 318
+    },
+    {
+      "name": "@d3/streamgraph-transitions",
+      "title": "Streamgraph transitions",
+      "version": 167
+    },
+    {
+      "name": "@d3/streamgraph/2",
+      "title": "Streamgraph",
+      "version": 676
+    },
+    {
+      "name": "@d3/styled-axes",
+      "title": "Styled axes",
+      "version": 126
+    },
+    {
+      "name": "@d3/sunburst/2",
+      "title": "Sunburst",
+      "version": 265
+    },
+    {
+      "name": "@d3/temporal-force-directed-graph",
+      "title": "Temporal force-directed graph",
+      "version": 291
+    },
+    {
+      "name": "@d3/threshold-encoding",
+      "title": "Threshold encoding",
+      "version": 316
+    },
+    {
+      "name": "@d3/tissots-indicatrix",
+      "title": "Tissot’s indicatrix",
+      "version": 253
+    },
+    {
+      "name": "@d3/tree-of-life",
+      "title": "Tree of Life",
+      "version": 150
+    },
+    {
+      "name": "@d3/tree/2",
+      "title": "Tidy tree",
+      "version": 311
+    },
+    {
+      "name": "@d3/treemap/2",
+      "title": "Treemap",
+      "version": 229
+    },
+    {
+      "name": "@d3/u-s-population-by-state-1790-1990",
+      "title": "U.S. population by State, 1790–1990",
+      "version": 218
+    },
+    {
+      "name": "@d3/us-airports-voronoi",
+      "title": "U.S. airports Voronoi",
+      "version": 111
+    },
+    {
+      "name": "@d3/us-state-choropleth/2",
+      "title": "U.S. state choropleth",
+      "version": 341
+    },
+    {
+      "name": "@d3/variable-color-line",
+      "title": "Variable-color line",
+      "version": 209
+    },
+    {
+      "name": "@d3/vector-field",
+      "title": "Vector field",
+      "version": 285
+    },
+    {
+      "name": "@d3/vector-tiles",
+      "title": "Vector tiles",
+      "version": 135
+    },
+    {
+      "name": "@d3/versor-dragging",
+      "title": "Versor dragging",
+      "version": 231
+    },
+    {
+      "name": "@d3/volcano-contours/2",
+      "title": "Volcano contours",
+      "version": 192
+    },
+    {
+      "name": "@d3/voronoi-labels",
+      "title": "Voronoi labels",
+      "version": 143
+    },
+    {
+      "name": "@d3/walmarts-growth",
+      "title": "Walmart’s growth",
+      "version": 341
+    },
+    {
+      "name": "@d3/web-mercator-tiles",
+      "title": "Web Mercator tiles",
+      "version": 403
+    },
+    {
+      "name": "@d3/word-cloud",
+      "title": "Word cloud",
+      "version": 249
+    },
+    {
+      "name": "@d3/world-airports-voronoi",
+      "title": "World airports Voronoi",
+      "version": 345
+    },
+    {
+      "name": "@d3/world-choropleth/2",
+      "title": "World choropleth",
+      "version": 503
+    },
+    {
+      "name": "@d3/world-map",
+      "title": "World map (canvas)",
+      "version": 76
+    },
+    {
+      "name": "@d3/world-tour",
+      "title": "World tour",
+      "version": 274
+    },
+    {
+      "name": "@d3/zoom-to-bounding-box",
+      "title": "Zoom to bounding box",
+      "version": 182
+    },
+    {
+      "name": "@d3/zoomable-area-chart",
+      "title": "Zoomable area chart",
+      "version": 251
+    },
+    {
+      "name": "@d3/zoomable-bar-chart",
+      "title": "Zoomable bar chart",
+      "version": 264
+    },
+    {
+      "name": "@d3/zoomable-circle-packing",
+      "title": "Zoomable circle packing",
+      "version": 187
+    },
+    {
+      "name": "@d3/zoomable-icicle",
+      "title": "Zoomable icicle",
+      "version": 275
+    },
+    {
+      "name": "@d3/zoomable-sunburst",
+      "title": "Zoomable sunburst",
+      "version": 380
+    },
+    {
+      "name": "@d3/zoomable-treemap",
+      "title": "Zoomable treemap",
+      "version": 428
+    }
+  ]
+}

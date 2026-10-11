@@ -1,0 +1,947 @@
+{
+  "umbrella": {
+    "name": "d3",
+    "version": "7.9.0"
+  },
+  "modules": [
+    {
+      "name": "d3-array",
+      "version": "3.2.4",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 61,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-axis",
+      "version": "3.0.0",
+      "class": "dom",
+      "flaggedFiles": 1,
+      "totalFiles": 3,
+      "reasons": [
+        {
+          "file": "axis.js",
+          "class": "dom",
+          "token": ".selectAll("
+        },
+        {
+          "file": "axis.js",
+          "class": "host",
+          "token": "window"
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-brush",
+      "version": "3.0.0",
+      "class": "events",
+      "flaggedFiles": 1,
+      "totalFiles": 5,
+      "reasons": [
+        {
+          "file": "brush.js",
+          "class": "events",
+          "token": "\"mousedown"
+        },
+        {
+          "file": "brush.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "brush.js",
+          "class": "host",
+          "token": "navigator"
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-chord",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 6,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-color",
+      "version": "3.1.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 6,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "close",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {
+            "hcl": {
+              "verdict": "close",
+              "maxRel": 8.388685673191144e-16
+            },
+            "lab": {
+              "verdict": "close",
+              "maxRel": 8.656525325902096e-16
+            }
+          }
+        },
+        "ios": {
+          "status": "close",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {
+            "hcl": {
+              "verdict": "close",
+              "maxRel": 8.388685673191144e-16
+            },
+            "lab": {
+              "verdict": "close",
+              "maxRel": 8.656525325902096e-16
+            }
+          }
+        },
+        "android": {
+          "status": "close",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {
+            "hcl": {
+              "verdict": "close",
+              "maxRel": 8.388685673191144e-16
+            },
+            "lab": {
+              "verdict": "close",
+              "maxRel": 8.656525325902096e-16
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "d3-contour",
+      "version": "4.0.2",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 9,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-delaunay",
+      "version": "6.0.4",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 5,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-dispatch",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 2,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-drag",
+      "version": "3.0.0",
+      "class": "events",
+      "flaggedFiles": 2,
+      "totalFiles": 6,
+      "reasons": [
+        {
+          "file": "drag.js",
+          "class": "events",
+          "token": "\"mousedown"
+        },
+        {
+          "file": "nodrag.js",
+          "class": "events",
+          "token": "\"dragstart"
+        },
+        {
+          "file": "drag.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "nodrag.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "drag.js",
+          "class": "host",
+          "token": "navigator"
+        },
+        {
+          "file": "nodrag.js",
+          "class": "host",
+          "token": "setTimeout"
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-dsv",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 5,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 12,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-fetch",
+      "version": "3.0.1",
+      "class": "network",
+      "flaggedFiles": 4,
+      "totalFiles": 8,
+      "reasons": [
+        {
+          "file": "blob.js",
+          "class": "network",
+          "token": "fetch("
+        },
+        {
+          "file": "buffer.js",
+          "class": "network",
+          "token": "fetch("
+        },
+        {
+          "file": "json.js",
+          "class": "network",
+          "token": "fetch("
+        },
+        {
+          "file": "text.js",
+          "class": "network",
+          "token": "fetch("
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-force",
+      "version": "3.0.0",
+      "class": "host",
+      "flaggedFiles": 1,
+      "totalFiles": 12,
+      "reasons": [
+        {
+          "file": "simulation.js",
+          "class": "host",
+          "token": "from \"d3-timer\""
+        }
+      ],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-format",
+      "version": "3.1.2",
+      "class": "host",
+      "flaggedFiles": 1,
+      "totalFiles": 16,
+      "reasons": [
+        {
+          "file": "formatDecimal.js",
+          "class": "host",
+          "token": "toLocaleString"
+        }
+      ],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-geo",
+      "version": "3.1.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 58,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-hierarchy",
+      "version": "3.1.2",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 34,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-interpolate",
+      "version": "3.0.1",
+      "class": "dom",
+      "flaggedFiles": 1,
+      "totalFiles": 26,
+      "reasons": [
+        {
+          "file": "transform/parse.js",
+          "class": "dom",
+          "token": "document"
+        }
+      ],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-path",
+      "version": "3.1.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 2,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-polygon",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 7,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-quadtree",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 15,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-random",
+      "version": "3.0.1",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 20,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-scale",
+      "version": "4.0.2",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 24,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-scale-chromatic",
+      "version": "3.1.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 48,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-selection",
+      "version": "3.0.0",
+      "class": "dom",
+      "flaggedFiles": 13,
+      "totalFiles": 54,
+      "reasons": [
+        {
+          "file": "create.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "creator.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "select.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "selectAll.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "selection/dispatch.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "selection/enter.js",
+          "class": "dom",
+          "token": "ownerDocument"
+        },
+        {
+          "file": "selection/index.js",
+          "class": "dom",
+          "token": "document"
+        },
+        {
+          "file": "selection/join.js",
+          "class": "dom",
+          "token": ".enter()"
+        },
+        {
+          "file": "selection/on.js",
+          "class": "dom",
+          "token": "addEventListener"
+        },
+        {
+          "file": "selection/selectChildren.js",
+          "class": "dom",
+          "token": ".selectAll("
+        },
+        {
+          "file": "window.js",
+          "class": "dom",
+          "token": "ownerDocument"
+        },
+        {
+          "file": "index.js",
+          "class": "host",
+          "token": "window"
+        },
+        {
+          "file": "selection/dispatch.js",
+          "class": "host",
+          "token": "window"
+        },
+        {
+          "file": "selection/style.js",
+          "class": "host",
+          "token": "window"
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-shape",
+      "version": "3.2.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 60,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-time",
+      "version": "3.1.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 12,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-time-format",
+      "version": "4.1.0",
+      "class": "pure",
+      "flaggedFiles": 0,
+      "totalFiles": 5,
+      "reasons": [],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-timer",
+      "version": "3.0.1",
+      "class": "host",
+      "flaggedFiles": 1,
+      "totalFiles": 4,
+      "reasons": [
+        {
+          "file": "timer.js",
+          "class": "host",
+          "token": "performance.now"
+        }
+      ],
+      "platforms": {
+        "web": {
+          "status": "equal",
+          "engine": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "cases": {}
+        },
+        "ios": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (ios 27.0)",
+          "cases": {}
+        },
+        "android": {
+          "status": "equal",
+          "engine": "hermes 250829098.0.14 Release (android 35)",
+          "cases": {}
+        }
+      }
+    },
+    {
+      "name": "d3-transition",
+      "version": "3.0.1",
+      "class": "dom",
+      "flaggedFiles": 11,
+      "totalFiles": 29,
+      "reasons": [
+        {
+          "file": "selection/index.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/attr.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/attrTween.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/filter.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/index.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/select.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/selectAll.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/selection.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "transition/style.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "selection/transition.js",
+          "class": "host",
+          "token": "from \"d3-timer\""
+        },
+        {
+          "file": "transition/schedule.js",
+          "class": "host",
+          "token": "from \"d3-timer\""
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    },
+    {
+      "name": "d3-zoom",
+      "version": "3.0.0",
+      "class": "events",
+      "flaggedFiles": 1,
+      "totalFiles": 6,
+      "reasons": [
+        {
+          "file": "zoom.js",
+          "class": "events",
+          "token": "'wheel"
+        },
+        {
+          "file": "zoom.js",
+          "class": "dom",
+          "token": "from \"d3-selection\""
+        },
+        {
+          "file": "zoom.js",
+          "class": "host",
+          "token": "navigator"
+        }
+      ],
+      "platforms": {
+        "web": "not run",
+        "ios": "not run",
+        "android": "not run"
+      }
+    }
+  ]
+}

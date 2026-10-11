@@ -32,3 +32,12 @@ export {
   type PluginProps,
   type UseChannelOptions,
 } from "./plugin";
+
+export {
+  useCanvasOverlay,
+  type CanvasOverlay,
+  type CanvasOverlayPass,
+  type CanvasOverlayContext,
+  type CanvasOverlayImage,
+  type CanvasOverlaySize,
+} from "./canvas-overlay";

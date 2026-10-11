@@ -31,6 +31,7 @@ The example app is where they meet.
 ```
 @react-native-three/fiber     the core library
 @react-native-three/decoders  native KTX2/Draco decoders (Nitro)
+@react-native-three/d3        D3 document and WebGPU shape overlays
 ```
 
 ### Capability modules (subpath exports)
@@ -79,6 +80,24 @@ replaces this with a standard registration and data-sharing protocol.
 - Materials use `MeshStandardNodeMaterial` with TSL node overrides
   (`positionNode`, `normalNode`, `colorNode`, `fragmentNode`).
 - GPU compute via TSL `computeNode` for grass culling, indirect draw.
+
+Canvas owns the completed scene image, overlay ordering, final display, and
+native presentation. The scene and built-in `Effects` finish before overlays run.
+`useCanvasOverlay` registers synchronous passes in ascending order; equal orders
+use registration order. Canvas owns their targets and registered resources.
+Passes can draw only into their own targets. They receive no renderer or
+presentation authority.
+
+Overlay input contains completed display values with premultiplied alpha. Its
+`NoColorSpace` storage prevents automatic decoding; default Canvas and built-in
+`Effects` use sRGB display values. Canvas copies the returned values without
+color conversion or blending. Each overlay defines its own composition rule.
+D3 supplies SVG source-over painting in that encoding, using a private camera.
+See [the D3 contract and local checks](../packages/d3/README.md#canvas-composition).
+
+Ordinary Canvas users need no overlay setup or changes to their scenes or
+`Effects`. The overlay hook is for capabilities that compose a completed image.
+See [the public overlay API](api-principles.md#canvas-overlays) for its five types.
 
 ### Metro integration
 

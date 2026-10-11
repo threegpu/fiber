@@ -11,5 +11,5 @@
     "incremental": true,
     "tsBuildInfoFile": "./node_modules/.cache/tsc/fiber.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src", "test/**/*.d.ts"]
 }

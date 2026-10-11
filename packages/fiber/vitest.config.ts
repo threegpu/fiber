@@ -1,12 +1,18 @@
 import { defineConfig } from "vitest/config";
+import { createRequire } from "node:module";
 import { resolve } from "path";
+
+// Resolve three from this package, not a hoisted root copy: a clean CI install has no
+// root node_modules/three (a hard-coded ../../node_modules path only worked on machines
+// that happened to have one).
+const requireFromPackage = createRequire(resolve(__dirname, "package.json"));
 
 export default defineConfig({
   resolve: {
     alias: {
-      "three/webgpu": resolve(__dirname, "../../node_modules/three/build/three.webgpu.js"),
-      "three/tsl": resolve(__dirname, "../../node_modules/three/build/three.tsl.js"),
-      "three": resolve(__dirname, "../../node_modules/three/build/three.webgpu.js"),
+      "three/webgpu": requireFromPackage.resolve("three/webgpu"),
+      "three/tsl": requireFromPackage.resolve("three/tsl"),
+      "three": requireFromPackage.resolve("three/webgpu"),
     },
   },
   test: {

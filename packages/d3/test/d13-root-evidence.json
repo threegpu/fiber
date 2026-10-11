@@ -1,0 +1,25 @@
+{
+  "item": "D13-D",
+  "fixRound": 1,
+  "classification": "Previously unhandled SVG root viewBox mapping; GPU independently stretched the logical width and height.",
+  "spec": "https://www.w3.org/TR/SVG2/coords.html#ComputingAViewportsTransform",
+  "originalRoots": {
+    "bar-chart": { "viewBox": "0,0,928,500", "preserveAspectRatio": null },
+    "line-chart": { "viewBox": "0,0,928,500", "preserveAspectRatio": null },
+    "scatterplot": { "viewBox": "0,0,928,600", "preserveAspectRatio": null }
+  },
+  "viewport": { "width": 400, "height": 300, "dpr": 1 },
+  "channelTolerance": 128,
+  "maxDifferingPixels": 32,
+  "uniformScale": 0.43103448275862066,
+  "results": [
+    { "fixture": "bar-chart", "yOffset": 42.24137931034484, "differingPixels": 27, "maxChannelDifference": 254, "remainingTextPixels": 27, "remainingGeometryPixels": 0, "missingMeetPixels": 18264, "frozenGatePassed": true, "requestedZeroPassed": false },
+    { "fixture": "line-chart", "yOffset": 42.24137931034484, "differingPixels": 78, "maxChannelDifference": 203, "remainingTextPixels": 78, "remainingGeometryPixels": 0, "missingMeetPixels": 1171, "frozenGatePassed": false, "requestedZeroPassed": false },
+    { "fixture": "scatterplot", "yOffset": 20.689655172413808, "differingPixels": 63, "maxChannelDifference": 236, "remainingTextPixels": 63, "remainingGeometryPixels": 0, "missingMeetPixels": 397, "frozenGatePassed": false, "requestedZeroPassed": false }
+  ],
+  "regressionPixels": { "circles": 0, "shapes": 0, "groups": 0, "paths": 0, "paint-order": 0, "nested-opacity": 0, "element-group-opacity": 0, "transparent-color": 0, "translucent-stroke": 0 },
+  "priorMutations": { "circles-shifted": 168, "paint-order-reversed": 18207, "root-untransformed": 31464 },
+  "errors": [],
+  "artifacts": ["/private/tmp/d13-d-root-round-1", "/private/tmp/d13-d-round-1"],
+  "unresolved": "Requested zero threshold pixels remains unmet for all three examples. Line/scatter also exceed the frozen 32-pixel gate. Residual coordinates overlap SVG text elements; text cause is not established or fixed by this root-mapping item. Stop for D13 re-cut; no further fix round."
+}

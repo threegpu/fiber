@@ -1,0 +1,59 @@
+{
+  "fixtureCheckpoint": "659dc63",
+  "status": "diagnostic only; D13 not complete",
+  "comparison": { "channelTolerance": 128, "maxDifferingPixels": 32, "width": 400, "height": 300 },
+  "fixtures": [
+    { "name": "bar-chart", "differingPixels": 421, "text": 29, "geometry": 0, "layout": 0, "AA": 392 },
+    { "name": "line-chart", "differingPixels": 449, "text": 67, "geometry": 0, "layout": 0, "AA": 382 },
+    { "name": "scatterplot", "differingPixels": 77, "text": 75, "geometry": 2, "layout": 0, "AA": 0 }
+  ],
+  "classification": {
+    "rule": "Text bounding-box proximity first; nearby stroke edges in bar/line are AA after isolated coverage repros; scatter geometry remains geometry because the missing glyph aborts the overlay.",
+    "caveat": "Categories describe the primary pixel region. They do not assign unique root causes where failures overlap. Scatter's layout and missing-glyph failures are confounded; layout is separately proven by an isolated repro.",
+    "colors": { "text": "red", "AA": "yellow", "geometry": "blue", "layout": "green", "matching": "white" }
+  },
+  "causes": [
+    {
+      "name": "subpixel stroke coverage",
+      "repro": "axis-path and line-stroke: logical 928x500, display width 400; black 1-unit stroke at y470.5",
+      "differingPixels": 383,
+      "sample": { "x": 17, "y": 203, "svg": [222, 222, 222], "gpu": [13, 13, 13] },
+      "evidence": "Both isolated SVG path and SVG line produce the same failure. shape-renderer.ts path mask fragment returns opaque coverage; the SVG edge has fractional coverage. Canonical chart bodies are unchanged."
+    },
+    {
+      "name": "text font and rasterization",
+      "repro": "10-unit title text: upward arrow plus Frequency (%) at x0,y10, display width 400",
+      "defaultSansDifferingPixels": 16,
+      "sameRobotoDifferingPixels": 5,
+      "evidence": "Browser sans-serif is not selected by the D3 FontSource API. Matching the reference to Roboto still leaves five pixel differences, so font choice alone does not explain this title's rasterization mismatch."
+    },
+    {
+      "name": "scatter root viewport mismatch",
+      "repro": "20x20 black rectangle at40,25; root viewBox928x600; browser inherits width400,height300, GPU fits400x258.6",
+      "differingPixels": 144,
+      "evidence": "Canonical scatter source sets viewBox but does not replace the twin's inherited width/height. Recorded SVG rect is400x300; GPU CSS rect is400x258.609375. The resulting SVG aspect-fit centers its contents vertically. This is a harness defect, separate from the missing glyph."
+    },
+    {
+      "name": "missing right-arrow glyph",
+      "repro": "Single text mark containing U+2192 at40,100 with font-size20",
+      "error": "Error: D3 font lacks glyph \"→\" (U+2192)",
+      "evidence": "Default metrics contain U+2191 but no U+2192. Canonical scatterplot's Miles per gallon label uses U+2192."
+    }
+  ],
+  "checks": {
+    "sourceDiff": "all three examples: 2 changed lines each (limit2)",
+    "vitest": "14 files passed; 102 tests passed",
+    "coreTypecheck": "exit0",
+    "expoWebExport": "exit0; 1279 modules on first export; all three scene bundles present",
+    "frozenTwin": "exit1:421/449/77; prior fixtures green; circles-shifted168 rejected",
+    "reproBrowser": "exit0; six isolated cases; no uncaught browser errors; missing-glyph case caught the exact production error",
+    "diagnosticBrowser": "exit0; identical421/449/77; scatter's expected missing-glyph error recorded",
+    "diffCheck": "exit0"
+  },
+  "reproduce": [
+    "pnpm exec node apps/example/scripts/d3-examples-diff.mjs",
+    "pnpm --filter fiber-example exec expo export --platform web",
+    "pnpm --filter @react-native-three/d3 exec node test/d13-diagnostics.browser.mjs",
+    "pnpm --filter @react-native-three/d3 exec node test/d13-repro.browser.mjs"
+  ]
+}

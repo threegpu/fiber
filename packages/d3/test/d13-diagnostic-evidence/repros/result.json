@@ -1,0 +1,114 @@
+{
+  "results": [
+    {
+      "name": "axis-path",
+      "differingPixels": 383,
+      "example": {
+        "x": 17,
+        "y": 203,
+        "reference": [
+          222,
+          222,
+          222
+        ],
+        "gpu": [
+          13,
+          13,
+          13
+        ]
+      }
+    },
+    {
+      "name": "line-stroke",
+      "differingPixels": 383,
+      "example": {
+        "x": 17,
+        "y": 203,
+        "reference": [
+          222,
+          222,
+          222
+        ],
+        "gpu": [
+          13,
+          13,
+          13
+        ]
+      }
+    },
+    {
+      "name": "text-default",
+      "differingPixels": 16,
+      "example": {
+        "x": 1,
+        "y": 1,
+        "reference": [
+          86,
+          86,
+          86
+        ],
+        "gpu": [
+          227,
+          227,
+          227
+        ]
+      }
+    },
+    {
+      "name": "text-roboto",
+      "differingPixels": 5,
+      "example": {
+        "x": 4,
+        "y": 1,
+        "reference": [
+          208,
+          208,
+          208
+        ],
+        "gpu": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "name": "root-layout",
+      "differingPixels": 144,
+      "example": {
+        "x": 17,
+        "y": 11,
+        "reference": [
+          255,
+          255,
+          255
+        ],
+        "gpu": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    {
+      "name": "missing-glyph",
+      "differingPixels": 2,
+      "example": {
+        "x": 24,
+        "y": 40,
+        "reference": [
+          13,
+          13,
+          13
+        ],
+        "gpu": [
+          227,
+          227,
+          227
+        ]
+      },
+      "renderError": "Error: D3 font lacks glyph \"→\" (U+2192)"
+    }
+  ],
+  "errors": []
+}

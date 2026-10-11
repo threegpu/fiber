@@ -1,3 +1,5 @@
+import "./install-typed-array-from";
+
 /**
  * Hermes lacks TextDecoder/TextEncoder (used by three's GLTFLoader and most
  * text-parsing loaders). Install the pure-JS polyfill only when missing so a

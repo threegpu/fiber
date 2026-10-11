@@ -22,6 +22,49 @@ This is the entire API for a world with terrain, water, and grass.
 No initialization sequence, no lifecycle management, no dispose calls.
 React owns the lifecycle.
 
+### Canvas overlays
+
+`useCanvasOverlay` and these five types are exported from
+`@react-native-three/fiber`. Use the hook inside our `<Canvas>` for a capability
+that composes the completed scene image. Ordinary Canvas users need no overlay
+setup, render-loop changes, resource management, or changes to `Effects`.
+
+| Type | Contract |
+| --- | --- |
+| `CanvasOverlay` | Has a finite `order` and a `create(context)` factory. Lower orders run first; ties use registration order. |
+| `CanvasOverlayContext` | Provides `own`, `createTarget`, and `render`. Canvas owns and disposes registered resources and resizes created targets. Drawing is limited to this overlay's targets. |
+| `CanvasOverlayPass` | Provides synchronous `compose(input)` and optional `resize` and `dispose` callbacks. Returns an RGBA node for the next image. |
+| `CanvasOverlayImage` | Contains the input node, dimensions, DPR, `NoColorSpace` storage, and premultiplied alpha. |
+| `CanvasOverlaySize` | Contains drawing-buffer width and height in device pixels, plus layout DPR. |
+
+Canvas owns final display and native presentation. Scene rendering and built-in
+`Effects` finish before overlays run. The factory runs on the first completed
+frame, after React commits. Keep the overlay declaration stable with `useMemo`;
+replacing it unregisters and disposes the old pass.
+
+Overlays cost memory; no overlay costs nothing. With none registered, Canvas
+renders and presents exactly like plain Three. The first overlay frame allocates
+a full-screen capture surface: on a 1179x2556 half-float phone surface with
+antialiasing, about 190 MB (iOS uses an 8-bit surface, so about half that). Under tone mapping, Three can also hold a second
+frame buffer of about 170 MB while overlays are active. Canvas releases both
+shortly after the last overlay unregisters.
+
+Input RGB is already tone-mapped and display-encoded. Default Canvas and built-in
+`Effects` use sRGB display values. `NoColorSpace` describes raw storage, so
+sampling does not decode RGB. Alpha is premultiplied: RGB already includes alpha.
+Return RGBA with the same encoding and alpha convention. Canvas copies it without
+color conversion, blending, or alpha conversion. Each overlay defines its own
+composition rule; this API alone does not promise SVG source-over behavior.
+
+`resize` runs before the first `compose` and when dimensions or DPR change. Reuse
+the graph while `input.node` stays unchanged; registration changes can replace
+that node. Update uniforms for each frame. Call context functions only within
+synchronous overlay callbacks. Do not register shared resources with `own`, or
+dispose Canvas-owned resources yourself. `render` clears its target to transparent
+black and disables output conversion. It exposes no renderer, display target,
+`present()`, or render-loop ownership. Canvas releases owned resources even when
+an overlay callback fails.
+
 ## 2. Props are the only input
 
 Every parameter is a prop. No imperative setup, no configuration
@@ -101,6 +144,10 @@ import { GPUGrass } from "@react-native-three/fiber/gpu-grass";
 
 An app that uses terrain but not voxels doesn't bundle voxel code.
 The subpath boundary is the tree-shaking boundary.
+
+`@react-native-three/fiber/internal/text` is an unstable export used internally
+by `@react-native-three/d3`. It has no semver guarantee and can change without a
+major version. Applications should use the public `Text` API instead.
 
 ## 9. No binary assets in the library
 

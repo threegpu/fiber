@@ -10,14 +10,21 @@
     "android": "expo run:android",
     "check": "node scripts/check.mjs",
     "gpu-grass-gate": "node ../test/gpu-grass.browser.mjs",
+    "d3-twin-gate": "node ../../packages/d3/test/twin.browser.mjs",
     "test": "npm run check"
   },
   "dependencies": {
     "@callstack/react-native-draco": "0.3.0",
+    "@observablehq/runtime": "6.0.1",
+    "@react-native-three/d3": "workspace:*",
     "@react-native-three/decoders": "workspace:*",
     "@react-native-three/fiber": "workspace:*",
     "@react-three/fiber": "^9.4.0",
     "cannon-es": "^0.20.0",
+    "d3": "7.9.0",
+    "d3-selection": "^3.0.0",
+    "d3-shape": "^3.2.0",
+    "d3-transition": "^3.0.1",
     "expo": "^57.0.1",
     "expo-build-properties": "^57.0.3",
     "expo-constants": "~57.0.2",
@@ -37,6 +44,9 @@
     "three": "0.185.1"
   },
   "devDependencies": {
+    "@types/d3-selection": "^3.0.12",
+    "@types/d3-shape": "^3.2.0",
+    "@types/d3-transition": "^3.0.9",
     "@types/react": "~19.2.14",
     "@types/three": "0.185.0",
     "pngjs": "3.4.0",

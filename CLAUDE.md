@@ -42,10 +42,10 @@ docs/vendor/             vendor analysis notes — index + per-demo breakdowns
 ```sh
 # the example app (proves every capability):
 pnpm --filter example exec expo start --web
-# typecheck the library — CI ONLY. Full tsc loads three's whole TSL/WebGPU
-# type graph (~10GB resident) — fine on the Linux runner, it wedges a laptop.
-# Locally, trust the editor's TS server (incremental, in-process). Run the full
-# check in CI: `gh workflow run ci.yml`, or on the runner: `pnpm check`.
+# typecheck the library: `pnpm --filter @react-native-three/fiber check` (and
+# `... d3 check`). Pinned to TypeScript ~6.0 with @types/three: ~10s, ~470MB.
+# Never bump fiber to TypeScript 7 here: with the full three types it is
+# OOM-killed at 12.8GB. CI runs the same checks: `gh workflow run ci.yml`.
 # Flags live in packages/fiber/tsconfig.json (used by CI + editor).
 ```
 
