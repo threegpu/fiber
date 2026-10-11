@@ -170,7 +170,7 @@ it("remounts far chunks at full density from one bake, preserves placements, and
   await act(async () => {
     root = create(element(), { createNodeMock: (element) => {
       if (element.type !== "instancedMesh") return null;
-      const [geometry, material, count] = element.props.args;
+      const [geometry, material, count] = (element.props as { args: [THREE.BufferGeometry, THREE.Material, number] }).args;
       const mesh = new THREE.InstancedMesh(geometry, material, count);
       meshes.push(mesh);
       return mesh;
