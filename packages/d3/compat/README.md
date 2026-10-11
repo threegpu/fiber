@@ -83,7 +83,9 @@ in the loader (a test greps for it). Cells you do not observe, and that no obser
 out of `correctOf`, which is 1: only web has a pixel gate. Mask caps count as failures:
 a single label mask over 300 px or total masks over 2% of the canvas cannot pass. An empty
 SVG reference also fails: no text bounds and no geometry ink, or text bounds with no measurable
-ink under any label. A chart without text can pass if its geometry has ink. A native `rendered` row means the notebook ran and the
+ink under any label. A chart without text can pass if its geometry has ink: that is a deliberate difference from D13, whose
+chart ink ratio is undefined (0/0) without text and would fail it. The scorer is also stricter than D13 on
+pixels (0 differing, where D13 allows 32). A native `rendered` row means the notebook ran and the
 log held no ERROR. It carries the platform's known defects from `known-defects.json` and never counts as correct,
 even with no defect listed, until a native pixel gate exists. `missing` names
 each feature that stood in the way, taken from the real messages (`classify` in `coverage.mjs`), with a
