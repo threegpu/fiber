@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import poissonSource from "./poisson.ts?raw";
 import { describe, it, expect } from "vitest";
 import { poissonRadius, poissonUnitSquare, shuffled } from "./poisson";
 
@@ -123,7 +123,7 @@ describe("poissonUnitSquare", () => {
   });
 
   it("uses no transcendental math or ambient randomness on the sampling path", () => {
-    const source = readFileSync(new URL("./poisson.ts", import.meta.url), "utf8");
+    const source = poissonSource;
     for (const forbidden of ["Math.sin", "Math.cos", "Math.atan", "Math.hypot", "Math.pow", "Math.random", "**"]) {
       expect(source).not.toContain(forbidden);
     }

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import barkSource from "./bark.ts?raw";
 import * as THREE from "three/webgpu";
 import { barkMaterial, BARK_U_PERIODS } from "./bark";
 import { branchingPlant, WIND_RESPONSE_KEY } from "./scatter";
@@ -47,7 +46,7 @@ describe("barkMaterial — TSL FBM bark on the branch UV (M1-08)", () => {
   });
 
   it("source guard: only three's own nodes — never an instance-matrix reconstruction", () => {
-    const source = readFileSync(resolve(__dirname, "bark.ts"), "utf8");
+    const source = barkSource;
     for (const banned of [
       "currentInstanceMatrixNode",
       "grassUpViewNode",

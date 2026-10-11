@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import tilingSource from "./poisson-tiling.ts?raw";
 import { describe, it, expect } from "vitest";
 import { mix32 } from "./detmath";
 import { poissonRadius, poissonUnitSquare, shuffled } from "./poisson";
@@ -139,7 +139,7 @@ describe("tiledPool", () => {
   }, 60_000);
 
   it("uses no transcendental math or ambient randomness", () => {
-    const source = readFileSync(new URL("./poisson-tiling.ts", import.meta.url), "utf8");
+    const source = tilingSource;
     for (const forbidden of ["Math.sin", "Math.cos", "Math.atan", "Math.hypot", "Math.pow", "Math.sqrt", "Math.random", "**"]) {
       expect(source).not.toContain(forbidden);
     }
