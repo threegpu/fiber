@@ -1,3 +1,4 @@
+import "./install-typed-array-from";
 import * as THREE from "three/webgpu";
 import * as React from "react";
 import {
@@ -27,7 +28,14 @@ import {
 import { FiberProvider, useContextBridge } from "its-fine";
 
 import { CanvasShim } from "./canvas-shim";
-import { configureColorPipeline, makeWebGPURenderer, type RendererOptions } from "./make-renderer";
+import type { CanvasOutput } from "./canvas-output";
+import { createRendererSlot } from "./renderer-per-root";
+import {
+  configureColorPipeline,
+  createCanvasRenderer,
+  type RendererFactory,
+  type RendererOptions,
+} from "./make-renderer";
 
 /** Props for the `<Canvas>` component. */
 export interface CanvasProps
@@ -38,13 +46,11 @@ export interface CanvasProps
   /** Options for the default WebGPURenderer, or a factory returning your own
    * renderer. A factory receives the WebGPU context and DOM-shaped canvas and
    * MUST await renderer.init() before returning (three r180+ throws if the
-   * frameloop renders first). */
-  gl?:
-    | RendererOptions
-    | ((
-        context: RNCanvasContext,
-        canvas: CanvasShim,
-      ) => Promise<THREE.WebGPURenderer>);
+   * frameloop renders first). Canvas presents: it calls context.present()
+   * once per screen frame, after its final display pass. A factory should not
+   * wrap render() to present; if it does, Canvas drops those extra calls so
+   * exactly one present per frame reaches the surface. */
+  gl?: RendererOptions | RendererFactory;
   /** Forwarded to react-native-webgpu's surface. */
   transparent?: boolean;
   /** The scene authors light in lux. `true` uses the 1000-lux reference;
@@ -117,6 +123,28 @@ function CanvasImpl({
   const contextRef = React.useRef<RNCanvasContext | null>(null);
   const shimRef = React.useRef<CanvasShim | null>(null);
   const root = React.useRef<ReconcilerRoot<HTMLCanvasElement>>(null!);
+  const outputRef = React.useRef<CanvasOutput | null>(null);
+  // One renderer per root, however many configures ask while it initializes
+  // (see renderer-per-root.ts). The adopted renderer's output is the one
+  // unmount disposes; one that lands after unmount is disposed on arrival,
+  // and renderer.dispose() disposes its output with it.
+  const [rendererSlot] = React.useState(() =>
+    createRendererSlot<
+      ReconcilerRoot<HTMLCanvasElement>,
+      { renderer: THREE.WebGPURenderer; output: CanvasOutput }
+    >({
+      adopt: ({ output }) => {
+        outputRef.current = output;
+      },
+      orphan: ({ renderer }) => {
+        try {
+          renderer.dispose();
+        } catch (error) {
+          console.error("[@react-native-three/fiber] Canvas renderer cleanup failed", error);
+        }
+      },
+    }),
+  );
 
   const [error, setError] = React.useState<Error | undefined>(undefined);
   if (error) throw error;
@@ -188,13 +216,15 @@ function CanvasImpl({
     if (shim && root.current && width > 0 && height > 0) {
       shim.setLayoutSize(width, height);
       const currentRoot = root.current;
+      const context = contextRef.current!;
       (async () => {
         await currentRoot.configure({
-          gl: async () => {
-            const context = contextRef.current!;
-            if (typeof gl === "function") return gl(context, shim);
-            return makeWebGPURenderer(context, shim, gl);
-          },
+          gl: async () =>
+            (
+              await rendererSlot.get(currentRoot, () =>
+                createCanvasRenderer(context, shim, gl),
+              )
+            ).renderer,
           events,
           shadows,
           linear,
@@ -228,7 +258,13 @@ function CanvasImpl({
             </ErrorBoundary>
           </Bridge>,
         );
-      })();
+      })().catch((error: unknown) => {
+        // A failed renderer (or configure) is thrown once, into the nearest
+        // error boundary: every configure waiting on it rejects with the same
+        // error, and React drops the repeated setError. The slot keeps no
+        // failure, so a remounted Canvas creates its renderer afresh.
+        if (root.current === currentRoot) setError(error as Error);
+      });
     }
   });
 
@@ -236,9 +272,12 @@ function CanvasImpl({
   // R3F root with it. (Never do this from the ref callback — see note above.)
   React.useEffect(() => {
     return () => {
+      rendererSlot.clear();
       if (root.current && shimRef.current) {
         unmountComponentAtNode(shimRef.current as unknown as HTMLCanvasElement);
       }
+      outputRef.current?.dispose();
+      outputRef.current = null;
       contextRef.current = null;
       root.current = null!;
       shimRef.current = null;

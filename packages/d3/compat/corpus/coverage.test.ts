@@ -1,0 +1,114 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error plain ESM script, not part of the typechecked package
+import { buildCoverage, classify, webStatus } from "./coverage.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const read = (p: string) => JSON.parse(readFileSync(join(here, p), "utf8"));
+
+describe("classify: failure messages become named missing features", () => {
+  it.each([
+    ["SVG path children are not supported in @react-native-three/d3", "svg:path-children", "blocks"],
+    ['notebook: SVG path children are not supported in @react-native-three/d3', "svg:path-children", "blocks"],
+    ["page error: SVG text children are not supported in @react-native-three/d3", "svg:text-children", "blocks"],
+    ['D3 font lacks glyph "→" (U+2192)', "font:glyph-U+2192", "blocks"],
+    ['label "H" is blank on the GPU where the SVG has ink', "text:thin-glyph-ink-at-small-size", "degrades"],
+    ['label "T" ink ratio 0.000 is outside [0.4, 2.2]', "text:thin-glyph-ink-at-small-size", "degrades"],
+    ["chart ink ratio 0.844 is outside [0.85, 1.18]", "text:chart-ink-ratio", "degrades"],
+    ["non-text pixels differ in 12 px (must be 0)", "geometry:pixel-difference", "blocks"],
+    ["geometry layer differs in 12 px (must be 0)", "geometry:pixel-difference", "blocks"],
+    ['label "A" ink edge differs by 14 px (limit 12)', "text:position", "degrades"],
+    ['[@react-native-three/d3] The SVG style attribute ("max-width: 100%; height: auto;" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.', "svg:style-attribute", "warns"],
+  ])("%s", (message, feature, severity) => {
+    expect(classify(message)).toMatchObject({ feature, severity });
+  });
+
+  it("a browser console-error echo is not a feature, even when it quotes one (it can belong to another page)", () => {
+    expect(classify("1 browser console error(s): %o\n\n%s\n Error: SVG path children are not supported in @react-native-three/d3")).toBeNull();
+    expect(classify("capture failed: notebook:x gpu reference font: boom")).toBeNull();
+  });
+
+  it("an unrecognised message is named 'unknown', never dropped", () => {
+    expect(classify("something nobody has seen")).toEqual({ feature: "unknown", severity: "blocks", evidence: "something nobody has seen" });
+  });
+});
+
+describe("webStatus", () => {
+  const ok = { pass: true, failures: [], nonTextDiffPx: 0, geometryDiffPx: 0, textResidualPx: 0 };
+  it("pass, pixel-pass-text-fail, fail, error", () => {
+    expect(webStatus(ok)).toBe("pass");
+    expect(webStatus({ ...ok, pass: false, failures: ["label ink ratio"] })).toBe("pixel-pass-text-fail");
+    expect(webStatus({ ...ok, pass: false, nonTextDiffPx: 3, failures: ["non-text pixels differ"] })).toBe("fail");
+    expect(webStatus({ pass: false, error: "boom", failures: ["capture failed"] })).toBe("error");
+  });
+});
+
+describe("buildCoverage on synthetic inputs", () => {
+  const manifest = { notebooks: [{ name: "@d3/a/2", version: 3, license: "isc" }, { name: "@d3/b/2", version: 1, license: "isc" }] };
+  const web = { rows: [{ slug: "d3__a__2", pass: true, failures: [], warnings: [], nonTextDiffPx: 0, geometryDiffPx: 0, textResidualPx: 0 }] };
+  const ios = { notebooks: { d3__a__2: { status: "rendered", counts: { rect: 1 } }, d3__b__2: { status: "render-error", error: "SVG path children are not supported in @react-native-three/d3", counts: {} } } };
+  const defects = { ios: [{ id: "F2", summary: "colors", evidence: "x", item: "F2" }], android: [], web: [] };
+
+  const android = { notebooks: { d3__a__2: { status: "rendered", counts: { rect: 1 } } } };
+  const doc = buildCoverage({ manifest, web, native: { ios, android }, defects });
+  const a = doc.rows[0];
+  const b = doc.rows[1];
+
+  it("one row per notebook, in name order", () => expect(doc.rows.map((r: { example: string }) => r.example)).toEqual(["@d3/a/2", "@d3/b/2"]));
+  it("a platform that was not run says 'not run', never pass", () => {
+    expect(b.android).toBe("not run");
+    expect(b.web).toBe("not run");
+  });
+  it("native 'rendered' carries the platform's known defects", () => {
+    expect(a.ios).toMatchObject({ status: "rendered", defects: ["F2"] });
+    expect(a.android).toMatchObject({ status: "rendered" });
+  });
+  it("only the web column can be correct: no native pixel gate exists, so a defect-free native 'rendered' is not 'correct'", () => {
+    expect(a.score).toMatchObject({ renders: 3, correct: 1, correctOf: 1, of: 3 });
+  });
+  it("every failing platform names at least one missing feature", () => {
+    expect(b.ios.status).toBe("render-error");
+    expect(b.missing).toEqual([expect.objectContaining({ feature: "svg:path-children", severity: "blocks", platforms: ["ios"] })]);
+  });
+  it("totals add up", () => expect(doc.totals).toMatchObject({ examples: 2, platformsPerExample: 3, renders: 3, correct: 1, correctOf: 2, of: 6 }));
+});
+
+describe("the committed coverage.json", () => {
+  const coverage = read("coverage.json");
+  const manifest = read("manifest.json");
+  const slugs = manifest.notebooks.map((n: { name: string }) => n.name.replace(/^@/, "").replace(/\//g, "__")).sort();
+
+  it("has exactly the vendored notebooks and the three platforms, each filled or 'not run'", () => {
+    expect(coverage.rows.map((r: { slug: string }) => r.slug).sort()).toEqual(slugs);
+    for (const row of coverage.rows) {
+      for (const p of ["web", "ios", "android"]) {
+        const col = row[p];
+        expect(col === "not run" || typeof col.status === "string", `${row.slug}.${p}`).toBe(true);
+      }
+    }
+  });
+
+  it("every row that did not fully pass names at least one missing feature (or 'unknown')", () => {
+    for (const row of coverage.rows) {
+      const bad = ["web", "ios", "android"].some((p) => row[p] !== "not run" && !["pass", "rendered"].includes(row[p].status));
+      if (bad) expect(row.missing.length, row.slug).toBeGreaterThan(0);
+    }
+  });
+
+  it("equals what the committed inputs build (never hand-edited)", () => {
+    const rebuilt = buildCoverage({
+      manifest,
+      web: read("results/twin-web.json"),
+      native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
+      defects: read("known-defects.json"),
+    });
+    expect(coverage).toEqual(JSON.parse(JSON.stringify(rebuilt)));
+  });
+
+  it("known defects cite evidence and a plan item", () => {
+    for (const list of Object.values(read("known-defects.json")) as Array<Array<{ id: string; evidence: string; item: string }>>)
+      for (const d of list) expect(d.id && d.evidence && d.item, d.id).toBeTruthy();
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/gpu-document.ts",
+    "src/selector.ts",
+    "src/transform.ts",
+    "src/instance-buffer.ts",
+    "src/circle-batch.ts",
+    "src/shape-batch.ts"
+  ],
+  "exclude": ["src/D3.tsx"]
+}

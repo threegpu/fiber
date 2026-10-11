@@ -9,6 +9,10 @@ name: CI
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -24,14 +28,24 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Full tsc loads three's entire TSL/WebGPU type graph (~10GB resident) —
-      # fine on a Linux runner, infeasible on a laptop. Flags live in
-      # packages/fiber/tsconfig.json now, so CI and the editor agree. Locally,
-      # use the editor's TS server; do not run this on your machine.
+      # Types come from @types/three (three ships none) and TypeScript ~6.0.
+      # TS 7 with the full three types is OOM-killed at 12.8GB; TS 6 checks
+      # fiber in ~10s and ~470MB. Flags live in packages/fiber/tsconfig.json.
       - name: Typecheck
         working-directory: packages/fiber
         run: pnpm check
 
+      # Steps below run even when an earlier step fails, so one failure does
+      # not hide the others. The job still fails if any step does.
       - name: Test
+        if: ${{ !cancelled() }}
         working-directory: packages/fiber
         run: pnpm test
+
+      - name: Typecheck d3
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @react-native-three/d3 check
+
+      - name: Test d3
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @react-native-three/d3 test

@@ -5,6 +5,7 @@
 
 import {
   MeshBasicNodeMaterial,
+  type Node,
   DoubleSide,
   DataTexture,
   RGBAFormat,
@@ -232,7 +233,7 @@ export function createOceanMaterial(
     const disp = vec3(0).toVar();
     cascadeOutputs.forEach((c, i) => {
       disp.addAssign(
-        texture(c.displacement, worldXZ.div(scales[i])).level(0).xyz,
+        texture(c.displacement, worldXZ.div(scales[i])).level(float(0)).xyz,
       );
     });
     return vec3(
@@ -279,9 +280,10 @@ export function createOceanMaterial(
     // Deep water body + subsurface scatter on sunlit crests
     const heightFactor = saturate(positionWorld.y.mul(0.5).add(0.4));
     const H = normalize(N.negate().add(u.sunDir));
+    // u.sssStrength is `any`, which makes TS type this chain vec3; it is a float.
     const sss = pow(saturate(dot(V, H.negate())), 4)
       .mul(u.sssStrength)
-      .mul(heightFactor);
+      .mul(heightFactor) as unknown as Node<"float">;
     const body = mix(u.deepColor, u.scatterColor, saturate(float(0.12).add(sss)));
     const water = mix(body, reflection, fresnel);
 

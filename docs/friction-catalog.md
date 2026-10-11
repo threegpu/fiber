@@ -41,7 +41,9 @@ upstream, not yet reproduced here.
    manual size plumbing, `dpr: 1` + `PixelRatio` dance, async `gl.init()` gate, and
    wrapping `gl.render` to inject `context.present()` (RN-only concept R3F knows
    nothing about). No resize handling; `useEffect` without deps re-runs setup every
-   render.
+   render. **Now:** `<Canvas>` owns present. It calls `context.present()` once per
+   screen frame, after its final display pass. Do not wrap render to present. A
+   factory that still does is safe: Canvas drops its extra calls.
 9. **[V] `ReactNativeCanvas` DOM shim is stubbed.** `addEventListener` /
    `dispatchEvent` / `setPointerCapture` are TODO no-ops → R3F's pointer events
    (onClick/onPointerOver on meshes) silently do nothing on native.
@@ -53,9 +55,12 @@ upstream, not yet reproduced here.
 12. **[V] three r180+ throws `render() called before the backend is initialized`.**
     The template (and upstream docs) await `renderer.init()` inside R3F's
     `onCreated` — too late, the frameloop already started. Correct pattern: R3F v9's
-    **async `gl` factory** (`gl: async () => { const r = makeWebGPURenderer(ctx);
-    await r.init(); /* wrap render to inject present() */ return r; }`). Fixed in
-    this library; this is the canonical glue the library ships.
+    **async `gl` factory** (`gl: async (ctx, canvas) => { const r = new
+    WebGPURenderer({ canvas, context: ctx }); await r.init(); return r; }`). Fixed
+    in this library; this is the canonical glue the library ships. The factory
+    does not present: `<Canvas>` presents once per frame (see 8). Earlier versions
+    of this entry said to wrap render to inject present(). A factory written that
+    way presented mid-frame once overlays existed; Canvas now drops those calls.
 
 ## Assets / loaders
 
@@ -171,11 +176,16 @@ upstream, not yet reproduced here.
     `objects/Sky.js` runs `THREE.UniformsUtils.clone(...)` at module scope and
     `three.webgpu.js` doesn't export `UniformsUtils` — so importing the
     @react-three/drei barrel throws before anything renders.
-37. **[V→FIXED via pnpm patch] R3F's async `configure()` is re-entrant:**
+37. **[V→FIXED in Canvas] R3F's async `configure()` is re-entrant:**
     re-rendering the component that owns `<Canvas>` while an async `gl` factory
-    is pending invokes the factory again — two renderers on one canvas. Fix:
-    serialize `configure()` on a promise chain so each call runs against
-    settled state. Shipped as `patches/@react-three__fiber@9.6.1.patch`.
+    is pending invokes the factory again — two renderers on one canvas. R3F
+    keeps the last one but resizes only the first, so the one that draws keeps
+    pixel ratio 1 and its constructor size; its depth buffer no longer matches
+    the surface and the screen stays blank with no JS error (iOS: every second
+    visit to a D3 chart). The old pnpm patch for R3F 9.6.1 is gone. Fix: both
+    Canvas entries route the factory through `createRendererSlot`
+    (`src/renderer-per-root.ts`), one renderer per root; native disposes a
+    renderer that lands after unmount.
 38. **[V] GLSL `ShaderMaterial` renders BLANK on WebGPU, non-fatally:**
     `THREE.NodeBuilder: Material "ShaderMaterial" is not compatible` and three
     substitutes an empty NodeMaterial — drei `<Sky>` becomes a black box,
@@ -272,7 +282,67 @@ upstream, not yet reproduced here.
     mode is visually immaterial. `.level(0)` is not required — three's TSL
     builder emits the explicit-LOD form by itself.
 
-62. **[V] three r185 WebGPU Physical lighting retains direct specular at
+62. **[V] Sampling a full-viewport WebGPU target with plane UVs flips each
+    D3 opacity group vertically.** Nested groups alternate orientation.
+    Fix: sample every group and root target with TSL `screenUV`. The D3
+    overlay check covers zero through three groups at DPR 1 and 2.
+    Restoring plane UVs fails the depth-one circle probe: black instead of
+    `[128, 128, 128]`.
+
+63. **[V] D3 root `viewBox` was ignored, stretching chart axes to the Canvas.**
+    SVG defaults to `preserveAspectRatio="xMidYMid meet"`: a 928×500 chart
+    in 400×300 has uniform scale 400/928 and a 42.241px vertical offset.
+    Fix: map the viewBox into the Canvas CSS viewport before root and child
+    transforms. Divide target dimensions by DPR. Removing uniform scale in
+    the real bundle restores bar/line failures of 18,264/1,171 pixels.
+    Remaining bar/line/scatter differences (16/59/62 px of 120,000) all fall
+    inside text label boxes; 0 fall outside. Glyph rasterization is governed
+    by entry 65. See `packages/d3/test/d13-root-evidence.json` and
+    `d13-root.browser.mjs`, which reports `outsideTextPixels`.
+
+64. **[V] d3 needs a small DOM, and each method has a named caller.**
+    `GpuDocument`/`GpuElement` implement only what d3-selection, d3-axis and
+    d3-transition call, checked against their source:
+    - `createElementNS`: `selection.append/insert` (creator).
+    - `appendChild`, `insertBefore`, `removeChild`, `nextSibling`, `parentNode`:
+      enter/append, `order`, `raise`, `lower`, `clone`, `remove`.
+    - `querySelector(All)`, `matches`: `select`, `selectAll`, `filter`, and
+      `.domain`/`.tick` lookups in d3-axis (`selectAll`, `select`).
+    - `cloneNode`: `selection.clone`, used by the line chart to copy each tick
+      line into a gridline (`.tick line` `.clone()`).
+    - `compareDocumentPosition`: `selection.order`, which sets paint order.
+    - `classList`: `selection.classed`.
+    - `setAttribute`/`getAttribute`/`removeAttribute` and their `NS` forms:
+      `selection.attr`, `transition.attr/attrTween`.
+    - `textContent`: `selection.text`, `transition.text`.
+    - `style.setProperty/getPropertyValue/removeProperty`, `getComputedStyle`,
+      `ownerDocument.defaultView`: `selection.style`, `transition.style`.
+    Anything else throws or is stored without rendering. Missing a method
+    fails at the first chart that calls it, not at import.
+
+65. **[V] Raw pixel counts include glyph rasterization; count outside text.**
+    Browser text and MSDF text differ at glyph edges even with byte-identical
+    font sources. A raw twin count of 59 or 62 pixels on a 400×300 chart looks
+    like a layout bug and is not: every differing pixel sits inside a label
+    box. Two tolerances exist, on purpose. Isolated single-glyph text: ink box
+    within 2 px per edge. Text inside a full chart: 12 px per edge (worst
+    measured 9). Classify by the label masks (paired by axis and tick position,
+    never by text) and assert 0 pixels outside them. A bar at 0.5 opacity over a
+    dark line differs by under the 128 channel threshold, so pick contrasting
+    colors when a fixture must kill an ordering mutation.
+
+66. **[V→FIXED in fiber] iOS showed every colour sRGB-encoded twice.**
+    Steelblue (70,130,180) showed as (143,189,219): each channel is exactly
+    one extra sRGB encode. Three wrote correct display values into an
+    rgba16float surface. Dawn's Metal surface ignores SurfaceColorManagement,
+    so the CAMetalLayer keeps a nil colorspace, and Core Animation reads a
+    float16 layer as linear light. Lit scenes were washed out the same way
+    (a /model ground of 133,164,133 showed as 191,210,191). Android's Vulkan
+    surface and web were exact. Fix: makeWebGPURenderer asks for an 8-bit
+    surface on iOS (`src/surface-output.ios.ts`, bgra8unorm), which shows
+    values as written; Android keeps half-float.
+
+67. **[V] three r185 WebGPU Physical lighting retains direct specular at
     `specularIntensity: 0`.** `PhysicalLightingModel.direct` passes `f90: 1`
     to GGX; black `specularColor` does not remove that grazing reflection.
     `envMapIntensity: 0` also leaves scene environments active because

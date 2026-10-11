@@ -10,6 +10,7 @@
       "expo-router",
       "expo-splash-screen",
       "expo-status-bar",
+      "./plugins/with-ios-scene-lifecycle",
       ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
     ],
     "ios": { "bundleIdentifier": "com.scalabletechnology.fiberexample" },

@@ -1,0 +1,1342 @@
+{
+  "item": "D13-G",
+  "classification": "Harness font configuration gap confirmed; text bbox gap persists after correction",
+  "productFixRoundsAdded": 0,
+  "command": "node packages/d3/test/twin-text-gate.mjs --dist=/private/tmp/d13-g-export --fixtures=examples --artifacts=/private/tmp/d13-g-builder",
+  "exitCode": 1,
+  "exitReason": "Canonical in-situ text bbox gap",
+  "textEdgeTolerance": 1,
+  "artifacts": "/private/tmp/d13-g-builder/result.json",
+  "fonts": [
+    {
+      "source": "Roboto-Regular.ttf",
+      "sha256": "56a45233d29f11b4dfb86d248e921939d115778f87325e7ae8cc108383d6664d",
+      "status": "loaded",
+      "unicodeRange": "U+0-10FFFF"
+    },
+    {
+      "source": "NotoSansSymbols-Regular.ttf",
+      "sha256": "8f02f31959bbdf6061547a188248e13f84dc5fdd940326ec494675f453f072bb",
+      "status": "loaded",
+      "unicodeRange": "U+2192"
+    }
+  ],
+  "fontLoadMutations": [
+    {
+      "fixture": "bar-chart",
+      "source": "Roboto-Regular",
+      "intercepted": 1,
+      "rejected": true,
+      "captureReady": false
+    },
+    {
+      "fixture": "scatterplot",
+      "source": "NotoSansSymbols-Regular",
+      "intercepted": 1,
+      "rejected": true,
+      "captureReady": false
+    }
+  ],
+  "errors": [],
+  "results": [
+    {
+      "fixture": "bar-chart",
+      "geometryDifferingPixels": 0,
+      "maskedDifferingPixels": 0,
+      "textPixelsOutsideMasks": 0,
+      "labels": 14,
+      "failedLabels": 9,
+      "maxMeasuredTextEdgeDifference": 3,
+      "missingInkBoxes": 6,
+      "allReferenceLabelsUseD3Proof": true,
+      "boxes": [
+        {
+          "label": "A",
+          "expected": {
+            "left": 68,
+            "top": 249,
+            "right": 69,
+            "bottom": 250
+          },
+          "actual": {
+            "left": 67,
+            "top": 249,
+            "right": 70,
+            "bottom": 252
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "C",
+          "expected": null,
+          "actual": {
+            "left": 161,
+            "top": 251,
+            "right": 163,
+            "bottom": 252
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "B",
+          "expected": {
+            "left": 255,
+            "top": 250,
+            "right": 256,
+            "bottom": 251
+          },
+          "actual": {
+            "left": 254,
+            "top": 249,
+            "right": 256,
+            "bottom": 252
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "D",
+          "expected": null,
+          "actual": {
+            "left": 349,
+            "top": 249,
+            "right": 350,
+            "bottom": 251
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "0",
+          "expected": null,
+          "actual": {
+            "left": 11,
+            "top": 243,
+            "right": 13,
+            "bottom": 246
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "1",
+          "expected": null,
+          "actual": null,
+          "max": 0,
+          "passed": false
+        },
+        {
+          "label": "2",
+          "expected": {
+            "left": 11,
+            "top": 198,
+            "right": 12,
+            "bottom": 199
+          },
+          "actual": {
+            "left": 11,
+            "top": 196,
+            "right": 13,
+            "bottom": 199
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "3",
+          "expected": {
+            "left": 12,
+            "top": 172,
+            "right": 13,
+            "bottom": 174
+          },
+          "actual": {
+            "left": 11,
+            "top": 172,
+            "right": 13,
+            "bottom": 175
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "4",
+          "expected": {
+            "left": 12,
+            "top": 149,
+            "right": 13,
+            "bottom": 152
+          },
+          "actual": {
+            "left": 11,
+            "top": 149,
+            "right": 13,
+            "bottom": 152
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "5",
+          "expected": null,
+          "actual": {
+            "left": 11,
+            "top": 125,
+            "right": 12,
+            "bottom": 128
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "6",
+          "expected": null,
+          "actual": {
+            "left": 11,
+            "top": 102,
+            "right": 13,
+            "bottom": 104
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "7",
+          "expected": {
+            "left": 12,
+            "top": 77,
+            "right": 13,
+            "bottom": 78
+          },
+          "actual": {
+            "left": 11,
+            "top": 77,
+            "right": 13,
+            "bottom": 79
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "8",
+          "expected": {
+            "left": 12,
+            "top": 55,
+            "right": 13,
+            "bottom": 56
+          },
+          "actual": {
+            "left": 11,
+            "top": 54,
+            "right": 13,
+            "bottom": 57
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "↑ Frequency (%)",
+          "expected": {
+            "left": 3,
+            "top": 44,
+            "right": 26,
+            "bottom": 47
+          },
+          "actual": {
+            "left": 5,
+            "top": 43,
+            "right": 29,
+            "bottom": 47
+          },
+          "max": 3,
+          "passed": false
+        }
+      ]
+    },
+    {
+      "fixture": "line-chart",
+      "geometryDifferingPixels": 0,
+      "maskedDifferingPixels": 0,
+      "textPixelsOutsideMasks": 0,
+      "labels": 31,
+      "failedLabels": 25,
+      "maxMeasuredTextEdgeDifference": 9,
+      "missingInkBoxes": 4,
+      "allReferenceLabelsUseD3Proof": true,
+      "boxes": [
+        {
+          "label": "2020",
+          "expected": {
+            "left": 13,
+            "top": 251,
+            "right": 19,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 11,
+            "top": 245,
+            "right": 22,
+            "bottom": 252
+          },
+          "max": 6,
+          "passed": false
+        },
+        {
+          "label": "06 AM",
+          "expected": {
+            "left": 37,
+            "top": 249,
+            "right": 44,
+            "bottom": 251
+          },
+          "actual": {
+            "left": 35,
+            "top": 249,
+            "right": 46,
+            "bottom": 252
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "12 PM",
+          "expected": {
+            "left": 58,
+            "top": 249,
+            "right": 67,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 60,
+            "top": 249,
+            "right": 70,
+            "bottom": 252
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "06 PM",
+          "expected": {
+            "left": 87,
+            "top": 249,
+            "right": 93,
+            "bottom": 251
+          },
+          "actual": {
+            "left": 81,
+            "top": 249,
+            "right": 93,
+            "bottom": 252
+          },
+          "max": 6,
+          "passed": false
+        },
+        {
+          "label": "Thu 02",
+          "expected": {
+            "left": 104,
+            "top": 249,
+            "right": 115,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 104,
+            "top": 249,
+            "right": 116,
+            "bottom": 252
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "06 AM",
+          "expected": {
+            "left": 134,
+            "top": 249,
+            "right": 139,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 127,
+            "top": 249,
+            "right": 138,
+            "bottom": 252
+          },
+          "max": 7,
+          "passed": false
+        },
+        {
+          "label": "12 PM",
+          "expected": {
+            "left": 153,
+            "top": 249,
+            "right": 162,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 153,
+            "top": 249,
+            "right": 162,
+            "bottom": 252
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "06 PM",
+          "expected": {
+            "left": 182,
+            "top": 249,
+            "right": 185,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 173,
+            "top": 249,
+            "right": 185,
+            "bottom": 252
+          },
+          "max": 9,
+          "passed": false
+        },
+        {
+          "label": "Fri 03",
+          "expected": null,
+          "actual": {
+            "left": 197,
+            "top": 249,
+            "right": 207,
+            "bottom": 252
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "06 AM",
+          "expected": {
+            "left": 222,
+            "top": 249,
+            "right": 229,
+            "bottom": 251
+          },
+          "actual": {
+            "left": 219,
+            "top": 249,
+            "right": 231,
+            "bottom": 252
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "12 PM",
+          "expected": {
+            "left": 243,
+            "top": 249,
+            "right": 252,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 245,
+            "top": 249,
+            "right": 254,
+            "bottom": 252
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "06 PM",
+          "expected": {
+            "left": 272,
+            "top": 249,
+            "right": 278,
+            "bottom": 251
+          },
+          "actual": {
+            "left": 266,
+            "top": 249,
+            "right": 278,
+            "bottom": 252
+          },
+          "max": 6,
+          "passed": false
+        },
+        {
+          "label": "Sat 04",
+          "expected": {
+            "left": 289,
+            "top": 249,
+            "right": 301,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 289,
+            "top": 249,
+            "right": 298,
+            "bottom": 252
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "06 AM",
+          "expected": {
+            "left": 318,
+            "top": 249,
+            "right": 324,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 312,
+            "top": 249,
+            "right": 324,
+            "bottom": 252
+          },
+          "max": 6,
+          "passed": false
+        },
+        {
+          "label": "12 PM",
+          "expected": {
+            "left": 338,
+            "top": 249,
+            "right": 347,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 337,
+            "top": 249,
+            "right": 347,
+            "bottom": 252
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "06 PM",
+          "expected": {
+            "left": 367,
+            "top": 249,
+            "right": 370,
+            "bottom": 252
+          },
+          "actual": {
+            "left": 358,
+            "top": 249,
+            "right": 370,
+            "bottom": 252
+          },
+          "max": 9,
+          "passed": false
+        },
+        {
+          "label": "Jan 05",
+          "expected": null,
+          "actual": {
+            "left": 381,
+            "top": 249,
+            "right": 394,
+            "bottom": 252
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "0",
+          "expected": null,
+          "actual": {
+            "left": 11,
+            "top": 243,
+            "right": 13,
+            "bottom": 246
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "2",
+          "expected": {
+            "left": 11,
+            "top": 229,
+            "right": 12,
+            "bottom": 230
+          },
+          "actual": {
+            "left": 11,
+            "top": 227,
+            "right": 13,
+            "bottom": 229
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "4",
+          "expected": {
+            "left": 12,
+            "top": 211,
+            "right": 13,
+            "bottom": 214
+          },
+          "actual": {
+            "left": 12,
+            "top": 211,
+            "right": 13,
+            "bottom": 214
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "6",
+          "expected": null,
+          "actual": {
+            "left": 11,
+            "top": 195,
+            "right": 12,
+            "bottom": 198
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "8",
+          "expected": {
+            "left": 12,
+            "top": 180,
+            "right": 13,
+            "bottom": 181
+          },
+          "actual": {
+            "left": 11,
+            "top": 179,
+            "right": 13,
+            "bottom": 182
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "10",
+          "expected": {
+            "left": 9,
+            "top": 163,
+            "right": 10,
+            "bottom": 164
+          },
+          "actual": {
+            "left": 11,
+            "top": 163,
+            "right": 13,
+            "bottom": 166
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "12",
+          "expected": {
+            "left": 9,
+            "top": 146,
+            "right": 12,
+            "bottom": 149
+          },
+          "actual": {
+            "left": 12,
+            "top": 146,
+            "right": 13,
+            "bottom": 147
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "14",
+          "expected": {
+            "left": 9,
+            "top": 130,
+            "right": 13,
+            "bottom": 133
+          },
+          "actual": {
+            "left": 9,
+            "top": 130,
+            "right": 13,
+            "bottom": 133
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "16",
+          "expected": {
+            "left": 9,
+            "top": 114,
+            "right": 10,
+            "bottom": 115
+          },
+          "actual": {
+            "left": 9,
+            "top": 114,
+            "right": 13,
+            "bottom": 117
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "18",
+          "expected": {
+            "left": 9,
+            "top": 98,
+            "right": 13,
+            "bottom": 100
+          },
+          "actual": {
+            "left": 11,
+            "top": 98,
+            "right": 13,
+            "bottom": 101
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "20",
+          "expected": {
+            "left": 9,
+            "top": 84,
+            "right": 10,
+            "bottom": 85
+          },
+          "actual": {
+            "left": 9,
+            "top": 82,
+            "right": 13,
+            "bottom": 85
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "22",
+          "expected": {
+            "left": 9,
+            "top": 68,
+            "right": 12,
+            "bottom": 69
+          },
+          "actual": {
+            "left": 9,
+            "top": 66,
+            "right": 13,
+            "bottom": 69
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "24",
+          "expected": {
+            "left": 9,
+            "top": 46,
+            "right": 13,
+            "bottom": 52
+          },
+          "actual": {
+            "left": 9,
+            "top": 49,
+            "right": 13,
+            "bottom": 53
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "↑ Daily close ($)",
+          "expected": {
+            "left": 3,
+            "top": 44,
+            "right": 23,
+            "bottom": 47
+          },
+          "actual": {
+            "left": 3,
+            "top": 43,
+            "right": 29,
+            "bottom": 47
+          },
+          "max": 6,
+          "passed": false
+        }
+      ]
+    },
+    {
+      "fixture": "scatterplot",
+      "geometryDifferingPixels": 0,
+      "maskedDifferingPixels": 0,
+      "textPixelsOutsideMasks": 0,
+      "labels": 35,
+      "failedLabels": 27,
+      "maxMeasuredTextEdgeDifference": 4,
+      "missingInkBoxes": 9,
+      "allReferenceLabelsUseD3Proof": true,
+      "boxes": [
+        {
+          "label": "12",
+          "expected": {
+            "left": 18,
+            "top": 270,
+            "right": 19,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 15,
+            "top": 268,
+            "right": 17,
+            "bottom": 271
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "13",
+          "expected": {
+            "left": 39,
+            "top": 268,
+            "right": 43,
+            "bottom": 270
+          },
+          "actual": {
+            "left": 39,
+            "top": 268,
+            "right": 43,
+            "bottom": 270
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "14",
+          "expected": {
+            "left": 65,
+            "top": 268,
+            "right": 66,
+            "bottom": 269
+          },
+          "actual": {
+            "left": 62,
+            "top": 268,
+            "right": 67,
+            "bottom": 271
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "15",
+          "expected": {
+            "left": 86,
+            "top": 268,
+            "right": 89,
+            "bottom": 269
+          },
+          "actual": {
+            "left": 86,
+            "top": 268,
+            "right": 90,
+            "bottom": 271
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "16",
+          "expected": {
+            "left": 109,
+            "top": 268,
+            "right": 110,
+            "bottom": 269
+          },
+          "actual": {
+            "left": 109,
+            "top": 268,
+            "right": 113,
+            "bottom": 271
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "17",
+          "expected": null,
+          "actual": {
+            "left": 132,
+            "top": 268,
+            "right": 137,
+            "bottom": 271
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "18",
+          "expected": {
+            "left": 156,
+            "top": 268,
+            "right": 160,
+            "bottom": 270
+          },
+          "actual": {
+            "left": 156,
+            "top": 268,
+            "right": 160,
+            "bottom": 271
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "19",
+          "expected": null,
+          "actual": {
+            "left": 179,
+            "top": 268,
+            "right": 182,
+            "bottom": 270
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "20",
+          "expected": {
+            "left": 202,
+            "top": 270,
+            "right": 203,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 202,
+            "top": 268,
+            "right": 207,
+            "bottom": 271
+          },
+          "max": 4,
+          "passed": false
+        },
+        {
+          "label": "21",
+          "expected": {
+            "left": 226,
+            "top": 270,
+            "right": 227,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 226,
+            "top": 268,
+            "right": 229,
+            "bottom": 271
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "22",
+          "expected": {
+            "left": 249,
+            "top": 270,
+            "right": 253,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 249,
+            "top": 268,
+            "right": 251,
+            "bottom": 271
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "23",
+          "expected": {
+            "left": 273,
+            "top": 268,
+            "right": 277,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 275,
+            "top": 268,
+            "right": 277,
+            "bottom": 271
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "24",
+          "expected": {
+            "left": 296,
+            "top": 268,
+            "right": 300,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 296,
+            "top": 268,
+            "right": 300,
+            "bottom": 271
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "25",
+          "expected": {
+            "left": 319,
+            "top": 268,
+            "right": 323,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 319,
+            "top": 268,
+            "right": 324,
+            "bottom": 271
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "26",
+          "expected": {
+            "left": 343,
+            "top": 269,
+            "right": 346,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 345,
+            "top": 269,
+            "right": 347,
+            "bottom": 271
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "27",
+          "expected": {
+            "left": 366,
+            "top": 270,
+            "right": 367,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 366,
+            "top": 268,
+            "right": 370,
+            "bottom": 271
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "28",
+          "expected": {
+            "left": 390,
+            "top": 265,
+            "right": 396,
+            "bottom": 271
+          },
+          "actual": {
+            "left": 389,
+            "top": 265,
+            "right": 396,
+            "bottom": 271
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "Miles per gallon →",
+          "expected": {
+            "left": 367,
+            "top": 275,
+            "right": 392,
+            "bottom": 278
+          },
+          "actual": {
+            "left": 365,
+            "top": 274,
+            "right": 394,
+            "bottom": 278
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "70",
+          "expected": null,
+          "actual": {
+            "left": 9,
+            "top": 263,
+            "right": 13,
+            "bottom": 266
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "80",
+          "expected": {
+            "left": 9,
+            "top": 243,
+            "right": 10,
+            "bottom": 244
+          },
+          "actual": {
+            "left": 9,
+            "top": 242,
+            "right": 13,
+            "bottom": 245
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "90",
+          "expected": null,
+          "actual": {
+            "left": 9,
+            "top": 220,
+            "right": 13,
+            "bottom": 223
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "100",
+          "expected": null,
+          "actual": {
+            "left": 7,
+            "top": 199,
+            "right": 13,
+            "bottom": 202
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "110",
+          "expected": {
+            "left": 9,
+            "top": 178,
+            "right": 10,
+            "bottom": 179
+          },
+          "actual": {
+            "left": 7,
+            "top": 178,
+            "right": 13,
+            "bottom": 181
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "120",
+          "expected": {
+            "left": 9,
+            "top": 159,
+            "right": 10,
+            "bottom": 160
+          },
+          "actual": {
+            "left": 6,
+            "top": 157,
+            "right": 12,
+            "bottom": 160
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "130",
+          "expected": null,
+          "actual": {
+            "left": 6,
+            "top": 136,
+            "right": 13,
+            "bottom": 139
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "140",
+          "expected": {
+            "left": 10,
+            "top": 117,
+            "right": 11,
+            "bottom": 118
+          },
+          "actual": {
+            "left": 7,
+            "top": 115,
+            "right": 13,
+            "bottom": 118
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "150",
+          "expected": {
+            "left": 9,
+            "top": 94,
+            "right": 10,
+            "bottom": 95
+          },
+          "actual": {
+            "left": 7,
+            "top": 93,
+            "right": 13,
+            "bottom": 97
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "160",
+          "expected": null,
+          "actual": {
+            "left": 7,
+            "top": 72,
+            "right": 13,
+            "bottom": 75
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "170",
+          "expected": null,
+          "actual": {
+            "left": 7,
+            "top": 51,
+            "right": 13,
+            "bottom": 54
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "180",
+          "expected": {
+            "left": 9,
+            "top": 31,
+            "right": 10,
+            "bottom": 32
+          },
+          "actual": {
+            "left": 6,
+            "top": 30,
+            "right": 12,
+            "bottom": 33
+          },
+          "max": 3,
+          "passed": false
+        },
+        {
+          "label": "↑ Horsepower",
+          "expected": {
+            "left": 3,
+            "top": 23,
+            "right": 24,
+            "bottom": 25
+          },
+          "actual": {
+            "left": 3,
+            "top": 23,
+            "right": 23,
+            "bottom": 26
+          },
+          "max": 1,
+          "passed": true
+        },
+        {
+          "label": "A",
+          "expected": {
+            "left": 21,
+            "top": 30,
+            "right": 22,
+            "bottom": 31
+          },
+          "actual": {
+            "left": 21,
+            "top": 30,
+            "right": 23,
+            "bottom": 33
+          },
+          "max": 2,
+          "passed": false
+        },
+        {
+          "label": "B",
+          "expected": {
+            "left": 114,
+            "top": 115,
+            "right": 116,
+            "bottom": 118
+          },
+          "actual": {
+            "left": 114,
+            "top": 115,
+            "right": 116,
+            "bottom": 118
+          },
+          "max": 0,
+          "passed": true
+        },
+        {
+          "label": "C",
+          "expected": null,
+          "actual": {
+            "left": 254,
+            "top": 200,
+            "right": 257,
+            "bottom": 202
+          },
+          "max": null,
+          "passed": false
+        },
+        {
+          "label": "D",
+          "expected": {
+            "left": 395,
+            "top": 263,
+            "right": 397,
+            "bottom": 266
+          },
+          "actual": {
+            "left": 395,
+            "top": 263,
+            "right": 397,
+            "bottom": 266
+          },
+          "max": 0,
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

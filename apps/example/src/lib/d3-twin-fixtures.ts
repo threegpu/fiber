@@ -1,0 +1,140 @@
+import { select } from "d3-selection";
+import type { GpuElement } from "@react-native-three/d3";
+import { drawPathFixture, PATH_FIXTURES, type PathFixture } from "./d3-path-fixtures";
+import { drawBarChart } from "./d3-examples/bar-chart";
+import { drawLineChart } from "./d3-examples/line-chart";
+import { drawScatterplot } from "./d3-examples/scatterplot";
+import { isNotebookFixture, NOTEBOOK_WIDTH } from "./d3-notebook-fixture";
+
+export const EXAMPLE_DRAWS = { "bar-chart": drawBarChart, "line-chart": drawLineChart, scatterplot: drawScatterplot };
+export type ExampleFixture = keyof typeof EXAMPLE_DRAWS;
+export function exampleSize(name: string): { width: number; height: number } {
+  if (isNotebookFixture(name)) return { width: NOTEBOOK_WIDTH, height: name.endsWith("scatterplot__2") ? 600 : 500 };
+  return name in EXAMPLE_DRAWS ? { width: 928, height: name === "scatterplot" ? 600 : 500 } : { width: TWIN_WIDTH, height: TWIN_HEIGHT };
+}
+
+export const TWIN_WIDTH = 400;
+export const TWIN_HEIGHT = 300;
+
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
+type TwinRoot = Element | GpuElement;
+
+const CIRCLES: CircleDatum[] = [
+  { id: "red", cx: 72, cy: 68, r: 31, fill: "#ef4444" },
+  { id: "blue", cx: 194, cy: 151, r: 48, fill: "#2563eb" },
+  { id: "green", cx: 326, cy: 214, r: 22, fill: "#16a34a" },
+];
+
+const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
+  circle.id === "blue" ? { ...circle, cx: circle.cx + 1 } : circle,
+);
+
+export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (name && isNotebookFixture(name)) return name as TwinFixtureName;
+  if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
+  if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
+  if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
+  if (name === "text-translucent" || name === "text-translucent-reversed") return name;
+  return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
+}
+
+export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (isNotebookFixture(name)) throw new Error(`${name} runs asynchronously: use runNotebookFixture`);
+  if (name in EXAMPLE_DRAWS) { EXAMPLE_DRAWS[name as ExampleFixture](root as GpuElement); return; }
+  if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);
+  if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
+  if (name === "text-translucent" || name === "text-translucent-reversed") return drawTextOverTranslucent(root, name);
+  if (name === "shapes") return drawShapes(root);
+  if (name === "groups") return drawGroups(root);
+  if (name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed") return drawPaintOrder(root, name);
+  const data = name === "circles-shifted" ? CIRCLES_SHIFTED : CIRCLES;
+  select(root as unknown as Element)
+    .selectAll<Element, CircleDatum>("circle")
+    .data(data, (datum) => datum.id)
+    .join("circle")
+    .attr("id", (datum) => datum.id)
+    .attr("cx", (datum) => datum.cx)
+    .attr("cy", (datum) => datum.cy)
+    .attr("r", (datum) => datum.r)
+    .attr("fill", (datum) => datum.fill);
+}
+
+function drawShapes(root: TwinRoot): void {
+  const svg = select(root as unknown as Element);
+  svg.append("circle").attr("cx", 56).attr("cy", 58).attr("r", 30).attr("fill", "steelblue");
+  svg.append("ellipse").attr("cx", 170).attr("cy", 58).attr("rx", 48).attr("ry", 26).attr("fill", "#f97316");
+  svg.append("rect").attr("x", 250).attr("y", 28).attr("width", 112).attr("height", 60).attr("rx", 16).attr("fill", "#16a34a");
+  svg.append("circle").attr("cx", 70).attr("cy", 180).attr("r", 33).attr("fill", "none").attr("stroke", "#7c3aed").attr("stroke-width", 8);
+  svg.append("rect").attr("x", 145).attr("y", 146).attr("width", 94).attr("height", 68).attr("rx", 12).attr("fill", "#eab308").attr("stroke", "#0f172a").attr("stroke-width", 6);
+  svg.append("circle").attr("cx", 315).attr("cy", 180).attr("r", 44).attr("fill", "#2563eb");
+  svg.append("circle").attr("cx", 336).attr("cy", 180).attr("r", 32).attr("fill", "#ef4444").attr("fill-opacity", 0.5);
+}
+
+function drawGroups(root: TwinRoot): void {
+  const svg = select(root as unknown as Element);
+  const outer = svg.append("g").attr("fill", "steelblue").attr("transform", "translate(200 150)");
+  const rotated = outer.append("g").attr("transform", "rotate(30)");
+  const scaled = rotated.append("g").attr("transform", "scale(1.5)");
+  scaled.append("ellipse").attr("cx", -42).attr("cy", -20).attr("rx", 28).attr("ry", 16);
+  scaled.append("rect").attr("x", 8).attr("y", -30).attr("width", 42).attr("height", 42).attr("rx", 8).style("fill", "#ef4444");
+  scaled.append("circle").attr("cx", -4).attr("cy", 35).attr("r", 18).attr("fill", "none").attr("stroke", "#0f172a").attr("stroke-width", 4);
+}
+
+// Repeated mark types overlap across a nested group. Fixed type batches cannot
+// reproduce this order. The root transform must precede every child transform.
+function drawPaintOrder(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  if (name !== "root-untransformed") svg.attr("transform", "  translate(18 12) rotate(8 180 130)");
+  svg.append("rect").attr("x", 36).attr("y", 40).attr("width", 156).attr("height", 126).attr("fill", "#2563eb");
+  svg.append("circle").attr("cx", 144).attr("cy", 112).attr("r", 58).attr("fill", "#ef4444");
+  const group = svg.append("g").attr("transform", "translate(10 5)");
+  group.append("ellipse").attr("cx", 176).attr("cy", 133).attr("rx", 82).attr("ry", 40).attr("fill", "#16a34a");
+  svg.append("rect").attr("x", 172).attr("y", 118).attr("width", 126).attr("height", 86).attr("rx", 14).attr("fill", "#facc15");
+  svg.append("circle").attr("cx", 253).attr("cy", 178).attr("r", 44).attr("fill", "#7c3aed");
+  if (name === "paint-order-reversed") {
+    const children = Array.from(svg.node()!.children);
+    for (const child of children.reverse()) svg.node()!.appendChild(child);
+  }
+}
+
+
+// Text over a translucent bar over a gridline, in document order. The label sits
+// clear of the gridline so the bar/gridline order is compared outside the text mask.
+function drawTextOverTranslucent(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  svg.append("line").attr("x1", 20).attr("x2", 380).attr("y1", 190).attr("y2", 190).attr("stroke", "#ef4444").attr("stroke-width", 6);
+  svg.append("rect").attr("x", 90).attr("y", 60).attr("width", 220).attr("height", 180).attr("fill", "#2563eb").attr("fill-opacity", 0.7);
+  svg.append("text").attr("x", 200).attr("y", 120).attr("text-anchor", "middle").attr("font-size", 28).attr("fill", "#0f172a").text("Overlap");
+  if (name === "text-translucent-reversed") {
+    const children = Array.from(svg.node()!.children);
+    for (const child of children.reverse()) svg.node()!.appendChild(child);
+  }
+}
+
+function drawOpacity(root: TwinRoot, name: TwinFixtureName): void {
+  const svg = select(root as unknown as Element);
+  if (name === "transparent-color") {
+    svg.append("rect").attr("x", 30).attr("y", 30).attr("width", 340).attr("height", 240).attr("fill", "#2563eb");
+    svg.append("circle").attr("cx", 110).attr("cy", 130).attr("r", 70).style("fill", "transparent").attr("stroke", "transparent").attr("stroke-width", 20);
+    svg.append("ellipse").attr("cx", 270).attr("cy", 130).attr("rx", 80).attr("ry", 70).attr("fill", "rgba(255,0,0,0)");
+    svg.append("rect").attr("x", 60).attr("y", 170).attr("width", 270).attr("height", 70).attr("rx", 20).attr("fill", "hsla(120,50%,50%,0)");
+    return;
+  }
+  if (name === "translucent-stroke") {
+    // The inner stroke overlaps fill. An opaque stroke or a fill cutout must fail.
+    svg.append("circle").attr("cx", 105).attr("cy", 105).attr("r", 55).attr("fill", "black").attr("stroke", "rgba(255,255,255,0.25)").attr("stroke-width", 24);
+    svg.append("rect").attr("x", 205).attr("y", 45).attr("width", 130).attr("height", 115).attr("rx", 24).attr("fill", "black").attr("stroke", "white").attr("stroke-opacity", 0.25).attr("stroke-width", 24);
+    svg.append("ellipse").attr("cx", 190).attr("cy", 235).attr("rx", 100).attr("ry", 34).attr("fill", "#ef4444").attr("stroke", "#2563eb").attr("stroke-opacity", 0.4).attr("stroke-width", 12).attr("opacity", 0.65);
+    return;
+  }
+  // Black makes repeated child alpha distinguishable from one subtree composite.
+  svg.append("rect").attr("x", 25).attr("y", 25).attr("width", 90).attr("height", 245).attr("fill", "#ef4444");
+  const outer = svg.append("g").attr("opacity", 0.5).attr("transform", "translate(10 5)");
+  outer.append("circle").attr("cx", 125).attr("cy", 112).attr("r", 72).attr("fill", "black");
+  const inner = outer.append("g").style("opacity", name === "nested-opacity" ? 0.5 : 1);
+  inner.append("rect").attr("x", 130).attr("y", 55).attr("width", 170).attr("height", 140).attr("rx", 20).attr("fill", "black");
+  inner.append("ellipse").attr("cx", 210).attr("cy", 175).attr("rx", 95).attr("ry", 70).attr("fill", "black");
+  outer.append("circle").attr("cx", 300).attr("cy", 185).attr("r", 55).attr("fill", "black").attr("opacity", name === "element-group-opacity" ? 0.35 : 1).attr("stroke", "white").attr("stroke-width", 20).attr("stroke-opacity", 0.3);
+  svg.append("rect").attr("x", 245).attr("y", 195).attr("width", 115).attr("height", 65).attr("rx", 12).attr("fill", "#2563eb").attr("opacity", 0.7);
+}

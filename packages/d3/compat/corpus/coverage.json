@@ -1,0 +1,380 @@
+{
+  "totals": {
+    "examples": 5,
+    "platformsPerExample": 3,
+    "renders": 12,
+    "correct": 0,
+    "correctOf": 5,
+    "of": 15
+  },
+  "knownDefects": {
+    "ios": [],
+    "android": [],
+    "web": []
+  },
+  "rows": [
+    {
+      "example": "@d3/bar-chart/2",
+      "slug": "d3__bar-chart__2",
+      "version": 585,
+      "license": "isc",
+      "web": {
+        "status": "pixel-pass-text-fail",
+        "labels": 40,
+        "nonTextDiffPx": 0,
+        "geometryDiffPx": 0,
+        "textResidualPx": 0,
+        "maxEdge": 3,
+        "chartInkRatio": 0.9286222905807631,
+        "failures": [
+          "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+          "label \"I\" ink ratio 0.000 is outside [0.4, 2.2]",
+          "label \"H\" is blank on the GPU where the SVG has ink",
+          "label \"H\" ink ratio 0.164 is outside [0.4, 2.2]",
+          "label \"7\" ink ratio 0.343 is outside [0.4, 2.2]"
+        ],
+        "warnings": []
+      },
+      "ios": {
+        "status": "rendered",
+        "counts": {
+          "rect": 26,
+          "path": 1,
+          "circle": 0,
+          "text": 40
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "android": {
+        "status": "rendered",
+        "counts": {
+          "rect": 26,
+          "path": 1,
+          "circle": 0,
+          "text": 40
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "missing": [
+        {
+          "feature": "text:thin-glyph-ink-at-small-size",
+          "severity": "degrades",
+          "evidence": "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+          "platforms": [
+            "web"
+          ],
+          "count": 5
+        },
+        {
+          "feature": "svg:style-attribute",
+          "severity": "warns",
+          "evidence": "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "count": 2
+        }
+      ],
+      "score": {
+        "renders": 3,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/donut-chart/2",
+      "slug": "d3__donut-chart__2",
+      "version": 445,
+      "license": "isc",
+      "web": {
+        "status": "error",
+        "failures": [
+          "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
+        ],
+        "warnings": [],
+        "error": "page error: SVG text children are not supported in @react-native-three/d3"
+      },
+      "ios": {
+        "status": "render-error",
+        "counts": {
+          "rect": 0,
+          "path": 18,
+          "circle": 0,
+          "text": 18
+        },
+        "error": "SVG text children are not supported in @react-native-three/d3",
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "android": {
+        "status": "render-error",
+        "counts": {
+          "rect": 0,
+          "path": 18,
+          "circle": 0,
+          "text": 18
+        },
+        "error": "SVG text children are not supported in @react-native-three/d3",
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "missing": [
+        {
+          "feature": "svg:text-children",
+          "severity": "blocks",
+          "evidence": "page error: SVG text children are not supported in @react-native-three/d3",
+          "platforms": [
+            "web",
+            "ios",
+            "android"
+          ],
+          "count": 3
+        },
+        {
+          "feature": "svg:style-attribute",
+          "severity": "warns",
+          "evidence": "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "count": 2
+        }
+      ],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/histogram/2",
+      "slug": "d3__histogram__2",
+      "version": 571,
+      "license": "isc",
+      "web": {
+        "status": "pixel-pass-text-fail",
+        "labels": 24,
+        "nonTextDiffPx": 0,
+        "geometryDiffPx": 0,
+        "textResidualPx": 0,
+        "maxEdge": 6,
+        "chartInkRatio": 0.8441302399681371,
+        "failures": [
+          "chart ink ratio 0.844 is outside [0.85, 1.18]",
+          "largest label mask is 324 px (calibration cap 300)"
+        ],
+        "warnings": []
+      },
+      "ios": {
+        "status": "rendered",
+        "counts": {
+          "rect": 50,
+          "path": 1,
+          "circle": 0,
+          "text": 24
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "android": {
+        "status": "rendered",
+        "counts": {
+          "rect": 50,
+          "path": 1,
+          "circle": 0,
+          "text": 24
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "missing": [
+        {
+          "feature": "text:chart-ink-ratio",
+          "severity": "degrades",
+          "evidence": "chart ink ratio 0.844 is outside [0.85, 1.18]",
+          "platforms": [
+            "web"
+          ],
+          "count": 1
+        },
+        {
+          "feature": "svg:style-attribute",
+          "severity": "warns",
+          "evidence": "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "count": 2
+        },
+        {
+          "feature": "text:mask-size-over-calibration",
+          "severity": "warns",
+          "evidence": "largest label mask is 324 px (calibration cap 300)",
+          "platforms": [
+            "web"
+          ],
+          "count": 1
+        }
+      ],
+      "score": {
+        "renders": 3,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/line-chart/2",
+      "slug": "d3__line-chart__2",
+      "version": 350,
+      "license": "isc",
+      "web": {
+        "status": "pixel-pass-text-fail",
+        "labels": 34,
+        "nonTextDiffPx": 0,
+        "geometryDiffPx": 0,
+        "textResidualPx": 0,
+        "maxEdge": 8,
+        "chartInkRatio": 1.0326562160334296,
+        "failures": [
+          "masks cover 2.11% of the canvas (calibration cap 2%)"
+        ],
+        "warnings": []
+      },
+      "ios": {
+        "status": "rendered",
+        "counts": {
+          "rect": 0,
+          "path": 2,
+          "circle": 0,
+          "text": 34
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; height: intrinsic;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "android": {
+        "status": "rendered",
+        "counts": {
+          "rect": 0,
+          "path": 2,
+          "circle": 0,
+          "text": 34
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; height: intrinsic;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "missing": [
+        {
+          "feature": "svg:style-attribute",
+          "severity": "warns",
+          "evidence": "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; height: intrinsic;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "count": 2
+        },
+        {
+          "feature": "text:mask-size-over-calibration",
+          "severity": "warns",
+          "evidence": "masks cover 2.11% of the canvas (calibration cap 2%)",
+          "platforms": [
+            "web"
+          ],
+          "count": 1
+        }
+      ],
+      "score": {
+        "renders": 3,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/scatterplot/2",
+      "slug": "d3__scatterplot__2",
+      "version": 368,
+      "license": "isc",
+      "web": {
+        "status": "pixel-pass-text-fail",
+        "labels": 63,
+        "nonTextDiffPx": 0,
+        "geometryDiffPx": 0,
+        "textResidualPx": 0,
+        "maxEdge": 10,
+        "chartInkRatio": 0.8850030942318237,
+        "failures": [
+          "masks cover 6.44% of the canvas (calibration cap 2%)"
+        ],
+        "warnings": []
+      },
+      "ios": {
+        "status": "rendered",
+        "counts": {
+          "rect": 0,
+          "path": 0,
+          "circle": 32,
+          "text": 63
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; font: 10px sans-serif;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "android": {
+        "status": "rendered",
+        "counts": {
+          "rect": 0,
+          "path": 0,
+          "circle": 32,
+          "text": 63
+        },
+        "warnings": [
+          "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; font: 10px sans-serif;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead."
+        ]
+      },
+      "missing": [
+        {
+          "feature": "svg:style-attribute",
+          "severity": "warns",
+          "evidence": "[@react-native-three/d3] The SVG style attribute (\"max-width: 100%; height: auto; font: 10px sans-serif;\" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.",
+          "platforms": [
+            "ios",
+            "android"
+          ],
+          "count": 2
+        },
+        {
+          "feature": "text:mask-size-over-calibration",
+          "severity": "warns",
+          "evidence": "masks cover 6.44% of the canvas (calibration cap 2%)",
+          "platforms": [
+            "web"
+          ],
+          "count": 1
+        }
+      ],
+      "score": {
+        "renders": 3,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    }
+  ]
+}

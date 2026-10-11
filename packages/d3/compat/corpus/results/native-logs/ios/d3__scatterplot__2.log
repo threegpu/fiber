@@ -1,0 +1,3 @@
+iOS Bundled 275ms node_modules/expo-router/entry.js (1 module)
+ LOG  D3NOTEBOOK {"slug":"d3__scatterplot__2","platform":"ios","ok":true,"counts":{"rect":0,"path":0,"circle":32,"text":63}}
+ WARN  [@react-native-three/d3] The SVG style attribute ("max-width: 100%; height: auto; font: 10px sans-serif;" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.
