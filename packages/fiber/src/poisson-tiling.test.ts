@@ -140,6 +140,7 @@ describe("tiledPool", () => {
 
   it("uses no transcendental math or ambient randomness", () => {
     const source = tilingSource;
+    expect(source).toContain("export function cellPhase"); // the guard reads the real module, not an empty string
     for (const forbidden of ["Math.sin", "Math.cos", "Math.atan", "Math.hypot", "Math.pow", "Math.sqrt", "Math.random", "**"]) {
       expect(source).not.toContain(forbidden);
     }

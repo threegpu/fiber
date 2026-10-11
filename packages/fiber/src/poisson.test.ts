@@ -124,6 +124,7 @@ describe("poissonUnitSquare", () => {
 
   it("uses no transcendental math or ambient randomness on the sampling path", () => {
     const source = poissonSource;
+    expect(source).toContain("export function poissonUnitSquare"); // the guard reads the real module, not an empty string
     for (const forbidden of ["Math.sin", "Math.cos", "Math.atan", "Math.hypot", "Math.pow", "Math.random", "**"]) {
       expect(source).not.toContain(forbidden);
     }

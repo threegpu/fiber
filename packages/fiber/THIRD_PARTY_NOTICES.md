@@ -92,6 +92,10 @@ cutout are derived from
 [dryad](https://github.com/owenyuwono/dryad/tree/ba9de1b7321d4860e6af151e17c900e7f38e2e2e).
 They map to the leaf-silhouette helpers in `scatter.tsx`.
 
+`allometricPlant` in `scatter.tsx` (size-driven leaf area, branch order and
+girth) is derived from dryad's `allometry.js`: it keeps its constant names and
+the `round(log10(size) * gain)` branch-order formula.
+
 ## dryad
 
 MIT License

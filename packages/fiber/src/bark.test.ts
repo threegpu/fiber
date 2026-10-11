@@ -47,6 +47,7 @@ describe("barkMaterial — TSL FBM bark on the branch UV (M1-08)", () => {
 
   it("source guard: only three's own nodes — never an instance-matrix reconstruction", () => {
     const source = barkSource;
+    expect(source).toContain("export function barkMaterial"); // the guard reads the real module, not an empty string
     for (const banned of [
       "currentInstanceMatrixNode",
       "grassUpViewNode",
