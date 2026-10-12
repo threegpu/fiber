@@ -22,7 +22,7 @@ export default function D3Notebook() {
   const width = Math.min(screenWidth, size.width);
   return (
     <View style={{ flex: 1, paddingTop: 96, backgroundColor: "white" }}>
-      <Canvas key={fixture} flat style={{ flex: 0, width, height: (width * size.height) / size.width, backgroundColor: "white" }}>
+      <Canvas key={fixture} flat style={{ width, height: (width * size.height) / size.width, backgroundColor: "white" }}>
         <color attach="background" args={["white"]} />
         <D3
           width={size.width}
