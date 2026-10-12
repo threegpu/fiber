@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -215,10 +216,12 @@ export function ControlPanel({
   title?: string;
   children: React.ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const { width } = useWindowDimensions();
+  const [collapsed, setCollapsed] = useState(width < PHONE_WIDTH);
+  const panelWidth = Math.min(PANEL_WIDTH, Math.round(width * PANEL_SHARE));
 
   return (
-    <View style={s.container}>
+    <View style={[s.container, { width: panelWidth }, !collapsed && s.containerOpen]}>
       <Pressable
         style={s.header}
         onPress={() => setCollapsed((c) => !c)}
@@ -240,6 +243,13 @@ export function ControlPanel({
 
 // ── Styles ─────────────────────────────────────────────────────────────
 
+// Docked right. Open, it runs the full height; collapsed, it is just the header.
+// On a phone the panel takes under half the width and starts collapsed, so the
+// scene is not buried under it.
+const PANEL_WIDTH = 260;
+const PANEL_SHARE = 0.45;
+const PHONE_WIDTH = 600;
+
 const ACC = "#5fd0e8";
 const DIM = "#7a8fa0";
 const BG = "rgba(10,16,22,0.88)";
@@ -250,9 +260,10 @@ const s = StyleSheet.create({
     position: "absolute",
     top: 0,
     right: 0,
-    bottom: 0,
-    width: 260,
     backgroundColor: BG,
+  },
+  containerOpen: {
+    bottom: 0,
   },
   header: {
     flexDirection: "row",
