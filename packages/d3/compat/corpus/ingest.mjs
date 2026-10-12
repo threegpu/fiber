@@ -263,8 +263,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   writeFileSync(join(here, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(here, "NOTICE.md"), `${renderNotice(entries)}\n`);
-  generateBundle(here);
   // The log is evidence of every request ever made for this corpus: append, never overwrite.
+  // Written before the bundle step, which throws when the corpus fails verification.
   if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map((l) => `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`).join("\n")}\n`);
+  generateBundle(here);
   console.log(`${fetcher.log.length} network requests this run`);
 }
