@@ -8,6 +8,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { HEADER_OVERLAP, PHONE_WIDTH } from "../lib/phone-layout";
 
 // ── Group ──────────────────────────────────────────────────────────────
 
@@ -217,11 +219,12 @@ export function ControlPanel({
   children: React.ReactNode;
 }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [collapsed, setCollapsed] = useState(width < PHONE_WIDTH);
   const panelWidth = Math.min(PANEL_WIDTH, Math.round(width * PANEL_SHARE));
 
   return (
-    <View style={[s.container, { width: panelWidth }, !collapsed && s.containerOpen]}>
+    <View style={[s.container, { width: panelWidth, top: insets.top + HEADER_OVERLAP }, !collapsed && s.containerOpen]}>
       <Pressable
         style={s.header}
         onPress={() => setCollapsed((c) => !c)}
@@ -248,7 +251,6 @@ export function ControlPanel({
 // scene is not buried under it.
 const PANEL_WIDTH = 260;
 const PANEL_SHARE = 0.45;
-const PHONE_WIDTH = 600;
 
 const ACC = "#5fd0e8";
 const DIM = "#7a8fa0";

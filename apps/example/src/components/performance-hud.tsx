@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PHONE_WIDTH } from "../lib/phone-layout";
 import { useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three/webgpu";
 
@@ -58,6 +60,8 @@ export function StatsProbe() {
 export function PerformanceHud({ children }: { children: React.ReactNode }) {
   const [stats, setStats] = useState<Stats | null>(latestStats);
   const [collapsed, setCollapsed] = useState(false);
+  const phone = useWindowDimensions().width < PHONE_WIDTH;
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     const listener: Listener = (s) => setStats(s);
@@ -70,7 +74,7 @@ export function PerformanceHud({ children }: { children: React.ReactNode }) {
       {children}
       {stats && (
         <Pressable
-          style={styles.container}
+          style={[styles.container, phone ? { left: 8, bottom: insets.bottom + 8 } : { top: 8, right: 8 }]}
           onPress={() => setCollapsed((c) => !c)}
         >
           <Text style={styles.toggle}>
@@ -97,8 +101,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   container: {
     position: "absolute",
-    top: 8,
-    right: 8,
     backgroundColor: "#000000bb",
     borderRadius: 6,
     padding: 6,
