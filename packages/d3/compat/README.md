@@ -47,8 +47,12 @@ equal a fresh scan, so a hand-edited class fails the suite.
 
 ## The gallery corpus (compat/corpus)
 
-Reviewed, hash-pinned copies of Observable notebooks. The app never fetches notebooks; only
-`corpus/ingest.mjs` talks to Observable, at build time.
+Reviewed, hash-pinned copies of Observable notebooks. Ingest records the pins in `manifest.json`;
+`verifyCorpus` enforces them before bundle generation, both during ingest (`corpus/ingest.mjs`) and
+when running `node compat/corpus/bundle.mjs`. `pnpm compat:verify` checks the committed corpus, and CI
+runs `pnpm --filter @react-native-three/d3 compat:verify`. Nothing is re-checked at runtime or at app
+start. The app never fetches notebooks; the bytes are bundled as source. Only `corpus/ingest.mjs`
+talks to Observable, at build time.
 
 - `notebooks.json` lists what to vendor. `node compat/corpus/ingest.mjs` fetches each notebook's API record
   and attachments, one request at a time at least 3 s apart, honouring `Retry-After`, caching every response

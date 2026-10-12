@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyCorpus } from "./ingest.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
@@ -41,14 +42,19 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
   return lines.join("\n");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const manifest = JSON.parse(readFileSync(join(here, "manifest.json"), "utf8"));
+export function generateBundle(corpusDir) {
+  const verification = verifyCorpus(corpusDir);
+  if (!verification.ok) throw new Error(verification.problems.join("\n"));
+  const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
   const text = renderBundle(
     manifest.notebooks,
-    (name, file) => readFileSync(join(here, "notebooks", folderOf(name), "files", file)),
-    (name) => readFileSync(join(here, "notebooks", folderOf(name), "module.js")),
+    (name, file) => readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file)),
+    (name) => readFileSync(join(corpusDir, "notebooks", folderOf(name), "module.js")),
   );
-  writeFileSync(join(here, "bundle.generated.mjs"), text);
+  writeFileSync(join(corpusDir, "bundle.generated.mjs"), text);
   console.log(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${text.length} bytes`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  generateBundle(dirname(fileURLToPath(import.meta.url)));
 }
