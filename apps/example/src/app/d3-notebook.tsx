@@ -5,6 +5,7 @@ import { Canvas } from "@react-native-three/fiber";
 import { D3 } from "@react-native-three/d3";
 import { scatterplotFont } from "../lib/d3-scatterplot-font";
 import { exampleSize } from "../lib/d3-twin-fixtures";
+import { fixedSizeCanvas } from "../lib/fixed-size-canvas";
 import { isNotebookFixture, notebookNeedsArrowFont, NOTEBOOK_SLUGS, runNotebookFixture, type NotebookRun } from "../lib/d3-notebook-fixture";
 
 // An unmodified Observable notebook, vendored under packages/d3/compat/corpus, drawn by <D3> on this platform.
@@ -22,7 +23,7 @@ export default function D3Notebook() {
   const width = Math.min(screenWidth, size.width);
   return (
     <View style={{ flex: 1, paddingTop: 96, backgroundColor: "white" }}>
-      <Canvas key={fixture} flat style={{ width, height: (width * size.height) / size.width, backgroundColor: "white" }}>
+      <Canvas key={fixture} flat style={{ ...fixedSizeCanvas, width, height: (width * size.height) / size.width, backgroundColor: "white" }}>
         <color attach="background" args={["white"]} />
         <D3
           width={size.width}
