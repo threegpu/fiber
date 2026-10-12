@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as d3 from "d3";
@@ -7,7 +9,7 @@ import { GpuDocument, GpuElement } from "../../src/gpu-document";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { NOTEBOOKS } from "./bundle.generated.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { renderBundle } from "./bundle.mjs";
+import { generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { runNotebook } from "./loader.mjs";
 
@@ -76,5 +78,47 @@ describe("the committed bundle", () => {
     expect(run.errors.size).toBe(0);
     expect((run.values.get("chart") as GpuElement).querySelectorAll("rect")).toHaveLength(26);
     run.dispose();
+  });
+});
+
+describe("bundle generation", () => {
+  it("rejects a changed module before overwriting the existing bundle", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
+    try {
+      for (const file of ["bundle.mjs", "ingest.mjs", "verify.mjs", "manifest.json", "notebooks", "bundle.generated.mjs"]) {
+        cpSync(join(here, file), join(dir, file), { recursive: true });
+      }
+      const generated = join(dir, "bundle.generated.mjs");
+      const original = readFileSync(generated);
+      const clean = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8" });
+      expect(clean.status, clean.stderr).toBe(0);
+      expect(clean.stdout).toBe(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${original.toString("utf8").length} bytes\n`);
+      expect(readFileSync(generated)).toEqual(original);
+
+      const name = manifest.notebooks[0].name;
+      const modulePath = join(dir, "notebooks", name.replace(/^@/, "").replace(/\//g, "__"), "module.js");
+      const module = readFileSync(modulePath);
+      const space = module.indexOf(0x20);
+      expect(space).toBeGreaterThanOrEqual(0);
+      module[space] = 0x09; // One space becomes a tab; the module remains valid JavaScript.
+      writeFileSync(modulePath, module);
+      const existing = Buffer.concat([original, Buffer.from("// existing bundle must survive\n")]);
+      writeFileSync(generated, existing);
+
+      const result = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8" });
+      expect(result.error).toBeUndefined();
+      expect.soft(result.status).toBe(1);
+      expect.soft(result.stderr).toContain(`${name}: module.js does not match its sha256`);
+      expect.soft(readFileSync(generated).equals(existing)).toBe(true);
+
+      expect(() => generateBundle(dir)).toThrow(`${name}: module.js does not match its sha256`);
+      expect(readFileSync(generated)).toEqual(existing);
+
+      const verify = spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8" });
+      expect(verify.status).toBe(1);
+      expect(verify.stderr).toContain(`${name}: module.js does not match its sha256`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

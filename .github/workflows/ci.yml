@@ -49,3 +49,7 @@ jobs:
       - name: Test d3
         if: ${{ !cancelled() }}
         run: pnpm --filter @react-native-three/d3 test
+
+      - name: Verify d3 corpus
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @react-native-three/d3 compat:verify
