@@ -86,13 +86,45 @@ let dreiPromise: Promise<unknown> | null = null;
 function useDrei() {
   if (dreiError) throw dreiError;
   if (dreiModule) return dreiModule;
-  dreiPromise ??= import("@react-three/drei").then(
-    (m) => (dreiModule = m),
-    (e) => {
+  if (!dreiPromise) {
+    // The example does not declare drei. When it is absent Metro compiles
+    // import() to asyncRequire(null, …), which throws synchronously instead of
+    // rejecting, so the rejection handler below never runs. Catch it here.
+    try {
+      dreiPromise = import("@react-three/drei").then(
+        (m) => (dreiModule = m),
+        (e) => {
+          dreiError = e;
+        },
+      );
+    } catch (e) {
       dreiError = e;
-    },
-  );
+      throw e;
+    }
+  }
   throw dreiPromise;
+}
+
+/** Renders a drei gate only once drei has loaded. A failed load is reported as
+ *  the gate's result and renders nothing. Throwing it from render would reach
+ *  the global error handler, and Expo's dev overlay would red-screen the route
+ *  even though GateBoundary catches it. */
+function NeedsDrei({ name, children }: { name: string; children: ReactNode }) {
+  let failure: unknown;
+  try {
+    useDrei();
+  } catch (e) {
+    if (e instanceof Promise) throw e;
+    failure = e;
+  }
+  useEffect(() => {
+    if (!failure) return;
+    report(name, {
+      status: "fail",
+      note: String((failure as Error)?.message ?? failure).slice(0, 140),
+    });
+  }, [name, failure]);
+  return failure ? null : <>{children}</>;
 }
 
 class GateBoundary extends Component<
@@ -279,60 +311,76 @@ function ContactShadowsGate() {
 // programmatically — no visual judgement needed.
 function KootaGate() {
   useEffect(() => {
-    import("koota").then(
-      (koota) => {
-        try {
-          const Position = koota.trait({ x: 0, y: 0 });
-          const world = koota.createWorld();
-          world.spawn(Position);
-          world.spawn(Position);
-          const n = world.query(Position).length;
-          report("koota", {
-            status: n === 2 ? "ok" : "fail",
-            note: n === 2 ? "trait/spawn/query on Hermes" : `query length ${n}`,
-          });
-        } catch (error: any) {
+    // A missing package throws synchronously here, not as a rejection.
+    try {
+      import("koota").then(
+        (koota) => {
+          try {
+            const Position = koota.trait({ x: 0, y: 0 });
+            const world = koota.createWorld();
+            world.spawn(Position);
+            world.spawn(Position);
+            const n = world.query(Position).length;
+            report("koota", {
+              status: n === 2 ? "ok" : "fail",
+              note: n === 2 ? "trait/spawn/query on Hermes" : `query length ${n}`,
+            });
+          } catch (error: any) {
+            report("koota", {
+              status: "fail",
+              note: String(error?.message ?? error).slice(0, 140),
+            });
+          }
+        },
+        (error) =>
           report("koota", {
             status: "fail",
-            note: String(error?.message ?? error).slice(0, 140),
-          });
-        }
-      },
-      (error) =>
-        report("koota", {
-          status: "fail",
-          note: `import: ${String(error).slice(0, 120)}`,
-        }),
-    );
+            note: `import: ${String(error).slice(0, 120)}`,
+          }),
+      );
+    } catch (error) {
+      report("koota", {
+        status: "fail",
+        note: `import: ${String(error).slice(0, 120)}`,
+      });
+    }
   }, []);
   return null;
 }
 
 function MaathGate() {
   useEffect(() => {
-    import("maath/easing").then(
-      (easing) => {
-        try {
-          const target = { v: 0 };
-          for (let i = 0; i < 30; i++) easing.damp(target, "v", 1, 0.25, 1 / 60);
-          const moved = target.v > 0.3 && target.v <= 1;
-          report("maath", {
-            status: moved ? "ok" : "fail",
-            note: moved ? `easing.damp → ${target.v.toFixed(2)}` : `v=${target.v}`,
-          });
-        } catch (error: any) {
+    // A missing package throws synchronously here, not as a rejection.
+    try {
+      import("maath/easing").then(
+        (easing) => {
+          try {
+            const target = { v: 0 };
+            for (let i = 0; i < 30; i++) easing.damp(target, "v", 1, 0.25, 1 / 60);
+            const moved = target.v > 0.3 && target.v <= 1;
+            report("maath", {
+              status: moved ? "ok" : "fail",
+              note: moved ? `easing.damp → ${target.v.toFixed(2)}` : `v=${target.v}`,
+            });
+          } catch (error: any) {
+            report("maath", {
+              status: "fail",
+              note: String(error?.message ?? error).slice(0, 140),
+            });
+          }
+        },
+        (error) =>
           report("maath", {
             status: "fail",
-            note: String(error?.message ?? error).slice(0, 140),
-          });
-        }
-      },
-      (error) =>
-        report("maath", {
-          status: "fail",
-          note: `import: ${String(error).slice(0, 120)}`,
-        }),
-    );
+            note: `import: ${String(error).slice(0, 120)}`,
+          }),
+      );
+    } catch (error) {
+      report("maath", {
+        status: "fail",
+        note: `import: ${String(error).slice(0, 120)}`,
+      });
+    }
   }, []);
   return null;
 }
@@ -444,7 +492,9 @@ export default function DreiScene() {
         <SpinMarker />
         {sceneGates.map((gate, i) => (
           <GateBoundary key={gate.name} name={gate.name}>
-            <Suspense fallback={null}>{gate.render(i * 4 - span / 2)}</Suspense>
+            <Suspense fallback={null}>
+              <NeedsDrei name={gate.name}>{gate.render(i * 4 - span / 2)}</NeedsDrei>
+            </Suspense>
           </GateBoundary>
         ))}
       </Canvas>
