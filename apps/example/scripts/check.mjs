@@ -13,8 +13,9 @@
 //
 // The web export is the honest half: it resolves every import, runs the metro
 // one-liner (`withThreeFiber`) that every consumer relies on, and bundles all
-// twelve routes. It does NOT prove pixels. Pixels need a device, and on a physical
-// iPhone that means a human looking — see the plan's B5b check.
+// twelve routes. Then web-smoke.mjs opens each route in headless Chrome (CHROME_PATH, or a
+// standard install) and asserts its canvas wrapper has a size. Neither proves pixels. Pixels
+// need a device, and on a physical iPhone that means a human looking — see the plan's B5b check.
 //
 // Run: npm run check
 
@@ -62,4 +63,13 @@ try {
   process.exit(1);
 }
 
-console.log("\ncheck: OK — example src types + web bundle of every capability route");
+// --- web smoke: every route's canvas wrapper has a non-zero size ---
+console.log("\n# web smoke");
+try {
+  execSync(`node scripts/web-smoke.mjs ${out}`, { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — a web route draws no sized canvas");
+  process.exit(1);
+}
+
+console.log("\ncheck: OK — example src types + web bundle + a sized canvas on every capability route");

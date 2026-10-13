@@ -53,3 +53,9 @@ jobs:
       - name: Verify d3 corpus
         if: ${{ !cancelled() }}
         run: pnpm --filter @react-native-three/d3 compat:verify
+
+      # Types, grass layout, web export, then headless Chrome opens every route and
+      # checks its canvas wrapper has a size. The runner image ships Chrome.
+      - name: Example check
+        if: ${{ !cancelled() }}
+        run: pnpm --filter fiber-example check
