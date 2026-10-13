@@ -23,23 +23,37 @@ import { execSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { classifyTsc } from "./tsc-output.mjs";
 
 function bin(cmd) {
   return `npx --no-install ${cmd}`;
 }
 
 // --- typecheck (example src only) ---
-let ownErrors = [];
+console.log("# tsc output classifier");
+try {
+  execSync("node scripts/tsc-output.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the tsc output classifier is broken");
+  process.exit(1);
+}
+
+let output = "";
+let tscFailed = false;
 try {
   execSync(bin("tsc --noEmit"), { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 } catch (e) {
-  const out = `${e.stdout ?? ""}${e.stderr ?? ""}`;
-  ownErrors = out.split("\n").filter((l) => /^src\/.*error TS/.test(l));
-  const foreign = out.split("\n").filter((l) => /error TS/.test(l) && !/^src\//.test(l)).length;
-  if (foreign) console.log(`typecheck: ${foreign} error line(s) in library source, not scoped here`);
+  tscFailed = true;
+  output = `${e.stdout ?? ""}${e.stderr ?? ""}`;
 }
-if (ownErrors.length) {
-  console.error(`TYPE ERRORS in example src (${ownErrors.length}):\n${ownErrors.join("\n")}`);
+const tsc = classifyTsc(output);
+if (tscFailed && !tsc.ran) {
+  console.error(`tsc failed without reporting a TypeScript error, so nothing was typechecked:\n${output.split("\n").slice(0, 8).join("\n")}`);
+  process.exit(1);
+}
+if (tsc.foreign) console.log(`typecheck: ${tsc.foreign} error line(s) in library source, not scoped here`);
+if (tsc.own.length || tsc.unlocated.length) {
+  console.error(`TYPE ERRORS in example (${tsc.own.length + tsc.unlocated.length}):\n${[...tsc.own, ...tsc.unlocated].join("\n")}`);
   process.exit(1);
 }
 console.log("typecheck: example src clean");
