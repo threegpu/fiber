@@ -15,10 +15,10 @@
 
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
@@ -44,10 +44,18 @@ export function routes(dir = APP_DIR) {
 
 /** Static server for a single-page export: a path that is not a file gets index.html. */
 export function serve(dist) {
+  const root = resolve(dist);
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
-    let file = resolve(dist, `.${path}`);
-    if (!file.startsWith(resolve(dist)) || !existsSync(file) || !statSync(file).isFile()) file = join(dist, "index.html");
+    let path;
+    try {
+      path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    } catch {
+      res.statusCode = 400;
+      return res.end();
+    }
+    let file = resolve(root, `.${path}`);
+    // `root + sep`: a sibling such as <root>-evil must not pass a plain prefix test.
+    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(root, "index.html");
     res.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
     res.end(readFileSync(file));
   });
@@ -73,7 +81,7 @@ async function firstCanvasRect(page, url) {
 
 const failures = (rows) => rows.filter((row) => !row.rect || !(row.rect.width > 0 && row.rect.height > 0));
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let dist = process.argv[2];
   if (!dist) {
     dist = mkdtempSync(join(tmpdir(), "fiber-example-smoke-"));
