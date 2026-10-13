@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, renderNotice, writeNotebook } from "./ingest.mjs";
+import { attachmentUrlProblem, createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, renderNotice, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { verifyCorpus } from "./integrity.mjs";
+import { folderFor, isNotebookName, scanModule, verifyCorpus } from "./integrity.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -145,7 +147,7 @@ const DOC = (over: Record<string, unknown> = {}) =>
     copyright: "Copyright 2017-2023 Observable, Inc.",
     update_time: "2024-01-01T00:00:00.000Z",
     nodes: [{ id: 1, value: "# Bar" }, { id: 2, value: 'import {howto} from "@d3/example-components"' }],
-    files: [{ id: "f1", name: "alphabet.csv", url: "https://static.test/files/f1", mime_type: "text/csv", size: 5 }],
+    files: [{ id: "f1", name: "alphabet.csv", url: "https://static.observableusercontent.com/files/f1", mime_type: "text/csv", size: 5 }],
     ...over,
   });
 
@@ -178,7 +180,7 @@ describe("ingestNotebook", () => {
     expect(out.entry.moduleUrl).toBe("https://api.observablehq.com/@d3/bar-chart/2@12.js?v=4");
     expect(out.entry.moduleSha256).toBe(sha(MODULE));
     expect(out.moduleText).toBe(MODULE);
-    expect(out.entry.files).toEqual([{ name: "alphabet.csv", bytes: 8, sha256: sha("a,b\n1,2\n"), url: "https://static.test/files/f1" }]);
+    expect(out.entry.files).toEqual([{ name: "alphabet.csv", bytes: 8, sha256: sha("a,b\n1,2\n"), url: "https://static.observableusercontent.com/files/f1" }]);
     expect(out.attachments.get("alphabet.csv")!.toString()).toBe("a,b\n1,2\n");
   });
 
@@ -302,6 +304,178 @@ describe("hostile input", () => {
       now: c.now,
     });
     expect((await ingestNotebook("@d3/x", f)).rejected).toMatch(/alphabet\.csv: HTTP 403/);
+  });
+});
+
+/** The api() fetcher, with every requested URL recorded. */
+function recording(doc: string, file?: string, mod?: string) {
+  const inner = api(doc, file, mod);
+  const calls: string[] = [];
+  return { calls, get: (url: string) => (calls.push(url), inner.get(url)) };
+}
+
+const committedNames = () => [
+  ...JSON.parse(readFileSync(join(__dirname, "notebooks.json"), "utf8")).notebooks,
+  ...JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8")).notebooks.map((n: { name: string }) => n.name),
+];
+
+describe("notebook names", () => {
+  const bad = ["..", ".", "", "/etc/passwd", "@a/b/../c", "@a/..", "@d3", "d3/bar", "@d3/bar-chart/2/", "@d3/bar chart", "@d3/x\n", "@d3/x?y=1", "@a/b/c", "@d3/bar-chart/2#x", "@d3/bar.chart"];
+  it.each(bad)("refuses %j before any request", async (name) => {
+    const f = recording(DOC());
+    const out = await ingestNotebook(name, f);
+    expect(out.rejected).toMatch(/notebook name/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it.each(["@d3/bar-chart/2", "@d3/x"])("accepts %j and requests it", async (name) => {
+    const f = recording(DOC());
+    const out = await ingestNotebook(name, f);
+    expect(out.rejected).toBeUndefined();
+    expect(f.calls[0]).toBe(`https://api.observablehq.com/document/${name}`);
+  });
+
+  it("every committed notebook name passes", () => {
+    const names = committedNames();
+    expect(names.length).toBeGreaterThanOrEqual(10);
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+  });
+
+  it.each(bad)("folderFor and writeNotebook throw on %j and write nothing", async (name) => {
+    expect(() => folderFor(name)).toThrow(/notebook name/);
+    const good = await ingestNotebook("@d3/bar-chart/2", api(DOC()));
+    const dir = mkdtempSync(join(tmpdir(), "corpus-"));
+    expect(() => writeNotebook(dir, { ...good, entry: { ...good.entry, name } })).toThrow(/notebook name/);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("folderFor still maps a valid name", () => {
+    expect(folderFor("@d3/bar-chart/2")).toBe("d3__bar-chart__2");
+  });
+});
+
+describe("attachment hosts", () => {
+  const bad: Array<[string, RegExp]> = [
+    ["https://evil.test/files/f1", /"evil\.test"/],
+    ["https://static.observableusercontent.com.evil.test/f", /"static\.observableusercontent\.com\.evil\.test"/],
+    ["https://evil.static.observableusercontent.com/f", /"evil\.static\.observableusercontent\.com"/],
+    ["http://static.observableusercontent.com/files/f1", /https/],
+    ["https://u:p@static.observableusercontent.com/files/f1", /user/],
+    ["https://evil.test@static.observableusercontent.com/files/f1", /user/],
+    ["https://static.observableusercontent.com:8443/files/f1", /port/],
+    ["file:///etc/passwd", /https/],
+    ["not a url", /not a URL/],
+    ["/files/f1", /not a URL/],
+  ];
+  it.each(bad)("refuses %j without requesting it", async (url, reason) => {
+    const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
+    const out = await ingestNotebook("@d3/x", f);
+    expect(out.rejected).toMatch(/attachment a\.csv/);
+    expect(out.rejected).toMatch(reason);
+    expect(f.calls).toHaveLength(2); // the document and the module, never the attachment
+    expect(f.calls).not.toContain(url);
+  });
+
+  it("requests an attachment on the Observable host, explicit :443 included", async () => {
+    const url = "https://static.observableusercontent.com:443/files/f1";
+    const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
+    const out = await ingestNotebook("@d3/x", f);
+    expect(out.rejected).toBeUndefined();
+    expect(f.calls).toContain(url);
+  });
+
+  it("every committed attachment URL passes", () => {
+    const m = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
+    const urls = m.notebooks.flatMap((n: { files: Array<{ url: string }> }) => n.files.map((file) => file.url));
+    expect(urls.length).toBeGreaterThanOrEqual(5);
+    for (const url of urls) expect(attachmentUrlProblem(url), url).toBeUndefined();
+  });
+});
+
+describe("scanModule", () => {
+  const scan = (text: string) => scanModule(text, REQUIRE_ALLOWLIST);
+  it.each(["fetch", "XMLHttpRequest", "WebSocket", "eval", "globalThis", "window", "document", "process"])("finds %s in code, with its line", (token) => {
+    expect(scan(`const a = 1;\n\nconst b = ${token}.x(1);\n`)).toEqual([{ token, line: 3 }]);
+  });
+
+  it("finds new Function( and import(", () => {
+    expect(scan("const f = new Function('return 1');")).toEqual([{ token: "Function", line: 1 }]);
+    expect(scan("x;\nconst m = await import ('./x.js');")).toEqual([{ token: "import(", line: 2 }]);
+  });
+
+  it("matches whole identifiers only", () => {
+    expect(scan("const fetchData = 1, windowSize = 2, myDocument = 3, processed = 4, evaluate = 5, $window = 6, window_ = 7, importer = 8;")).toEqual([]);
+    expect(scan("const o = {}; o.fetch = 1;")).toEqual([{ token: "fetch", line: 1 }]);
+  });
+
+  it("ignores comments, string and template text, and regex literals", () => {
+    const text = [
+      "// fetch the document from the window",
+      "/* eval globalThis process\n   import(x) */",
+      'const s = "window \\" document", t = \'fetch\';',
+      "const u = `the ${'document'} and process`;",
+      "const r = /fetch|window/g, half = (a + b) / 2, c = a[0] / 2;",
+    ].join("\n");
+    expect(scan(text)).toEqual([]);
+  });
+
+  it("scans the code inside a template's ${}", () => {
+    expect(scan("const s = `a ${ {k: 1}.k } b\n${ fetch(u) }`;")).toEqual([{ token: "fetch", line: 2 }]);
+  });
+
+  it("reads require's argument against the allowlist", () => {
+    expect(scan('function _d3(require){return(\nrequire("d3@7")\n)}')).toEqual([]);
+    expect(scan("x = require('d3')")).toEqual([]);
+    expect(scan('x;\ny = require("lodash")')).toEqual([{ token: 'require("lodash")', line: 2 }]);
+    expect(scan("y = require(name)")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+    expect(scan("y = require(`d3${v}`)")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+    expect(scan("const r = require; r('lodash')")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+  });
+
+  it("fails closed on what it cannot tokenize", () => {
+    expect(scan('x;\nconst s = "abc\nfetch(u)')).toEqual([{ token: "<unterminated string>", line: 2 }]);
+    expect(scan("x; /* fetch(u)")).toEqual([{ token: "<unterminated comment>", line: 1 }]);
+    expect(scan("const s = `abc ${fetch")).toEqual([{ token: "fetch", line: 1 }, { token: "<unterminated template>", line: 1 }]);
+    expect(scan("const f = \\u0066etch;")).toEqual([{ token: "<escape in identifier>", line: 1 }]);
+    expect(scan("if (x) /\"/.test(s); fetch(u)\n")).toEqual([{ token: "<ambiguous />", line: 1 }]);
+    expect(scan("x = a++ / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
+    expect(scan("x = o.return / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
+  });
+
+  const modules = readdirSync(join(__dirname, "notebooks")).map((d) => join(__dirname, "notebooks", d, "module.js"));
+  it("passes every committed notebook module", () => {
+    expect(modules.length).toBeGreaterThanOrEqual(5);
+    for (const path of modules) expect(scan(readFileSync(path, "utf8")), path).toEqual([]);
+  });
+
+  it.each(modules)("would catch fetch added to the code of %s, but not to its first markdown cell", (path) => {
+    const lines = readFileSync(path, "utf8").split("\n");
+    const define = lines.findIndex((l) => l.startsWith("export default function define"));
+    expect(define).toBeGreaterThan(0);
+    const inCode = [...lines];
+    inCode.splice(define + 1, 0, "  fetch(u);");
+    expect(scan(inCode.join("\n"))).toEqual([{ token: "fetch", line: define + 2 }]);
+    expect(lines[1].startsWith("md`")).toBe(true);
+    const inText = [...lines];
+    inText.splice(2, 0, "fetch(u) the document");
+    expect(scan(inText.join("\n"))).toEqual([]);
+  });
+});
+
+describe("ingest scans the compiled module", () => {
+  it("rejects a module that names fetch, with token and line, before fetching attachments", async () => {
+    const f = recording(DOC(), undefined, "export default function define(runtime, observer) {\n  fetch('https://x.test');\n}\n");
+    const out = await ingestNotebook("@d3/bar-chart/2", f);
+    expect(out.rejected).toBe("module.js: fetch at line 2");
+    expect(out.entry).toBeUndefined();
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it("accepts a clean module and goes on to the attachments", async () => {
+    const f = recording(DOC());
+    const out = await ingestNotebook("@d3/bar-chart/2", f);
+    expect(out.rejected).toBeUndefined();
+    expect(f.calls).toHaveLength(3);
   });
 });
 
