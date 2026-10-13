@@ -65,5 +65,5 @@ export function svgTextBounds(root: SVGSVGElement, host: HTMLElement): TwinTextB
 // Keep the original chart function untouched; isolate the proof layer afterwards.
 export function isolateTwinLayer(root: Element | GpuElement, layer: TwinLayer): void {
   const tags = layer === "text" ? ["path", "line", "polyline", "rect", "circle", "ellipse"] : layer === "geometry" ? ["text"] : [];
-  for (const tag of tags) for (const mark of Array.from(root.querySelectorAll(tag))) mark.parentNode!.removeChild(mark as never);
+  for (const tag of tags) for (const mark of Array.from(root.querySelectorAll(tag) as ArrayLike<Element | GpuElement>)) mark.parentNode!.removeChild(mark as never);
 }
