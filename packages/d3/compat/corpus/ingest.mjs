@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
-import { folderFor, sha256 } from "./integrity.mjs";
+import { folderFor, isNotebookName, sha256 } from "./integrity.mjs";
 
 const API = "https://api.observablehq.com/document/";
 export const DEFAULT_USER_AGENT = "react-native-three-d3-compat-ingest/0.1 (+https://github.com/react-native-three/fiber)";
@@ -105,10 +105,29 @@ export function extractImports(nodes) {
   return [...found].sort();
 }
 
+const ATTACHMENT_HOST = "static.observableusercontent.com";
+
+/** Why an attachment URL may not be requested, or undefined when it may: https on Observable's file host only. */
+export function attachmentUrlProblem(url) {
+  if (typeof url !== "string") return `${JSON.stringify(url) ?? String(url)} is not a string`;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return `${JSON.stringify(url)} is not a URL`;
+  }
+  if (parsed.protocol !== "https:") return `${JSON.stringify(url)} is not https`;
+  if (parsed.username || parsed.password) return `${JSON.stringify(url)} carries user info`;
+  if (parsed.port !== "") return `${JSON.stringify(url)} names port ${parsed.port}`;
+  if (parsed.hostname !== ATTACHMENT_HOST) return `host "${parsed.hostname}" is not ${ATTACHMENT_HOST}`;
+  return undefined;
+}
+
 const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
+  if (!isNotebookName(name)) return { rejected: `${JSON.stringify(name)} is not a notebook name` };
   const url = `${API}${name}`;
   const res = await fetcher.get(url);
   if (res.status !== 200) return { rejected: `HTTP ${res.status} for ${url}` };
@@ -132,6 +151,8 @@ export async function ingestNotebook(name, fetcher) {
   const files = [];
   for (const file of doc.files ?? []) {
     if (!safeFileName(file.name)) return { rejected: `attachment name "${file.name}" is not a plain file name` };
+    const problem = attachmentUrlProblem(file.url);
+    if (problem) return { rejected: `attachment ${file.name}: ${problem}` };
     const got = await fetcher.get(file.url);
     if (got.status !== 200) return { rejected: `attachment ${file.name}: HTTP ${got.status}` };
     attachments.set(file.name, got.body);

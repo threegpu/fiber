@@ -6,7 +6,14 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
-export const folderFor = (name) => name.replace(/^@/, "").replace(/\//g, "__");
+
+/** "@owner/notebook" or "@owner/notebook/2". Nothing else reaches a URL or the filesystem. */
+export const isNotebookName = (name) => typeof name === "string" && /^@[\w-]+\/[\w-]+(\/\d+)?$/.test(name);
+
+export const folderFor = (name) => {
+  if (!isNotebookName(name)) throw new Error(`${JSON.stringify(name)} is not a notebook name`);
+  return name.replace(/^@/, "").replace(/\//g, "__");
+};
 
 function listFiles(dir, prefix = "") {
   const out = [];
