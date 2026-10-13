@@ -93,7 +93,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
 
   const server = await serve(dist);
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await puppeteer.launch({ executablePath, headless: true, args: ["--enable-unsafe-webgpu"] });
+  const browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
   const rows = [];
   try {
     const page = await browser.newPage();
