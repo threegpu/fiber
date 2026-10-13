@@ -85,7 +85,7 @@ describe("bundle generation", () => {
   it("rejects a changed module before overwriting the existing bundle", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
     try {
-      for (const file of ["bundle.mjs", "ingest.mjs", "verify.mjs", "manifest.json", "notebooks", "bundle.generated.mjs"]) {
+      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "verify.mjs", "manifest.json", "notebooks", "bundle.generated.mjs"]) {
         cpSync(join(here, file), join(dir, file), { recursive: true });
       }
       const generated = join(dir, "bundle.generated.mjs");

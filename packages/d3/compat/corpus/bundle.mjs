@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyCorpus } from "./ingest.mjs";
+import { verifyCorpus } from "./integrity.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
