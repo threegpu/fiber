@@ -46,7 +46,7 @@ console.log("typecheck: example src clean");
 // --- pure GPU-grass layout contract ---
 console.log("\n# gpu grass layout");
 try {
-  execSync(bin("tsx ../test/gpu-grass-layout.fixture.ts"), { stdio: "inherit" });
+  execSync(bin("tsx ../../packages/fiber/test/gpu-grass-layout.fixture.ts"), { stdio: "inherit" });
 } catch {
   console.error("\ncheck: FAILED — GPU grass square-grid contract is broken");
   process.exit(1);
