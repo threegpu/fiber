@@ -109,6 +109,7 @@ const ATTACHMENT_HOST = "static.observableusercontent.com";
 
 /** Why an attachment URL may not be requested, or undefined when it may: https on Observable's file host only. */
 export function attachmentUrlProblem(url) {
+  if (typeof url !== "string") return `${JSON.stringify(url) ?? String(url)} is not a string`;
   let parsed;
   try {
     parsed = new URL(url);

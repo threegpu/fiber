@@ -374,6 +374,13 @@ describe("attachment hosts", () => {
     expect(f.calls).not.toContain(url);
   });
 
+  it.each([[["https://static.observableusercontent.com/files/f1"]], [42], [null], [undefined]])("refuses a url that is not a string: %j", async (url) => {
+    const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
+    const out = await ingestNotebook("@d3/x", f);
+    expect(out.rejected).toMatch(/attachment a\.csv: .* is not a string/);
+    expect(f.calls).toHaveLength(2);
+  });
+
   it("requests an attachment on the Observable host, explicit :443 included", async () => {
     const url = "https://static.observableusercontent.com:443/files/f1";
     const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
