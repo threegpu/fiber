@@ -1,0 +1,48 @@
+// What the committed corpus must satisfy. Shared by ingest.mjs (writes it), bundle.mjs (refuses to bundle a
+// bad one) and verify.mjs (CI). Imports nothing from them, so none of the three can form a cycle.
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+export const folderFor = (name) => name.replace(/^@/, "").replace(/\//g, "__");
+
+function listFiles(dir, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) out.push(...listFiles(join(dir, entry.name), `${prefix}${entry.name}/`));
+    else out.push(`${prefix}${entry.name}`);
+  }
+  return out.sort();
+}
+
+/** Every vendored byte must match the manifest, and nothing unlisted may sit in a notebook folder. */
+export function verifyCorpus(corpusDir) {
+  const problems = [];
+  const manifestPath = join(corpusDir, "manifest.json");
+  if (!existsSync(manifestPath)) return { ok: false, problems: ["manifest.json is missing"] };
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  for (const entry of manifest.notebooks) {
+    const folder = join(corpusDir, "notebooks", folderFor(entry.name));
+    if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+      problems.push(`${entry.name}: folder is missing`);
+      continue;
+    }
+    const docPath = join(folder, "document.json");
+    if (!existsSync(docPath)) problems.push(`${entry.name}: document.json is missing`);
+    else if (sha256(readFileSync(docPath)) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
+    const expected = new Set(["document.json", "module.js"]);
+    const modulePath = join(folder, "module.js");
+    if (!existsSync(modulePath)) problems.push(`${entry.name}: module.js is missing`);
+    else if (sha256(readFileSync(modulePath)) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    for (const file of entry.files) {
+      expected.add(`files/${file.name}`);
+      const path = join(folder, "files", file.name);
+      if (!existsSync(path)) problems.push(`${entry.name}: files/${file.name} is missing`);
+      else if (sha256(readFileSync(path)) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
+    }
+    for (const found of listFiles(folder)) if (!expected.has(found)) problems.push(`${entry.name}: ${found} is not in the manifest`);
+  }
+  return { ok: problems.length === 0, problems };
+}

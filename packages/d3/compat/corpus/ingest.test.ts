@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, renderNotice, verifyCorpus, writeNotebook } from "./ingest.mjs";
+import { createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, renderNotice, writeNotebook } from "./ingest.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { verifyCorpus } from "./integrity.mjs";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
