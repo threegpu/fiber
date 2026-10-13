@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "check": "node scripts/check.mjs",
+    "web-smoke": "node scripts/web-smoke.mjs",
     "gpu-grass-gate": "node ../test/gpu-grass.browser.mjs",
     "d3-twin-gate": "node ../../packages/d3/test/twin.browser.mjs",
     "test": "npm run check"
@@ -50,6 +51,7 @@
     "@types/react": "~19.2.14",
     "@types/three": "0.185.0",
     "pngjs": "3.4.0",
+    "puppeteer-core": "^25.12.0",
     "typescript": "~6.0.3"
   }
 }
