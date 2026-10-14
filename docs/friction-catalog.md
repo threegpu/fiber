@@ -358,6 +358,20 @@ upstream, not yet reproduced here.
     `packages/fiber/src/impostor.test.ts` checks zero specular and no environment
     contribution.
 
+68. **[V→FIXED in fiber] three r185 WebGPU never frees an InstancedMesh's matrix
+    buffer when the mesh leaves the scene.** Above the uniform buffer limit the
+    matrices upload as four `InterleavedBufferAttribute` wrappers over one
+    `InstancedInterleavedBuffer` that lives in a module-private `WeakMap` in
+    `nodes/accessors/Instance.js`. The renderer's `Attributes` map is keyed by the
+    wrappers, which only `RenderObject.getAttributes()` reaches, and only a
+    geometry dispose deletes them. `mesh.dispose()` frees nothing, and
+    `attributes.delete(mesh.instanceMatrix)` is a silent no-op. /world uploaded 815
+    of these (64 KB each) in 30 s of flying and freed none: +594 MB of Chrome
+    footprint in 115 s. Fix: scatter batches borrow meshes from a pool
+    (`src/instance-mesh-pool.ts`) and hand them back on unmount, so a mesh is
+    uploaded once and reused: 408 uploads, flat after 45 s, +9 MB in 115 s.
+    `npm run world-shaders` bounds the total and the second half of the run.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web

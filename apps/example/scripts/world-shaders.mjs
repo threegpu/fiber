@@ -12,10 +12,12 @@
 // some heavy routes (see web-smoke.mjs), so this is a local probe, not a CI step.
 //
 // It also counts the scatter meshes the page creates, by their instance-matrix buffers (capacity 1,025 matrices
-// x 64 bytes, see instance-capacity.ts, at the default 64 KiB uniform limit of desktop Chrome). Every tier change
-// used to remount a chunk's meshes: 2,280 of those buffers in 30 s of flying. A tier change now updates in place,
-// so only a chunk streaming in makes meshes (about 4.6 a chunk): 785 in 30 s. three never frees an instance
-// buffer of a removed mesh, so each avoidable mesh is memory that stays.
+// x 64 bytes, see instance-capacity.ts, at the default 64 KiB uniform limit of desktop Chrome). three never frees
+// an instance buffer of a removed mesh, so each mesh made is memory that stays. Every tier change used to remount
+// a chunk's meshes (2,280 in 30 s of flying), then a chunk streaming in made one per batch (815 in 30 s, none
+// freed, growing about 27 a second for as long as the flight lasts). Batches now borrow meshes from a pool
+// (instance-mesh-pool.ts), so the count rises while the first chunks load (about 400) and then stops. The probe
+// checks both: a bound on the total, and that the second half of the run made almost none.
 //
 // MAX_DISTINCT_SOURCES is the bound. A good run is about 26 (terrain, water, sky, one program per scatter
 // material); the leak was about 3,000 in 30 s. 100 leaves room for new materials and still catches a per-mesh program.
@@ -32,7 +34,9 @@ import { serve } from "./web-smoke.mjs";
 export const MAX_DISTINCT_SOURCES = 100;
 // Between the 785 of the in-place build and the 2,280 of the remount-every-tier build, for 30 s of /world.
 export const INSTANCE_MATRIX_BUFFER_BYTES = (Math.floor(65536 / 64) + 1) * 64;
-export const MAX_SCATTER_MESHES_CREATED = 1200;
+export const MAX_SCATTER_MESHES_CREATED = 600;
+// Made in the second half of the run, after the first chunks loaded: about 6 pooled, about 380 unpooled (30 s).
+export const MAX_LATE_SCATTER_MESHES = 60;
 // A good /world run creates about 20 pipelines. Fewer than this means the scene did not draw, whatever else ran.
 export const MIN_PIPELINES = 5;
 
@@ -70,9 +74,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(String(error.message ?? error).split("\n")[0]));
     await page.goto(`http://127.0.0.1:${server.address().port}${route}`, { waitUntil: "load" });
-    await new Promise((done) => setTimeout(done, Number(seconds) * 1000));
+    const count = () => page.evaluate(() => window.__shaders?.matrixBuffers ?? -1);
+    await new Promise((done) => setTimeout(done, Number(seconds) * 500));
+    const matrixBuffersAtHalf = await count();
+    await new Promise((done) => setTimeout(done, Number(seconds) * 500));
     const result = await page.evaluate(() => ({ modules: window.__shaders?.modules ?? -1, pipelines: window.__shaders?.pipelines ?? -1, buffers: window.__shaders?.buffers ?? -1, matrixBuffers: window.__shaders?.matrixBuffers ?? -1, distinctSources: window.__shaders?.sources.size ?? -1 }));
-    console.log(`${route} after ${seconds} s: ${result.modules} shader modules, ${result.pipelines} render pipelines, ${result.distinctSources} distinct sources (bound ${MAX_DISTINCT_SOURCES}), ${result.buffers} buffers created, ${result.matrixBuffers} scatter mesh matrix buffers (bound ${MAX_SCATTER_MESHES_CREATED})`);
+    console.log(`${route} after ${seconds} s: ${result.modules} shader modules, ${result.pipelines} render pipelines, ${result.distinctSources} distinct sources (bound ${MAX_DISTINCT_SOURCES}), ${result.buffers} buffers created, ${result.matrixBuffers} scatter mesh matrix buffers (bound ${MAX_SCATTER_MESHES_CREATED}), ${result.matrixBuffers - matrixBuffersAtHalf} in the second half (bound ${MAX_LATE_SCATTER_MESHES})`);
     // 0 modules means the page never reached the GPU (no WebGPU, or the route failed): say so, never pass on it.
     assert.ok(result.modules > 0, `no shader module was created on ${route}: the page did not reach WebGPU, so nothing was measured`);
     assert.ok(result.pipelines >= MIN_PIPELINES, `only ${result.pipelines} render pipelines on ${route} (at least ${MIN_PIPELINES} expected): the scene did not draw, so the count proves nothing`);
@@ -80,7 +87,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     // A floor too: the buffer size is the instance matrix at the DEFAULT 64 KiB uniform limit. If this Chrome or app
     // raises that limit the count would be 0 and the ceiling below would pass on nothing.
     assert.ok(result.matrixBuffers > 0, `no ${INSTANCE_MATRIX_BUFFER_BYTES}-byte instance matrix buffer was created on ${route}: the uniform buffer limit is not the default, so the scatter meshes were not counted`);
-    assert.ok(result.matrixBuffers <= MAX_SCATTER_MESHES_CREATED, `${route} created ${result.matrixBuffers} scatter meshes in ${seconds} s (bound ${MAX_SCATTER_MESHES_CREATED}): meshes are being remounted while it runs, not just created as chunks stream in`);
+    assert.ok(result.matrixBuffers <= MAX_SCATTER_MESHES_CREATED, `${route} created ${result.matrixBuffers} scatter meshes in ${seconds} s (bound ${MAX_SCATTER_MESHES_CREATED}): meshes are being remounted while it runs, or chunks are not reusing the meshes of chunks that left`);
+    const late = result.matrixBuffers - matrixBuffersAtHalf;
+    assert.ok(late <= MAX_LATE_SCATTER_MESHES, `${route} created ${late} scatter meshes in the second half of ${seconds} s (bound ${MAX_LATE_SCATTER_MESHES}): the count keeps growing, so chunks that stream in are not reusing the meshes of chunks that left`);
     assert.ok(result.distinctSources <= MAX_DISTINCT_SOURCES, `${route} compiled ${result.distinctSources} distinct shader sources in ${seconds} s (bound ${MAX_DISTINCT_SOURCES}): programs are being created per chunk or per mesh`);
     console.log("world shaders: OK");
   } catch (error) {
