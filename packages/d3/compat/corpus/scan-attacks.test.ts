@@ -2,9 +2,10 @@
 // written so the scanner might read it as a comment, string, number, regex or part of a longer word. The question
 // for every case is the same: does the scan still name the denied token?
 //
-// Three groups:
-//   "hidden by a comment, a space or a number"  real bypasses. Red until the tokenizer is fixed.
+// Four groups:
+//   "hidden by a comment, a space or a number"  bypasses of the hand-written tokenizer, fixed by parsing with acorn.
 //   "still found"                               attacks the scanner already stops. They pin that, so a fix cannot loosen it.
+//   "refused because ..."                       input the scan cannot read, and static imports, which load code.
 //   "out of reach of any denylist"              by design (see scanModule's own comment). They pin the limit in plain sight
 //                                               and are the reason the scan is a tripwire, not a sandbox.
 //
@@ -83,6 +84,7 @@ describe("still found", () => {
   it("refuses an escaped identifier, which could spell a denied name", () => {
     expect(tokens("const f = \\u0066etch;")).toEqual(["<escape in identifier>"]);
     expect(tokens("const f = fet\\u{63}h;")).toEqual(["<escape in identifier>"]);
+    expect(tokens("class A { #\\u0066etch = 1 }")).toEqual(["<escape in identifier>"]);
   });
 
   it("refuses a require that is not a literal on the allowlist, however it is reached", () => {
@@ -93,6 +95,17 @@ describe("still found", () => {
     expect(tokens("x = require/* c */('lodash')").length).toBeGreaterThan(0);
     expect(tokens("x = require('d3@7' + v)").length).toBeGreaterThan(0);
     expect(tokens("x = require('d\\x33')").length).toBeGreaterThan(0);
+    expect(tokens("x = (require)('d3')")).toEqual(["require(<not a string literal>)"]);
+    expect(tokens("x = require(('d3'))")).toEqual(["require(<not a string literal>)"]);
+  });
+
+  it("reports hits in source order, whichever check found them", () => {
+    expect(scan("x = import('a');\ny = require('lodash'); fetch(u);\nimport 'https://x.test';")).toEqual([
+      { token: "import(", line: 1 },
+      { token: "require('lodash')", line: 2 },
+      { token: "fetch", line: 2 },
+      { token: "import 'https://x.test'", line: 3 },
+    ]);
   });
 
   it("does not flag clean code that looks close to an attack", () => {
@@ -101,6 +114,36 @@ describe("still found", () => {
     expect(scan("const fetchAll = 1, windowing = 2, processor = 3; x = a\n/ 2")).toEqual([]);
     expect(scan("x = 0xe - 1; y = 0xE + 1; z = 1e-3;")).toEqual([]);
     expect(scan("// a note about fetch\nconst a = 1;")).toEqual([]);
+  });
+});
+
+describe("refused because it cannot be read or it loads code", () => {
+  // The scan reads the module the way the engine does, or not at all. What it cannot parse is refused, at the line of
+  // the error; the names it read before the error are reported too.
+  it.each([
+    ["a syntax error", "x;\nconst a = ;\nfetch(u)", [{ token: "<does not parse>", line: 2 }]],
+    ["a sloppy-mode statement, which a module cannot hold", "with (window) fetch(u)", [{ token: "<does not parse>", line: 1 }]],
+    ["nesting too deep to parse", "(".repeat(200_000), [{ token: "<does not parse>", line: 1 }]],
+    ["names before the error", "x;\nfetch(u) = = 1;", [{ token: "fetch", line: 2 }, { token: "<does not parse>", line: 2 }]],
+  ])("%s", (_name, text, expected) => {
+    expect(scan(text)).toEqual(expected);
+  });
+
+  // A static import or re-export runs the module it names, and a data: URL is a module written inline.
+  it.each([
+    ["a data: URL", 'import x from "data:text/javascript,fetch(1)";', 'import "data:text/javascript,fetch(1)"'],
+    ["an https: URL", "import 'https://x.test/m.js';", "import 'https://x.test/m.js'"],
+    ["a re-export of everything", 'export * from "data:text/javascript,1";', 'import "data:text/javascript,1"'],
+    ["a named re-export", 'export { a } from "https://x.test/m.js";', 'import "https://x.test/m.js"'],
+    ["a bare package", 'import d3 from "d3";', 'import "d3"'],
+    ["a relative path with a colon", 'import "./a:b.js";', 'import "./a:b.js"'],
+    ["a relative path spelled with an escape", 'import "./\\u0078.js";', 'import "./\\u0078.js"'],
+  ])("refuses a static import of %s", (_name, text, token) => {
+    expect(scan(`x;\n${text}`)).toEqual([{ token, line: 2 }]);
+  });
+
+  it("allows a static import of a relative path, and exports with no source", () => {
+    expect(scan('import a from "./a.js";\nexport { b } from "../b.js";\nexport * as c from "./c.js";\nexport const d = 1;\nexport default function define() {}')).toEqual([]);
   });
 });
 

@@ -435,9 +435,13 @@ describe("scanModule", () => {
   it("fails closed on what it cannot tokenize", () => {
     expect(scan('x;\nconst s = "abc\nfetch(u)')).toEqual([{ token: "<unterminated string>", line: 2 }]);
     expect(scan("x; /* fetch(u)")).toEqual([{ token: "<unterminated comment>", line: 1 }]);
-    expect(scan("const s = `abc ${fetch")).toEqual([{ token: "fetch", line: 1 }, { token: "<unterminated template>", line: 1 }]);
+    // The template never closes, but the parser fails at the end of input, where it wanted "}".
+    expect(scan("const s = `abc ${fetch")).toEqual([{ token: "fetch", line: 1 }, { token: "<does not parse>", line: 1 }]);
+    expect(scan("const s = `abc")).toEqual([{ token: "<unterminated template>", line: 1 }]);
+    expect(scan("x;\nconst r = /abc")).toEqual([{ token: "<unterminated regex>", line: 2 }]);
     expect(scan("const f = \\u0066etch;")).toEqual([{ token: "<escape in identifier>", line: 1 }]);
-    expect(scan("if (x) /\"/.test(s); fetch(u)\n")).toEqual([{ token: "<ambiguous />", line: 1 }]);
+    // The parser knows "/" after if (...) opens a regex, so there is no ambiguity left to refuse.
+    expect(scan("if (x) /\"/.test(s); fetch(u)\n")).toEqual([{ token: "fetch", line: 1 }]);
     expect(scan("x = a++ / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
     expect(scan("x = o.return / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
   });

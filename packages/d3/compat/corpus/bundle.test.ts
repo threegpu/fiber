@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,6 +89,9 @@ describe("bundle generation", () => {
       for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "verify.mjs", "manifest.json", "notebooks", "bundle.generated.mjs"]) {
         cpSync(join(here, file), join(dir, file), { recursive: true });
       }
+      // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
+      mkdirSync(join(dir, "node_modules"));
+      symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
       const generated = join(dir, "bundle.generated.mjs");
       const original = readFileSync(generated);
       const clean = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8" });

@@ -190,6 +190,9 @@ importers:
       '@types/three':
         specifier: 0.185.0
         version: 0.185.0
+      acorn:
+        specifier: 8.18.0
+        version: 8.18.0
       d3:
         specifier: 7.9.0
         version: 7.9.0
