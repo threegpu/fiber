@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -271,6 +272,75 @@ describe("verifyCorpus", () => {
   it("the committed corpus verifies", () => {
     expect(verifyCorpus(join(__dirname))).toEqual({ ok: true, problems: [] });
   });
+});
+
+describe("verifyCorpus reports a bad manifest instead of throwing", () => {
+  /** A real one-notebook corpus whose manifest is then replaced by `manifest` (an object, or raw text). */
+  async function corpusWith(manifest: (good: Record<string, unknown>) => unknown) {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-"));
+    const out = await ingestNotebook("@d3/bar-chart/2", api(DOC()));
+    writeNotebook(dir, out);
+    const m = manifest(out.entry);
+    writeFileSync(join(dir, "manifest.json"), typeof m === "string" ? m : JSON.stringify(m));
+    return dir;
+  }
+  const oneLine = (problems: string[]) => {
+    for (const p of problems) {
+      expect(p).not.toMatch(/[\r\n]/);
+      expect(p.length).toBeLessThan(200);
+    }
+  };
+
+  const badNames = ["..", "@A/b", "@a__b/c", "x\ny", "n".repeat(5000)];
+  it("reports each bad name and malformed entry once, and still verifies the good one", async () => {
+    const dir = await corpusWith((good) => ({ notebooks: [...badNames.map((name) => ({ name, files: [] })), null, 42, good] }));
+    let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
+    expect(() => (r = verifyCorpus(dir))).not.toThrow();
+    expect(r.ok).toBe(false);
+    expect(r.problems).toEqual([
+      ...badNames.map((name) => `${JSON.stringify(name.slice(0, 80))}: not a notebook name`),
+      "manifest entry 5 is malformed",
+      "manifest entry 6 is malformed",
+    ]);
+    oneLine(r.problems);
+  });
+
+  it.each([
+    ["missing", {}],
+    ["null", { files: null }],
+    ["a string", { files: "x" }],
+  ])("reports an entry whose files list is %s", async (_label, over) => {
+    const dir = await corpusWith((good) => {
+      const entry: Record<string, unknown> = { ...good, ...over };
+      if (!("files" in over)) delete entry.files;
+      return { notebooks: [entry] };
+    });
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["manifest entry 0 is malformed"] });
+  });
+
+  it.each([
+    ["an object", { notebooks: {} }],
+    ["missing", {}],
+  ])("reports a notebooks list that is %s", async (_label, manifest) => {
+    expect(verifyCorpus(await corpusWith(() => manifest))).toEqual({ ok: false, problems: ["manifest.json has no notebooks list"] });
+  });
+
+  it("reports invalid JSON with a fixed text", async () => {
+    expect(verifyCorpus(await corpusWith(() => '{"notebooks": [\n"x\u0000'))).toEqual({ ok: false, problems: ["manifest.json is not valid JSON"] });
+  });
+
+  it("verify.mjs prints the problems and exits 1, with no stack trace", async () => {
+    const dir = await corpusWith((good) => ({ notebooks: [{ name: "..", files: [] }, null, good] }));
+    try {
+      for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(__dirname, file), join(dir, file));
+      const run = spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8", timeout: 25_000 });
+      expect(run.error).toBeUndefined();
+      expect(run.status).toBe(1);
+      expect(run.stderr).toBe('"..": not a notebook name\nmanifest entry 1 is malformed\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe("manifest on disk", () => {
