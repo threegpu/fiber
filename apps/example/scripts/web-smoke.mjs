@@ -98,13 +98,13 @@ async function measureOpenRoute(page, url, problems) {
   }
   const hasPanel = await page.$('[data-testid="control-panel"]');
   if (hasPanel) await page.waitForSelector('[data-testid="perf-hud"]', { timeout: 15_000 }).catch(() => {});
-  // Layout lands a few frames after mount, later on a busy machine. Wait up to 5 s for the wrapper to get a
+  // Layout lands a few frames after mount, later on a busy machine. Wait up to 20 s for the wrapper to get a
   // size; the flex: 0 bug leaves it at 0 for good, so waiting cannot turn that into a pass.
   await page
     .waitForFunction(() => {
       const box = document.querySelector("canvas")?.parentElement?.getBoundingClientRect();
       return box && box.width > 0 && box.height > 0;
-    }, { timeout: 5_000 })
+    }, { timeout: 20_000 })
     .catch(() => {});
   return page.evaluate(() => {
     const rect = (el) => {
