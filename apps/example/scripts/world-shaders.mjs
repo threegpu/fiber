@@ -32,7 +32,7 @@ import puppeteer from "puppeteer-core";
 import { serve } from "./web-smoke.mjs";
 
 export const MAX_DISTINCT_SOURCES = 100;
-// Between the 785 of the in-place build and the 2,280 of the remount-every-tier build, for 30 s of /world.
+// For 30 s of /world: about 407 with pooled meshes, 813 without, 2,280 when every tier change remounted.
 export const INSTANCE_MATRIX_BUFFER_BYTES = (Math.floor(65536 / 64) + 1) * 64;
 export const MAX_SCATTER_MESHES_CREATED = 600;
 // Made in the second half of the run, after the first chunks loaded: about 6 pooled, about 380 unpooled (30 s).

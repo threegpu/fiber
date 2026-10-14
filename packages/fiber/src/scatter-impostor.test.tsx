@@ -381,8 +381,13 @@ describe("Scatter recycles the meshes of chunks that stream out", () => {
     scene.chunks = [chunk(1)];
     await act(async () => { root.update(element()); });
     const [second] = drawn(root);
-    // Chunk 1 has its own placements; the guard is that the mesh drew them, not that nothing happened.
-    expect(second.count).toBeGreaterThan(0);
+    // Chunk 1 has its own placements; the guard is that the reused mesh now holds THEM (react-test-renderer
+    // applies no primitive props, so `count` is not checked here; the real-GPU probe covers it).
+    const placements = placeSpecies(plain(), provider, 1, 0, chunkSize, 0);
+    expect(placements.length).toBeGreaterThan(0);
+    const written = new THREE.Matrix4();
+    second.getMatrixAt(0, written);
+    expect(written.elements).toEqual(Array.from(new Float32Array(placements[0].elements)));
     expect(second).toBe(first);
     expect(tracker.touched.size).toBe(1);
     tracker.restore();
@@ -432,6 +437,20 @@ describe("Scatter recycles the meshes of chunks that stream out", () => {
     for (const { capacity, mesh } of seen) if (mesh) expect(mesh.instanceMatrix.count).toBe(capacity);
     expect(seen.some((entry) => entry.capacity === 2000 && entry.mesh === null)).toBe(true);
     expect(takeInstancedMesh(scene.renderer, geometry, material, 1025)).toBe(small);
+    // The same for a new geometry: one render of nothing, then a mesh built on that geometry.
+    const swaps: Array<{ g: THREE.BufferGeometry; mesh: THREE.InstancedMesh | null }> = [];
+    const other = new THREE.BoxGeometry(2, 2, 2);
+    const Swap = ({ g }: { g: THREE.BufferGeometry }) => {
+      const mesh = useRecycledInstancedMesh(g, material, 2000);
+      swaps.push({ g, mesh });
+      return null;
+    };
+    await act(async () => { root.update(createElement(Swap, { g: geometry })); });
+    await act(async () => { root.update(createElement(Swap, { g: other })); });
+    expect(swaps.at(-1)!.mesh!.geometry).toBe(other);
+    // Every render got a mesh built on the geometry it asked for, or nothing: never the one just released.
+    for (const { g, mesh } of swaps) if (mesh) expect(mesh.geometry).toBe(g);
+    expect(swaps.some((entry) => entry.g === other && entry.mesh === null)).toBe(true);
     await act(async () => { root.unmount(); });
     expect(takeInstancedMesh(scene.renderer, geometry, material, 2000)).toBe(large);
   });

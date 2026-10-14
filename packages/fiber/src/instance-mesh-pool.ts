@@ -37,6 +37,7 @@ export function takeInstancedMesh(gl: object, geometry: THREE.BufferGeometry, ma
   homes.set(mesh, { free, waiting: false });
   // What the last holder left behind. The matrices stay: the next holder writes the ones it draws.
   mesh.count = capacity;
+  mesh.visible = true; // Suspense hides a subtree's meshes before its cleanups hand them back
   mesh.position.set(0, 0, 0);
   mesh.boundingSphere = null;
   mesh.boundingBox = null;

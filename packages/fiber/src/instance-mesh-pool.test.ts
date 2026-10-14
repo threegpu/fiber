@@ -52,6 +52,7 @@ describe("instance mesh pool", () => {
     const gl = {}, g = geometry(), m = material();
     const mesh = takeInstancedMesh(gl, g, m, 1025);
     mesh.count = 7;
+    mesh.visible = false;
     mesh.position.set(5, 6, 7);
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(1, 1, 1), 9);
     releaseInstancedMesh(mesh);
@@ -59,5 +60,6 @@ describe("instance mesh pool", () => {
     expect(again.position.toArray()).toEqual([0, 0, 0]);
     expect(again.boundingSphere).toBeNull();
     expect(again.count).toBe(1025);
+    expect(again.visible).toBe(true);
   });
 });
