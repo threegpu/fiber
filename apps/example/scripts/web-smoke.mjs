@@ -5,7 +5,7 @@
 //
 // Where a route has a control panel, the performance HUD must not overlap it (the HUD sat at top-right
 // under the open panel on desktop). A pair that never appears is not counted as a pass: the run reports
-// how many routes it compared and fails if that is none.
+// how many routes it compared and fails if that is fewer than MIN_COMPARED.
 //
 // It measures the WRAPPER, not the <canvas> element. The element sits at the HTML default 300x150
 // until the renderer sizes it, and stayed there under the flex: 0 bug, so its rect passes on a
@@ -127,10 +127,14 @@ const overlaps = (row) => sized(row.hud) && sized(row.panel) && intersects(row.h
 // some routes. A route whose HUD never showed is printed, not failed; the run fails if too few routes compared.
 const hudMissing = (row) => row.panel && !sized(row.hud);
 const MIN_COMPARED = 3;
-// A canvas that vanished after the page reported a WebGPU error means this environment could not run the
-// scene (software WebGPU on a CI runner), not that layout broke. It is a printed SKIP, never a pass; a canvas
-// that is still there with no size, or any other loss of it, stays a failure.
-const rendererFailed = (row) => !row.rect && !row.error && (row.problems ?? []).some((p) => /GPUDevice|GPUAdapter|WebGPU|createBuffer/i.test(p));
+// Routes known to lose their canvas to a limit of this environment's software WebGPU (a CI runner has no GPU), each
+// with the exact page error that proves it. A vanished canvas on one of these routes WITH that error is a printed
+// SKIP, never a pass. Anything else, including any other WebGPU error or the same error on another route, fails:
+// a scene bug also loses its canvas, on a real GPU too.
+const KNOWN_RENDERER_LIMITS = {
+  "/water": /createBuffer failed.*mappedAtCreation/,
+};
+const rendererFailed = (row) => !row.rect && !row.error && KNOWN_RENDERER_LIMITS[row.route]?.test((row.problems ?? []).join("\n"));
 export const verdict = (row) => (rendererFailed(row) ? "skip" : noCanvas(row) || overlaps(row) ? "fail" : "ok");
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
@@ -155,7 +159,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
       // A route that throws mid-measure is one failed row, not a dead run.
       rows.push({ route, ...(await measureRoute(page, `${base}${route}`).catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }))) });
       const row = rows.at(-1);
-      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
+      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : ""].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {
