@@ -462,11 +462,13 @@ describe("redirects", () => {
     expect(calls.map((call) => call.url)).not.toContain("https://evil.test/x");
   });
 
-  it.each([
-    ["a relative path", "/files/f2"],
-    ["an absolute URL on the same host", FILE2],
-  ])("follows a same-host redirect to %s, spaced, logged, with the user-agent on every hop", async (_label, location) => {
-    const { fetcher, calls } = routed({ [FILE]: { status: 302, location }, [FILE2]: { status: 200, body: "data" } }, 3000);
+  it.each(
+    [301, 302, 303, 307, 308].flatMap((status) => [
+      [status, "a relative path", "/files/f2"],
+      [status, "an absolute URL on the same host", FILE2],
+    ]) as Array<[number, string, string]>,
+  )("follows a same-host %i to %s, spaced, logged, with the user-agent on every hop", async (status, _label, location) => {
+    const { fetcher, calls } = routed({ [FILE]: { status, location }, [FILE2]: { status: 200, body: "data" } }, 3000);
     const res = await fetcher.get(FILE);
     expect(res.status).toBe(200);
     expect(res.body.toString()).toBe("data");
@@ -474,7 +476,7 @@ describe("redirects", () => {
     expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(3000);
     expect(calls.map((call) => call.init.headers["user-agent"])).toEqual(["test-agent/1", "test-agent/1"]);
     expect(fetcher.log).toMatchObject([
-      { url: FILE, status: 302, redirectTo: FILE2 },
+      { url: FILE, status, redirectTo: FILE2 },
       { url: FILE2, status: 200 },
     ]);
     // Memoized under the URL that was asked for: asking again costs nothing.
@@ -520,6 +522,40 @@ describe("redirects", () => {
     const res = await fetcher.get(FILE);
     expect(res.status).toBe(route.status);
     expect(calls.map((call) => call.url)).toEqual([FILE]);
+  });
+
+  // requests.log is the evidence of every request: a remote header must never split or forge a line.
+  const SEPARATORS = String.fromCharCode(0x2028, 0x2029); // line and paragraph separator
+  const logFor = async (location: string) => {
+    const { fetcher } = routed({ [FILE]: { status: 302, location }, [FILE2]: { status: 200 } }, 1);
+    await fetcher.get(FILE);
+    await fetcher.get(FILE2);
+    return { lines: fetcher.log.map(logLine).join("\n").split("\n"), requests: fetcher.log.length, refused: logLine(fetcher.log[0]) };
+  };
+
+  it("a location carrying a newline cannot forge a second log line", async () => {
+    const { lines, requests, refused } = await logFor("https://[\n200 https://forged.example/ (attempt 1)");
+    expect(refused).not.toMatch(/[\n\r]/);
+    expect(lines).toHaveLength(requests);
+    expect(lines.filter((l) => l.startsWith("200 https://forged.example/"))).toEqual([]);
+    expect(refused).toContain(String.raw`"https://[\n200 https://forged.example/ (attempt 1)"`);
+  });
+
+  it("truncates a huge refused location", async () => {
+    const { refused } = await logFor(`https://[${"a".repeat(5000)}`);
+    expect(refused.length).toBeLessThan(400);
+    expect(refused).not.toContain("a".repeat(250));
+  });
+
+  it("escapes \\r, line and paragraph separators and other control characters", async () => {
+    const { lines, requests, refused } = await logFor(`https://[\r${SEPARATORS}\u0085\u0000\u001b\u007fx`);
+    expect(lines).toHaveLength(requests);
+    expect(refused).not.toMatch(new RegExp(`[\0-\x1f\x7f-\x9f${SEPARATORS}]`));
+  });
+
+  it("keeps the plain shape for an ordinary request", () => {
+    expect(logLine({ url: FILE, status: 200, attempt: 0 })).toBe(`200 ${FILE}`);
+    expect(logLine({ url: FILE, status: 200, attempt: 2 })).toBe(`200 ${FILE} (attempt 3)`);
   });
 
   it("retries a 429 on a hop and keeps the original URL as the cache key", async () => {

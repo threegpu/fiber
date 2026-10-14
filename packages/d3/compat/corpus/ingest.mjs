@@ -60,11 +60,25 @@ export function redirectTarget(from, location, hops) {
   return { href: to.href };
 }
 
-/** One requests.log line: status, URL, retry attempt, and where a redirect went or tried to go. */
+const LOG_VALUE_MAX = 200;
+// JSON.stringify escapes C0 controls; these it leaves raw, and some readers break lines on them.
+const UNESCAPED_BREAKS = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}]`, "g");
+
+/** A remote-derived value for the log: truncated, then JSON-quoted with every line-breaking character escaped. */
+function logValue(value) {
+  const text = String(value);
+  const quoted = JSON.stringify(text.slice(0, LOG_VALUE_MAX)).replace(UNESCAPED_BREAKS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return text.length > LOG_VALUE_MAX ? `${quoted} (truncated from ${text.length} chars)` : quoted;
+}
+
+/**
+ * One requests.log line: status, URL, retry attempt, and where a redirect went or tried to go. A refused
+ * target and its reason come from a remote header, so they are quoted: one request is always one line.
+ */
 export function logLine(l) {
   let line = `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`;
   if (l.redirectTo) line += ` -> ${l.redirectTo}`;
-  if (l.refusedBecause) line += ` (refused redirect to ${l.redirectRefused ?? "nowhere"}: ${l.refusedBecause})`;
+  if (l.refusedBecause) line += ` (refused redirect to ${l.redirectRefused == null ? "nowhere" : logValue(l.redirectRefused)}: ${logValue(l.refusedBecause)})`;
   return line;
 }
 
