@@ -205,9 +205,15 @@ interface ScatterChunkProps {
 }
 
 /**
- * One chunk's worth of every species. Mounted keyed by chunk AND tier by the
- * parent, so a tier change REMOUNTS rather than resizing a live InstancedMesh
- * — catalog #41: never mutate geometry/count on a live mesh under WebGPU.
+ * One chunk's worth of every species. Mounted keyed by chunk only. A tier change
+ * between two tiers that draw the same geometry (a plain species thinning, or one
+ * impostor tier to another) updates the live InstancedMesh in place: its capacity
+ * is fixed (see instance-capacity.ts), only `count` and the matrices change, and
+ * three reads `object.count` fresh every draw. A change that swaps the GEOMETRY
+ * (full mesh <-> impostor card) changes the batch's key below, so it remounts:
+ * catalog #41, never swap geometry on a live mesh under WebGPU. Remounting on
+ * every tier change instead made ~100 meshes a second while flying, each leaking
+ * its buffers (three keeps an instance attribute until its geometry is disposed).
  */
 function ScatterChunk({ descriptor, species, provider, chunkSize, impostors }: ScatterChunkProps) {
   const { cx, cz, tier } = descriptor;
@@ -406,9 +412,9 @@ function ScatterStreaming({
     <>
       {chunks.map((c) => (
         <ScatterChunk
-          // Tier in the key: a tier change remounts the chunk instead of
-          // resizing live instanced meshes (catalog #41).
-          key={`${c.key}:${c.tier}`}
+          // Not the tier: see ScatterChunk. The batch keys inside it carry the
+          // geometry, which is what must remount.
+          key={c.key}
           descriptor={c}
           species={species}
           provider={provider}

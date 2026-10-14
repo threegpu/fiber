@@ -11,6 +11,12 @@
 // Needs Chrome with real WebGPU (CHROME_PATH or a standard install). A GPU-less CI runner's software WebGPU fails
 // some heavy routes (see web-smoke.mjs), so this is a local probe, not a CI step.
 //
+// It also counts the scatter meshes the page creates, by their instance-matrix buffers (capacity 1,025 matrices
+// x 64 bytes, see instance-capacity.ts, at the default 64 KiB uniform limit of desktop Chrome). Every tier change
+// used to remount a chunk's meshes: 2,280 of those buffers in 30 s of flying. A tier change now updates in place,
+// so only a chunk streaming in makes meshes (about 4.6 a chunk): 785 in 30 s. three never frees an instance
+// buffer of a removed mesh, so each avoidable mesh is memory that stays.
+//
 // MAX_DISTINCT_SOURCES is the bound. A good run is about 26 (terrain, water, sky, one program per scatter
 // material); the leak was about 3,000 in 30 s. 100 leaves room for new materials and still catches a per-mesh program.
 
@@ -24,6 +30,9 @@ import puppeteer from "puppeteer-core";
 import { serve } from "./web-smoke.mjs";
 
 export const MAX_DISTINCT_SOURCES = 100;
+// Between the 785 of the in-place build and the 2,280 of the remount-every-tier build, for 30 s of /world.
+export const INSTANCE_MATRIX_BUFFER_BYTES = (Math.floor(65536 / 64) + 1) * 64;
+export const MAX_SCATTER_MESHES_CREATED = 1200;
 // A good /world run creates about 20 pipelines. Fewer than this means the scene did not draw, whatever else ran.
 export const MIN_PIPELINES = 5;
 
@@ -43,8 +52,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 412, height: 915 });
-    await page.evaluateOnNewDocument(() => {
-      const seen = (window.__shaders = { modules: 0, pipelines: 0, sources: new Set() });
+    await page.evaluateOnNewDocument((bytes) => {
+      const seen = (window.__shaders = { modules: 0, pipelines: 0, buffers: 0, matrixBuffers: 0, sources: new Set() });
       if (typeof GPUDevice === "undefined") return;
       const wrap = (name, count) => {
         const original = GPUDevice.prototype[name];
@@ -56,17 +65,19 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       wrap("createShaderModule", (descriptor) => { seen.modules++; seen.sources.add(descriptor.code); });
       wrap("createRenderPipeline", () => { seen.pipelines++; });
       wrap("createRenderPipelineAsync", () => { seen.pipelines++; });
-    });
+      wrap("createBuffer", (descriptor) => { seen.buffers++; if (descriptor.size === bytes) seen.matrixBuffers++; });
+    }, INSTANCE_MATRIX_BUFFER_BYTES);
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(String(error.message ?? error).split("\n")[0]));
     await page.goto(`http://127.0.0.1:${server.address().port}${route}`, { waitUntil: "load" });
     await new Promise((done) => setTimeout(done, Number(seconds) * 1000));
-    const result = await page.evaluate(() => ({ modules: window.__shaders?.modules ?? -1, pipelines: window.__shaders?.pipelines ?? -1, distinctSources: window.__shaders?.sources.size ?? -1 }));
-    console.log(`${route} after ${seconds} s: ${result.modules} shader modules, ${result.pipelines} render pipelines, ${result.distinctSources} distinct sources (bound ${MAX_DISTINCT_SOURCES})`);
+    const result = await page.evaluate(() => ({ modules: window.__shaders?.modules ?? -1, pipelines: window.__shaders?.pipelines ?? -1, buffers: window.__shaders?.buffers ?? -1, matrixBuffers: window.__shaders?.matrixBuffers ?? -1, distinctSources: window.__shaders?.sources.size ?? -1 }));
+    console.log(`${route} after ${seconds} s: ${result.modules} shader modules, ${result.pipelines} render pipelines, ${result.distinctSources} distinct sources (bound ${MAX_DISTINCT_SOURCES}), ${result.buffers} buffers created, ${result.matrixBuffers} scatter mesh matrix buffers (bound ${MAX_SCATTER_MESHES_CREATED})`);
     // 0 modules means the page never reached the GPU (no WebGPU, or the route failed): say so, never pass on it.
     assert.ok(result.modules > 0, `no shader module was created on ${route}: the page did not reach WebGPU, so nothing was measured`);
     assert.ok(result.pipelines >= MIN_PIPELINES, `only ${result.pipelines} render pipelines on ${route} (at least ${MIN_PIPELINES} expected): the scene did not draw, so the count proves nothing`);
     assert.deepEqual(pageErrors, [], `the page threw while ${route} ran: ${pageErrors[0]}`);
+    assert.ok(result.matrixBuffers <= MAX_SCATTER_MESHES_CREATED, `${route} created ${result.matrixBuffers} scatter meshes in ${seconds} s (bound ${MAX_SCATTER_MESHES_CREATED}): meshes are being remounted while it runs, not just created as chunks stream in`);
     assert.ok(result.distinctSources <= MAX_DISTINCT_SOURCES, `${route} compiled ${result.distinctSources} distinct shader sources in ${seconds} s (bound ${MAX_DISTINCT_SOURCES}): programs are being created per chunk or per mesh`);
     console.log("world shaders: OK");
   } catch (error) {
