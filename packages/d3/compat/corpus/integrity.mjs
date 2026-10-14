@@ -51,7 +51,7 @@ export function verifyCorpus(corpusDir) {
     // Quoted and cut to 80 characters so a hostile manifest cannot forge or flood report lines. Not
     // quoteRemote: integrity.mjs must not import ingest.mjs (imports.test.ts forbids the cycle).
     if (!isNotebookName(entry.name)) {
-      problems.push(`${JSON.stringify(String(entry.name).slice(0, 80))}: not a notebook name`);
+      problems.push(`${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
       continue;
     }
     const folder = join(corpusDir, "notebooks", folderFor(entry.name));
@@ -66,7 +66,13 @@ export function verifyCorpus(corpusDir) {
     const modulePath = join(folder, "module.js");
     if (!existsSync(modulePath)) problems.push(`${entry.name}: module.js is missing`);
     else if (sha256(readFileSync(modulePath)) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    let malformed = false;
     for (const file of entry.files) {
+      if (file === null || typeof file !== "object" || typeof file.name !== "string" || file.name === "") {
+        if (!malformed) problems.push(`manifest entry ${index} is malformed`);
+        malformed = true;
+        continue;
+      }
       expected.add(`files/${file.name}`);
       const path = join(folder, "files", file.name);
       if (!existsSync(path)) problems.push(`${entry.name}: files/${file.name} is missing`);

@@ -325,6 +325,42 @@ describe("verifyCorpus reports a bad manifest instead of throwing", () => {
     expect(verifyCorpus(await corpusWith(() => manifest))).toEqual({ ok: false, problems: ["manifest.json has no notebooks list"] });
   });
 
+  it.each([["null"], ["[]"], ['"s"'], ["42"]])("reports a manifest that is just %s", async (text) => {
+    expect(verifyCorpus(await corpusWith(() => text))).toEqual({ ok: false, problems: ["manifest.json has no notebooks list"] });
+  });
+
+  it.each([
+    ["null", [null]],
+    ["a number", [42]],
+    ["an empty object", [{}]],
+    ["a number name", [{ name: 42 }]],
+    ["an empty name", [{ name: "" }]],
+    ["two bad ones", [null, { name: 42 }]],
+  ])("reports a files element that is %s once, without throwing", async (_label, files) => {
+    const dir = await corpusWith((good) => ({ notebooks: [{ ...good, files }] }));
+    // The real attachment is still on disk but no longer listed, so it is reported as unlisted too.
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["manifest entry 0 is malformed", "@d3/bar-chart/2: files/alphabet.csv is not in the manifest"] });
+  });
+
+  it("still verifies a good file next to a bad one", async () => {
+    const dir = await corpusWith((good) => ({ notebooks: [{ ...good, files: [...(good.files as unknown[]), null] }] }));
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["manifest entry 0 is malformed"] });
+    writeFileSync(join(dir, "notebooks", "d3__bar-chart__2", "files", "alphabet.csv"), "changed");
+    expect(verifyCorpus(dir).problems).toEqual(["@d3/bar-chart/2: files/alphabet.csv does not match its sha256", "manifest entry 0 is malformed"]);
+  });
+
+  it.each([
+    ["an object with a broken toString", { toString: 1 }],
+    ["an empty object", {}],
+    ["an array", []],
+    ["null", null],
+  ])("reports a name that is %s as one bounded line", async (_label, name) => {
+    const dir = await corpusWith(() => ({ notebooks: [{ name, files: [] }] }));
+    let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
+    expect(() => (r = verifyCorpus(dir))).not.toThrow();
+    expect(r).toEqual({ ok: false, problems: ["a non-string name: not a notebook name"] });
+  });
+
   it("reports invalid JSON with a fixed text", async () => {
     expect(verifyCorpus(await corpusWith(() => '{"notebooks": [\n"x\u0000'))).toEqual({ ok: false, problems: ["manifest.json is not valid JSON"] });
   });
