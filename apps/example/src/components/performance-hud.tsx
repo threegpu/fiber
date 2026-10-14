@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HUD_BOTTOM_CLEARANCE, PHONE_WIDTH, useTopClearance } from "../lib/phone-layout";
+import { HUD_BOTTOM_CLEARANCE } from "../lib/phone-layout";
 import { useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three/webgpu";
 
@@ -60,9 +60,7 @@ export function StatsProbe() {
 export function PerformanceHud({ children }: { children: React.ReactNode }) {
   const [stats, setStats] = useState<Stats | null>(latestStats);
   const [collapsed, setCollapsed] = useState(false);
-  const phone = useWindowDimensions().width < PHONE_WIDTH;
   const insets = useSafeAreaInsets();
-  const topClearance = useTopClearance();
 
   useEffect(() => {
     const listener: Listener = (s) => setStats(s);
@@ -76,7 +74,7 @@ export function PerformanceHud({ children }: { children: React.ReactNode }) {
       {stats && (
         <Pressable
           testID="perf-hud"
-          style={[styles.container, phone ? { left: 8, bottom: insets.bottom + HUD_BOTTOM_CLEARANCE } : { top: topClearance + 8, left: 8 }]}
+          style={[styles.container, { left: 8, bottom: insets.bottom + HUD_BOTTOM_CLEARANCE }]}
           onPress={() => setCollapsed((c) => !c)}
         >
           <Text style={styles.toggle}>
