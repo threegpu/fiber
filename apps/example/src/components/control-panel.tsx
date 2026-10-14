@@ -223,7 +223,7 @@ export function ControlPanel({
   const panelWidth = Math.min(PANEL_WIDTH, Math.round(width * PANEL_SHARE));
 
   return (
-    <View style={[s.container, { width: panelWidth, top }, !collapsed && s.containerOpen]}>
+    <View testID="control-panel" style={[s.container, { width: panelWidth, top }, !collapsed && s.containerOpen]}>
       <Pressable
         style={s.header}
         onPress={() => setCollapsed((c) => !c)}

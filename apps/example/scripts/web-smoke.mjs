@@ -3,6 +3,10 @@
 // blank: `flex: 0` on a web <Canvas> style gave its wrapper height 0, and every d3 chart vanished
 // while the export, the typecheck and the red-screen check stayed green.
 //
+// Where a route has a control panel, the performance HUD must not overlap it (the HUD sat at top-right
+// under the open panel on desktop). A pair that never appears is not counted as a pass: the run reports
+// how many routes it compared and fails if that is none.
+//
 // It measures the WRAPPER, not the <canvas> element. The element sits at the HTML default 300x150
 // until the renderer sizes it, and stayed there under the flex: 0 bug, so its rect passes on a
 // blank route. The wrapper is plain layout (928x0 under the bug, 928x500 fixed). This proves layout,
@@ -63,23 +67,47 @@ export function serve(dist) {
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
 }
 
-/** The size of the first canvas's wrapper once its route has settled, or undefined when no canvas appeared. */
-async function firstCanvasRect(page, url) {
+const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+/**
+ * Open a route and measure it once it has settled: the first canvas's wrapper (undefined when no canvas
+ * appeared), and, when the route has a control panel, the HUD and panel rects (hud undefined if it never
+ * appeared within 8 s).
+ */
+async function measureRoute(page, url) {
   await page.goto(url, { waitUntil: "load" });
   try {
     await page.waitForSelector("canvas", { timeout: 20_000 });
   } catch {
-    return undefined;
+    return {};
   }
-  // Give layout one frame pair after mount.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const hasPanel = await page.$('[data-testid="control-panel"]');
+  if (hasPanel) await page.waitForSelector('[data-testid="perf-hud"]', { timeout: 8_000 }).catch(() => {});
+  // Layout lands a few frames after mount, later on a busy machine. Wait up to 5 s for the wrapper to get a
+  // size; the flex: 0 bug leaves it at 0 for good, so waiting cannot turn that into a pass.
+  await page
+    .waitForFunction(() => {
+      const { width, height } = document.querySelector("canvas").parentElement.getBoundingClientRect();
+      return width > 0 && height > 0;
+    }, { timeout: 5_000 })
+    .catch(() => {});
   return page.evaluate(() => {
-    const { width, height } = document.querySelector("canvas").parentElement.getBoundingClientRect();
-    return { width, height };
+    const rect = (el) => {
+      if (!el) return undefined;
+      const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+      return { left, top, right, bottom, width, height };
+    };
+    return {
+      rect: rect(document.querySelector("canvas").parentElement),
+      panel: rect(document.querySelector('[data-testid="control-panel"]')),
+      hud: rect(document.querySelector('[data-testid="perf-hud"]')),
+    };
   });
 }
 
-const failures = (rows) => rows.filter((row) => !row.rect || !(row.rect.width > 0 && row.rect.height > 0));
+const noCanvas = (row) => !row.rect || !(row.rect.width > 0 && row.rect.height > 0);
+const overlaps = (row) => row.hud && row.panel && intersects(row.hud, row.panel);
+const failures = (rows) => rows.filter((row) => noCanvas(row) || overlaps(row));
 
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let dist = process.argv[2];
@@ -99,18 +127,24 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     for (const route of routes()) {
-      rows.push({ route, rect: await firstCanvasRect(page, `${base}${route}`) });
-      const { rect } = rows.at(-1);
-      console.log(`${rect && rect.width > 0 && rect.height > 0 ? "ok  " : "FAIL"} ${route} ${rect ? `${Math.round(rect.width)}x${Math.round(rect.height)}` : "no canvas"}`);
+      rows.push({ route, ...(await measureRoute(page, `${base}${route}`)) });
+      const row = rows.at(-1);
+      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : "no canvas") : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
+      console.log(`${failures([row]).length ? "FAIL" : "ok  "} ${route} ${note}`);
     }
   } finally {
     await browser.close();
     server.close();
   }
+  const compared = rows.filter((row) => row.hud && row.panel).length;
   const bad = failures(rows);
-  if (bad.length) {
-    console.error(`\nweb smoke: FAILED — ${bad.length} of ${rows.length} routes draw no sized canvas:\n${bad.map((row) => `  ${row.route}`).join("\n")}`);
+  if (!compared) {
+    console.error("\nweb smoke: FAILED — no route showed both the HUD and a control panel, so the overlap check compared nothing");
     process.exit(1);
   }
-  console.log(`\nweb smoke: OK — ${rows.length} routes, each with a non-zero canvas`);
+  if (bad.length) {
+    console.error(`\nweb smoke: FAILED — ${bad.length} of ${rows.length} routes draw no sized canvas or have a HUD over the control panel:\n${bad.map((row) => `  ${row.route}`).join("\n")}`);
+    process.exit(1);
+  }
+  console.log(`\nweb smoke: OK — ${rows.length} routes, each with a non-zero canvas; HUD clear of the panel on ${compared}`);
 }

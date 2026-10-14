@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HUD_BOTTOM_CLEARANCE, PHONE_WIDTH } from "../lib/phone-layout";
+import { HUD_BOTTOM_CLEARANCE, PHONE_WIDTH, useTopClearance } from "../lib/phone-layout";
 import { useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three/webgpu";
 
@@ -62,6 +62,7 @@ export function PerformanceHud({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const phone = useWindowDimensions().width < PHONE_WIDTH;
   const insets = useSafeAreaInsets();
+  const topClearance = useTopClearance();
 
   useEffect(() => {
     const listener: Listener = (s) => setStats(s);
@@ -74,7 +75,8 @@ export function PerformanceHud({ children }: { children: React.ReactNode }) {
       {children}
       {stats && (
         <Pressable
-          style={[styles.container, phone ? { left: 8, bottom: insets.bottom + HUD_BOTTOM_CLEARANCE } : { top: 8, right: 8 }]}
+          testID="perf-hud"
+          style={[styles.container, phone ? { left: 8, bottom: insets.bottom + HUD_BOTTOM_CLEARANCE } : { top: topClearance + 8, left: 8 }]}
           onPress={() => setCollapsed((c) => !c)}
         >
           <Text style={styles.toggle}>
