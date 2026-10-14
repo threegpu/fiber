@@ -203,6 +203,11 @@ upstream, not yet reproduced here.
     nothing, forever. Found building chunked-terrain LOD. **Workaround: never
     swap — remount** (React key includes the LOD tier so tier changes
     unmount/mount a fresh mesh). Upstream three issue candidate.
+    Scope: this is about GEOMETRY. A tier change that keeps the geometry
+    (scatter thinning a plain species, one impostor tier to another) updates the
+    live InstancedMesh in place (fixed capacity, `count` and matrices change;
+    three reads `object.count` every draw), because remounting it on every tier
+    change made ~100 meshes a second while flying, each keeping its buffers.
 
 ## Build system
 

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, StrictMode } from "react";
 import { act, create } from "react-test-renderer";
 import * as THREE from "three/webgpu";
@@ -45,6 +45,25 @@ function deferredBake() {
   return resolve;
 }
 const renderer = () => scene.renderer as THREE.WebGPURenderer;
+
+/**
+ * The distinct InstancedMesh objects the batches have written matrices into. Each mount's layout effect writes to
+ * ITS OWN ref'd mesh, so the set grows by one per mount and not at all for an in-place update. (react-test-renderer's
+ * `.instance` calls createNodeMock on every read and returns a new object each time, so it cannot show a remount.)
+ */
+const trackers: Array<() => void> = [];
+afterEach(() => { while (trackers.length) trackers.pop()!(); }); // a failed assertion must not leak the spy into the next test
+function trackMeshes() {
+  const touched = new Set<THREE.InstancedMesh>();
+  const original = THREE.InstancedMesh.prototype.setMatrixAt;
+  const spy = vi.spyOn(THREE.InstancedMesh.prototype, "setMatrixAt").mockImplementation(function (this: THREE.InstancedMesh, index: number, matrix: THREE.Matrix4) {
+    touched.add(this);
+    return original.call(this, index, matrix);
+  });
+  const restore = () => spy.mockRestore();
+  trackers.push(restore);
+  return { touched, restore };
+}
 
 describe("Scatter's renderer-bound impostor owner", () => {
   it("shares an in-flight and ready bake by species recipe, using the actual near geometry and material groups", async () => {
@@ -215,14 +234,20 @@ it("remounts far chunks at full density from one bake, preserves placements, and
     });
   }
   const disposeMaterial = vi.spyOn(farMaterial, "dispose");
-  const beforeCrossing = batches.map((batch) => batch.instance as THREE.InstancedMesh);
+  const tracker = trackMeshes();
   scene.chunks = scene.chunks.map((c) => ({ ...c, tier: c.cx === 1 ? 0 : SCATTER_IMPOSTOR_TIER }));
   await act(async () => { root.update(element()); });
   const afterCrossing = root.root.findAllByType("instancedMesh");
   expect(afterCrossing[1].props.args[0]).toBe(species.geometry);
-  // ScatterStreaming keys each chunk by `${chunk}:${tier}`. Every changed tier
-  // must create a new host mesh instead of changing a live WebGPU mesh in place.
-  afterCrossing.forEach((batch, index) => expect(batch.instance).not.toBe(beforeCrossing[index]));
+  // ScatterStreaming keys each chunk by `${chunk}`, and each batch by its geometry. A change of representation
+  // (full mesh <-> impostor card) must create a new host mesh instead of swapping geometry on a live WebGPU
+  // mesh: chunk 0 (mesh to card) and chunk 1 (card to mesh). Impostor tier 5 -> SCATTER_IMPOSTOR_TIER draws the
+  // same card geometry, so chunk 2 is updated in place: its one existing mesh, plus two fresh mounts that
+  // StrictMode attaches twice each (1 + 2 x 2 = 5). Remounting every chunk would give 3 x 2 = 6. Not asserted as
+  // an exact 5: how many times StrictMode re-attaches a ref in react-test-renderer is React's to change. The
+  // strict guard is the thinning test below, which does not use StrictMode.
+  expect(tracker.touched.size).toBeLessThan(6);
+  tracker.restore();
   expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
   expect(disposeMaterial).not.toHaveBeenCalled();
   await act(async () => { root.unmount(); });
@@ -253,5 +278,92 @@ describe("SphereScatter's batches share one shader like the flat path", () => {
       expect(mesh.props.args[2]).toBeGreaterThanOrEqual(mesh.props.count);
       expect(mesh.props.args[2] * 64).toBeGreaterThan(DEFAULT_UNIFORM_BUFFER_LIMIT);
     }
+  });
+});
+
+describe("Scatter keeps a live mesh across tier changes that do not change what is drawn", () => {
+  const provider = { heightAt: (x: number, z: number) => 0.01 * x + 0.02 * z };
+  const chunkSize = 64;
+  const makeRoot = async (species: ScatterSpecies, meshes: THREE.InstancedMesh[]) => {
+    const props = { species: [species], provider, getFocus: () => ({ x: 0, z: 0 }), chunkSize };
+    const element = () => createElement(Scatter, props);
+    let root!: ReturnType<typeof create>;
+    await act(async () => {
+      root = create(element(), { createNodeMock: (el) => {
+        if (el.type !== "instancedMesh") return null;
+        const [geometry, material, count] = (el.props as { args: [THREE.BufferGeometry, THREE.Material, number] }).args;
+        const mesh = new THREE.InstancedMesh(geometry, material, count);
+        meshes.push(mesh);
+        return mesh;
+      } });
+    });
+    return { root, element };
+  };
+
+  it("thins a plain species in place: same host mesh, same capacity, new count and matrices", async () => {
+    const species = { ...speciesFixture(), impostor: false, maxTier: 6, density: 120 } as ScatterSpecies;
+    const dense = placeSpecies(species, provider, 0, 0, chunkSize, 0);
+    const thin = placeSpecies(species, provider, 0, 0, chunkSize, 2);
+    // A guard on the fixture: the two tiers must really differ, or the test proves nothing.
+    expect(thin.length).toBeGreaterThan(0);
+    expect(thin.length).toBeLessThan(dense.length);
+
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: 0, physics: true }];
+    const tracker = trackMeshes();
+    const { root, element } = await makeRoot(species, []);
+    const before = root.root.findAllByType("instancedMesh");
+    expect(before).toHaveLength(1);
+    expect(before[0].props.count).toBe(dense.length);
+    expect(tracker.touched.size).toBe(1);
+    const [host] = [...tracker.touched];
+    const capacityBefore = before[0].props.args[2];
+
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: 2, physics: true }];
+    await act(async () => { root.update(element()); });
+    const after = root.root.findAllByType("instancedMesh");
+    expect(after).toHaveLength(1);
+    // The same mesh took the new matrices: nothing was unmounted, so nothing was created, uploaded or leaked.
+    expect(tracker.touched.size).toBe(1);
+    expect(after[0].props.args[2]).toBe(capacityBefore);
+    expect(after[0].props.count).toBe(thin.length);
+    thin.forEach((placement, index) => {
+      const actual = new THREE.Matrix4();
+      host.getMatrixAt(index, actual);
+      expect(actual.elements).toEqual(Array.from(new Float32Array(placement.elements)));
+    });
+    // The direction that can break: back to the dense tier. The count grows past what the mesh held, so the slots
+    // [thin.length, dense.length) must be WRITTEN (a layout effect that did not re-run would leave identity
+    // matrices there and draw those plants at the origin), and the buffer must be flagged for upload again.
+    const versionThin = host.instanceMatrix.version;
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: 0, physics: true }];
+    await act(async () => { root.update(element()); });
+    expect(root.root.findAllByType("instancedMesh")[0].props.count).toBe(dense.length);
+    expect(tracker.touched.size).toBe(1);
+    expect(host.instanceMatrix.version).toBeGreaterThan(versionThin);
+    dense.forEach((placement, index) => {
+      const actual = new THREE.Matrix4();
+      host.getMatrixAt(index, actual);
+      expect(actual.elements).toEqual(Array.from(new Float32Array(placement.elements)));
+    });
+    tracker.restore();
+    await act(async () => { root.unmount(); });
+  });
+
+  it("still remounts when the tier change swaps the geometry (mesh to impostor card)", async () => {
+    const finish = deferredBake();
+    const species = speciesFixture();
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: 0, physics: true }];
+    const tracker = trackMeshes();
+    const { root, element } = await makeRoot(species, []);
+    await act(async () => { finish(atlasFixture()); });
+    expect(tracker.touched.size).toBe(1);
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: SCATTER_IMPOSTOR_TIER, physics: false }];
+    await act(async () => { root.update(element()); });
+    const far = root.root.findAllByType("instancedMesh")[0];
+    expect(far.props.args[0]).toBeInstanceOf(THREE.PlaneGeometry);
+    // A different geometry is a different mesh: the near mesh was left behind, a card mesh was mounted.
+    expect(tracker.touched.size).toBe(2);
+    tracker.restore();
+    await act(async () => { root.unmount(); });
   });
 });
