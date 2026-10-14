@@ -77,6 +77,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     assert.ok(result.modules > 0, `no shader module was created on ${route}: the page did not reach WebGPU, so nothing was measured`);
     assert.ok(result.pipelines >= MIN_PIPELINES, `only ${result.pipelines} render pipelines on ${route} (at least ${MIN_PIPELINES} expected): the scene did not draw, so the count proves nothing`);
     assert.deepEqual(pageErrors, [], `the page threw while ${route} ran: ${pageErrors[0]}`);
+    // A floor too: the buffer size is the instance matrix at the DEFAULT 64 KiB uniform limit. If this Chrome or app
+    // raises that limit the count would be 0 and the ceiling below would pass on nothing.
+    assert.ok(result.matrixBuffers > 0, `no ${INSTANCE_MATRIX_BUFFER_BYTES}-byte instance matrix buffer was created on ${route}: the uniform buffer limit is not the default, so the scatter meshes were not counted`);
     assert.ok(result.matrixBuffers <= MAX_SCATTER_MESHES_CREATED, `${route} created ${result.matrixBuffers} scatter meshes in ${seconds} s (bound ${MAX_SCATTER_MESHES_CREATED}): meshes are being remounted while it runs, not just created as chunks stream in`);
     assert.ok(result.distinctSources <= MAX_DISTINCT_SOURCES, `${route} compiled ${result.distinctSources} distinct shader sources in ${seconds} s (bound ${MAX_DISTINCT_SOURCES}): programs are being created per chunk or per mesh`);
     console.log("world shaders: OK");

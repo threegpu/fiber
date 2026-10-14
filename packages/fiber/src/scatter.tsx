@@ -260,7 +260,10 @@ function ScatterImpostorBatch({ impostor, matrices }: {
       mesh.setMatrixAt(i, matrix.multiplyMatrices(matrices[i], impostor.localMatrix));
     }
     mesh.instanceMatrix.needsUpdate = true;
-    return () => mesh.dispose(); // Only per-batch buffers; the owner holds the atlas/material/quad.
+    // The owner holds the atlas/material/quad. This only dispatches the mesh's 'dispose' event: three's WebGPU
+    // backend has no listener for it on an object (only geometry and material dispose free anything there), and it
+    // runs on every `matrices` change, which is harmless.
+    return () => mesh.dispose();
   }, [impostor, matrices]);
 
   return <instancedMesh ref={ref}

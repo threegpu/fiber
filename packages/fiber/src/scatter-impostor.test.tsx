@@ -243,8 +243,10 @@ it("remounts far chunks at full density from one bake, preserves placements, and
   // (full mesh <-> impostor card) must create a new host mesh instead of swapping geometry on a live WebGPU
   // mesh: chunk 0 (mesh to card) and chunk 1 (card to mesh). Impostor tier 5 -> SCATTER_IMPOSTOR_TIER draws the
   // same card geometry, so chunk 2 is updated in place: its one existing mesh, plus two fresh mounts that
-  // StrictMode attaches twice each (1 + 2 x 2 = 5). Remounting every chunk would give 3 x 2 = 6.
-  expect(tracker.touched.size).toBe(5);
+  // StrictMode attaches twice each (1 + 2 x 2 = 5). Remounting every chunk would give 3 x 2 = 6. Not asserted as
+  // an exact 5: how many times StrictMode re-attaches a ref in react-test-renderer is React's to change. The
+  // strict guard is the thinning test below, which does not use StrictMode.
+  expect(tracker.touched.size).toBeLessThan(6);
   tracker.restore();
   expect(bakeImpostorAtlas).toHaveBeenCalledTimes(1);
   expect(disposeMaterial).not.toHaveBeenCalled();
@@ -325,6 +327,20 @@ describe("Scatter keeps a live mesh across tier changes that do not change what 
     expect(after[0].props.args[2]).toBe(capacityBefore);
     expect(after[0].props.count).toBe(thin.length);
     thin.forEach((placement, index) => {
+      const actual = new THREE.Matrix4();
+      host.getMatrixAt(index, actual);
+      expect(actual.elements).toEqual(Array.from(new Float32Array(placement.elements)));
+    });
+    // The direction that can break: back to the dense tier. The count grows past what the mesh held, so the slots
+    // [thin.length, dense.length) must be WRITTEN (a layout effect that did not re-run would leave identity
+    // matrices there and draw those plants at the origin), and the buffer must be flagged for upload again.
+    const versionThin = host.instanceMatrix.version;
+    scene.chunks = [{ key: "0,0", cx: 0, cz: 0, tier: 0, physics: true }];
+    await act(async () => { root.update(element()); });
+    expect(root.root.findAllByType("instancedMesh")[0].props.count).toBe(dense.length);
+    expect(tracker.touched.size).toBe(1);
+    expect(host.instanceMatrix.version).toBeGreaterThan(versionThin);
+    dense.forEach((placement, index) => {
       const actual = new THREE.Matrix4();
       host.getMatrixAt(index, actual);
       expect(actual.elements).toEqual(Array.from(new Float32Array(placement.elements)));
