@@ -127,15 +127,21 @@ const overlaps = (row) => sized(row.hud) && sized(row.panel) && intersects(row.h
 // some routes. A route whose HUD never showed is printed, not failed; the run fails if too few routes compared.
 const hudMissing = (row) => row.panel && !sized(row.hud);
 const MIN_COMPARED = 3;
-// Routes known to lose their canvas to a limit of this environment's software WebGPU (a CI runner has no GPU), each
-// with the exact page error that proves it. A vanished canvas on one of these routes WITH that error is a printed
-// SKIP, never a pass. Anything else, including any other WebGPU error or the same error on another route, fails:
-// a scene bug also loses its canvas, on a real GPU too.
-const KNOWN_RENDERER_LIMITS = {
-  "/water": /createBuffer failed.*mappedAtCreation/,
+// The runner's software WebGPU intermittently fails createBuffer on a buffer of a few hundred bytes ("size (288) is
+// too large for the implementation"), tearing the canvas down on a different heavy route from one run to the next
+// (/water most often, /env too). No buffer that small is too large for a real limit, so the exact message with a
+// small size is the environment. A scene bug asks for a big buffer or logs another error and still fails. Such a
+// route is a printed SKIP, never a pass, and a run that skips more than MAX_SKIPPED routes fails.
+const ENVIRONMENT_LIMIT = /createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true/;
+const SMALL_BUFFER_BYTES = 65_536;
+export const MAX_SKIPPED = 3;
+const rendererFailed = (row) => {
+  if (row.rect || row.error) return false;
+  const found = ENVIRONMENT_LIMIT.exec((row.problems ?? []).join("\n"));
+  return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
 };
-const rendererFailed = (row) => !row.rect && !row.error && KNOWN_RENDERER_LIMITS[row.route]?.test((row.problems ?? []).join("\n"));
 export const verdict = (row) => (rendererFailed(row) ? "skip" : noCanvas(row) || overlaps(row) ? "fail" : "ok");
+export const skipBudgetExceeded = (rows) => rows.filter((row) => verdict(row) === "skip").length > MAX_SKIPPED;
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -185,6 +191,10 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const skipped = rows.filter((row) => verdict(row) === "skip");
+  if (skipBudgetExceeded(rows)) {
+    console.error(`\nweb smoke: FAILED — ${skipped.length} routes lost their canvas to the environment's WebGPU limit (at most ${MAX_SKIPPED} may): ${skipped.map((row) => row.route).join(", ")}`);
+    process.exit(1);
+  }
   if (skipped.length) console.log(`\nweb smoke: SKIPPED ${skipped.length} route(s) whose renderer failed here, layout not checked: ${skipped.map((row) => row.route).join(", ")}`);
   console.log(`\nweb smoke: OK — ${rows.length - skipped.length} of ${rows.length} routes with a non-zero canvas; HUD clear of the panel on ${compared} of ${withPanel} panel routes`);
 }
