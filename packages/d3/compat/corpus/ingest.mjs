@@ -64,12 +64,23 @@ const LOG_VALUE_MAX = 200;
 // JSON.stringify escapes C0 controls; these it leaves raw, and some readers break lines on them.
 const UNESCAPED_BREAKS = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}]`, "g");
 
-/** A remote-derived value for the log: truncated, then JSON-quoted with every line-breaking character escaped. */
-function logValue(value) {
-  const text = String(value);
-  const quoted = JSON.stringify(text.slice(0, LOG_VALUE_MAX)).replace(UNESCAPED_BREAKS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  return text.length > LOG_VALUE_MAX ? `${quoted} (truncated from ${text.length} chars)` : quoted;
+/**
+ * Remote-controlled text for a message or log line: one line, bounded. A string is truncated to `max`
+ * characters, then JSON-quoted; any other value is written as its JSON (or String for undefined), truncated.
+ * C1 controls and the line and paragraph separators, which JSON leaves raw, are escaped too.
+ */
+export function quoteRemote(value, max = 80) {
+  const isString = typeof value === "string";
+  const text = isString ? value : (JSON.stringify(value) ?? String(value));
+  const shown = isString ? JSON.stringify(text.slice(0, max)) : text.slice(0, max);
+  const quoted = shown.replace(UNESCAPED_BREAKS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return text.length > max ? `${quoted} (truncated from ${text.length} chars)` : quoted;
 }
+
+const logValue = (value) => quoteRemote(String(value), LOG_VALUE_MAX);
+
+/** The console line for a rejected notebook. Remote text in `reason` is already quoted, so this is one line. */
+export const rejectedLine = (name, reason) => `rejected ${isNotebookName(name) ? name : quoteRemote(name)}: ${reason}`;
 
 /**
  * One requests.log line: status, URL, retry attempt, and where a redirect went or tried to go. A refused
@@ -180,17 +191,17 @@ const ATTACHMENT_HOST = "static.observableusercontent.com";
  * checked, which is the one to fetch and record) or { problem }.
  */
 export function checkedAttachmentUrl(url) {
-  if (typeof url !== "string") return { problem: `${JSON.stringify(url) ?? String(url)} is not a string` };
+  if (typeof url !== "string") return { problem: `${quoteRemote(url)} is not a string` };
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return { problem: `${JSON.stringify(url)} is not a URL` };
+    return { problem: `${quoteRemote(url)} is not a URL` };
   }
-  if (parsed.protocol !== "https:") return { problem: `${JSON.stringify(url)} is not https` };
-  if (parsed.username || parsed.password) return { problem: `${JSON.stringify(url)} carries user info` };
-  if (parsed.port !== "") return { problem: `${JSON.stringify(url)} names port ${parsed.port}` };
-  if (parsed.hostname !== ATTACHMENT_HOST) return { problem: `host "${parsed.hostname}" is not ${ATTACHMENT_HOST}` };
+  if (parsed.protocol !== "https:") return { problem: `${quoteRemote(url)} is not https` };
+  if (parsed.username || parsed.password) return { problem: `${quoteRemote(url)} carries user info` };
+  if (parsed.port !== "") return { problem: `${quoteRemote(url)} names port ${parsed.port}` };
+  if (parsed.hostname !== ATTACHMENT_HOST) return { problem: `host ${quoteRemote(parsed.hostname)} is not ${ATTACHMENT_HOST}` };
   return { href: parsed.href };
 }
 
@@ -215,9 +226,9 @@ export async function ingestNotebook(name, fetcher) {
   } catch {
     return { rejected: `${url} is not JSON` };
   }
-  if (!isPermissive(doc.license)) return { rejected: `license "${doc.license ?? "none"}" is not on the permissive list` };
+  if (!isPermissive(doc.license)) return { rejected: `license ${quoteRemote(doc.license ?? "none")} is not on the permissive list` };
   // The version lands in the module URL path, the manifest and NOTICE: a JSON number only, never a string.
-  if (!isNotebookVersion(doc.version)) return { rejected: `version ${(JSON.stringify(doc.version) ?? String(doc.version)).slice(0, 80)} is not a positive integer` };
+  if (!isNotebookVersion(doc.version)) return { rejected: `version ${quoteRemote(doc.version)} is not a positive integer` };
 
   // The compiled module is plain cell functions plus define(runtime, observer): ordinary source an app
   // bundler can include, so nothing is evaluated from the network at runtime.
@@ -229,11 +240,11 @@ export async function ingestNotebook(name, fetcher) {
   const attachments = new Map();
   const files = [];
   for (const file of doc.files ?? []) {
-    if (!safeFileName(file.name)) return { rejected: `attachment name "${file.name}" is not a plain file name` };
+    if (!safeFileName(file.name)) return { rejected: `attachment name ${quoteRemote(file.name)} is not a plain file name` };
     const { href, problem } = checkedAttachmentUrl(file.url);
-    if (problem) return { rejected: `attachment ${file.name}: ${problem}` };
+    if (problem) return { rejected: `attachment ${quoteRemote(file.name)}: ${problem}` };
     const got = await fetcher.get(href);
-    if (got.status !== 200) return { rejected: `attachment ${file.name}: HTTP ${got.status}` };
+    if (got.status !== 200) return { rejected: `attachment ${quoteRemote(file.name)}: HTTP ${got.status}` };
     attachments.set(file.name, got.body);
     files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: href });
   }
@@ -313,7 +324,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = await ingestNotebook(name, fetcher);
     if (out.rejected) {
       rejected.push({ name, reason: out.rejected });
-      console.log(`rejected ${name}: ${out.rejected}`);
+      console.log(rejectedLine(name, out.rejected));
       continue;
     }
     writeNotebook(here, out);
