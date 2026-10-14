@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, markdownText, quoteRemote, rejectedLine, renderNotice, safeFileName, writeNotebook } from "./ingest.mjs";
@@ -271,6 +272,100 @@ describe("verifyCorpus", () => {
 
   it("the committed corpus verifies", () => {
     expect(verifyCorpus(join(__dirname))).toEqual({ ok: true, problems: [] });
+  });
+});
+
+describe("verifyCorpus never reads outside a notebook folder", () => {
+  const NB = "@d3/bar-chart/2";
+  const FOLDER = "d3__bar-chart__2";
+  async function corpus(extraFiles: Array<Record<string, unknown>> = []) {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-"));
+    const out = await ingestNotebook(NB, api(DOC()));
+    writeNotebook(dir, out);
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [{ ...out.entry, files: [...out.entry.files, ...extraFiles] }] }));
+    return { dir, folder: join(dir, "notebooks", FOLDER) };
+  }
+  const bounded = (problems: string[]) => {
+    for (const p of problems) {
+      expect(p).not.toMatch(/[\r\n]/);
+      expect(p.length).toBeLessThan(200);
+    }
+  };
+
+  const NUL = String.fromCharCode(0);
+  const badNames = ["../../manifest.json", "../x", "/etc/passwd", "a/b", "a\nb", "a\\b", `a${NUL}b`, ".", "..", "x".repeat(5000)];
+  it.each(badNames.map((name) => [JSON.stringify(name).slice(0, 24), name]))(
+    "refuses the attachment name %s without reading it, and still verifies its sibling",
+    async (_label, name) => {
+      const { dir } = await corpus([{ name, bytes: 1, sha256: sha("x") }]);
+      const r = verifyCorpus(dir);
+      expect(r).toEqual({ ok: false, problems: [`${NB}: files/${JSON.stringify(name.slice(0, 80))} is not a plain file name`] });
+      bounded(r.problems);
+    },
+  );
+
+  it("accepts a plain name with a space and reports it only as missing", async () => {
+    const { dir } = await corpus([{ name: "x y", bytes: 1, sha256: sha("x") }]);
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/x y is missing`]);
+  });
+
+  it("does not accept a traversal target even when its sha256 matches", async () => {
+    const { dir, folder } = await corpus([{ name: "../../sentinel.txt", bytes: 8, sha256: sha("sentinel") }]);
+    const target = resolve(folder, "files", "../../sentinel.txt");
+    expect(target.startsWith(dir)).toBe(true);
+    writeFileSync(target, "sentinel");
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files/"../../sentinel.txt" is not a plain file name`] });
+  });
+
+  it("still catches a changed sibling next to a refused name", async () => {
+    const { dir, folder } = await corpus([{ name: "../x", bytes: 1, sha256: sha("x") }]);
+    writeFileSync(join(folder, "files", "alphabet.csv"), "changed");
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/alphabet.csv does not match its sha256`, `${NB}: files/"../x" is not a plain file name`]);
+  });
+
+  it.each([
+    ["document.json", "document.json"],
+    ["module.js", "module.js"],
+    ["files/alphabet.csv", "files/alphabet.csv"],
+  ])("reports %s replaced by a directory instead of throwing", async (path, label) => {
+    const { dir, folder } = await corpus();
+    rmSync(join(folder, path));
+    mkdirSync(join(folder, path));
+    let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
+    expect(() => (r = verifyCorpus(dir))).not.toThrow();
+    expect(r).toEqual({ ok: false, problems: [`${NB}: ${label} is not a readable file`] });
+  });
+
+  // Reading a FIFO with no writer blocks forever, so verifyCorpus runs in a child with a timeout: a hang fails.
+  it("reports a FIFO in place of module.js instead of blocking on it", async () => {
+    const { dir, folder } = await corpus();
+    rmSync(join(folder, "module.js"));
+    const fifo = spawnSync("mkfifo", [join(folder, "module.js")]);
+    if (fifo.error || fifo.status !== 0) return void console.warn(`skipped: mkfifo unavailable (${fifo.error?.message ?? fifo.stderr})`);
+    const script = "const { verifyCorpus } = await import(process.argv[1]); console.log(JSON.stringify(verifyCorpus(process.argv[2])));";
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", script, pathToFileURL(join(__dirname, "integrity.mjs")).href, dir], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    expect(run.error).toBeUndefined();
+    expect(run.status, run.stderr).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual({ ok: false, problems: [`${NB}: module.js is not a readable file`] });
+  }, 15_000);
+
+  // chmod 000 does not stop root, so this case cannot be built when the tests run as root.
+  const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+  it.skipIf(isRoot)("reports a folder that cannot be listed instead of throwing (skipped as root: chmod does not bind root)", async () => {
+    const { dir, folder } = await corpus();
+    const locked = join(folder, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o000);
+    try {
+      let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
+      expect(() => (r = verifyCorpus(dir))).not.toThrow();
+      expect(r).toEqual({ ok: false, problems: [`${NB}: folder cannot be listed`] });
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 });
 

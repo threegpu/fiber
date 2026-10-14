@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -20,6 +20,14 @@ export const folderFor = (name) => {
   if (!isNotebookName(name)) throw new Error(`${JSON.stringify(name)} is not a notebook name`);
   return name.replace(/^@/, "").replace(/\//g, "__");
 };
+
+// A plain attachment file name: no path separator, NUL, "." or "..", and nothing invisible: control
+// characters (C0, DEL, C1), line and paragraph separators, and format characters (bidi, zero-width).
+const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]`, "u");
+export const safeFileName = (name) =>
+  typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
+
+const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
 
 function listFiles(dir, prefix = "") {
   const out = [];
@@ -59,13 +67,24 @@ export function verifyCorpus(corpusDir) {
       problems.push(`${entry.name}: folder is missing`);
       continue;
     }
-    const docPath = join(folder, "document.json");
-    if (!existsSync(docPath)) problems.push(`${entry.name}: document.json is missing`);
-    else if (sha256(readFileSync(docPath)) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
+    // The bytes at path, or undefined after reporting why not: missing, or not a regular readable file.
+    const read = (path, label) => {
+      if (!existsSync(path)) {
+        problems.push(`${entry.name}: ${label} is missing`);
+        return undefined;
+      }
+      try {
+        if (statSync(path).isFile()) return readFileSync(path);
+      } catch {}
+      problems.push(`${entry.name}: ${label} is not a readable file`);
+      return undefined;
+    };
+    const doc = read(join(folder, "document.json"), "document.json");
+    if (doc && sha256(doc) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
     const expected = new Set(["document.json", "module.js"]);
-    const modulePath = join(folder, "module.js");
-    if (!existsSync(modulePath)) problems.push(`${entry.name}: module.js is missing`);
-    else if (sha256(readFileSync(modulePath)) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    const mod = read(join(folder, "module.js"), "module.js");
+    if (mod && sha256(mod) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    const filesDir = resolve(folder, "files");
     let malformed = false;
     for (const file of entry.files) {
       if (file === null || typeof file !== "object" || typeof file.name !== "string" || file.name === "") {
@@ -73,12 +92,26 @@ export function verifyCorpus(corpusDir) {
         malformed = true;
         continue;
       }
-      expected.add(`files/${file.name}`);
+      // A manifest name is joined into a path: refuse anything but a plain name no longer than a filesystem
+      // allows (which also bounds the report lines below), and (unreachable after safeFileName, kept as a
+      // second layer) anything that resolves outside files/. None of these is read.
       const path = join(folder, "files", file.name);
-      if (!existsSync(path)) problems.push(`${entry.name}: files/${file.name} is missing`);
-      else if (sha256(readFileSync(path)) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
+      if (!safeFileName(file.name) || file.name.length > MAX_FILE_NAME || !resolve(path).startsWith(filesDir + sep)) {
+        problems.push(`${entry.name}: files/${JSON.stringify(file.name.slice(0, 80))} is not a plain file name`);
+        continue;
+      }
+      expected.add(`files/${file.name}`);
+      const bytes = read(path, `files/${file.name}`);
+      if (bytes && sha256(bytes) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
     }
-    for (const found of listFiles(folder)) if (!expected.has(found)) problems.push(`${entry.name}: ${found} is not in the manifest`);
+    let found;
+    try {
+      found = listFiles(folder);
+    } catch {
+      problems.push(`${entry.name}: folder cannot be listed`);
+      continue;
+    }
+    for (const name of found) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is not in the manifest`);
   }
   return { ok: problems.length === 0, problems };
 }

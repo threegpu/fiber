@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
-import { folderFor, isNotebookName, sha256 } from "./integrity.mjs";
+import { folderFor, isNotebookName, safeFileName, sha256 } from "./integrity.mjs";
 
 const API = "https://api.observablehq.com/document/";
 export const DEFAULT_USER_AGENT = "react-native-three-d3-compat-ingest/0.1 (+https://github.com/react-native-three/fiber)";
@@ -223,10 +223,8 @@ export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
 /** Observable notebook versions are positive integers. */
 export const isNotebookVersion = (version) => Number.isSafeInteger(version) && version > 0;
 
-// Control characters (C0, DEL, C1), line and paragraph separators, and format characters (bidi, zero-width).
-const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]`, "u");
-export const safeFileName = (name) =>
-  typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
+// safeFileName lives in integrity.mjs, which verifyCorpus shares; re-exported for existing importers.
+export { safeFileName };
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
