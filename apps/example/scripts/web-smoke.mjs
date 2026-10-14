@@ -81,7 +81,8 @@ async function measureRoute(page, url) {
   page.on("pageerror", onError);
   page.on("console", onConsole);
   try {
-    return await measureOpenRoute(page, url, problems);
+    const measured = await measureOpenRoute(page, url, problems);
+    return { ...measured, problems };
   } finally {
     page.off("pageerror", onError);
     page.off("console", onConsole);
@@ -149,7 +150,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
       // A route that throws mid-measure is one failed row, not a dead run.
       rows.push({ route, ...(await measureRoute(page, `${base}${route}`).catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }))) });
       const row = rows.at(-1);
-      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : "no canvas")) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
+      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
       console.log(`${failures([row]).length ? "FAIL" : "ok  "} ${route} ${note}`);
     }
   } finally {
