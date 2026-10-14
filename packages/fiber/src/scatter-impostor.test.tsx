@@ -4,8 +4,9 @@ import { act, create } from "react-test-renderer";
 import * as THREE from "three/webgpu";
 import { bakeImpostorAtlas, type ImpostorAtlas } from "./impostor";
 import { ScatterImpostorCache } from "./scatter-impostor";
-import { Scatter, SCATTER_IMPOSTOR_TIER, placeSpecies, type ScatterSpecies } from "./scatter";
+import { Scatter, SphereScatter, SCATTER_IMPOSTOR_TIER, placeSpecies, type ScatterSpecies } from "./scatter";
 import type { ChunkDescriptor } from "./chunks";
+import { DEFAULT_UNIFORM_BUFFER_LIMIT } from "./instance-capacity";
 
 vi.mock("./impostor", async (original) => ({
   ...await original<typeof import("./impostor")>(),
@@ -148,7 +149,9 @@ it("keeps thinning and maxTier filtering for species without impostors", async (
   expect(batches).toHaveLength(2);
   batches.forEach((batch, tier) => {
     expect(batch.props.args[0]).toBe(species.geometry);
-    expect(batch.props.args[2]).toBe(placeSpecies(species, provider, tier, 0, 64, tier).length);
+    expect(batch.props.count).toBe(placeSpecies(species, provider, tier, 0, 64, tier).length);
+    // Allocated above the uniform buffer limit so every batch shares one shader (see instance-capacity.ts).
+    expect(batch.props.args[2] * 64).toBeGreaterThan(DEFAULT_UNIFORM_BUFFER_LIMIT);
   });
   expect(bakeImpostorAtlas).not.toHaveBeenCalled();
   await act(async () => { root.unmount(); });
@@ -194,7 +197,9 @@ it("remounts far chunks at full density from one bake, preserves placements, and
   for (let chunk = 0; chunk < batches.length; chunk++) {
     const placements = placeSpecies(species, provider, chunk, 0, 64, 0);
     expect(placements.length).toBeGreaterThan(0);
-    expect(batches[chunk].props.args[2]).toBe(placements.length);
+    expect(batches[chunk].props.count).toBe(placements.length);
+    // Every batch, near (ScatterBatch) and far (ImpostorBatch), is allocated above the uniform buffer limit.
+    expect(batches[chunk].props.args[2] * 64).toBeGreaterThan(DEFAULT_UNIFORM_BUFFER_LIMIT);
     if (chunk === 0) continue;
     expect(batches[chunk].props.frustumCulled).toBe(false);
     expect(batches[chunk].props.dispose).toBeNull();
@@ -223,4 +228,30 @@ it("remounts far chunks at full density from one bake, preserves placements, and
   await act(async () => { root.unmount(); });
   expect(disposeMaterial).toHaveBeenCalledTimes(1);
   expect(atlas.dispose).toHaveBeenCalledTimes(1);
+});
+
+describe("SphereScatter's batches share one shader like the flat path", () => {
+  it("allocates every InstancedMesh above the uniform buffer limit and draws only its instances", () => {
+    scene.chunks = [];
+    const species = { ...speciesFixture(), impostor: false, material: new THREE.MeshStandardNodeMaterial() } as ScatterSpecies;
+    let root!: ReturnType<typeof create>;
+    act(() => {
+      root = create(createElement(SphereScatter, {
+        provider: { radius: 1e6, heightAt: () => 0 },
+        speciesAt: () => [species],
+        centre: [0, 1, 0],
+        extent: 16,
+        cellSize: 4,
+        tiers: [1, 3],
+      }));
+    });
+    const meshes = root.root.findAllByType("instancedMesh");
+    expect(meshes.length).toBeGreaterThan(0);
+    for (const mesh of meshes) {
+      expect(mesh.props.count).toBeGreaterThan(0);
+      expect(mesh.props.count).toBeLessThanOrEqual(1024);
+      expect(mesh.props.args[2]).toBeGreaterThanOrEqual(mesh.props.count);
+      expect(mesh.props.args[2] * 64).toBeGreaterThan(DEFAULT_UNIFORM_BUFFER_LIMIT);
+    }
+  });
 });

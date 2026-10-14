@@ -22,6 +22,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { useChunkGrid, tierForRing, type ChunkDescriptor } from "./chunks";
+import { useInstanceCapacity } from "./instance-capacity";
 import { type HeightProvider } from "./noise";
 import { useChannel, useOptionalRegistry } from "./plugin";
 import { planetFrame } from "./planet";
@@ -242,6 +243,7 @@ function ScatterImpostorBatch({ impostor, matrices }: {
   matrices: THREE.Matrix4[];
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(matrices.length);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -256,7 +258,7 @@ function ScatterImpostorBatch({ impostor, matrices }: {
   }, [impostor, matrices]);
 
   return <instancedMesh ref={ref}
-    args={[impostor.geometry, impostor.material, matrices.length]}
+    args={[impostor.geometry, impostor.material, capacity]} count={matrices.length}
     frustumCulled={false} dispose={null} receiveShadow />;
 }
 
@@ -268,6 +270,7 @@ function ScatterBatch({
   matrices: THREE.Matrix4[];
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(matrices.length);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -283,7 +286,8 @@ function ScatterBatch({
   return (
     <instancedMesh
       ref={ref}
-      args={[species.geometry, species.material, matrices.length]}
+      args={[species.geometry, species.material, capacity]}
+      count={matrices.length}
       castShadow
       receiveShadow
     />
@@ -959,6 +963,7 @@ export function SphereScatter({
 
 function SphereBatchMesh({ batch }: { batch: SphereBatch }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(batch.matrices.length);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -974,7 +979,8 @@ function SphereBatchMesh({ batch }: { batch: SphereBatch }) {
     <instancedMesh
       ref={ref}
       position={batch.origin as unknown as [number, number, number]}
-      args={[batch.species.geometry, batch.species.material, batch.matrices.length]}
+      args={[batch.species.geometry, batch.species.material, capacity]}
+      count={batch.matrices.length}
       castShadow
       receiveShadow
     />
