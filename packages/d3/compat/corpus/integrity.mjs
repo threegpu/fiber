@@ -2,8 +2,8 @@
 // bad one) and verify.mjs (CI). Imports nothing from them, so none of the three can form a cycle.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -21,14 +21,34 @@ export const folderFor = (name) => {
   return name.replace(/^@/, "").replace(/\//g, "__");
 };
 
-function listFiles(dir, prefix = "") {
-  const out = [];
+// A plain attachment file name: no path separator, NUL, "." or "..", and nothing invisible: control
+// characters (C0, DEL, C1), line and paragraph separators, and format characters (bidi, zero-width).
+const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]`, "u");
+export const safeFileName = (name) =>
+  typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
+
+const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
+
+/** Every entry under dir: symbolic links (to a file or a directory) are collected apart and never descended. */
+function listFiles(dir, prefix = "", links = []) {
+  const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) out.push(...listFiles(join(dir, entry.name), `${prefix}${entry.name}/`));
-    else out.push(`${prefix}${entry.name}`);
+    const path = `${prefix}${entry.name}`;
+    if (entry.isSymbolicLink()) links.push(path);
+    else if (entry.isDirectory()) files.push(...listFiles(join(dir, entry.name), `${path}/`, links).files);
+    else files.push(path);
   }
-  return out.sort();
+  return { files: files.sort(), links: links.sort() };
 }
+
+/** lstat that returns undefined instead of throwing: it never follows the last path component. */
+const lstatOrUndefined = (path) => {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Every vendored byte must match the manifest, and nothing unlisted may sit in a notebook folder. */
 export function verifyCorpus(corpusDir) {
@@ -54,18 +74,55 @@ export function verifyCorpus(corpusDir) {
       problems.push(`${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
       continue;
     }
+    // No symlink under a notebook folder is ever followed: a committed link to a file outside the corpus
+    // that happens to carry the declared sha256 must not pass.
     const folder = join(corpusDir, "notebooks", folderFor(entry.name));
-    if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    const folderStat = lstatOrUndefined(folder);
+    if (folderStat?.isSymbolicLink()) {
+      problems.push(`${entry.name}: folder is a symlink`);
+      continue;
+    }
+    if (!folderStat?.isDirectory()) {
       problems.push(`${entry.name}: folder is missing`);
       continue;
     }
-    const docPath = join(folder, "document.json");
-    if (!existsSync(docPath)) problems.push(`${entry.name}: document.json is missing`);
-    else if (sha256(readFileSync(docPath)) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
+    // The bytes at path, or undefined after reporting why not: missing, a symlink (dangling included), or not
+    // a regular readable file.
+    const read = (path, label) => {
+      const stat = lstatOrUndefined(path);
+      if (!stat) {
+        problems.push(`${entry.name}: ${label} is missing`);
+        return undefined;
+      }
+      if (stat.isSymbolicLink()) {
+        problems.push(`${entry.name}: ${label} is a symlink`);
+        return undefined;
+      }
+      // Opened without following a link and without blocking, then checked again on the open descriptor, so
+      // a swap between the lstat above and this read is caught too. No O_NOFOLLOW: read as before.
+      if (stat.isFile()) {
+        let fd;
+        try {
+          if (constants.O_NOFOLLOW === undefined) return readFileSync(path);
+          fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0));
+          if (fstatSync(fd).isFile()) return readFileSync(fd);
+        } catch {
+        } finally {
+          if (fd !== undefined) closeSync(fd);
+        }
+      }
+      problems.push(`${entry.name}: ${label} is not a readable file`);
+      return undefined;
+    };
+    const doc = read(join(folder, "document.json"), "document.json");
+    if (doc && sha256(doc) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
     const expected = new Set(["document.json", "module.js"]);
-    const modulePath = join(folder, "module.js");
-    if (!existsSync(modulePath)) problems.push(`${entry.name}: module.js is missing`);
-    else if (sha256(readFileSync(modulePath)) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    const mod = read(join(folder, "module.js"), "module.js");
+    if (mod && sha256(mod) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
+    const filesDir = resolve(folder, "files");
+    // lstat does not follow the last component only: through a symlinked files/ it would read outside. The
+    // listing below reports the link itself.
+    const filesLinked = lstatOrUndefined(filesDir)?.isSymbolicLink() === true;
     let malformed = false;
     for (const file of entry.files) {
       if (file === null || typeof file !== "object" || typeof file.name !== "string" || file.name === "") {
@@ -73,12 +130,29 @@ export function verifyCorpus(corpusDir) {
         malformed = true;
         continue;
       }
-      expected.add(`files/${file.name}`);
+      // A manifest name is joined into a path: refuse anything but a plain name no longer than a filesystem
+      // allows (which also bounds the report lines below), and (unreachable after safeFileName, kept as a
+      // second layer) anything that resolves outside files/. None of these is read.
       const path = join(folder, "files", file.name);
-      if (!existsSync(path)) problems.push(`${entry.name}: files/${file.name} is missing`);
-      else if (sha256(readFileSync(path)) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
+      if (!safeFileName(file.name) || file.name.length > MAX_FILE_NAME || !resolve(path).startsWith(filesDir + sep)) {
+        problems.push(`${entry.name}: files/${JSON.stringify(file.name.slice(0, 80))} is not a plain file name`);
+        continue;
+      }
+      expected.add(`files/${file.name}`);
+      if (filesLinked) continue;
+      const bytes = read(path, `files/${file.name}`);
+      if (bytes && sha256(bytes) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
     }
-    for (const found of listFiles(folder)) if (!expected.has(found)) problems.push(`${entry.name}: ${found} is not in the manifest`);
+    let found;
+    try {
+      found = listFiles(folder);
+    } catch {
+      problems.push(`${entry.name}: folder cannot be listed`);
+      continue;
+    }
+    for (const name of found.files) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is not in the manifest`);
+    // A listed path that is a link was already reported by read().
+    for (const name of found.links) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is a symlink`);
   }
   return { ok: problems.length === 0, problems };
 }
