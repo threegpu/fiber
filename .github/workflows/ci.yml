@@ -1,12 +1,12 @@
 name: CI
 
-# Manual only until ready to publish. Add push/PR triggers when the time comes:
-#   on:
-#     push:
-#       branches: [main]
-#     pull_request:
-#       branches: [main]
+# Ubuntu runners only (macOS bills at 10x). Every pull request runs it, whatever its base, so a stacked PR is
+# checked too; main runs it on push. workflow_dispatch stays for a branch without a PR. A new push cancels the
+# run it supersedes (see concurrency below).
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
