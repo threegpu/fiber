@@ -779,7 +779,7 @@ describe("renderNotice", () => {
   const inert = (s: string) => {
     expect(s).not.toMatch(/[\r\n]/);
     // Drop every backslash escape; nothing that can open structure may be left.
-    expect(s.replace(/\\[\s\S]/g, "")).not.toMatch(/[\\[\]()<>`*_#!|&]/);
+    expect(s.replace(/\\[\s\S]/g, "")).not.toMatch(/[\\[\]()<>`*_#!|&~$:]/);
   };
   const withMit = (first: Record<string, unknown>) => renderNotice([{ ...entries[0], ...first }, { ...entries[1], license: "mit" }]);
   const lineCount = withMit({}).split("\n").length;
@@ -806,6 +806,13 @@ describe("renderNotice", () => {
     ["a thematic break", "---"],
     ["a nested list", "- x"],
     ["an ordered list", "1. x"],
+    ["a tilde fence", "~~~js"],
+    ["a tilde fence before text", "~~~ Copyright Evil Corp"],
+    ["strikethrough", "~~strike~~"],
+    ["math", "$x^{2}$"],
+    ["an emoji code", ":smile:"],
+    ["a bare URL", "https://evil.test"],
+    ["an escaped link", String.raw`\[x\](https://evil.test)`],
   ])("renders a copyright with %s as inert single-line text", (_label, copyright) => {
     const text = withMit({ copyright });
     expect(text.split("\n")).toHaveLength(lineCount);
@@ -813,6 +820,18 @@ describe("renderNotice", () => {
     inert(line.slice(2));
     expect(line).not.toContain(RLO);
     expect(line).not.toMatch(/^- (- |\d+\. |---)/);
+  });
+
+  it("doubles every remote backslash, so a pre-escaped link stays dead", () => {
+    expect(markdownText(String.raw`\[x\](https://evil.test)`)).toBe(String.raw`\\\[x\\\]\(https\://evil.test\)`);
+    const heading = withMit({ title: "x\\" }).split("\n").find((l) => l.startsWith("## "));
+    expect(heading).toBe(String.raw`## x\\ (@d3/a)`);
+  });
+
+  it("leaves no raw :// for a bare URL to autolink", () => {
+    const line = withMit({ copyright: "see https://evil.test" }).split("\n").find((l) => l.includes("evil.test"))!;
+    expect(line).toContain(String.raw`https\://evil.test`);
+    expect(line).not.toMatch(/(^|[^\\]):\/\//);
   });
 
   it("renders hostile attachment names inertly", () => {

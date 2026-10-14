@@ -309,13 +309,15 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.`;
 
 const MD_BREAKS = new RegExp(`[\\s\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]+`, "gu");
-const MD_SPECIALS = /[\\`*_[\]()<>#!|&]/g;
+// A GFM renderer may still autolink a bare www. host or an email address: escaping cannot prevent that.
+const MD_SPECIALS = /[\\`*_[\]()<>#!|&~$:]/g;
 
 /**
  * Remote text for one line of Markdown: control, separator, format and whitespace runs become one space,
- * trimmed, cut to `max` code points (with …), then every character that can open a heading, emphasis,
- * code, link, image, HTML tag, table cell or entity is backslash-escaped, and so is a leading list marker
- * (-, +, or digits and a dot). The line can then never change the structure around it.
+ * trimmed, cut to `max` code points (with …), then every character that can open a heading, emphasis, code,
+ * fence, strikethrough, math, link, autolink, emoji, image, HTML tag, table cell or entity is backslash-escaped,
+ * and so is a leading list marker (-, +, or digits and a dot). The line can then never change the structure
+ * around it.
  */
 export function markdownText(value, max = 200) {
   const flat = String(value).replace(MD_BREAKS, " ").trim();
