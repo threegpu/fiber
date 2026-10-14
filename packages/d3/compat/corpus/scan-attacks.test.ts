@@ -5,7 +5,7 @@
 // Four groups:
 //   "hidden by a comment, a space or a number"  bypasses of the hand-written tokenizer, fixed by parsing with acorn.
 //   "still found"                               attacks the scanner already stops. They pin that, so a fix cannot loosen it.
-//   "refused because ..."                       input the scan cannot read, and static imports, which load code.
+//   "refused because ..."                       input the scan cannot read, and every static import, which loads code.
 //   "out of reach of any denylist"              by design (see scanModule's own comment). They pin the limit in plain sight
 //                                               and are the reason the scan is a tripwire, not a sandbox.
 //
@@ -96,6 +96,8 @@ describe("still found", () => {
     expect(tokens("x = require('d3@7' + v)").length).toBeGreaterThan(0);
     expect(tokens("x = require('d\\x33')").length).toBeGreaterThan(0);
     expect(tokens("x = (require)('d3')")).toEqual(["require(<not a string literal>)"]);
+    // Only a parameter is a binding; a require returned from inside a function is still a bare reference.
+    expect(tokens('const r = (() => require)(); r("lodash")')).toEqual(["require(<not a string literal>)"]);
     expect(tokens("x = require(('d3'))")).toEqual(["require(<not a string literal>)"]);
   });
 
@@ -142,8 +144,15 @@ describe("refused because it cannot be read or it loads code", () => {
     expect(scan(`x;\n${text}`)).toEqual([{ token, line: 2 }]);
   });
 
-  it("allows a static import of a relative path, and exports with no source", () => {
-    expect(scan('import a from "./a.js";\nexport { b } from "../b.js";\nexport * as c from "./c.js";\nexport const d = 1;\nexport default function define() {}')).toEqual([]);
+  // Even a relative one: the bundler follows it to code this scan never reads, like an attachment saved as files/x.js.
+  it.each(["./x.js", "../x.js", "./files/evil.js", "../../../../src/x.js"])("refuses a static import of the relative path %s", (spec) => {
+    expect(scan(`import "${spec}";\nexport default function define(runtime, observer) {}`)).toEqual([{ token: `import "${spec}"`, line: 1 }]);
+    expect(scan(`export { a } from "${spec}";`)).toEqual([{ token: `import "${spec}"`, line: 1 }]);
+    expect(scan(`export * as n from '${spec}';`)).toEqual([{ token: `import '${spec}'`, line: 1 }]);
+  });
+
+  it("allows exports with no source", () => {
+    expect(scan("const a = 1;\nexport { a };\nexport const d = 1;\nexport default function define() {}")).toEqual([]);
   });
 });
 

@@ -19,16 +19,15 @@ export const folderFor = (name) => {
 const DENIED = new Set(["fetch", "XMLHttpRequest", "WebSocket", "eval", "Function", "globalThis", "window", "document", "process"]);
 const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const LOADS_A_MODULE = new Set(["ImportDeclaration", "ExportAllDeclaration", "ExportNamedDeclaration"]);
-// A static import may load only a file beside the module, never a URL (data:, https:, blob:) or a bare package.
-const isRelativeSpecifier = (literal) => /^\.\.?\//.test(literal.value) && !literal.value.includes(":") && !literal.raw.includes("\\");
 
 /**
  * Names in a compiled notebook module's code that could reach the network, the host or a code generator:
  * [] when clean, else [{ token, line }] (1-based). acorn parses the whole module, so a comment, string, template
  * text, regex or number is exactly what the engine reads it as, and every identifier is a whole name. A denied
  * name is a hit wherever it appears, property names included; so is an identifier spelled with an escape,
- * import(), a static import of anything but a relative path, and require used other than as a parameter or a
- * call with a string literal on `allowlist`. A module that does not parse is refused, so it fails closed.
+ * import(), every static import or re-export from another module (even ./x.js: a bundler follows it to code
+ * this scan never reads, such as an attachment saved as files/x.js), and require used other than as a parameter
+ * or a call with a string literal on `allowlist`. A module that does not parse is refused, so it fails closed.
  *
  * A tripwire, not a sandbox: computed access ([].constructor.constructor, obj["fe" + "tch"]) and objects that
  * lead to the global (node.ownerDocument.defaultView) defeat any denylist. The runtime environment
@@ -57,7 +56,7 @@ export function scanModule(text, allowlist) {
   for (const stack = program ? [[program, undefined]] : []; stack.length; ) {
     const [node, parent] = stack.pop();
     if (node.type === "ImportExpression") hit("import(", node.start, node.loc.start);
-    else if (LOADS_A_MODULE.has(node.type) && node.source && !isRelativeSpecifier(node.source)) hit(`import ${node.source.raw}`, node.start, node.loc.start);
+    else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
     else if (node.type === "Identifier" && node.name === "require") {
       // A plain parameter named require (Observable compiles `d3 = require(...)` to function _d3(require)).
       const binding = FUNCTIONS.has(parent?.type) && parent.params.includes(node);
