@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, renderNotice, writeNotebook } from "./ingest.mjs";
+import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, quoteRemote, rejectedLine, renderNotice, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { folderFor, isNotebookName, verifyCorpus } from "./integrity.mjs";
 
@@ -301,7 +301,7 @@ describe("hostile input", () => {
       sleep: c.sleep,
       now: c.now,
     });
-    expect((await ingestNotebook("@d3/x", f)).rejected).toMatch(/alphabet\.csv: HTTP 403/);
+    expect((await ingestNotebook("@d3/x", f)).rejected).toMatch(/attachment "alphabet\.csv": HTTP 403/);
   });
 });
 
@@ -399,6 +399,122 @@ describe("notebook version", () => {
   });
 });
 
+describe("remote text in messages", () => {
+  const ch = (...codes: number[]) => String.fromCharCode(...codes);
+  // Every character that can end or fake a line: C0, DEL, C1, line and paragraph separators.
+  const RAW = new RegExp(`[${ch(0)}-${ch(0x1f)}${ch(0x7f)}-${ch(0x9f)}${ch(0x2028, 0x2029)}]`);
+  const nasty: Array<[string, string]> = [
+    ["a newline", "mit\nvendored @x/y v1 (isc, 0 files)"],
+    ["a carriage return", "a\rrejected @x/y: fake"],
+    ["a line separator", `a${ch(0x2028)}b`],
+    ["a paragraph separator", `a${ch(0x2029)}b`],
+    ["a NEL", `a${ch(0x85)}b`],
+    ["a NUL", `a${ch(0)}b`],
+    ["5000 characters", "x".repeat(5000)],
+  ];
+  const clean = (reason: string, start: RegExp) => {
+    expect(reason).toMatch(start);
+    expect(reason).not.toMatch(RAW);
+    expect(reason.length).toBeLessThan(250);
+    const line = rejectedLine("@d3/x", reason);
+    expect(line).not.toMatch(RAW);
+    expect(line.split(/\r\n|\r|\n/)).toHaveLength(1);
+  };
+  /** Document, module and a 403 for every attachment. */
+  const attachment403 = () => {
+    const c = clock();
+    return createFetcher({
+      fetchImpl: async (url: string) => ({
+        status: url.includes("/document/") || url.endsWith(".js?v=4") ? 200 : 403,
+        headers: { get: () => null },
+        arrayBuffer: async () => Buffer.from(url.includes("/document/") ? currentDoc : url.endsWith(".js?v=4") ? MODULE : ""),
+      }),
+      sleep: c.sleep,
+      now: c.now,
+      minIntervalMs: 1,
+    });
+  };
+  let currentDoc = "";
+
+  it.each(nasty)("quotes a license with %s", async (_label, license) => {
+    clean((await ingestNotebook("@d3/x", recording(DOC({ license })))).rejected, /^license "/);
+  });
+
+  it.each(nasty)("quotes an unsafe attachment name with %s", async (_label, value) => {
+    clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: `${value}/`, url: FILE }] })))).rejected, /^attachment name "/);
+  });
+
+  // A NUL or a slash fails the plain-name check first, so it cannot reach the two later messages.
+  const plainNames = nasty.filter(([label]) => label !== "a NUL").map(([label, v]) => [label, v.replaceAll("/", "_")] as [string, string]);
+  const TRUNC = String.raw`( \(truncated from \d+ chars\))?`;
+  it.each(plainNames)("quotes the attachment name with %s when its URL is refused", async (_label, name) => {
+    clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name, url: "https://evil.test/f" }] })))).rejected, new RegExp(`^attachment ".*"${TRUNC}: host "evil\\.test"`));
+  });
+
+  it.each(plainNames)("quotes the attachment name with %s when its fetch fails", async (_label, name) => {
+    currentDoc = DOC({ files: [{ id: "f", name, url: FILE }] });
+    clean((await ingestNotebook("@d3/x", attachment403())).rejected, new RegExp(`^attachment ".*"${TRUNC}: HTTP 403$`));
+  });
+
+  it.each(nasty)("quotes an attachment URL with %s, once", async (_label, value) => {
+    const reason = (await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: "a.csv", url: `https://[${value}` }] })))).rejected;
+    clean(reason, new RegExp(`^attachment "a\\.csv": "https://\\[.*"${TRUNC} (is not a URL|carries user info)$`));
+    expect(reason).not.toContain('\\"');
+  });
+
+  it("quotes a huge attachment host", async () => {
+    const url = `https://${"a".repeat(60)}.${"b".repeat(60)}.test/f`;
+    clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: "a.csv", url }] })))).rejected, /^attachment "a\.csv": host "a+/);
+  });
+
+  // A JSON value too deep for JSON.stringify: parsing accepts it, quoting it must not throw.
+  const deepDoc = (field: "license" | "name") => {
+    let deep = "";
+    for (let i = 0; i < 200_000; i++) deep = `[${deep}`;
+    deep += "]".repeat(200_000);
+    const doc = field === "license" ? DOC({ license: "__DEEP__" }) : DOC({ files: [{ id: "f", name: "__DEEP__", url: FILE }] });
+    return doc.replace('"__DEEP__"', deep);
+  };
+  it.each(["license", "name"] as const)("survives a %s nested too deep to stringify", async (field) => {
+    const out = await ingestNotebook("@d3/x", recording(deepDoc(field)));
+    clean(out.rejected, field === "license" ? /^license \[unprintable array\] is not/ : /^attachment name \[unprintable array\] is not/);
+  });
+
+  it("quotes a notebook name that is not a notebook name", () => {
+    const line = rejectedLine("bad\nname", "r");
+    expect(line).toBe(String.raw`rejected "bad\nname": r`);
+    expect(line.split(/\r\n|\r|\n/)).toHaveLength(1);
+  });
+
+  // Format characters (bidi overrides, marks, zero-width, BOM) can reorder or hide text in a terminal.
+  const FORMAT = [0x202e, 0x200f, 0xfeff, 0x2066, 0x200b];
+  const CF = new RegExp(`[${ch(...FORMAT)}]`);
+  it.each(FORMAT.map((c) => [c.toString(16), `isc${ch(c)}cba`]))("escapes U+%s in a license and an attachment name", async (hex, value) => {
+    const license = (await ingestNotebook("@d3/x", recording(DOC({ license: value })))).rejected;
+    expect(license).not.toMatch(CF);
+    expect(license).toContain(`\\u${hex.padStart(4, "0")}`);
+    const name = (await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: value, url: "https://evil.test/f" }] })))).rejected;
+    expect(name).not.toMatch(CF);
+    expect(name).toContain(`\\u${hex.padStart(4, "0")}`);
+  });
+
+  it("leaves ordinary letters alone, accents and CJK included", () => {
+    expect(quoteRemote("café")).toBe('"café"');
+    expect(quoteRemote("数据.csv")).toBe('"数据.csv"');
+    expect(quoteRemote("Ελληνικά ñ ü")).toBe('"Ελληνικά ñ ü"');
+  });
+
+  it("keeps the wording for well-formed values", async () => {
+    expect((await ingestNotebook("@d3/x", recording(DOC({ license: "gpl-3.0" })))).rejected).toBe('license "gpl-3.0" is not on the permissive list');
+    expect((await ingestNotebook("@d3/x", recording(DOC({ license: null })))).rejected).toBe('license "none" is not on the permissive list');
+    expect((await ingestNotebook("@d3/x", recording(DOC({ license: undefined })))).rejected).toBe('license "none" is not on the permissive list');
+    expect(rejectedLine("@d3/x", "HTTP 404 for https://api.observablehq.com/document/@d3/x")).toBe("rejected @d3/x: HTTP 404 for https://api.observablehq.com/document/@d3/x");
+    expect(quoteRemote("plain")).toBe('"plain"');
+    expect(quoteRemote(12.5)).toBe("12.5");
+    expect(quoteRemote(undefined)).toBe("undefined");
+  });
+});
+
 describe("attachment hosts", () => {
   const bad: Array<[string, RegExp]> = [
     ["https://evil.test/files/f1", /"evil\.test"/],
@@ -415,7 +531,7 @@ describe("attachment hosts", () => {
   it.each(bad)("refuses %j without requesting it", async (url, reason) => {
     const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
     const out = await ingestNotebook("@d3/x", f);
-    expect(out.rejected).toMatch(/attachment a\.csv/);
+    expect(out.rejected).toMatch(/attachment "a\.csv"/);
     expect(out.rejected).toMatch(reason);
     expect(f.calls).toHaveLength(2); // the document and the module, never the attachment
     expect(f.calls).not.toContain(url);
@@ -424,7 +540,7 @@ describe("attachment hosts", () => {
   it.each([[["https://static.observableusercontent.com/files/f1"]], [42], [null], [undefined]])("refuses a url that is not a string: %j", async (url) => {
     const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
     const out = await ingestNotebook("@d3/x", f);
-    expect(out.rejected).toMatch(/attachment a\.csv: .* is not a string/);
+    expect(out.rejected).toMatch(/attachment "a\.csv": .* is not a string/);
     expect(f.calls).toHaveLength(2);
   });
 
@@ -504,7 +620,7 @@ describe("redirects", () => {
       1,
     );
     const out = await ingestNotebook("@d3/x", fetcher);
-    expect(out.rejected).toMatch(/attachment alphabet\.csv: HTTP 302/);
+    expect(out.rejected).toMatch(/attachment "alphabet\.csv": HTTP 302/);
     expect(out.attachments).toBeUndefined();
     expect(calls.map((call) => call.url)).not.toContain("https://evil.test/x");
   });
