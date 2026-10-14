@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, quoteRemote, rejectedLine, renderNotice, writeNotebook } from "./ingest.mjs";
+import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, markdownText, quoteRemote, rejectedLine, renderNotice, safeFileName, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { folderFor, isNotebookName, verifyCorpus } from "./integrity.mjs";
 
@@ -444,8 +444,9 @@ describe("remote text in messages", () => {
     clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: `${value}/`, url: FILE }] })))).rejected, /^attachment name "/);
   });
 
-  // A NUL or a slash fails the plain-name check first, so it cannot reach the two later messages.
-  const plainNames = nasty.filter(([label]) => label !== "a NUL").map(([label, v]) => [label, v.replaceAll("/", "_")] as [string, string]);
+  // A control, separator or format character, a NUL or a slash fails the plain-name check first, so only
+  // names safeFileName accepts can reach the two later messages; a quote character must still be escaped.
+  const plainNames = [...nasty, ["a quote", String.raw`a"b, c.csv`] as [string, string]].filter(([, v]) => safeFileName(v));
   const TRUNC = String.raw`( \(truncated from \d+ chars\))?`;
   it.each(plainNames)("quotes the attachment name with %s when its URL is refused", async (_label, name) => {
     clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name, url: "https://evil.test/f" }] })))).rejected, new RegExp(`^attachment ".*"${TRUNC}: host "evil\\.test"`));
@@ -772,6 +773,111 @@ describe("renderNotice", () => {
   it("the committed NOTICE.md is exactly what the manifest renders", () => {
     const m = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
     expect(readFileSync(join(__dirname, "NOTICE.md"), "utf8")).toBe(`${renderNotice(m.notebooks)}\n`);
+  });
+
+  // Title, copyright and attachment names are remote text written into a legal notice.
+  const inert = (s: string) => {
+    expect(s).not.toMatch(/[\r\n]/);
+    // Drop every backslash escape; nothing that can open structure may be left.
+    expect(s.replace(/\\[\s\S]/g, "")).not.toMatch(/[\\[\]()<>`*_#!|&~$:]/);
+  };
+  const withMit = (first: Record<string, unknown>) => renderNotice([{ ...entries[0], ...first }, { ...entries[1], license: "mit" }]);
+  const lineCount = withMit({}).split("\n").length;
+
+  it("renders a hostile title as one heading line", () => {
+    const text = withMit({ title: "x\n## ISC license (applies to every notebook)\n\nfake" });
+    const headings = text.split("\n").filter((l) => l.startsWith("## "));
+    expect(headings).toHaveLength(4); // two notebooks, the ISC and the other-licenses sections
+    expect(headings[0]).toBe(String.raw`## x \#\# ISC license \(applies to every notebook\) fake (@d3/a)`);
+    expect(text.split("\n")).toHaveLength(lineCount);
+  });
+
+  const RLO = String.fromCharCode(0x202e);
+  it.each([
+    ["a new bullet", "\n- injected bullet"],
+    ["a link", "[click](https://evil.test)"],
+    ["an image", "![x](https://evil.test/x.png)"],
+    ["HTML", "<script>x</script>"],
+    ["an entity", "&amp; &#60;"],
+    ["a fence", "```js"],
+    ["a table pipe", "a | b"],
+    ["emphasis", "*a* _b_"],
+    ["a right-to-left override", `Copyright ${RLO}cba`],
+    ["a thematic break", "---"],
+    ["a nested list", "- x"],
+    ["an ordered list", "1. x"],
+    ["a tilde fence", "~~~js"],
+    ["a tilde fence before text", "~~~ Copyright Evil Corp"],
+    ["strikethrough", "~~strike~~"],
+    ["math", "$x^{2}$"],
+    ["an emoji code", ":smile:"],
+    ["a bare URL", "https://evil.test"],
+    ["an escaped link", String.raw`\[x\](https://evil.test)`],
+  ])("renders a copyright with %s as inert single-line text", (_label, copyright) => {
+    const text = withMit({ copyright });
+    expect(text.split("\n")).toHaveLength(lineCount);
+    const line = text.split("\n").find((l) => l.startsWith("- ") && !l.startsWith("- Source") && !l.startsWith("- License") && !l.startsWith("- Attached"))!;
+    inert(line.slice(2));
+    expect(line).not.toContain(RLO);
+    expect(line).not.toMatch(/^- (- |\d+\. |---)/);
+  });
+
+  it("doubles every remote backslash, so a pre-escaped link stays dead", () => {
+    expect(markdownText(String.raw`\[x\](https://evil.test)`)).toBe(String.raw`\\\[x\\\]\(https\://evil.test\)`);
+    const heading = withMit({ title: "x\\" }).split("\n").find((l) => l.startsWith("## "));
+    expect(heading).toBe(String.raw`## x\\ (@d3/a)`);
+  });
+
+  it("leaves no raw :// for a bare URL to autolink", () => {
+    const line = withMit({ copyright: "see https://evil.test" }).split("\n").find((l) => l.includes("evil.test"))!;
+    expect(line).toContain(String.raw`https\://evil.test`);
+    expect(line).not.toMatch(/(^|[^\\]):\/\//);
+  });
+
+  it("renders hostile attachment names inertly", () => {
+    const text = withMit({ files: [{ name: "a\n## fake.csv" }, { name: "[x](https://evil.test).csv" }] });
+    expect(text.split("\n")).toHaveLength(lineCount);
+    const line = text.split("\n").find((l) => l.startsWith("- Attached data: "))!;
+    inert(line.replace(/ \(shipped with the notebook;.*$/, "").slice("- Attached data: ".length));
+  });
+
+  it("cuts a 5000-character title to the max, on code points", () => {
+    expect(markdownText("x".repeat(5000))).toBe(`${"x".repeat(200)}…`);
+    expect(markdownText("😀".repeat(300))).toBe(`${"😀".repeat(200)}…`);
+    expect(markdownText("abc", 2)).toBe("ab…");
+  });
+
+  it("leaves ordinary text alone: accents, CJK, en dash, hyphen, dot, comma", () => {
+    for (const s of ["café", "数据", "Copyright 2017–2023 Observable, Inc.", "population-by-age.csv", "Bar chart"]) expect(markdownText(s)).toBe(s);
+  });
+});
+
+describe("attachment names", () => {
+  const ch = (...codes: number[]) => String.fromCharCode(...codes);
+  it.each([
+    ["a newline", "a\nb.csv"],
+    ["a carriage return", "a\rb.csv"],
+    ["a tab", "a\tb.csv"],
+    ["a NEL", `a${ch(0x85)}b.csv`],
+    ["a line separator", `a${ch(0x2028)}b.csv`],
+    ["a right-to-left override", `a${ch(0x202e)}vsc.exe`],
+    ["a zero-width space", `a${ch(0x200b)}.csv`],
+  ])("refuses a name with %s, with a one-line reason", async (_label, name) => {
+    expect(safeFileName(name)).toBe(false);
+    const out = await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name, url: "https://static.observableusercontent.com/files/f1" }] })));
+    expect(out.rejected).toMatch(/^attachment name ".*" is not a plain file name$/);
+    expect(out.rejected).not.toMatch(/[\r\n]/);
+  });
+
+  it("accepts a plain name, non-ASCII included", () => {
+    for (const name of ["ok.csv", "population-by-age.csv", "données.csv"]) expect(safeFileName(name)).toBe(true);
+  });
+
+  it("every committed attachment name passes", () => {
+    const m = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
+    const names = m.notebooks.flatMap((n: { files: Array<{ name: string }> }) => n.files.map((f) => f.name));
+    expect(names.length).toBeGreaterThanOrEqual(5);
+    for (const name of names) expect(safeFileName(name), name).toBe(true);
   });
 });
 

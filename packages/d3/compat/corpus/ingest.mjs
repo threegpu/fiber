@@ -223,7 +223,10 @@ export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
 /** Observable notebook versions are positive integers. */
 export const isNotebookVersion = (version) => Number.isSafeInteger(version) && version > 0;
 
-const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
+// Control characters (C0, DEL, C1), line and paragraph separators, and format characters (bidi, zero-width).
+const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]`, "u");
+export const safeFileName = (name) =>
+  typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
@@ -305,7 +308,25 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.`;
 
-/** NOTICE.md from the manifest alone, so it cannot drift from what is vendored. */
+const MD_BREAKS = new RegExp(`[\\s\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]+`, "gu");
+// A GFM renderer may still autolink a bare www. host or an email address: escaping cannot prevent that.
+const MD_SPECIALS = /[\\`*_[\]()<>#!|&~$:]/g;
+
+/**
+ * Remote text for one line of Markdown: control, separator, format and whitespace runs become one space,
+ * trimmed, cut to `max` code points (with …), then every character that can open a heading, emphasis, code,
+ * fence, strikethrough, math, link, autolink, emoji, image, HTML tag, table cell or entity is backslash-escaped,
+ * and so is a leading list marker (-, +, or digits and a dot). The line can then never change the structure
+ * around it.
+ */
+export function markdownText(value, max = 200) {
+  const flat = String(value).replace(MD_BREAKS, " ").trim();
+  const points = [...flat];
+  const cut = points.length > max ? `${points.slice(0, max).join("")}…` : flat;
+  return cut.replace(MD_SPECIALS, "\\$&").replace(/^[-+]/, "\\$&").replace(/^(\d+)\./, "$1\\.");
+}
+
+/** NOTICE.md from the manifest alone, so it cannot drift from what is vendored. Title, copyright and file names are remote. */
 export function renderNotice(entries) {
   const lines = [
     "# Third-party notices: vendored Observable notebooks",
@@ -315,8 +336,8 @@ export function renderNotice(entries) {
     "",
   ];
   for (const e of entries) {
-    lines.push(`## ${e.title} (${e.name})`, "", `- Source: ${e.url} (version ${e.version})`, `- License: ${e.license.toUpperCase()}`, `- ${e.copyright ?? "Copyright: not stated by the notebook record"}`);
-    if (e.files.length) lines.push(`- Attached data: ${e.files.map((f) => f.name).join(", ")} (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)`);
+    lines.push(`## ${markdownText(e.title)} (${e.name})`, "", `- Source: ${e.url} (version ${e.version})`, `- License: ${e.license.toUpperCase()}`, `- ${e.copyright == null ? "Copyright: not stated by the notebook record" : markdownText(e.copyright)}`);
+    if (e.files.length) lines.push(`- Attached data: ${e.files.map((f) => markdownText(f.name)).join(", ")} (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)`);
     lines.push("");
   }
   const isc = entries.filter((e) => e.license.toLowerCase() === "isc");
