@@ -2,7 +2,7 @@
 // bad one) and verify.mjs (CI). Imports nothing from them, so none of the three can form a cycle.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -29,14 +29,26 @@ export const safeFileName = (name) =>
 
 const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
 
-function listFiles(dir, prefix = "") {
-  const out = [];
+/** Every entry under dir: symbolic links (to a file or a directory) are collected apart and never descended. */
+function listFiles(dir, prefix = "", links = []) {
+  const files = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isDirectory()) out.push(...listFiles(join(dir, entry.name), `${prefix}${entry.name}/`));
-    else out.push(`${prefix}${entry.name}`);
+    const path = `${prefix}${entry.name}`;
+    if (entry.isSymbolicLink()) links.push(path);
+    else if (entry.isDirectory()) files.push(...listFiles(join(dir, entry.name), `${path}/`, links).files);
+    else files.push(path);
   }
-  return out.sort();
+  return { files: files.sort(), links: links.sort() };
 }
+
+/** lstat that returns undefined instead of throwing: it never follows the last path component. */
+const lstatOrUndefined = (path) => {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Every vendored byte must match the manifest, and nothing unlisted may sit in a notebook folder. */
 export function verifyCorpus(corpusDir) {
@@ -62,19 +74,32 @@ export function verifyCorpus(corpusDir) {
       problems.push(`${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
       continue;
     }
+    // No symlink under a notebook folder is ever followed: a committed link to a file outside the corpus
+    // that happens to carry the declared sha256 must not pass.
     const folder = join(corpusDir, "notebooks", folderFor(entry.name));
-    if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+    const folderStat = lstatOrUndefined(folder);
+    if (folderStat?.isSymbolicLink()) {
+      problems.push(`${entry.name}: folder is a symlink`);
+      continue;
+    }
+    if (!folderStat?.isDirectory()) {
       problems.push(`${entry.name}: folder is missing`);
       continue;
     }
-    // The bytes at path, or undefined after reporting why not: missing, or not a regular readable file.
+    // The bytes at path, or undefined after reporting why not: missing, a symlink (dangling included), or not
+    // a regular readable file.
     const read = (path, label) => {
-      if (!existsSync(path)) {
+      const stat = lstatOrUndefined(path);
+      if (!stat) {
         problems.push(`${entry.name}: ${label} is missing`);
         return undefined;
       }
+      if (stat.isSymbolicLink()) {
+        problems.push(`${entry.name}: ${label} is a symlink`);
+        return undefined;
+      }
       try {
-        if (statSync(path).isFile()) return readFileSync(path);
+        if (stat.isFile()) return readFileSync(path);
       } catch {}
       problems.push(`${entry.name}: ${label} is not a readable file`);
       return undefined;
@@ -85,6 +110,9 @@ export function verifyCorpus(corpusDir) {
     const mod = read(join(folder, "module.js"), "module.js");
     if (mod && sha256(mod) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
     const filesDir = resolve(folder, "files");
+    // lstat does not follow the last component only: through a symlinked files/ it would read outside. The
+    // listing below reports the link itself.
+    const filesLinked = lstatOrUndefined(filesDir)?.isSymbolicLink() === true;
     let malformed = false;
     for (const file of entry.files) {
       if (file === null || typeof file !== "object" || typeof file.name !== "string" || file.name === "") {
@@ -101,6 +129,7 @@ export function verifyCorpus(corpusDir) {
         continue;
       }
       expected.add(`files/${file.name}`);
+      if (filesLinked) continue;
       const bytes = read(path, `files/${file.name}`);
       if (bytes && sha256(bytes) !== file.sha256) problems.push(`${entry.name}: files/${file.name} does not match its sha256`);
     }
@@ -111,7 +140,9 @@ export function verifyCorpus(corpusDir) {
       problems.push(`${entry.name}: folder cannot be listed`);
       continue;
     }
-    for (const name of found) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is not in the manifest`);
+    for (const name of found.files) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is not in the manifest`);
+    // A listed path that is a link was already reported by read().
+    for (const name of found.links) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is a symlink`);
   }
   return { ok: problems.length === 0, problems };
 }

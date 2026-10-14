@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -351,6 +351,68 @@ describe("verifyCorpus never reads outside a notebook folder", () => {
     expect(run.status, run.stderr).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual({ ok: false, problems: [`${NB}: module.js is not a readable file`] });
   }, 15_000);
+
+  // A symlink is never followed: a committed link to a file outside the corpus with the declared sha256
+  // must not pass. symlinkSync can fail with EPERM (Windows without the privilege): those tests skip loudly.
+  const link = (target: string, path: string) => {
+    try {
+      symlinkSync(target, path);
+      return true;
+    } catch (error) {
+      console.warn(`skipped: cannot create a symlink (${(error as Error).message})`);
+      return false;
+    }
+  };
+  /** A corpus plus a directory outside it holding a byte-identical copy of the notebook folder. */
+  async function corpusAndOutside() {
+    const c = await corpus();
+    const outside = mkdtempSync(join(tmpdir(), "outside-"));
+    cpSync(c.folder, join(outside, "copy"), { recursive: true });
+    return { ...c, copy: join(outside, "copy") };
+  }
+
+  it("does not accept a listed file that is a symlink to an outside file with the declared sha256", async () => {
+    const { dir, folder, copy } = await corpusAndOutside();
+    rmSync(join(folder, "files", "alphabet.csv"));
+    if (!link(join(copy, "files", "alphabet.csv"), join(folder, "files", "alphabet.csv"))) return;
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files/alphabet.csv is a symlink`] });
+  });
+
+  it("does not accept document.json or module.js as symlinks to matching outside files", async () => {
+    const { dir, folder, copy } = await corpusAndOutside();
+    for (const f of ["document.json", "module.js"]) {
+      rmSync(join(folder, f));
+      if (!link(join(copy, f), join(folder, f))) return;
+    }
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: document.json is a symlink`, `${NB}: module.js is a symlink`] });
+  });
+
+  it("does not verify through a notebook folder that is a symlink to a valid copy", async () => {
+    const { dir, folder, copy } = await corpusAndOutside();
+    rmSync(folder, { recursive: true });
+    if (!link(copy, folder)) return;
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: folder is a symlink`] });
+  });
+
+  it("does not read attachments through a files directory that is a symlink", async () => {
+    const { dir, folder, copy } = await corpusAndOutside();
+    rmSync(join(folder, "files"), { recursive: true });
+    if (!link(join(copy, "files"), join(folder, "files"))) return;
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files is a symlink`] });
+  });
+
+  it.each([
+    ["a dangling listed file", "files/alphabet.csv", "nowhere.csv", true],
+    ["a dangling unlisted link", "ghost", "nowhere", false],
+    ["a loop", "files/loop", ".", false],
+  ])("reports %s as a symlink without throwing or descending", async (_label, path, target, replaces) => {
+    const { dir, folder } = await corpus();
+    if (replaces) rmSync(join(folder, path));
+    if (!link(target, join(folder, path))) return;
+    let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
+    expect(() => (r = verifyCorpus(dir))).not.toThrow();
+    expect(r).toEqual({ ok: false, problems: [`${NB}: ${path} is a symlink`] });
+  });
 
   // chmod 000 does not stop root, so this case cannot be built when the tests run as root.
   const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
