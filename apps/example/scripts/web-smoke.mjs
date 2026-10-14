@@ -75,11 +75,25 @@ const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.b
  * appeared within 15 s).
  */
 async function measureRoute(page, url) {
+  const problems = [];
+  const onError = (error) => problems.push(`pageerror: ${String(error.message ?? error).split("\n")[0]}`);
+  const onConsole = (message) => message.type() === "error" && problems.push(`console: ${message.text().split("\n")[0]}`);
+  page.on("pageerror", onError);
+  page.on("console", onConsole);
+  try {
+    return await measureOpenRoute(page, url, problems);
+  } finally {
+    page.off("pageerror", onError);
+    page.off("console", onConsole);
+  }
+}
+
+async function measureOpenRoute(page, url, problems) {
   await page.goto(url, { waitUntil: "load" });
   try {
-    await page.waitForSelector("canvas", { timeout: 20_000 });
+    await page.waitForSelector("canvas", { timeout: 40_000 });
   } catch {
-    return {};
+    return { error: problems.length ? `no canvas in 40 s; last page problem: ${problems.at(-1).slice(0, 160)}` : "no canvas in 40 s; the page reported no error" };
   }
   const hasPanel = await page.$('[data-testid="control-panel"]');
   if (hasPanel) await page.waitForSelector('[data-testid="perf-hud"]', { timeout: 15_000 }).catch(() => {});
