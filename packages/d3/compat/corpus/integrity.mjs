@@ -62,6 +62,16 @@ export function verifyCorpus(corpusDir) {
     return { ok: false, problems: ["manifest.json is not valid JSON"] };
   }
   if (!Array.isArray(manifest?.notebooks)) return { ok: false, problems: ["manifest.json has no notebooks list"] };
+  // The folders the manifest lists: every valid name, malformed entries included (their folder is listed even
+  // if the entry cannot be checked). notebooks/ is lstat-ed: through a symlinked one, nothing is read.
+  const listed = new Set(
+    manifest.notebooks.filter((e) => e !== null && typeof e === "object" && isNotebookName(e.name)).map((e) => folderFor(e.name)),
+  );
+  const notebooksDir = join(corpusDir, "notebooks");
+  const notebooksStat = lstatOrUndefined(notebooksDir);
+  const notebooksLinked = notebooksStat?.isSymbolicLink() === true;
+  if (notebooksLinked) problems.push("notebooks is a symlink");
+  const seen = new Set();
   for (const [index, entry] of manifest.notebooks.entries()) {
     // Report, never throw: a bad entry is one problem line and the rest are still checked.
     if (entry === null || typeof entry !== "object" || !Array.isArray(entry.files)) {
@@ -76,7 +86,10 @@ export function verifyCorpus(corpusDir) {
     }
     // No symlink under a notebook folder is ever followed: a committed link to a file outside the corpus
     // that happens to carry the declared sha256 must not pass.
-    const folder = join(corpusDir, "notebooks", folderFor(entry.name));
+    if (seen.has(entry.name)) problems.push(`${JSON.stringify(entry.name.slice(0, 80))}: duplicate manifest entry`);
+    seen.add(entry.name);
+    if (notebooksLinked) continue;
+    const folder = join(notebooksDir, folderFor(entry.name));
     const folderStat = lstatOrUndefined(folder);
     if (folderStat?.isSymbolicLink()) {
       problems.push(`${entry.name}: folder is a symlink`);
@@ -153,6 +166,20 @@ export function verifyCorpus(corpusDir) {
     for (const name of found.files) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is not in the manifest`);
     // A listed path that is a link was already reported by read().
     for (const name of found.links) if (!expected.has(name)) problems.push(`${entry.name}: ${name} is a symlink`);
+  }
+  // Anything in notebooks/ the manifest does not list is reported, never entered, whatever it is. The one
+  // exception is a regular .DS_Store file at this level: Finder metadata that is never committed.
+  if (notebooksStat?.isDirectory()) {
+    let found = [];
+    try {
+      found = readdirSync(notebooksDir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    } catch {
+      problems.push("notebooks cannot be listed");
+    }
+    for (const item of found) {
+      if (listed.has(item.name) || (item.name === ".DS_Store" && item.isFile())) continue;
+      problems.push(`notebooks/${JSON.stringify(item.name.slice(0, 80))} is not in the manifest`);
+    }
   }
   return { ok: problems.length === 0, problems };
 }
