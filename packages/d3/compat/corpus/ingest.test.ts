@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { attachmentUrlProblem, createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, renderNotice, writeNotebook } from "./ingest.mjs";
+import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, logLine, renderNotice, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { folderFor, isNotebookName, verifyCorpus } from "./integrity.mjs";
 
@@ -381,12 +381,23 @@ describe("attachment hosts", () => {
     expect(f.calls).toHaveLength(2);
   });
 
-  it("requests an attachment on the Observable host, explicit :443 included", async () => {
-    const url = "https://static.observableusercontent.com:443/files/f1";
-    const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url }] }));
+  // The URL that was checked is the URL that is fetched and recorded: the normalized href, so an explicit
+  // :443 is requested and kept without it.
+  it("requests and records the checked href of an attachment, explicit :443 included", async () => {
+    const raw = "https://static.observableusercontent.com:443/files/f1";
+    const href = "https://static.observableusercontent.com/files/f1";
+    const f = recording(DOC({ files: [{ id: "f", name: "a.csv", url: raw }] }));
     const out = await ingestNotebook("@d3/x", f);
     expect(out.rejected).toBeUndefined();
-    expect(f.calls).toContain(url);
+    expect(f.calls).toContain(href);
+    expect(f.calls).not.toContain(raw);
+    expect(out.entry.files.map((file: { url: string }) => file.url)).toEqual([href]);
+  });
+
+  it("checkedAttachmentUrl hands back the href it approved, or the problem", () => {
+    expect(checkedAttachmentUrl("https://static.observableusercontent.com:443/files/../f1")).toEqual({ href: "https://static.observableusercontent.com/f1" });
+    expect(checkedAttachmentUrl("https://evil.test/f").problem).toMatch(/"evil\.test"/);
+    expect(checkedAttachmentUrl("https://evil.test/f").href).toBeUndefined();
   });
 
   it("every committed attachment URL passes", () => {
@@ -394,6 +405,175 @@ describe("attachment hosts", () => {
     const urls = m.notebooks.flatMap((n: { files: Array<{ url: string }> }) => n.files.map((file) => file.url));
     expect(urls.length).toBeGreaterThanOrEqual(5);
     for (const url of urls) expect(attachmentUrlProblem(url), url).toBeUndefined();
+  });
+});
+
+type Route = { status: number; body?: string; location?: string };
+/** A fake network keyed by URL. Every request is recorded with its start time and init; an unknown URL answers 418. */
+function routed(routes: Record<string, Route>, minIntervalMs = 3000) {
+  const c = clock();
+  const calls: Array<{ url: string; at: number; init: { headers: Record<string, string>; redirect: string } }> = [];
+  const fetchImpl = async (url: string, init: { headers: Record<string, string>; redirect: string }) => {
+    calls.push({ url, at: c.now(), init });
+    const r = routes[url] ?? { status: 418 };
+    return {
+      status: r.status,
+      headers: { get: (k: string) => (k.toLowerCase() === "location" ? (r.location ?? null) : null) },
+      arrayBuffer: async () => Buffer.from(r.body ?? ""),
+    };
+  };
+  const fetcher = createFetcher({ fetchImpl, sleep: c.sleep, now: c.now, minIntervalMs, userAgent: "test-agent/1" });
+  return { fetcher, calls };
+}
+
+const FILE = "https://static.observableusercontent.com/files/f1";
+const FILE2 = "https://static.observableusercontent.com/files/f2";
+
+describe("redirects", () => {
+  it("asks fetch not to follow redirects itself", async () => {
+    const { fetcher, calls } = routed({ [FILE]: { status: 200 } });
+    await fetcher.get(FILE);
+    expect(calls.map((call) => call.init.redirect)).toEqual(["manual"]);
+  });
+
+  it("refuses a redirect to another host: returns the 302, never requests the target, logs it", async () => {
+    const { fetcher, calls } = routed({ [FILE]: { status: 302, location: "https://evil.test/x" } });
+    const res = await fetcher.get(FILE);
+    expect(res.status).toBe(302);
+    expect(calls.map((call) => call.url)).toEqual([FILE]);
+    expect(calls[0].init.redirect).toBe("manual");
+    expect(fetcher.log).toHaveLength(1);
+    expect(fetcher.log[0]).toMatchObject({ url: FILE, status: 302, redirectRefused: "https://evil.test/x" });
+    expect(logLine(fetcher.log[0])).toMatch(/^302 https:\/\/static\.observableusercontent\.com\/files\/f1 .*refused.*https:\/\/evil\.test\/x/);
+  });
+
+  it("rejects a notebook whose attachment redirects off host, keeping nothing", async () => {
+    const { fetcher, calls } = routed(
+      {
+        "https://api.observablehq.com/document/@d3/x": { status: 200, body: DOC() },
+        "https://api.observablehq.com/@d3/x@12.js?v=4": { status: 200, body: MODULE },
+        [FILE]: { status: 302, location: "https://evil.test/x" },
+      },
+      1,
+    );
+    const out = await ingestNotebook("@d3/x", fetcher);
+    expect(out.rejected).toMatch(/attachment alphabet\.csv: HTTP 302/);
+    expect(out.attachments).toBeUndefined();
+    expect(calls.map((call) => call.url)).not.toContain("https://evil.test/x");
+  });
+
+  it.each(
+    [301, 302, 303, 307, 308].flatMap((status) => [
+      [status, "a relative path", "/files/f2"],
+      [status, "an absolute URL on the same host", FILE2],
+    ]) as Array<[number, string, string]>,
+  )("follows a same-host %i to %s, spaced, logged, with the user-agent on every hop", async (status, _label, location) => {
+    const { fetcher, calls } = routed({ [FILE]: { status, location }, [FILE2]: { status: 200, body: "data" } }, 3000);
+    const res = await fetcher.get(FILE);
+    expect(res.status).toBe(200);
+    expect(res.body.toString()).toBe("data");
+    expect(calls.map((call) => call.url)).toEqual([FILE, FILE2]);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(3000);
+    expect(calls.map((call) => call.init.headers["user-agent"])).toEqual(["test-agent/1", "test-agent/1"]);
+    expect(fetcher.log).toMatchObject([
+      { url: FILE, status, redirectTo: FILE2 },
+      { url: FILE2, status: 200 },
+    ]);
+    // Memoized under the URL that was asked for: asking again costs nothing.
+    expect((await fetcher.get(FILE)).body.toString()).toBe("data");
+    expect(calls).toHaveLength(2);
+  });
+
+  const chain = (n: number, last: Route) => {
+    const urls = Array.from({ length: n + 1 }, (_, i) => `https://static.observableusercontent.com/hop${i}`);
+    const routes: Record<string, Route> = {};
+    for (let i = 0; i < n; i++) routes[urls[i]] = { status: 301, location: urls[i + 1] };
+    routes[urls[n]] = last;
+    return { urls, routes };
+  };
+
+  it("follows three hops", async () => {
+    const { urls, routes } = chain(3, { status: 200, body: "end" });
+    const { fetcher, calls } = routed(routes, 1);
+    expect((await fetcher.get(urls[0])).status).toBe(200);
+    expect(calls.map((call) => call.url)).toEqual(urls);
+  });
+
+  it("refuses a fourth hop", async () => {
+    const { urls, routes } = chain(4, { status: 200, body: "end" });
+    const { fetcher, calls } = routed(routes, 1);
+    expect((await fetcher.get(urls[0])).status).toBe(301);
+    expect(calls.map((call) => call.url)).toEqual(urls.slice(0, 4));
+    expect(fetcher.log.at(-1)).toMatchObject({ url: urls[3], redirectRefused: urls[4] });
+  });
+
+  it.each<[string, Route]>([
+    ["to http:", { status: 302, location: "http://static.observableusercontent.com/files/f2" }],
+    ["to a URL with user info", { status: 302, location: "https://u:p@static.observableusercontent.com/files/f2" }],
+    ["to a URL with only a user name", { status: 307, location: "https://evil.test@static.observableusercontent.com/files/f2" }],
+    ["to a different port", { status: 308, location: "https://static.observableusercontent.com:8443/files/f2" }],
+    ["to a different subdomain", { status: 303, location: "https://evil.observableusercontent.com/files/f2" }],
+    ["to a parent domain", { status: 301, location: "https://observableusercontent.com/files/f2" }],
+    ["with no location", { status: 302 }],
+    ["with an unparsable location", { status: 302, location: "https://[" }],
+    ["for a 300", { status: 300, location: FILE2 }],
+  ])("refuses a redirect %s", async (_label, route) => {
+    const { fetcher, calls } = routed({ [FILE]: route, [FILE2]: { status: 200, body: "data" } }, 1);
+    const res = await fetcher.get(FILE);
+    expect(res.status).toBe(route.status);
+    expect(calls.map((call) => call.url)).toEqual([FILE]);
+  });
+
+  // requests.log is the evidence of every request: a remote header must never split or forge a line.
+  const SEPARATORS = String.fromCharCode(0x2028, 0x2029); // line and paragraph separator
+  const logFor = async (location: string) => {
+    const { fetcher } = routed({ [FILE]: { status: 302, location }, [FILE2]: { status: 200 } }, 1);
+    await fetcher.get(FILE);
+    await fetcher.get(FILE2);
+    return { lines: fetcher.log.map(logLine).join("\n").split("\n"), requests: fetcher.log.length, refused: logLine(fetcher.log[0]) };
+  };
+
+  it("a location carrying a newline cannot forge a second log line", async () => {
+    const { lines, requests, refused } = await logFor("https://[\n200 https://forged.example/ (attempt 1)");
+    expect(refused).not.toMatch(/[\n\r]/);
+    expect(lines).toHaveLength(requests);
+    expect(lines.filter((l) => l.startsWith("200 https://forged.example/"))).toEqual([]);
+    expect(refused).toContain(String.raw`"https://[\n200 https://forged.example/ (attempt 1)"`);
+  });
+
+  it("truncates a huge refused location", async () => {
+    const { refused } = await logFor(`https://[${"a".repeat(5000)}`);
+    expect(refused.length).toBeLessThan(400);
+    expect(refused).not.toContain("a".repeat(250));
+  });
+
+  it("escapes \\r, line and paragraph separators and other control characters", async () => {
+    const { lines, requests, refused } = await logFor(`https://[\r${SEPARATORS}\u0085\u0000\u001b\u007fx`);
+    expect(lines).toHaveLength(requests);
+    expect(refused).not.toMatch(new RegExp(`[\0-\x1f\x7f-\x9f${SEPARATORS}]`));
+  });
+
+  it("keeps the plain shape for an ordinary request", () => {
+    expect(logLine({ url: FILE, status: 200, attempt: 0 })).toBe(`200 ${FILE}`);
+    expect(logLine({ url: FILE, status: 200, attempt: 2 })).toBe(`200 ${FILE} (attempt 3)`);
+  });
+
+  it("retries a 429 on a hop and keeps the original URL as the cache key", async () => {
+    const c = clock();
+    let n = 0;
+    const seen: string[] = [];
+    const fetchImpl = async (url: string) => {
+      seen.push(url);
+      const status = url === FILE ? 302 : n++ === 0 ? 429 : 200;
+      return { status, headers: { get: (k: string) => (k === "location" && url === FILE ? FILE2 : null) }, arrayBuffer: async () => Buffer.from("ok") };
+    };
+    const dir = mkdtempSync(join(tmpdir(), "store-"));
+    const store = diskStore(dir);
+    const f = createFetcher({ fetchImpl, sleep: c.sleep, now: c.now, minIntervalMs: 1, store });
+    expect((await f.get(FILE)).status).toBe(200);
+    expect(seen).toEqual([FILE, FILE2, FILE2]);
+    expect(store.get(FILE)?.status).toBe(200);
+    expect(store.get(FILE2)).toBeUndefined();
   });
 });
 
