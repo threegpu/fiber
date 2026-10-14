@@ -200,7 +200,7 @@ export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
 /** Observable notebook versions are positive integers. */
 export const isNotebookVersion = (version) => Number.isSafeInteger(version) && version > 0;
 
-const safeFileName =(name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
+const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
