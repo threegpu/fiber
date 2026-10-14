@@ -2,7 +2,7 @@
 // bad one) and verify.mjs (CI). Imports nothing from them, so none of the three can form a cycle.
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -98,9 +98,19 @@ export function verifyCorpus(corpusDir) {
         problems.push(`${entry.name}: ${label} is a symlink`);
         return undefined;
       }
-      try {
-        if (stat.isFile()) return readFileSync(path);
-      } catch {}
+      // Opened without following a link and without blocking, then checked again on the open descriptor, so
+      // a swap between the lstat above and this read is caught too. No O_NOFOLLOW: read as before.
+      if (stat.isFile()) {
+        let fd;
+        try {
+          if (constants.O_NOFOLLOW === undefined) return readFileSync(path);
+          fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | (constants.O_NONBLOCK ?? 0));
+          if (fstatSync(fd).isFile()) return readFileSync(fd);
+        } catch {
+        } finally {
+          if (fd !== undefined) closeSync(fd);
+        }
+      }
       problems.push(`${entry.name}: ${label} is not a readable file`);
       return undefined;
     };

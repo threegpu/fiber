@@ -394,11 +394,19 @@ describe("verifyCorpus never reads outside a notebook folder", () => {
     expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: folder is a symlink`] });
   });
 
-  it("does not read attachments through a files directory that is a symlink", async () => {
+  // The outside copy differs from the manifest, so a read through the link would add a line of its own.
+  it.each([
+    ["changed bytes", (p: string) => writeFileSync(p, "changed"), "does not match its sha256"],
+    ["a directory", (p: string) => (rmSync(p), mkdirSync(p)), "is not a readable file"],
+  ])("does not read attachments through a files directory that is a symlink (outside copy has %s)", async (_label, spoil, readLine) => {
     const { dir, folder, copy } = await corpusAndOutside();
+    spoil(join(copy, "files", "alphabet.csv"));
     rmSync(join(folder, "files"), { recursive: true });
     if (!link(join(copy, "files"), join(folder, "files"))) return;
-    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files is a symlink`] });
+    const r = verifyCorpus(dir);
+    expect(r.problems).toContain(`${NB}: files is a symlink`);
+    expect(r.problems.join("\n")).not.toContain(readLine);
+    expect(r).toEqual({ ok: false, problems: [`${NB}: files is a symlink`] });
   });
 
   it.each([
