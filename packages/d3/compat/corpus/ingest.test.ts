@@ -352,6 +352,50 @@ describe("notebook names", () => {
   });
 });
 
+describe("notebook names map to distinct folders", () => {
+  // folderFor joins segments with "__": an underscore in a name, or a case difference on a case-insensitive
+  // filesystem, would let two notebooks share one folder.
+  it.each(["@a__b/c", "@a/b__c", "@D3/x", "@d3/X", "@d3/x_y", "@d_3/x", "@d3/x/2_0"])("refuses %j before any request", async (name) => {
+    expect(isNotebookName(name)).toBe(false);
+    expect(() => folderFor(name)).toThrow(/is not a notebook name/);
+    const f = recording(DOC());
+    expect((await ingestNotebook(name, f)).rejected).toBe(`${JSON.stringify(name)} is not a notebook name`);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("keeps a numbered name with a leading zero, as before", () => {
+    expect(isNotebookName("@d3/x/02")).toBe(true);
+    expect(folderFor("@d3/x/02")).toBe("d3__x__02");
+  });
+
+  const distinctFolders = (names: string[]) => {
+    const folders = names.map(folderFor);
+    expect(new Set(folders).size).toBe(names.length);
+    expect(new Set(folders.map((f: string) => f.toLowerCase())).size).toBe(names.length);
+  };
+
+  it("every gallery name passes and gets its own folder, case-insensitively", () => {
+    const names = JSON.parse(readFileSync(join(__dirname, "gallery-listing.json"), "utf8")).notebooks.map((n: { name: string }) => n.name);
+    expect(names).toHaveLength(147);
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+    distinctFolders(names);
+  });
+
+  it("every committed and listed name passes", () => {
+    const names = committedNames();
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+    distinctFolders([...new Set(names)]);
+  });
+
+  it("folderFor is injective over generated valid names, case-insensitively", () => {
+    const segs = ["a", "b", "c", "a-b", "b-a", "a1", "1a", "-", "a--b", "ab", "abc", "c-"];
+    const names: string[] = [];
+    for (const owner of segs) for (const nb of segs) for (const n of ["", "/1", "/2", "/12"]) names.push(`@${owner}/${nb}${n}`);
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+    distinctFolders(names);
+  });
+});
+
 describe("notebook version", () => {
   // The version comes from the remote record and lands in the module URL path, the manifest and NOTICE.
   const bad: Array<[string, unknown]> = [

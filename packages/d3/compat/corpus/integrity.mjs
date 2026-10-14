@@ -7,8 +7,12 @@ import { join } from "node:path";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** "@owner/notebook" or "@owner/notebook/2". Nothing else reaches a URL or the filesystem. */
-export const isNotebookName = (name) => typeof name === "string" && /^@[\w-]+\/[\w-]+(\/\d+)?$/.test(name);
+/**
+ * "@owner/notebook" or "@owner/notebook/2", lowercase ASCII letters, digits and hyphens only. Nothing else
+ * reaches a URL or the filesystem. With no "_" and no uppercase, folderFor's "__" join is unambiguous and
+ * no two names share a folder, even on a case-insensitive filesystem.
+ */
+export const isNotebookName = (name) => typeof name === "string" && /^@[a-z0-9-]+\/[a-z0-9-]+(\/\d+)?$/.test(name);
 
 export const folderFor = (name) => {
   if (!isNotebookName(name)) throw new Error(`${JSON.stringify(name)} is not a notebook name`);
