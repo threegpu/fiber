@@ -197,6 +197,9 @@ export function checkedAttachmentUrl(url) {
 /** Why an attachment URL may not be requested, or undefined when it may. */
 export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
 
+/** Observable notebook versions are positive integers. */
+export const isNotebookVersion = (version) => Number.isSafeInteger(version) && version > 0;
+
 const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
@@ -213,6 +216,8 @@ export async function ingestNotebook(name, fetcher) {
     return { rejected: `${url} is not JSON` };
   }
   if (!isPermissive(doc.license)) return { rejected: `license "${doc.license ?? "none"}" is not on the permissive list` };
+  // The version lands in the module URL path, the manifest and NOTICE: a JSON number only, never a string.
+  if (!isNotebookVersion(doc.version)) return { rejected: `version ${(JSON.stringify(doc.version) ?? String(doc.version)).slice(0, 80)} is not a positive integer` };
 
   // The compiled module is plain cell functions plus define(runtime, observer): ordinary source an app
   // bundler can include, so nothing is evaluated from the network at runtime.

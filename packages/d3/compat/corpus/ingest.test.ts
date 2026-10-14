@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isPermissive, logLine, renderNotice, writeNotebook } from "./ingest.mjs";
+import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, renderNotice, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { folderFor, isNotebookName, verifyCorpus } from "./integrity.mjs";
 
@@ -349,6 +349,53 @@ describe("notebook names", () => {
 
   it("folderFor still maps a valid name", () => {
     expect(folderFor("@d3/bar-chart/2")).toBe("d3__bar-chart__2");
+  });
+});
+
+describe("notebook version", () => {
+  // The version comes from the remote record and lands in the module URL path, the manifest and NOTICE.
+  const bad: Array<[string, unknown]> = [
+    ["a path escape", "1/../../other"],
+    ["a dot path", "../x"],
+    ["a query smuggle", "1.js?x="],
+    ["a numeric string", "12"],
+    ["a float", 12.5],
+    ["a negative", -1],
+    ["zero", 0],
+    ["NaN, which JSON turns into null", NaN],
+    ["null", null],
+    ["missing", undefined],
+    ["an array", [12]],
+    ["an object", {}],
+    ["an unsafe integer", 2 ** 60],
+    ["a huge string", "9".repeat(5000)],
+  ];
+  it.each(bad)("refuses %s before requesting the module", async (_label, version) => {
+    const f = recording(DOC({ version }));
+    const out = await ingestNotebook("@d3/x", f);
+    expect(out.rejected).toMatch(/^version .* is not a positive integer$/);
+    expect(out.rejected.length).toBeLessThan(150);
+    expect(out.entry).toBeUndefined();
+    expect(f.calls).toEqual(["https://api.observablehq.com/document/@d3/x"]);
+  });
+
+  it("quotes the refused value", async () => {
+    expect((await ingestNotebook("@d3/x", recording(DOC({ version: "1/../../other" })))).rejected).toBe('version "1/../../other" is not a positive integer');
+    expect((await ingestNotebook("@d3/x", recording(DOC({ version: undefined })))).rejected).toBe("version undefined is not a positive integer");
+  });
+
+  it("requests the module for a positive integer version", async () => {
+    const f = recording(DOC({ version: 585 }));
+    const out = await ingestNotebook("@d3/x", f);
+    expect(out.rejected).toBeUndefined();
+    expect(out.entry.version).toBe(585);
+    expect(f.calls[1]).toBe("https://api.observablehq.com/@d3/x@585.js?v=4");
+  });
+
+  it("every committed version passes", () => {
+    const m = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
+    expect(m.notebooks.length).toBeGreaterThanOrEqual(5);
+    for (const n of m.notebooks) expect(isNotebookVersion(n.version), n.name).toBe(true);
   });
 });
 
