@@ -87,8 +87,8 @@ async function measureRoute(page, url) {
   // size; the flex: 0 bug leaves it at 0 for good, so waiting cannot turn that into a pass.
   await page
     .waitForFunction(() => {
-      const { width, height } = document.querySelector("canvas").parentElement.getBoundingClientRect();
-      return width > 0 && height > 0;
+      const box = document.querySelector("canvas")?.parentElement?.getBoundingClientRect();
+      return box && box.width > 0 && box.height > 0;
     }, { timeout: 5_000 })
     .catch(() => {});
   return page.evaluate(() => {
@@ -98,7 +98,7 @@ async function measureRoute(page, url) {
       return { left, top, right, bottom, width, height };
     };
     return {
-      rect: rect(document.querySelector("canvas").parentElement),
+      rect: rect(document.querySelector("canvas")?.parentElement),
       panel: rect(document.querySelector('[data-testid="control-panel"]')),
       hud: rect(document.querySelector('[data-testid="perf-hud"]')),
     };
@@ -127,9 +127,10 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
     for (const route of routes()) {
-      rows.push({ route, ...(await measureRoute(page, `${base}${route}`)) });
+      // A route that throws mid-measure is one failed row, not a dead run.
+      rows.push({ route, ...(await measureRoute(page, `${base}${route}`).catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }))) });
       const row = rows.at(-1);
-      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : "no canvas") : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
+      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : "no canvas")) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
       console.log(`${failures([row]).length ? "FAIL" : "ok  "} ${route} ${note}`);
     }
   } finally {
