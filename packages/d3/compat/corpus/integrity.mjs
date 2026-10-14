@@ -71,6 +71,7 @@ export function verifyCorpus(corpusDir) {
   const notebooksStat = lstatOrUndefined(notebooksDir);
   const notebooksLinked = notebooksStat?.isSymbolicLink() === true;
   if (notebooksLinked) problems.push("notebooks is a symlink");
+  else if (notebooksStat && !notebooksStat.isDirectory()) problems.push("notebooks is not a directory");
   const seen = new Set();
   for (const [index, entry] of manifest.notebooks.entries()) {
     // Report, never throw: a bad entry is one problem line and the rest are still checked.

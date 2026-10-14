@@ -341,12 +341,38 @@ describe("verifyCorpus checks the whole notebooks directory", () => {
     expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: .DS_Store is not in the manifest`] });
   });
 
-  it("does not read through a notebooks directory that is a symlink", async () => {
+  // The content behind the link is wrong, so a read through it would add a line of its own.
+  it.each([
+    ["a changed module", (folder: string) => writeFileSync(join(folder, "module.js"), "changed")],
+    ["a directory for module.js", (folder: string) => (rmSync(join(folder, "module.js")), mkdirSync(join(folder, "module.js")))],
+  ])("does not read through a notebooks directory that is a symlink (behind it: %s)", async (_label, spoil) => {
     const { dir, notebooks } = await corpus();
     const outside = mkdtempSync(join(tmpdir(), "outside-"));
     renameSync(notebooks, join(outside, "notebooks"));
+    spoil(join(outside, "notebooks", "d3__bar-chart__2"));
     symlinkSync(join(outside, "notebooks"), notebooks);
     expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks is a symlink"] });
+  });
+
+  it("reports a notebooks directory that cannot be listed (skipped as root: chmod does not bind root)", async (ctx) => {
+    if (typeof process.getuid === "function" && process.getuid() === 0) return ctx.skip();
+    const { dir, notebooks } = await corpus(() => []);
+    chmodSync(notebooks, 0o000);
+    try {
+      expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks cannot be listed"] });
+    } finally {
+      chmodSync(notebooks, 0o755);
+    }
+  });
+
+  it.each([
+    ["a regular file", (p: string) => (writeFileSync(p, "x"), true)],
+    ["a FIFO", (p: string) => spawnSync("mkfifo", [p]).status === 0],
+  ])("reports a notebooks that is %s, without opening it", async (_label, make) => {
+    const { dir, notebooks } = await corpus(() => []);
+    rmSync(notebooks, { recursive: true });
+    if (make(notebooks) === false) return void console.warn("skipped: mkfifo unavailable");
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks is not a directory"] });
   });
 
   it.each([
