@@ -7,3 +7,4 @@ build/
 .env
 .envrc
 .vscode/
+.DS_Store

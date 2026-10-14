@@ -275,6 +275,126 @@ describe("verifyCorpus", () => {
   });
 });
 
+describe("verifyCorpus checks the whole notebooks directory", () => {
+  const NB = "@d3/bar-chart/2";
+  /** A one-notebook corpus; `entries` builds the manifest's notebooks list from the real entry. */
+  async function corpus(entries: (good: Record<string, unknown>) => unknown[] = (good) => [good]) {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-"));
+    const out = await ingestNotebook(NB, api(DOC()));
+    writeNotebook(dir, out);
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: entries(out.entry) }));
+    return { dir, notebooks: join(dir, "notebooks") };
+  }
+  const bounded = (problems: string[]) => {
+    for (const p of problems) {
+      expect(p).not.toMatch(/[\r\n]/);
+      expect(p.length).toBeLessThan(200);
+    }
+  };
+
+  it("reports a notebook listed twice once, and three times twice", async () => {
+    expect(verifyCorpus((await corpus((g) => [g, g])).dir)).toEqual({ ok: false, problems: [`"${NB}": duplicate manifest entry`] });
+    expect(verifyCorpus((await corpus((g) => [g, g, g])).dir)).toEqual({
+      ok: false,
+      problems: [`"${NB}": duplicate manifest entry`, `"${NB}": duplicate manifest entry`],
+    });
+  });
+
+  it("reports a folder on disk that an empty manifest does not list", async () => {
+    expect(verifyCorpus((await corpus(() => [])).dir)).toEqual({ ok: false, problems: ['notebooks/"d3__bar-chart__2" is not in the manifest'] });
+  });
+
+  it("reports an extra directory, file, symlink and FIFO once each, without descending", async () => {
+    const { dir, notebooks } = await corpus();
+    mkdirSync(join(notebooks, "extra-dir", "deep"), { recursive: true });
+    writeFileSync(join(notebooks, "extra-dir", "deep", "x.js"), "x");
+    writeFileSync(join(notebooks, "extra-file"), "x");
+    symlinkSync("d3__bar-chart__2", join(notebooks, "extra-link"));
+    const fifo = spawnSync("mkfifo", [join(notebooks, "extra-fifo")]);
+    const names = ["extra-dir", "extra-file", "extra-link", ...(fifo.status === 0 ? ["extra-fifo"] : [])];
+    if (fifo.status !== 0) console.warn(`skipped the FIFO case: mkfifo unavailable (${fifo.error?.message ?? fifo.stderr})`);
+    const r = verifyCorpus(dir);
+    expect(r.ok).toBe(false);
+    expect([...r.problems].sort()).toEqual(names.map((n) => `notebooks/"${n}" is not in the manifest`).sort());
+  });
+
+  it("ignores exactly a regular .DS_Store file directly in notebooks/", async () => {
+    const { dir, notebooks } = await corpus();
+    writeFileSync(join(notebooks, ".DS_Store"), "finder");
+    expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [] });
+  });
+
+  it.each([
+    [".DS_Store as a directory", (nb: string) => mkdirSync(join(nb, ".DS_Store")), ".DS_Store"],
+    ["._x", (nb: string) => writeFileSync(join(nb, "._x"), "x"), "._x"],
+    [".DS_Store.bak", (nb: string) => writeFileSync(join(nb, ".DS_Store.bak"), "x"), ".DS_Store.bak"],
+    [".hidden", (nb: string) => writeFileSync(join(nb, ".hidden"), "x"), ".hidden"],
+  ])("reports %s", async (_label, make, name) => {
+    const { dir, notebooks } = await corpus();
+    make(notebooks);
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`notebooks/${JSON.stringify(name)} is not in the manifest`] });
+  });
+
+  it("reports .DS_Store inside a notebook folder as an unlisted file", async () => {
+    const { dir, notebooks } = await corpus();
+    writeFileSync(join(notebooks, "d3__bar-chart__2", ".DS_Store"), "finder");
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: .DS_Store is not in the manifest`] });
+  });
+
+  // The content behind the link is wrong, so a read through it would add a line of its own.
+  it.each([
+    ["a changed module", (folder: string) => writeFileSync(join(folder, "module.js"), "changed")],
+    ["a directory for module.js", (folder: string) => (rmSync(join(folder, "module.js")), mkdirSync(join(folder, "module.js")))],
+  ])("does not read through a notebooks directory that is a symlink (behind it: %s)", async (_label, spoil) => {
+    const { dir, notebooks } = await corpus();
+    const outside = mkdtempSync(join(tmpdir(), "outside-"));
+    renameSync(notebooks, join(outside, "notebooks"));
+    spoil(join(outside, "notebooks", "d3__bar-chart__2"));
+    symlinkSync(join(outside, "notebooks"), notebooks);
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks is a symlink"] });
+  });
+
+  it("reports a notebooks directory that cannot be listed (skipped as root: chmod does not bind root)", async (ctx) => {
+    if (typeof process.getuid === "function" && process.getuid() === 0) return ctx.skip();
+    const { dir, notebooks } = await corpus(() => []);
+    chmodSync(notebooks, 0o000);
+    try {
+      expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks cannot be listed"] });
+    } finally {
+      chmodSync(notebooks, 0o755);
+    }
+  });
+
+  it.each([
+    ["a regular file", (p: string) => (writeFileSync(p, "x"), true)],
+    ["a FIFO", (p: string) => spawnSync("mkfifo", [p]).status === 0],
+  ])("reports a notebooks that is %s, without opening it", async (_label, make) => {
+    const { dir, notebooks } = await corpus(() => []);
+    rmSync(notebooks, { recursive: true });
+    if (make(notebooks) === false) return void console.warn("skipped: mkfifo unavailable");
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: ["notebooks is not a directory"] });
+  });
+
+  it.each([
+    ["a newline", "a\nb"],
+    ["5000 characters", "x".repeat(5000)],
+  ])("reports an unlisted folder whose name has %s as one bounded line", async (_label, name) => {
+    const { dir, notebooks } = await corpus();
+    // A 5000-character name cannot exist on disk: the bound is checked on the report for a long-but-real one.
+    const onDisk = name.length > 200 ? "x".repeat(250) : name;
+    mkdirSync(join(notebooks, onDisk));
+    const r = verifyCorpus(dir);
+    expect(r).toEqual({ ok: false, problems: [`notebooks/${JSON.stringify(onDisk.slice(0, 80))} is not in the manifest`] });
+    bounded(r.problems);
+  });
+
+  it("reports a folder whose name is the folder of a refused manifest name", async () => {
+    const { dir, notebooks } = await corpus((g) => [g, { name: "@A/b", files: [] }]);
+    mkdirSync(join(notebooks, "a__b"));
+    expect(verifyCorpus(dir).problems).toEqual(['"@A/b": not a notebook name', 'notebooks/"a__b" is not in the manifest']);
+  });
+});
+
 describe("verifyCorpus never reads outside a notebook folder", () => {
   const NB = "@d3/bar-chart/2";
   const FOLDER = "d3__bar-chart__2";
@@ -314,7 +434,11 @@ describe("verifyCorpus never reads outside a notebook folder", () => {
     const target = resolve(folder, "files", "../../sentinel.txt");
     expect(target.startsWith(dir)).toBe(true);
     writeFileSync(target, "sentinel");
-    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files/"../../sentinel.txt" is not a plain file name`] });
+    // The sentinel itself sits in notebooks/, unlisted.
+    expect(verifyCorpus(dir)).toEqual({
+      ok: false,
+      problems: [`${NB}: files/"../../sentinel.txt" is not a plain file name`, 'notebooks/"sentinel.txt" is not in the manifest'],
+    });
   });
 
   it("still catches a changed sibling next to a refused name", async () => {
@@ -523,7 +647,8 @@ describe("verifyCorpus reports a bad manifest instead of throwing", () => {
     const dir = await corpusWith(() => ({ notebooks: [{ name, files: [] }] }));
     let r: { ok: boolean; problems: string[] } = { ok: true, problems: [] };
     expect(() => (r = verifyCorpus(dir))).not.toThrow();
-    expect(r).toEqual({ ok: false, problems: ["a non-string name: not a notebook name"] });
+    // The notebook folder is still on disk, and no valid name lists it.
+    expect(r).toEqual({ ok: false, problems: ["a non-string name: not a notebook name", 'notebooks/"d3__bar-chart__2" is not in the manifest'] });
   });
 
   it("reports invalid JSON with a fixed text", async () => {
