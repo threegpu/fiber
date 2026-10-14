@@ -6,9 +6,23 @@ export const DEFAULT_UNIFORM_BUFFER_LIMIT = 65536;
 /** The limit three's node builder reads: renderer.backend.capabilities.getUniformBufferLimit(), else the default. */
 export function uniformBufferLimitOf(gl: unknown): number {
   const capabilities = (gl as { backend?: { capabilities?: { getUniformBufferLimit?: () => unknown } } } | undefined)?.backend?.capabilities;
-  const limit = capabilities?.getUniformBufferLimit?.();
+  let limit: unknown;
+  try {
+    limit = capabilities?.getUniformBufferLimit?.();
+  } catch {
+    // three reads device.limits, and throws before the device exists. Our Canvas awaits init() before any child
+    // mounts, so this is a test double or a custom renderer; the default is the right answer either way.
+  }
   return typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_UNIFORM_BUFFER_LIMIT;
 }
+
+/**
+ * The most matrices one mesh will be over-allocated to buy shader sharing: 16,384 (1 MiB). three asks the device
+ * for its default limits unless an app raises them, so the limit is normally 64 KiB (1,025 matrices). A device or
+ * app that raises it would need limit / 64 matrices per mesh (1 GiB limit: 1 GiB for every small batch); past the
+ * ceiling a batch keeps its own size, and its own shader, which is the old behaviour and not a new cost.
+ */
+export const MAX_SHARED_CAPACITY = 16384;
 
 /**
  * The capacity to allocate an InstancedMesh with (`count` stays the number actually drawn).
@@ -22,7 +36,8 @@ export function uniformBufferLimitOf(gl: unknown): number {
  */
 export function instanceCapacity(count: number, uniformBufferLimit: number = DEFAULT_UNIFORM_BUFFER_LIMIT): number {
   const limit = Number.isFinite(uniformBufferLimit) && uniformBufferLimit > 0 ? uniformBufferLimit : DEFAULT_UNIFORM_BUFFER_LIMIT;
-  return Math.max(count, Math.floor(limit / 64) + 1);
+  const shared = Math.floor(limit / 64) + 1;
+  return shared > MAX_SHARED_CAPACITY ? count : Math.max(count, shared);
 }
 
 /** `instanceCapacity` for the current renderer's limit. Pass the result to `new InstancedMesh(g, m, capacity)` and set `mesh.count`. */
