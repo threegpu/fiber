@@ -352,6 +352,70 @@ describe("notebook names", () => {
   });
 });
 
+describe("notebook names map to distinct folders", () => {
+  // folderFor joins segments with "__": an underscore in a name, or a case difference on a case-insensitive
+  // filesystem, would let two notebooks share one folder.
+  it.each(["@a__b/c", "@a/b__c", "@D3/x", "@d3/X", "@d3/x_y", "@d_3/x", "@d3/x/2_0"])("refuses %j before any request", async (name) => {
+    expect(isNotebookName(name)).toBe(false);
+    expect(() => folderFor(name)).toThrow(/is not a notebook name/);
+    const f = recording(DOC());
+    expect((await ingestNotebook(name, f)).rejected).toBe(`${JSON.stringify(name)} is not a notebook name`);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("keeps a numbered name with a leading zero, as before", () => {
+    expect(isNotebookName("@d3/x/02")).toBe(true);
+    expect(folderFor("@d3/x/02")).toBe("d3__x__02");
+  });
+
+  const distinctFolders = (names: string[]) => {
+    const folders = names.map(folderFor);
+    expect(new Set(folders).size).toBe(names.length);
+    expect(new Set(folders.map((f: string) => f.toLowerCase())).size).toBe(names.length);
+  };
+
+  // A hyphen at a segment's edge or doubled would make two names share a bundle identifier, and a leading
+  // hyphen would put a folder that reads as a flag into shell arguments.
+  it.each(["@a-/b", "@a/-b", "@-/x", "@a/b-", "@a/b--2", "@a--b/c", "@-a/b"])("refuses the hyphen placement in %j before any request", async (name) => {
+    expect(isNotebookName(name)).toBe(false);
+    expect(() => folderFor(name)).toThrow(/is not a notebook name/);
+    const f = recording(DOC());
+    expect((await ingestNotebook(name, f)).rejected).toBe(`${JSON.stringify(name)} is not a notebook name`);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it.each(["@d3/bar-chart/2", "@a/b-c", "@a-b/c-d/12"])("accepts %j", (name) => expect(isNotebookName(name)).toBe(true));
+
+  it("every known name passes and gets its own folder, case-insensitively: gallery, committed and listed", () => {
+    const gallery = JSON.parse(readFileSync(join(__dirname, "gallery-listing.json"), "utf8")).notebooks.map((n: { name: string }) => n.name);
+    const names = [...new Set([...gallery, ...committedNames()])];
+    expect(names.length).toBeGreaterThanOrEqual(148);
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+    distinctFolders(names);
+  });
+
+  // Valid names: words from {a, b, 1} joined by single hyphens, owner and notebook, optional /N.
+  const generated = () => {
+    const words = ["a", "b", "1", "ab", "1a"];
+    const segs = [...words, ...words.flatMap((w) => words.map((v) => `${w}-${v}`))];
+    const names: string[] = [];
+    for (const owner of segs) for (const nb of segs) for (const n of ["", "/1", "/2", "/12"]) names.push(`@${owner}/${nb}${n}`);
+    for (const name of names) expect(isNotebookName(name), name).toBe(true);
+    return names;
+  };
+
+  it("folderFor is injective over generated valid names, case-insensitively", () => {
+    distinctFolders(generated());
+  });
+
+  it("the bundle identifier is injective over generated valid names", () => {
+    // Recomputes bundle.mjs:10-11 (folderOf, identifier), which are not exported: if those change, change this.
+    const identifier = (name: string) => `define_${folderFor(name).replace(/[^A-Za-z0-9_]/g, "_")}`;
+    const names = generated();
+    expect(new Set(names.map(identifier)).size).toBe(names.length);
+  });
+});
+
 describe("notebook version", () => {
   // The version comes from the remote record and lands in the module URL path, the manifest and NOTICE.
   const bad: Array<[string, unknown]> = [
