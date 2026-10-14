@@ -61,19 +61,31 @@ export function redirectTarget(from, location, hops) {
 }
 
 const LOG_VALUE_MAX = 200;
-// JSON.stringify escapes C0 controls; these it leaves raw, and some readers break lines on them.
-const UNESCAPED_BREAKS = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}]`, "g");
+// JSON.stringify escapes C0 controls but leaves these raw: DEL and C1 controls and the line and paragraph
+// separators (some readers break lines on them), and format characters (bidi overrides and marks,
+// zero-width characters, BOM), which can reorder or hide text in a terminal.
+const UNESCAPED = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}\\p{Cf}]`, "gu");
+const escapeUnits = (c) => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join("");
+
+/** JSON of a non-string, or String for undefined; a value too deep for JSON.stringify gets a placeholder. */
+function printable(value) {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return `[unprintable ${Array.isArray(value) ? "array" : typeof value}]`;
+  }
+}
 
 /**
- * Remote-controlled text for a message or log line: one line, bounded. A string is truncated to `max`
- * characters, then JSON-quoted; any other value is written as its JSON (or String for undefined), truncated.
- * C1 controls and the line and paragraph separators, which JSON leaves raw, are escaped too.
+ * Remote-controlled text for a message or log line: one line, bounded, never throwing. A string is
+ * truncated to `max` characters, then JSON-quoted. Any other value is written as printable() gives it,
+ * truncated, unquoted. Then every character in UNESCAPED is written as \uXXXX.
  */
 export function quoteRemote(value, max = 80) {
   const isString = typeof value === "string";
-  const text = isString ? value : (JSON.stringify(value) ?? String(value));
+  const text = isString ? value : printable(value);
   const shown = isString ? JSON.stringify(text.slice(0, max)) : text.slice(0, max);
-  const quoted = shown.replace(UNESCAPED_BREAKS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const quoted = shown.replace(UNESCAPED, escapeUnits);
   return text.length > max ? `${quoted} (truncated from ${text.length} chars)` : quoted;
 }
 

@@ -467,6 +467,43 @@ describe("remote text in messages", () => {
     clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: "a.csv", url }] })))).rejected, /^attachment "a\.csv": host "a+/);
   });
 
+  // A JSON value too deep for JSON.stringify: parsing accepts it, quoting it must not throw.
+  const deepDoc = (field: "license" | "name") => {
+    let deep = "";
+    for (let i = 0; i < 200_000; i++) deep = `[${deep}`;
+    deep += "]".repeat(200_000);
+    const doc = field === "license" ? DOC({ license: "__DEEP__" }) : DOC({ files: [{ id: "f", name: "__DEEP__", url: FILE }] });
+    return doc.replace('"__DEEP__"', deep);
+  };
+  it.each(["license", "name"] as const)("survives a %s nested too deep to stringify", async (field) => {
+    const out = await ingestNotebook("@d3/x", recording(deepDoc(field)));
+    clean(out.rejected, field === "license" ? /^license \[unprintable array\] is not/ : /^attachment name \[unprintable array\] is not/);
+  });
+
+  it("quotes a notebook name that is not a notebook name", () => {
+    const line = rejectedLine("bad\nname", "r");
+    expect(line).toBe(String.raw`rejected "bad\nname": r`);
+    expect(line.split(/\r\n|\r|\n/)).toHaveLength(1);
+  });
+
+  // Format characters (bidi overrides, marks, zero-width, BOM) can reorder or hide text in a terminal.
+  const FORMAT = [0x202e, 0x200f, 0xfeff, 0x2066, 0x200b];
+  const CF = new RegExp(`[${ch(...FORMAT)}]`);
+  it.each(FORMAT.map((c) => [c.toString(16), `isc${ch(c)}cba`]))("escapes U+%s in a license and an attachment name", async (hex, value) => {
+    const license = (await ingestNotebook("@d3/x", recording(DOC({ license: value })))).rejected;
+    expect(license).not.toMatch(CF);
+    expect(license).toContain(`\\u${hex.padStart(4, "0")}`);
+    const name = (await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: value, url: "https://evil.test/f" }] })))).rejected;
+    expect(name).not.toMatch(CF);
+    expect(name).toContain(`\\u${hex.padStart(4, "0")}`);
+  });
+
+  it("leaves ordinary letters alone, accents and CJK included", () => {
+    expect(quoteRemote("café")).toBe('"café"');
+    expect(quoteRemote("数据.csv")).toBe('"数据.csv"');
+    expect(quoteRemote("Ελληνικά ñ ü")).toBe('"Ελληνικά ñ ü"');
+  });
+
   it("keeps the wording for well-formed values", async () => {
     expect((await ingestNotebook("@d3/x", recording(DOC({ license: "gpl-3.0" })))).rejected).toBe('license "gpl-3.0" is not on the permissive list');
     expect((await ingestNotebook("@d3/x", recording(DOC({ license: null })))).rejected).toBe('license "none" is not on the permissive list');
