@@ -34,6 +34,40 @@ export function diskStore(dir) {
   };
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+export const MAX_REDIRECT_HOPS = 3;
+
+/**
+ * Where a redirect from `from` may go: { href } to follow it, or { target, problem } to refuse it. A hop is
+ * followed only to https on the same hostname and default port, with no user info, and only MAX_REDIRECT_HOPS
+ * times. Cross-host redirects are refused, not allowlisted: an allowed host must not be able to point the
+ * ingest anywhere else.
+ */
+export function redirectTarget(from, location, hops) {
+  if (location == null || location === "") return { problem: "no location header" };
+  let to;
+  try {
+    to = new URL(location, from);
+  } catch {
+    return { target: String(location), problem: "location is not a URL" };
+  }
+  const refuse = (problem) => ({ target: to.href, problem });
+  if (to.protocol !== "https:") return refuse("not https");
+  if (to.username || to.password) return refuse("carries user info");
+  if (to.port !== "" && to.port !== "443") return refuse(`names port ${to.port}`);
+  if (to.hostname !== new URL(from).hostname) return refuse(`host "${to.hostname}" is not "${new URL(from).hostname}"`);
+  if (hops >= MAX_REDIRECT_HOPS) return refuse(`more than ${MAX_REDIRECT_HOPS} redirects`);
+  return { href: to.href };
+}
+
+/** One requests.log line: status, URL, retry attempt, and where a redirect went or tried to go. */
+export function logLine(l) {
+  let line = `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`;
+  if (l.redirectTo) line += ` -> ${l.redirectTo}`;
+  if (l.refusedBecause) line += ` (refused redirect to ${l.redirectRefused ?? "nowhere"}: ${l.refusedBecause})`;
+  return line;
+}
+
 export function createFetcher({
   fetchImpl = globalThis.fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -58,6 +92,8 @@ export function createFetcher({
     return Math.min(5000 * 2 ** attempt, 120_000);
   };
 
+  // Memo and store are keyed by the URL asked for; `current` is the URL on the wire, which moves only
+  // along redirects that redirectTarget allows.
   async function get(url) {
     if (memo.has(url)) return memo.get(url);
     const stored = store?.get(url);
@@ -65,24 +101,42 @@ export function createFetcher({
       memo.set(url, stored);
       return stored;
     }
+    let current = url;
+    let hops = 0;
     for (let attempt = 0; ; attempt++) {
       const wait = lastStart + minIntervalMs - now();
       if (wait > 0) await sleep(wait);
       lastStart = now();
       let res;
       try {
-        res = await fetchImpl(url, { headers: { "user-agent": userAgent, accept: "*/*" }, redirect: "follow" });
+        res = await fetchImpl(current, { headers: { "user-agent": userAgent, accept: "*/*" }, redirect: "manual" });
       } catch (error) {
-        log.push({ url, status: 0, attempt, error: String(error?.message ?? error) });
-        if (attempt >= maxRetries) throw new Error(`${url}: ${error?.message ?? error} after ${maxRetries} retries`);
+        log.push({ url: current, status: 0, attempt, error: String(error?.message ?? error) });
+        if (attempt >= maxRetries) throw new Error(`${current}: ${error?.message ?? error} after ${maxRetries} retries`);
         await sleep(retryDelay(undefined, attempt));
         continue;
       }
-      log.push({ url, status: res.status, attempt });
+      const entry = { url: current, status: res.status, attempt };
+      log.push(entry);
       if (res.status === 429 || res.status >= 500) {
-        if (attempt >= maxRetries) throw new Error(`${url}: HTTP ${res.status} after ${maxRetries} retries`);
+        if (attempt >= maxRetries) throw new Error(`${current}: HTTP ${res.status} after ${maxRetries} retries`);
         await sleep(retryDelay(res, attempt));
         continue;
+      }
+      if (REDIRECT_STATUSES.has(res.status)) {
+        const hop = redirectTarget(current, res.headers?.get?.("location"), hops);
+        if (hop.href) {
+          entry.redirectTo = hop.href;
+          try {
+            await res.body?.cancel?.(); // the hop's body is never used; release the connection
+          } catch {}
+          current = hop.href;
+          hops++;
+          attempt = -1;
+          continue;
+        }
+        entry.redirectRefused = hop.target ?? null;
+        entry.refusedBecause = hop.problem;
       }
       const result = { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
       memo.set(url, result);
@@ -107,21 +161,27 @@ export function extractImports(nodes) {
 
 const ATTACHMENT_HOST = "static.observableusercontent.com";
 
-/** Why an attachment URL may not be requested, or undefined when it may: https on Observable's file host only. */
-export function attachmentUrlProblem(url) {
-  if (typeof url !== "string") return `${JSON.stringify(url) ?? String(url)} is not a string`;
+/**
+ * Check an attachment URL: https on Observable's file host only. Returns { href } (the normalized URL that was
+ * checked, which is the one to fetch and record) or { problem }.
+ */
+export function checkedAttachmentUrl(url) {
+  if (typeof url !== "string") return { problem: `${JSON.stringify(url) ?? String(url)} is not a string` };
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return `${JSON.stringify(url)} is not a URL`;
+    return { problem: `${JSON.stringify(url)} is not a URL` };
   }
-  if (parsed.protocol !== "https:") return `${JSON.stringify(url)} is not https`;
-  if (parsed.username || parsed.password) return `${JSON.stringify(url)} carries user info`;
-  if (parsed.port !== "") return `${JSON.stringify(url)} names port ${parsed.port}`;
-  if (parsed.hostname !== ATTACHMENT_HOST) return `host "${parsed.hostname}" is not ${ATTACHMENT_HOST}`;
-  return undefined;
+  if (parsed.protocol !== "https:") return { problem: `${JSON.stringify(url)} is not https` };
+  if (parsed.username || parsed.password) return { problem: `${JSON.stringify(url)} carries user info` };
+  if (parsed.port !== "") return { problem: `${JSON.stringify(url)} names port ${parsed.port}` };
+  if (parsed.hostname !== ATTACHMENT_HOST) return { problem: `host "${parsed.hostname}" is not ${ATTACHMENT_HOST}` };
+  return { href: parsed.href };
 }
+
+/** Why an attachment URL may not be requested, or undefined when it may. */
+export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
 
 const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
 
@@ -151,12 +211,12 @@ export async function ingestNotebook(name, fetcher) {
   const files = [];
   for (const file of doc.files ?? []) {
     if (!safeFileName(file.name)) return { rejected: `attachment name "${file.name}" is not a plain file name` };
-    const problem = attachmentUrlProblem(file.url);
+    const { href, problem } = checkedAttachmentUrl(file.url);
     if (problem) return { rejected: `attachment ${file.name}: ${problem}` };
-    const got = await fetcher.get(file.url);
+    const got = await fetcher.get(href);
     if (got.status !== 200) return { rejected: `attachment ${file.name}: HTTP ${got.status}` };
     attachments.set(file.name, got.body);
-    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: file.url });
+    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: href });
   }
   files.sort((a, b) => a.name.localeCompare(b.name));
   return {
@@ -245,7 +305,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(join(here, "NOTICE.md"), `${renderNotice(entries)}\n`);
   // The log is evidence of every request ever made for this corpus: append, never overwrite.
   // Written before the bundle step, which throws when the corpus fails verification.
-  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map((l) => `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`).join("\n")}\n`);
+  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map(logLine).join("\n")}\n`);
   generateBundle(here);
   console.log(`${fetcher.log.length} network requests this run`);
 }
