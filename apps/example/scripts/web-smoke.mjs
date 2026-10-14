@@ -153,11 +153,18 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
   const rows = [];
   try {
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 800 });
     for (const route of routes()) {
+      // One browser context per route, closed after it: a software-WebGPU runner that carried every route's
+      // GPU memory in one page began failing createBuffer on a 288-byte buffer partway through.
+      const context = await browser.createBrowserContext();
       // A route that throws mid-measure is one failed row, not a dead run.
-      rows.push({ route, ...(await measureRoute(page, `${base}${route}`).catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }))) });
+      const measured = await (async () => {
+        const page = await context.newPage();
+        await page.setViewport({ width: 1280, height: 800 });
+        return measureRoute(page, `${base}${route}`);
+      })().catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }));
+      await context.close().catch(() => {});
+      rows.push({ route, ...measured });
       const row = rows.at(-1);
       const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : ""].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
