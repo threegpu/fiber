@@ -127,7 +127,12 @@ const overlaps = (row) => sized(row.hud) && sized(row.panel) && intersects(row.h
 // some routes. A route whose HUD never showed is printed, not failed; the run fails if too few routes compared.
 const hudMissing = (row) => row.panel && !sized(row.hud);
 const MIN_COMPARED = 3;
-const failures = (rows) => rows.filter((row) => noCanvas(row) || overlaps(row));
+// A canvas that vanished after the page reported a WebGPU error means this environment could not run the
+// scene (software WebGPU on a CI runner), not that layout broke. It is a printed SKIP, never a pass; a canvas
+// that is still there with no size, or any other loss of it, stays a failure.
+const rendererFailed = (row) => !row.rect && !row.error && (row.problems ?? []).some((p) => /GPUDevice|GPUAdapter|WebGPU|createBuffer/i.test(p));
+export const verdict = (row) => (rendererFailed(row) ? "skip" : noCanvas(row) || overlaps(row) ? "fail" : "ok");
+const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
 if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let dist = process.argv[2];
@@ -151,7 +156,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
       rows.push({ route, ...(await measureRoute(page, `${base}${route}`).catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }))) });
       const row = rows.at(-1);
       const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : row.hud && row.panel ? "hud clear of panel" : ""].filter(Boolean).join(", ");
-      console.log(`${failures([row]).length ? "FAIL" : "ok  "} ${route} ${note}`);
+      console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {
     await browser.close();
@@ -168,5 +173,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     console.error(`\nweb smoke: FAILED — the HUD and a control panel were both seen on ${compared} of ${withPanel} panel routes (need ${MIN_COMPARED}), so the overlap check proved too little`);
     process.exit(1);
   }
-  console.log(`\nweb smoke: OK — ${rows.length} routes, each with a non-zero canvas; HUD clear of the panel on ${compared} of ${withPanel} panel routes`);
+  const skipped = rows.filter((row) => verdict(row) === "skip");
+  if (skipped.length) console.log(`\nweb smoke: SKIPPED ${skipped.length} route(s) whose renderer failed here, layout not checked: ${skipped.map((row) => row.route).join(", ")}`);
+  console.log(`\nweb smoke: OK — ${rows.length - skipped.length} of ${rows.length} routes with a non-zero canvas; HUD clear of the panel on ${compared} of ${withPanel} panel routes`);
 }

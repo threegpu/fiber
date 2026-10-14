@@ -78,6 +78,14 @@ try {
 }
 
 // --- web smoke: every route's canvas wrapper has a non-zero size ---
+console.log("\n# web smoke verdicts");
+try {
+  execSync("node scripts/web-smoke.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the web smoke verdict rules are broken");
+  process.exit(1);
+}
+
 console.log("\n# web smoke");
 try {
   execSync(`node scripts/web-smoke.mjs ${out}`, { stdio: "inherit" });
