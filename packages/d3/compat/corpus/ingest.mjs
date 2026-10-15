@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
   folderFor,
+  importedNotebooks,
   isCommitted,
   isNotebookName,
   isSha256,
@@ -245,7 +246,7 @@ const MAX_SCAN_HITS = 10;
 const SCANNER_WORD = /^(?:[A-Za-z]+|import\(|require\(<not a string literal>\)|<[a-z ]+>)$/;
 const scanToken = (token) => (SCANNER_WORD.test(token) ? token : quoteRemote(token));
 
-/** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
+/** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected, imports? }. */
 export async function ingestNotebook(name, fetcher) {
   if (!isNotebookName(name)) return { rejected: `${JSON.stringify(name)} is not a notebook name` };
   const url = `${API}${name}`;
@@ -273,7 +274,7 @@ export async function ingestNotebook(name, fetcher) {
   if (found.length) {
     const listed = found.slice(0, MAX_SCAN_HITS).map((f) => `${scanToken(f.token)} at line ${f.line}`);
     if (found.length > MAX_SCAN_HITS) listed.push(`and ${found.length - MAX_SCAN_HITS} more`);
-    return { rejected: `module.js: ${listed.join("; ")}` };
+    return { rejected: `module.js: ${listed.join("; ")}`, imports: importedNotebooks(moduleText) };
   }
 
   const attachments = new Map();
@@ -389,6 +390,9 @@ function previousManifest(corpusDir) {
   const rejected = manifest?.rejected ?? [];
   if (!Array.isArray(notebooks)) throw fail("notebooks is not a list");
   if (!Array.isArray(rejected) || !rejected.every((r) => typeof r?.name === "string")) throw fail("rejected is not a list of entries with string names");
+  for (const [i, r] of rejected.entries()) {
+    if (r.imports !== undefined && (!Array.isArray(r.imports) || !r.imports.every(isNotebookName))) throw fail(`rejected[${i}].imports is not a list of notebook names`);
+  }
   const problem = entryProblem(notebooks, new Set(rejected.map((r) => r.name)));
   if (problem) throw fail(problem);
   return { notebooks, rejected };
@@ -440,7 +444,7 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
   for (const name of [...processed].sort()) {
     const out = await ingestNotebook(name, fetcher);
     if (out.rejected) {
-      rejected.push({ name, reason: out.rejected });
+      rejected.push({ name, reason: out.rejected, ...(out.imports?.length ? { imports: out.imports } : {}) });
       log(rejectedLine(name, out.rejected));
       continue;
     }
