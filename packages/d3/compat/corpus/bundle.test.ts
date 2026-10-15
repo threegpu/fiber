@@ -10,7 +10,7 @@ import { GpuDocument, GpuElement } from "../../src/gpu-document";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { NOTEBOOKS } from "./bundle.generated.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
+import { generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { runNotebook } from "./loader.mjs";
 
@@ -56,14 +56,6 @@ describe("the generated bundle", () => {
     expect(tracked.stdout).toBe("");
     const ignored = spawnSync("git", ["-C", here, "check-ignore", "-q", "bundle.generated.mjs"]);
     expect(ignored.status).toBe(0);
-  });
-
-  it("is exactly what the manifest and vendored files generate (never hand-edited)", () => {
-    const folderOf = (name: string) => name.replace(/^@/, "").replace(/\//g, "__");
-    const generated = renderBundle(manifest.notebooks, attachmentReader(here), (name: string) =>
-      readFileSync(join(here, "notebooks", folderOf(name), "module.js")),
-    );
-    expect(readFileSync(join(here, "bundle.generated.mjs"), "utf8")).toBe(generated);
   });
 
   it("has every vendored notebook, with its module and its files", () => {

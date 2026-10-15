@@ -161,7 +161,7 @@ function readPlainFile(path, size) {
 const sized = (bytes, size) => (size !== undefined && bytes.length !== size ? { size: bytes.length } : { bytes });
 
 /**
- * The state of an uncommitted file in the store: { ok: true }, { missing: true }, or { problem } (a symlink, not a
+ * The state of an uncommitted file in the store: { ok: true, bytes } (the bytes that were checked), { missing: true }, or { problem } (a symlink, not a
  * readable file, the wrong size, the wrong sha256). The caller has checked that file.sha256 is a sha256.
  */
 export function storedLargeFile(corpusDir, file) {
@@ -170,7 +170,7 @@ export function storedLargeFile(corpusDir, file) {
   if (stored.problem) return { problem: stored.problem };
   if (stored.size !== undefined) return { problem: `is ${stored.size} bytes, the manifest says ${file.bytes}` };
   if (sha256(stored.bytes) !== file.sha256) return { problem: "does not match its sha256" };
-  return { ok: true };
+  return { ok: true, bytes: stored.bytes };
 }
 
 /**

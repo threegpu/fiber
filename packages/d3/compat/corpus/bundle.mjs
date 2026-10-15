@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCommitted, largeFilePath, sha256, storedLargeFile, verifyCorpus } from "./integrity.mjs";
+import { isCommitted, storedLargeFile, verifyCorpus } from "./integrity.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
@@ -78,9 +78,7 @@ export function attachmentReader(corpusDir) {
     if (stored.missing) return undefined;
     const where = `${name}/${file} in .cache/files`;
     if (stored.problem) throw new Error(`${where} ${stored.problem}`);
-    const bytes = readFileSync(largeFilePath(corpusDir, entry.sha256));
-    if (sha256(bytes) !== entry.sha256) throw new Error(`${where} does not match its sha256`);
-    return bytes;
+    return stored.bytes;
   };
 }
 
