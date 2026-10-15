@@ -9,6 +9,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The corpus tests run vendored notebook code. It gets a token that can read the repo and nothing else, and the
+# job uses no secrets.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
