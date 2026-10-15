@@ -98,7 +98,10 @@ describe("the generated bundle", () => {
 
   it("knows which vendored notebooks use the arrow glyph the default font lacks", () => {
     const withArrow = Object.entries(NOTEBOOKS as Record<string, { glyphs: string[] }>).filter(([, b]) => b.glyphs.includes("\u2192")).map(([slug]) => slug).sort();
-    expect(withArrow).toEqual(["d3__histogram__2", "d3__scatterplot__2"]);
+    // The source of truth is the vendored code itself, not the bundle's own record of it.
+    const inCode = Object.keys(NOTEBOOKS).filter((slug) => readFileSync(join(here, "notebooks", slug, "module.js"), "utf8").includes("\u2192")).sort();
+    expect(withArrow).toEqual(inCode);
+    expect(withArrow).toEqual(expect.arrayContaining(["d3__histogram__2", "d3__scatterplot__2"]));
   });
 
   it("runs a bundled notebook the same way as the files on disk", async () => {
@@ -118,13 +121,16 @@ describe("bundle generation", () => {
   it("rejects a changed module before overwriting the existing bundle", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
     try {
-      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "verify.mjs", "manifest.json", "notebooks", "bundle.generated.mjs"]) {
+      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "verify.mjs", "manifest.json", "notebooks"]) {
         cpSync(join(here, file), join(dir, file), { recursive: true });
       }
       // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
       mkdirSync(join(dir, "node_modules"));
       symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
       const generated = join(dir, "bundle.generated.mjs");
+      // The copy has no .cache store, so its bundle differs from the real one: make it here, then regenerate.
+      const first = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+      expect(first.status, first.stderr).toBe(0);
       const original = readFileSync(generated);
       const clean = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
       expect(clean.status, clean.stderr).toBe(0);

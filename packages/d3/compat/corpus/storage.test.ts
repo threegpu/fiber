@@ -341,9 +341,10 @@ describe("ingest.mjs --fetch-large", () => {
     expect(requests).toEqual([]);
   });
 
-  it("makes no request for the committed corpus, where every file is committed", async () => {
+  it("makes no request for a corpus where every file is committed", async () => {
+    const { dir } = await corpus({ "a.csv": text(10) });
     const { options, requests } = observable({});
-    expect(outcome(await fetchLarge(here, options))).toEqual({ fetched: [], cached: [], failed: [] });
+    expect(outcome(await fetchLarge(dir, options))).toEqual({ fetched: [], cached: [], failed: [] });
     expect(requests).toEqual([]);
   });
 });

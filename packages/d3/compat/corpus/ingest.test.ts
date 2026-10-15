@@ -1179,9 +1179,12 @@ describe("scanModule", () => {
     const inCode = [...lines];
     inCode.splice(define + 1, 0, "  fetch(u);");
     expect(scan(inCode.join("\n"))).toEqual([{ token: "fetch", line: define + 2 }]);
-    expect(lines[1].startsWith("md`")).toBe(true);
+    // A notebook may open with a "// https://observablehq.com/..." comment line, so find the first markdown cell.
+    const markdown = lines.findIndex((l) => l.startsWith("md`"));
+    expect(markdown).toBeGreaterThan(0);
+    expect(markdown).toBeLessThan(define);
     const inText = [...lines];
-    inText.splice(2, 0, "fetch(u) the document");
+    inText.splice(markdown + 1, 0, "fetch(u) the document");
     expect(scan(inText.join("\n"))).toEqual([]);
   });
 });
