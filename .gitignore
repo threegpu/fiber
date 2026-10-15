@@ -8,3 +8,4 @@ build/
 .envrc
 .vscode/
 .DS_Store
+packages/d3/compat/corpus/bundle.generated.mjs
