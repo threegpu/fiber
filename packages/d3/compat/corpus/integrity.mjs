@@ -13,9 +13,10 @@ export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
  * by single hyphens, never starting or ending with one. Nothing else reaches a URL or the filesystem. With no "_"
  * and no uppercase, folderFor's "__" join is unambiguous and no two names share a folder, even on a
  * case-insensitive filesystem; with no edge or double hyphen, no two share a bundle identifier, and no folder
- * starts with "-" where a shell could read it as a flag.
+ * starts with "-" where a shell could read it as a flag. The version is a positive integer with no leading zero,
+ * because "@a/b/02" and "@a/b/2" would be two names and two folders for what may be one remote notebook.
  */
-export const isNotebookName = (name) => typeof name === "string" && /^@[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*(\/\d+)?$/.test(name);
+export const isNotebookName = (name) => typeof name === "string" && /^@[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*(\/[1-9]\d*)?$/.test(name);
 
 export const folderFor = (name) => {
   if (!isNotebookName(name)) throw new Error(`${JSON.stringify(name)} is not a notebook name`);
