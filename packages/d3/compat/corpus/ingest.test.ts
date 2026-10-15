@@ -2,13 +2,16 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, markdownText, quoteRemote, rejectedLine, renderNotice, safeFileName, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { folderFor, isNotebookName, verifyCorpus } from "./integrity.mjs";
+import { folderFor, isNotebookName, scanModule, verifyCorpus } from "./integrity.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -659,6 +662,9 @@ describe("verifyCorpus reports a bad manifest instead of throwing", () => {
     const dir = await corpusWith((good) => ({ notebooks: [{ name: "..", files: [] }, null, good] }));
     try {
       for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(__dirname, file), join(dir, file));
+      // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
+      mkdirSync(join(dir, "node_modules"));
+      symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
       const run = spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8", timeout: 25_000 });
       expect(run.error).toBeUndefined();
       expect(run.status).toBe(1);
@@ -1029,6 +1035,137 @@ describe("attachment hosts", () => {
     const urls = m.notebooks.flatMap((n: { files: Array<{ url: string }> }) => n.files.map((file) => file.url));
     expect(urls.length).toBeGreaterThanOrEqual(5);
     for (const url of urls) expect(attachmentUrlProblem(url), url).toBeUndefined();
+  });
+});
+
+describe("scanModule", () => {
+  const scan = (text: string) => scanModule(text, REQUIRE_ALLOWLIST);
+  it.each(["fetch", "XMLHttpRequest", "WebSocket", "eval", "globalThis", "window", "document", "process"])("finds %s in code, with its line", (token) => {
+    expect(scan(`const a = 1;\n\nconst b = ${token}.x(1);\n`)).toEqual([{ token, line: 3 }]);
+  });
+
+  it("finds new Function( and import(", () => {
+    expect(scan("const f = new Function('return 1');")).toEqual([{ token: "Function", line: 1 }]);
+    expect(scan("x;\nconst m = await import ('./x.js');")).toEqual([{ token: "import(", line: 2 }]);
+  });
+
+  it("matches whole identifiers only", () => {
+    expect(scan("const fetchData = 1, windowSize = 2, myDocument = 3, processed = 4, evaluate = 5, $window = 6, window_ = 7, importer = 8;")).toEqual([]);
+    expect(scan("const o = {}; o.fetch = 1;")).toEqual([{ token: "fetch", line: 1 }]);
+  });
+
+  it("ignores comments, string and template text, and regex literals", () => {
+    const text = [
+      "// fetch the document from the window",
+      "/* eval globalThis process\n   import(x) */",
+      'const s = "window \\" document", t = \'fetch\';',
+      "const u = `the ${'document'} and process`;",
+      "const r = /fetch|window/g, half = (a + b) / 2, c = a[0] / 2;",
+    ].join("\n");
+    expect(scan(text)).toEqual([]);
+  });
+
+  it("scans the code inside a template's ${}", () => {
+    expect(scan("const s = `a ${ {k: 1}.k } b\n${ fetch(u) }`;")).toEqual([{ token: "fetch", line: 2 }]);
+  });
+
+  it("reads require's argument against the allowlist", () => {
+    expect(scan('function _d3(require){return(\nrequire("d3@7")\n)}')).toEqual([]);
+    expect(scan("x = require('d3')")).toEqual([]);
+    expect(scan('x;\ny = require("lodash")')).toEqual([{ token: 'require("lodash")', line: 2 }]);
+    expect(scan("y = require(name)")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+    expect(scan("y = require(`d3${v}`)")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+    expect(scan("const r = require; r('lodash')")).toEqual([{ token: "require(<not a string literal>)", line: 1 }]);
+  });
+
+  it("fails closed on what it cannot tokenize", () => {
+    expect(scan('x;\nconst s = "abc\nfetch(u)')).toEqual([{ token: "<unterminated string>", line: 2 }]);
+    expect(scan("x; /* fetch(u)")).toEqual([{ token: "<unterminated comment>", line: 1 }]);
+    // The template never closes, but the parser fails at the end of input, where it wanted "}".
+    expect(scan("const s = `abc ${fetch")).toEqual([{ token: "fetch", line: 1 }, { token: "<does not parse>", line: 1 }]);
+    expect(scan("const s = `abc")).toEqual([{ token: "<unterminated template>", line: 1 }]);
+    expect(scan("x;\nconst r = /abc")).toEqual([{ token: "<unterminated regex>", line: 2 }]);
+    expect(scan("const f = \\u0066etch;")).toEqual([{ token: "<escape in identifier>", line: 1 }]);
+    // The parser knows "/" after if (...) opens a regex, so there is no ambiguity left to refuse.
+    expect(scan("if (x) /\"/.test(s); fetch(u)\n")).toEqual([{ token: "fetch", line: 1 }]);
+    expect(scan("x = a++ / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
+    expect(scan("x = o.return / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
+  });
+
+  const modules = readdirSync(join(__dirname, "notebooks")).map((d) => join(__dirname, "notebooks", d, "module.js"));
+  it("passes every committed notebook module", () => {
+    expect(modules.length).toBeGreaterThanOrEqual(5);
+    for (const path of modules) expect(scan(readFileSync(path, "utf8")), path).toEqual([]);
+  });
+
+  it.each(modules)("would catch fetch added to the code of %s, but not to its first markdown cell", (path) => {
+    const lines = readFileSync(path, "utf8").split("\n");
+    const define = lines.findIndex((l) => l.startsWith("export default function define"));
+    expect(define).toBeGreaterThan(0);
+    const inCode = [...lines];
+    inCode.splice(define + 1, 0, "  fetch(u);");
+    expect(scan(inCode.join("\n"))).toEqual([{ token: "fetch", line: define + 2 }]);
+    expect(lines[1].startsWith("md`")).toBe(true);
+    const inText = [...lines];
+    inText.splice(2, 0, "fetch(u) the document");
+    expect(scan(inText.join("\n"))).toEqual([]);
+  });
+});
+
+describe("ingest scans the compiled module", () => {
+  it("rejects a module that names fetch, with token and line, before fetching attachments", async () => {
+    const f = recording(DOC(), undefined, "export default function define(runtime, observer) {\n  fetch('https://x.test');\n}\n");
+    const out = await ingestNotebook("@d3/bar-chart/2", f);
+    expect(out.rejected).toBe("module.js: fetch at line 2");
+    expect(out.entry).toBeUndefined();
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it("quotes a token that holds the module's own text, so the reason stays one printable line", async () => {
+    const mod = 'export default function define() { require("a\u2028b\u001b[2J"); }\n';
+    const f = recording(DOC(), undefined, mod);
+    const out = await ingestNotebook("@d3/bar-chart/2", f);
+    expect(out.rejected).toMatch(/^module\.js: .*require.* at line 1$/);
+    expect(out.rejected).not.toMatch(/[\u2028\u001b]/);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  // The reason lands on the console and in manifest.json: bounded, and a claim like "at line 9" written inside the
+  // module's own text stays inside quotes.
+  const rejectedFor = async (mod: string) => (await ingestNotebook("@d3/bar-chart/2", recording(DOC(), undefined, mod))).rejected as string;
+  const claimsOutsideQuotes = (reason: string) => reason.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/at line/g)?.length;
+
+  it("bounds a require literal of 5000 characters", async () => {
+    const token = `require("${"A".repeat(5000)}")`;
+    const reason = await rejectedFor(`${token};\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(token)} at line 1`);
+    expect(reason.length).toBeLessThan(200);
+  });
+
+  it("bounds a static import specifier of 3000 characters", async () => {
+    const reason = await rejectedFor(`import "${"B".repeat(3000)}";\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(`import "${"B".repeat(3000)}"`)} at line 1`);
+    expect(reason.length).toBeLessThan(200);
+  });
+
+  it("lists the first 10 hits, then how many more", async () => {
+    const reason = await rejectedFor("fetch;\n".repeat(2000));
+    const first = Array.from({ length: 10 }, (_, i) => `fetch at line ${i + 1}`);
+    expect(reason).toBe(`module.js: ${first.join("; ")}; and 1990 more`);
+  });
+
+  it("quotes a literal that spells another hit, so it cannot pass for one", async () => {
+    const token = `require('a") at line 9; ok; require("b')`;
+    const reason = await rejectedFor(`${token};\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(token)} at line 1`);
+    expect(claimsOutsideQuotes(reason)).toBe(1);
+  });
+
+  it("accepts a clean module and goes on to the attachments", async () => {
+    const f = recording(DOC());
+    const out = await ingestNotebook("@d3/bar-chart/2", f);
+    expect(out.rejected).toBeUndefined();
+    expect(f.calls).toHaveLength(3);
   });
 });
 
