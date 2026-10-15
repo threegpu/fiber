@@ -78,7 +78,9 @@ talks to Observable, at build time.
   A notebook refused for `import(` also lists the notebooks it imports (names only).
 - `manifest.json` has version, license, copyright, imports and the sha256 of every vendored byte;
   `verifyCorpus` fails if any file is edited, missing or unlisted. `NOTICE.md` is rendered from the manifest.
-- `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
+- `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429. A run killed before it
+  finished writes no log. The lines for such a run are rebuilt from `.cache` and end with `(from .cache: ...)`; only
+  the final status of a rebuilt URL is known, so retries and 429s are not shown for it.
 - Ingest scans each compiled module (`scanModule` in `corpus/integrity.mjs`, parsed with acorn) and refuses one that
   names fetch, XMLHttpRequest, WebSocket, eval, Function, globalThis, window, document or process, calls `import()`,
   statically imports or re-exports from another module, requires anything but the three d3 names, or does not parse.
@@ -100,6 +102,8 @@ talks to Observable, at build time.
 - `node compat/corpus/ingest.mjs --fetch-large` reads `manifest.json` and fetches each uncommitted file that is
   not in the store yet. It uses the same polite fetcher (3 s apart, URL host checked first) and checks size and
   sha256 before it stores anything. A file already in the store costs no request.
+  Its requests are logged to the git-ignored `.cache/fetch-large.log`, never to `requests.log`, which records the
+  run that ingested the corpus.
 - Locally, `pnpm compat:verify` prints `skipped: data-missing: <notebook>/<file>` for a large file that is not in
   the store, and exits 0. A skip is not a pass. CI fetches first, then runs `compat:verify --require-large`
   (also on when `CI=true`), so a missing large file fails there.

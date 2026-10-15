@@ -641,6 +641,14 @@ export function ingestNames(corpusDir, { listing, limit } = {}) {
   return limit === undefined ? sorted : sorted.slice(0, limit);
 }
 
+/**
+ * Where a run's request log goes. requests.log is tracked: the evidence of every request that ingested the corpus,
+ * appended to, never overwritten. --fetch-large only restores bytes the manifest already pins into the store, on
+ * every CI runner, so its log stays in the git-ignored .cache and does not change what is committed.
+ */
+export const requestLogPath = (corpusDir, fetchLargeRun) =>
+  fetchLargeRun ? join(corpusDir, ".cache", "fetch-large.log") : join(corpusDir, "requests.log");
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = dirname(fileURLToPath(import.meta.url));
   let options;
@@ -671,9 +679,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       await ingestCorpus(here, names, fetcher);
     }
   } finally {
-    // The log is evidence of every request ever made for this corpus: append, never overwrite. Written even
-    // when ingest fails, and before the bundle step, which throws when the corpus fails verification.
-    if (log.length) appendFileSync(join(here, "requests.log"), `${log.map(logLine).join("\n")}\n`);
+    // Written even when the run fails, and before the bundle step, which throws when the corpus fails verification.
+    if (log.length) {
+      const target = requestLogPath(here, options.fetchLarge);
+      mkdirSync(dirname(target), { recursive: true });
+      appendFileSync(target, `${log.map(logLine).join("\n")}\n`);
+    }
   }
   if (!options.fetchLarge) generateBundle(here);
   console.log(`${log.length} network requests this run`);

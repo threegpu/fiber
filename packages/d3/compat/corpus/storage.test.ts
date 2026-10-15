@@ -4,7 +4,7 @@
 // Every test here is offline: fetchers are fakes that record what they were asked for.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { createFetcher, diskStore, fetchLarge, ingestCorpus, ingestNotebook, storeLargeFile, writeNotebook } from "./ingest.mjs";
+import { createFetcher, diskStore, fetchLarge, ingestCorpus, ingestNotebook, requestLogPath, storeLargeFile, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { largeFilePath, MAX_COMMITTED_FILE_BYTES, MAX_COMMITTED_TOTAL_BYTES, verifyCorpus } from "./integrity.mjs";
 
@@ -341,15 +341,61 @@ describe("ingest.mjs --fetch-large", () => {
     expect(requests).toEqual([]);
   });
 
-  it("makes no request for the committed corpus, where every file is committed", async () => {
+  it("makes no request for a corpus where every file is committed", async () => {
+    const { dir } = await corpus({ "a.csv": text(10) });
     const { options, requests } = observable({});
-    expect(outcome(await fetchLarge(here, options))).toEqual({ fetched: [], cached: [], failed: [] });
+    expect(outcome(await fetchLarge(dir, options))).toEqual({ fetched: [], cached: [], failed: [] });
     expect(requests).toEqual([]);
   });
 });
 
 // spawnSync blocks, so vitest cannot interrupt a hung child; the per-spawn timeout turns a hang into a failure.
 const CHILD_TIMEOUT_MS = 25_000;
+
+describe("ingest.mjs --fetch-large keeps requests.log for the ingest run", () => {
+  it("an ingest run logs to the tracked requests.log, a --fetch-large run to .cache/fetch-large.log", () => {
+    expect(requestLogPath("/c", false)).toBe("/c/requests.log");
+    expect(requestLogPath("/c", true)).toBe("/c/.cache/fetch-large.log");
+  });
+
+  it("writes its own git-ignored log in .cache and leaves requests.log byte-identical", async () => {
+    const made = await corpus({ "over.csv": OVER_CAP });
+    try {
+      // macOS tmp is a symlink; ingest.mjs only runs its CLI when argv[1] is its real path.
+      const dir = realpathSync(made.dir);
+      rmSync(join(dir, ".cache"), { recursive: true });
+      // ingest.mjs reads REQUIRE_ALLOWLIST from loader.mjs, which imports the Observable runtime; the copy finds both
+      // packages the way the original does.
+      for (const file of ["ingest.mjs", "integrity.mjs", "verify.mjs", "bundle.mjs", "loader.mjs"]) copyFileSync(join(here, file), join(dir, file));
+      mkdirSync(join(dir, "node_modules", "@observablehq"), { recursive: true });
+      const require = createRequire(import.meta.url);
+      symlinkSync(dirname(require.resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
+      const runtimeEntry = realpathSync(require.resolve("@observablehq/runtime"));
+      const runtimeDir = runtimeEntry.slice(0, runtimeEntry.lastIndexOf("@observablehq/runtime") + "@observablehq/runtime".length);
+      symlinkSync(runtimeDir, join(dir, "node_modules", "@observablehq", "runtime"), "dir");
+      const log = "200 https://api.observablehq.com/document/@d3/x/2\n";
+      writeFileSync(join(dir, "requests.log"), log);
+      // fetch answers every request with the large file's bytes: the real fetcher, spacing and URL checks all run.
+      const body = join(dir, "body.bin");
+      writeFileSync(body, OVER_CAP);
+      const preload = join(dir, "preload.mjs");
+      writeFileSync(
+        preload,
+        `import { readFileSync } from "node:fs";\nglobalThis.fetch = async () => ({ status: 200, headers: { get: () => null }, arrayBuffer: async () => readFileSync(${JSON.stringify(body)}) });\n`,
+      );
+      const r = spawnSync(process.execPath, ["--import", preload, join(dir, "ingest.mjs"), "--fetch-large"], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain("--fetch-large: 1 fetched");
+      expect(storeList(dir)).toEqual([sha(OVER_CAP)]);
+      expect(readFileSync(join(dir, "requests.log"), "utf8")).toBe(log);
+      const own = readFileSync(join(dir, ".cache", "fetch-large.log"), "utf8").trim().split("\n");
+      expect(own).toHaveLength(1);
+      expect(own[0]).toMatch(/^200 https:\/\/static\.observableusercontent\.com\/files\//);
+    } finally {
+      rmSync(made.dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
 
 describe("verify.mjs", () => {
   async function runnable() {
