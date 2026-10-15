@@ -1,0 +1,39 @@
+// Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
+// WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
+import assert from "node:assert/strict";
+import { MAX_SKIPPED, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+
+const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
+
+
+const gpuOfSize = (bytes) => [`console: RangeError: Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (${bytes}) is too large for the implementation when mappedAtCreation == true`];
+const gpu = gpuOfSize(288);
+const otherGpu = ["console: Error: WebGPURenderer: Invalid blending: 99"];
+
+const cases = [
+  ["sized canvas, nothing else", { route: "/sky", rect: box(1280, 736) }, "ok"],
+  ["flex: 0 wrapper 928x0 stays a failure, even with the known error on the page", { route: "/water", rect: box(928, 0), problems: gpu }, "fail"],
+  ["canvas never appeared", { route: "/water", error: "no canvas in 40 s" }, "fail"],
+  ["canvas never appeared, with the known error", { route: "/water", error: "no canvas in 40 s", problems: gpu }, "fail"],
+  ["canvas vanished, page reported nothing", { route: "/water", problems: [] }, "fail"],
+  ["canvas vanished, an unrelated page error", { route: "/water", problems: ["pageerror: x is not a function"] }, "fail"],
+  ["canvas vanished after a different WebGPU error (a scene bug)", { route: "/water", problems: otherGpu }, "fail"],
+  ["canvas vanished after the known error, small buffer, /water: skipped", { route: "/water", problems: gpu }, "skip"],
+  ["canvas vanished after the known error, small buffer, /env: skipped too", { route: "/env", problems: gpu }, "skip"],
+  ["canvas vanished after the same message with a huge size: a real limit, fails", { route: "/water", problems: gpuOfSize(4294967296) }, "fail"],
+  ["a size just over the small-buffer line fails", { route: "/water", problems: gpuOfSize(65537) }, "fail"],
+  ["a size on the small-buffer line is skipped", { route: "/water", problems: gpuOfSize(65536) }, "skip"],
+  ["HUD over the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 1140, 72), panel: box(260, 736, 1020, 64) }, "fail"],
+  ["HUD clear of the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 8, 600), panel: box(260, 736, 1020, 64) }, "ok"],
+];
+
+for (const [name, row, want] of cases) {
+  assert.equal(verdict(row), want, name);
+  console.log(`PASS  ${name}`);
+}
+
+const skipRow = (route) => ({ route, problems: gpu });
+assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED }, (_, i) => skipRow(`/r${i}`))), false, "skips up to the budget are allowed");
+console.log("PASS  skips up to the budget are allowed");
+assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED + 1 }, (_, i) => skipRow(`/r${i}`))), true, "one skip over the budget fails the run");
+console.log("PASS  one skip over the budget fails the run");

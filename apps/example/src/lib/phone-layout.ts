@@ -1,12 +1,14 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Windows narrower than this get the phone layout: the control panel starts
-// collapsed and the performance HUD moves to the left, clear of the panel.
+// collapsed.
 export const PHONE_WIDTH = 600;
 
-// The phone HUD sits bottom-left, this far above the bottom inset: clear of the
-// control rows some scenes pin to the bottom (drei chips, voxel toolbar), which
-// reach about 80pt up.
+// The performance HUD sits bottom-left at every width, this far above the bottom
+// inset. That is clear of the control panel (docked right), of the nav bar and
+// status bar, of the info boxes scenes pin top-left, and of the control rows
+// some scenes pin to the bottom (drei chips, voxel toolbar), which reach about
+// 80pt up.
 export const HUD_BOTTOM_CLEARANCE = 96;
 
 // How far down an overlay anchored to the top must start to clear the system

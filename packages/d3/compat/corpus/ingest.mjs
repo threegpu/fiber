@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
-import { folderFor, isNotebookName, scanModule, sha256 } from "./integrity.mjs";
+import { folderFor, isNotebookName, safeFileName, scanModule, sha256 } from "./integrity.mjs";
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
 const API = "https://api.observablehq.com/document/";
@@ -33,6 +33,77 @@ export function diskStore(dir) {
       writeFileSync(`${base(url)}.json`, JSON.stringify({ url, status }));
     },
   };
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+export const MAX_REDIRECT_HOPS = 3;
+
+/**
+ * Where a redirect from `from` may go: { href } to follow it, or { target, problem } to refuse it. A hop is
+ * followed only to https on the same hostname and default port, with no user info, and only MAX_REDIRECT_HOPS
+ * times. Cross-host redirects are refused, not allowlisted: an allowed host must not be able to point the
+ * ingest anywhere else.
+ */
+export function redirectTarget(from, location, hops) {
+  if (location == null || location === "") return { problem: "no location header" };
+  let to;
+  try {
+    to = new URL(location, from);
+  } catch {
+    return { target: String(location), problem: "location is not a URL" };
+  }
+  const refuse = (problem) => ({ target: to.href, problem });
+  if (to.protocol !== "https:") return refuse("not https");
+  if (to.username || to.password) return refuse("carries user info");
+  if (to.port !== "" && to.port !== "443") return refuse(`names port ${to.port}`);
+  if (to.hostname !== new URL(from).hostname) return refuse(`host "${to.hostname}" is not "${new URL(from).hostname}"`);
+  if (hops >= MAX_REDIRECT_HOPS) return refuse(`more than ${MAX_REDIRECT_HOPS} redirects`);
+  return { href: to.href };
+}
+
+const LOG_VALUE_MAX = 200;
+// JSON.stringify escapes C0 controls but leaves these raw: DEL and C1 controls and the line and paragraph
+// separators (some readers break lines on them), and format characters (bidi overrides and marks,
+// zero-width characters, BOM), which can reorder or hide text in a terminal.
+const UNESCAPED = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}\\p{Cf}]`, "gu");
+const escapeUnits = (c) => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join("");
+
+/** JSON of a non-string, or String for undefined; a value too deep for JSON.stringify gets a placeholder. */
+function printable(value) {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return `[unprintable ${Array.isArray(value) ? "array" : typeof value}]`;
+  }
+}
+
+/**
+ * Remote-controlled text for a message or log line: one line, bounded, never throwing. A string is
+ * truncated to `max` characters, then JSON-quoted. Any other value is written as printable() gives it,
+ * truncated, unquoted. Then every character in UNESCAPED is written as \uXXXX.
+ */
+export function quoteRemote(value, max = 80) {
+  const isString = typeof value === "string";
+  const text = isString ? value : printable(value);
+  const shown = isString ? JSON.stringify(text.slice(0, max)) : text.slice(0, max);
+  const quoted = shown.replace(UNESCAPED, escapeUnits);
+  return text.length > max ? `${quoted} (truncated from ${text.length} chars)` : quoted;
+}
+
+const logValue = (value) => quoteRemote(String(value), LOG_VALUE_MAX);
+
+/** The console line for a rejected notebook. Remote text in `reason` is already quoted, so this is one line. */
+export const rejectedLine = (name, reason) => `rejected ${isNotebookName(name) ? name : quoteRemote(name)}: ${reason}`;
+
+/**
+ * One requests.log line: status, URL, retry attempt, and where a redirect went or tried to go. A refused
+ * target and its reason come from a remote header, so they are quoted: one request is always one line.
+ */
+export function logLine(l) {
+  let line = `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`;
+  if (l.redirectTo) line += ` -> ${l.redirectTo}`;
+  if (l.refusedBecause) line += ` (refused redirect to ${l.redirectRefused == null ? "nowhere" : logValue(l.redirectRefused)}: ${logValue(l.refusedBecause)})`;
+  return line;
 }
 
 export function createFetcher({
@@ -59,6 +130,8 @@ export function createFetcher({
     return Math.min(5000 * 2 ** attempt, 120_000);
   };
 
+  // Memo and store are keyed by the URL asked for; `current` is the URL on the wire, which moves only
+  // along redirects that redirectTarget allows.
   async function get(url) {
     if (memo.has(url)) return memo.get(url);
     const stored = store?.get(url);
@@ -66,24 +139,42 @@ export function createFetcher({
       memo.set(url, stored);
       return stored;
     }
+    let current = url;
+    let hops = 0;
     for (let attempt = 0; ; attempt++) {
       const wait = lastStart + minIntervalMs - now();
       if (wait > 0) await sleep(wait);
       lastStart = now();
       let res;
       try {
-        res = await fetchImpl(url, { headers: { "user-agent": userAgent, accept: "*/*" }, redirect: "follow" });
+        res = await fetchImpl(current, { headers: { "user-agent": userAgent, accept: "*/*" }, redirect: "manual" });
       } catch (error) {
-        log.push({ url, status: 0, attempt, error: String(error?.message ?? error) });
-        if (attempt >= maxRetries) throw new Error(`${url}: ${error?.message ?? error} after ${maxRetries} retries`);
+        log.push({ url: current, status: 0, attempt, error: String(error?.message ?? error) });
+        if (attempt >= maxRetries) throw new Error(`${current}: ${error?.message ?? error} after ${maxRetries} retries`);
         await sleep(retryDelay(undefined, attempt));
         continue;
       }
-      log.push({ url, status: res.status, attempt });
+      const entry = { url: current, status: res.status, attempt };
+      log.push(entry);
       if (res.status === 429 || res.status >= 500) {
-        if (attempt >= maxRetries) throw new Error(`${url}: HTTP ${res.status} after ${maxRetries} retries`);
+        if (attempt >= maxRetries) throw new Error(`${current}: HTTP ${res.status} after ${maxRetries} retries`);
         await sleep(retryDelay(res, attempt));
         continue;
+      }
+      if (REDIRECT_STATUSES.has(res.status)) {
+        const hop = redirectTarget(current, res.headers?.get?.("location"), hops);
+        if (hop.href) {
+          entry.redirectTo = hop.href;
+          try {
+            await res.body?.cancel?.(); // the hop's body is never used; release the connection
+          } catch {}
+          current = hop.href;
+          hops++;
+          attempt = -1;
+          continue;
+        }
+        entry.redirectRefused = hop.target ?? null;
+        entry.refusedBecause = hop.problem;
       }
       const result = { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
       memo.set(url, result);
@@ -108,22 +199,33 @@ export function extractImports(nodes) {
 
 const ATTACHMENT_HOST = "static.observableusercontent.com";
 
-/** Why an attachment URL may not be requested, or undefined when it may: https on Observable's file host only. */
-export function attachmentUrlProblem(url) {
+/**
+ * Check an attachment URL: https on Observable's file host only. Returns { href } (the normalized URL that was
+ * checked, which is the one to fetch and record) or { problem }.
+ */
+export function checkedAttachmentUrl(url) {
+  if (typeof url !== "string") return { problem: `${quoteRemote(url)} is not a string` };
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return `${JSON.stringify(url)} is not a URL`;
+    return { problem: `${quoteRemote(url)} is not a URL` };
   }
-  if (parsed.protocol !== "https:") return `${JSON.stringify(url)} is not https`;
-  if (parsed.username || parsed.password) return `${JSON.stringify(url)} carries user info`;
-  if (parsed.port !== "") return `${JSON.stringify(url)} names port ${parsed.port}`;
-  if (parsed.hostname !== ATTACHMENT_HOST) return `host "${parsed.hostname}" is not ${ATTACHMENT_HOST}`;
-  return undefined;
+  if (parsed.protocol !== "https:") return { problem: `${quoteRemote(url)} is not https` };
+  if (parsed.username || parsed.password) return { problem: `${quoteRemote(url)} carries user info` };
+  if (parsed.port !== "") return { problem: `${quoteRemote(url)} names port ${parsed.port}` };
+  if (parsed.hostname !== ATTACHMENT_HOST) return { problem: `host ${quoteRemote(parsed.hostname)} is not ${ATTACHMENT_HOST}` };
+  return { href: parsed.href };
 }
 
-const safeFileName = (name) => typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && name !== "." && name !== "..";
+/** Why an attachment URL may not be requested, or undefined when it may. */
+export const attachmentUrlProblem = (url) => checkedAttachmentUrl(url).problem;
+
+/** Observable notebook versions are positive integers. */
+export const isNotebookVersion = (version) => Number.isSafeInteger(version) && version > 0;
+
+// safeFileName lives in integrity.mjs, which verifyCorpus shares; re-exported for existing importers.
+export { safeFileName };
 
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
@@ -138,7 +240,9 @@ export async function ingestNotebook(name, fetcher) {
   } catch {
     return { rejected: `${url} is not JSON` };
   }
-  if (!isPermissive(doc.license)) return { rejected: `license "${doc.license ?? "none"}" is not on the permissive list` };
+  if (!isPermissive(doc.license)) return { rejected: `license ${quoteRemote(doc.license ?? "none")} is not on the permissive list` };
+  // The version lands in the module URL path, the manifest and NOTICE: a JSON number only, never a string.
+  if (!isNotebookVersion(doc.version)) return { rejected: `version ${quoteRemote(doc.version)} is not a positive integer` };
 
   // The compiled module is plain cell functions plus define(runtime, observer): ordinary source an app
   // bundler can include, so nothing is evaluated from the network at runtime.
@@ -146,19 +250,22 @@ export async function ingestNotebook(name, fetcher) {
   const compiled = await fetcher.get(moduleUrl);
   if (compiled.status !== 200) return { rejected: `compiled module ${moduleUrl}: HTTP ${compiled.status}` };
   const moduleText = compiled.body.toString("utf8");
+  // Scanned before any attachment is fetched. A token can hold the module's own text (a require or import
+  // specifier), so anything but printable ASCII is quoted, like all remote text in a reason.
   const found = scanModule(moduleText, REQUIRE_ALLOWLIST);
-  if (found.length) return { rejected: `module.js: ${found.map((f) => `${f.token} at line ${f.line}`).join("; ")}` };
+  const shown = (token) => (/^[\x20-\x7e]*$/.test(token) ? token : quoteRemote(token));
+  if (found.length) return { rejected: `module.js: ${found.map((f) => `${shown(f.token)} at line ${f.line}`).join("; ")}` };
 
   const attachments = new Map();
   const files = [];
   for (const file of doc.files ?? []) {
-    if (!safeFileName(file.name)) return { rejected: `attachment name "${file.name}" is not a plain file name` };
-    const problem = attachmentUrlProblem(file.url);
-    if (problem) return { rejected: `attachment ${file.name}: ${problem}` };
-    const got = await fetcher.get(file.url);
-    if (got.status !== 200) return { rejected: `attachment ${file.name}: HTTP ${got.status}` };
+    if (!safeFileName(file.name)) return { rejected: `attachment name ${quoteRemote(file.name)} is not a plain file name` };
+    const { href, problem } = checkedAttachmentUrl(file.url);
+    if (problem) return { rejected: `attachment ${quoteRemote(file.name)}: ${problem}` };
+    const got = await fetcher.get(href);
+    if (got.status !== 200) return { rejected: `attachment ${quoteRemote(file.name)}: HTTP ${got.status}` };
     attachments.set(file.name, got.body);
-    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: file.url });
+    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: href });
   }
   files.sort((a, b) => a.name.localeCompare(b.name));
   return {
@@ -205,7 +312,25 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.`;
 
-/** NOTICE.md from the manifest alone, so it cannot drift from what is vendored. */
+const MD_BREAKS = new RegExp(`[\\s\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]+`, "gu");
+// A GFM renderer may still autolink a bare www. host or an email address: escaping cannot prevent that.
+const MD_SPECIALS = /[\\`*_[\]()<>#!|&~$:]/g;
+
+/**
+ * Remote text for one line of Markdown: control, separator, format and whitespace runs become one space,
+ * trimmed, cut to `max` code points (with …), then every character that can open a heading, emphasis, code,
+ * fence, strikethrough, math, link, autolink, emoji, image, HTML tag, table cell or entity is backslash-escaped,
+ * and so is a leading list marker (-, +, or digits and a dot). The line can then never change the structure
+ * around it.
+ */
+export function markdownText(value, max = 200) {
+  const flat = String(value).replace(MD_BREAKS, " ").trim();
+  const points = [...flat];
+  const cut = points.length > max ? `${points.slice(0, max).join("")}…` : flat;
+  return cut.replace(MD_SPECIALS, "\\$&").replace(/^[-+]/, "\\$&").replace(/^(\d+)\./, "$1\\.");
+}
+
+/** NOTICE.md from the manifest alone, so it cannot drift from what is vendored. Title, copyright and file names are remote. */
 export function renderNotice(entries) {
   const lines = [
     "# Third-party notices: vendored Observable notebooks",
@@ -215,8 +340,8 @@ export function renderNotice(entries) {
     "",
   ];
   for (const e of entries) {
-    lines.push(`## ${e.title} (${e.name})`, "", `- Source: ${e.url} (version ${e.version})`, `- License: ${e.license.toUpperCase()}`, `- ${e.copyright ?? "Copyright: not stated by the notebook record"}`);
-    if (e.files.length) lines.push(`- Attached data: ${e.files.map((f) => f.name).join(", ")} (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)`);
+    lines.push(`## ${markdownText(e.title)} (${e.name})`, "", `- Source: ${e.url} (version ${e.version})`, `- License: ${e.license.toUpperCase()}`, `- ${e.copyright == null ? "Copyright: not stated by the notebook record" : markdownText(e.copyright)}`);
+    if (e.files.length) lines.push(`- Attached data: ${e.files.map((f) => markdownText(f.name)).join(", ")} (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)`);
     lines.push("");
   }
   const isc = entries.filter((e) => e.license.toLowerCase() === "isc");
@@ -236,7 +361,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = await ingestNotebook(name, fetcher);
     if (out.rejected) {
       rejected.push({ name, reason: out.rejected });
-      console.log(`rejected ${name}: ${out.rejected}`);
+      console.log(rejectedLine(name, out.rejected));
       continue;
     }
     writeNotebook(here, out);
@@ -247,7 +372,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(join(here, "NOTICE.md"), `${renderNotice(entries)}\n`);
   // The log is evidence of every request ever made for this corpus: append, never overwrite.
   // Written before the bundle step, which throws when the corpus fails verification.
-  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map((l) => `${l.status} ${l.url}${l.attempt ? ` (attempt ${l.attempt + 1})` : ""}`).join("\n")}\n`);
+  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map(logLine).join("\n")}\n`);
   generateBundle(here);
   console.log(`${fetcher.log.length} network requests this run`);
 }

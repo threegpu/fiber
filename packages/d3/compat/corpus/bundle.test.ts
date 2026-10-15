@@ -82,6 +82,10 @@ describe("the committed bundle", () => {
   });
 });
 
+// Three child node processes plus a bundle run: over 5 s on a loaded machine. spawnSync blocks, so vitest's own
+// timeout cannot interrupt a hung child; the per-spawn timeout turns a hang into a failed assertion.
+const CHILD_TIMEOUT_MS = 25_000;
+
 describe("bundle generation", () => {
   it("rejects a changed module before overwriting the existing bundle", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
@@ -94,7 +98,7 @@ describe("bundle generation", () => {
       symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
       const generated = join(dir, "bundle.generated.mjs");
       const original = readFileSync(generated);
-      const clean = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8" });
+      const clean = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
       expect(clean.status, clean.stderr).toBe(0);
       expect(clean.stdout).toBe(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${original.toString("utf8").length} bytes\n`);
       expect(readFileSync(generated)).toEqual(original);
@@ -109,7 +113,7 @@ describe("bundle generation", () => {
       const existing = Buffer.concat([original, Buffer.from("// existing bundle must survive\n")]);
       writeFileSync(generated, existing);
 
-      const result = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8" });
+      const result = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
       expect(result.error).toBeUndefined();
       expect.soft(result.status).toBe(1);
       expect.soft(result.stderr).toContain(`${name}: module.js does not match its sha256`);
@@ -118,11 +122,11 @@ describe("bundle generation", () => {
       expect(() => generateBundle(dir)).toThrow(`${name}: module.js does not match its sha256`);
       expect(readFileSync(generated)).toEqual(existing);
 
-      const verify = spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8" });
+      const verify = spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
       expect(verify.status).toBe(1);
       expect(verify.stderr).toContain(`${name}: module.js does not match its sha256`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 90_000);
 });

@@ -19,9 +19,11 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { useChunkGrid, tierForRing, type ChunkDescriptor } from "./chunks";
+import { useInstanceCapacity } from "./instance-capacity";
+import { useRecycledInstancedMesh } from "./instance-mesh-pool";
 import { type HeightProvider } from "./noise";
 import { useChannel, useOptionalRegistry } from "./plugin";
 import { planetFrame } from "./planet";
@@ -204,9 +206,17 @@ interface ScatterChunkProps {
 }
 
 /**
- * One chunk's worth of every species. Mounted keyed by chunk AND tier by the
- * parent, so a tier change REMOUNTS rather than resizing a live InstancedMesh
- * — catalog #41: never mutate geometry/count on a live mesh under WebGPU.
+ * One chunk's worth of every species. Mounted keyed by chunk only. A tier change
+ * between two tiers that draw the same geometry (a plain species thinning, or one
+ * impostor tier to another) updates the live InstancedMesh in place: its capacity
+ * is fixed (see instance-capacity.ts), only `count` and the matrices change, and
+ * three reads `object.count` fresh every draw. A change that swaps the GEOMETRY
+ * (full mesh <-> impostor card) changes the batch's key below, so it remounts:
+ * catalog #41, never swap geometry on a live mesh under WebGPU. Remounting on
+ * every tier change instead made ~100 meshes a second while flying, each leaking
+ * its buffers (three keeps an instance attribute until its geometry is disposed).
+ * A chunk that streams out hands its meshes back to a pool for the next chunk
+ * (instance-mesh-pool.ts), for the same reason.
  */
 function ScatterChunk({ descriptor, species, provider, chunkSize, impostors }: ScatterChunkProps) {
   const { cx, cz, tier } = descriptor;
@@ -241,9 +251,9 @@ function ScatterImpostorBatch({ impostor, matrices }: {
   impostor: ScatterImpostor;
   matrices: THREE.Matrix4[];
 }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(matrices.length);
+  const mesh = useRecycledInstancedMesh(impostor.geometry, impostor.material, capacity);
   useLayoutEffect(() => {
-    const mesh = ref.current;
     if (!mesh) return;
     const matrix = new THREE.Matrix4();
     for (let i = 0; i < matrices.length; i++) {
@@ -252,12 +262,10 @@ function ScatterImpostorBatch({ impostor, matrices }: {
       mesh.setMatrixAt(i, matrix.multiplyMatrices(matrices[i], impostor.localMatrix));
     }
     mesh.instanceMatrix.needsUpdate = true;
-    return () => mesh.dispose(); // Only per-batch buffers; the owner holds the atlas/material/quad.
-  }, [impostor, matrices]);
+  }, [mesh, impostor, matrices]);
 
-  return <instancedMesh ref={ref}
-    args={[impostor.geometry, impostor.material, matrices.length]}
-    frustumCulled={false} dispose={null} receiveShadow />;
+  // The owner holds the atlas/material/quad; the pool holds the mesh (see instance-mesh-pool.ts).
+  return !mesh ? null : <primitive object={mesh} count={matrices.length} frustumCulled={false} dispose={null} receiveShadow />;
 }
 
 function ScatterBatch({
@@ -267,10 +275,10 @@ function ScatterBatch({
   species: ScatterSpecies;
   matrices: THREE.Matrix4[];
 }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(matrices.length);
+  const mesh = useRecycledInstancedMesh(species.geometry, species.material, capacity);
 
   useLayoutEffect(() => {
-    const mesh = ref.current;
     if (!mesh) return;
     for (let i = 0; i < matrices.length; i++) mesh.setMatrixAt(i, matrices[i]);
     mesh.instanceMatrix.needsUpdate = true;
@@ -278,16 +286,9 @@ function ScatterBatch({
     // — the mesh would cull as if it were one plant at world zero, which either
     // pops the whole chunk out or (worse) keeps it in forever.
     mesh.computeBoundingSphere();
-  }, [matrices]);
+  }, [mesh, matrices]);
 
-  return (
-    <instancedMesh
-      ref={ref}
-      args={[species.geometry, species.material, matrices.length]}
-      castShadow
-      receiveShadow
-    />
-  );
+  return !mesh ? null : <primitive object={mesh} count={matrices.length} castShadow receiveShadow dispose={null} />;
 }
 
 export interface ScatterProps {
@@ -402,9 +403,9 @@ function ScatterStreaming({
     <>
       {chunks.map((c) => (
         <ScatterChunk
-          // Tier in the key: a tier change remounts the chunk instead of
-          // resizing live instanced meshes (catalog #41).
-          key={`${c.key}:${c.tier}`}
+          // Not the tier: see ScatterChunk. The batch keys inside it carry the
+          // geometry, which is what must remount.
+          key={c.key}
           descriptor={c}
           species={species}
           provider={provider}
@@ -958,25 +959,26 @@ export function SphereScatter({
 }
 
 function SphereBatchMesh({ batch }: { batch: SphereBatch }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const capacity = useInstanceCapacity(batch.matrices.length);
+  const mesh = useRecycledInstancedMesh(batch.species.geometry, batch.species.material, capacity);
 
   useLayoutEffect(() => {
-    const mesh = ref.current;
     if (!mesh) return;
     for (let i = 0; i < batch.matrices.length; i++) mesh.setMatrixAt(i, batch.matrices[i]);
     mesh.instanceMatrix.needsUpdate = true;
     // Same reason as the flat path: without this the bounding volume is the
     // geometry's, centred on the object, and the cell culls as one plant.
     mesh.computeBoundingSphere();
-  }, [batch]);
+  }, [mesh, batch]);
 
-  return (
-    <instancedMesh
-      ref={ref}
+  return !mesh ? null : (
+    <primitive
+      object={mesh}
       position={batch.origin as unknown as [number, number, number]}
-      args={[batch.species.geometry, batch.species.material, batch.matrices.length]}
+      count={batch.matrices.length}
       castShadow
       receiveShadow
+      dispose={null}
     />
   );
 }
