@@ -78,7 +78,9 @@ talks to Observable, at build time.
   A notebook refused for `import(` also lists the notebooks it imports (names only).
 - `manifest.json` has version, license, copyright, imports and the sha256 of every vendored byte;
   `verifyCorpus` fails if any file is edited, missing or unlisted. `NOTICE.md` is rendered from the manifest.
-- `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
+- `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429. A run killed before it
+  finished writes no log. The lines for such a run are rebuilt from `.cache` and end with `(from .cache: ...)`; only
+  the final status of a rebuilt URL is known, so retries and 429s are not shown for it.
 - Ingest scans each compiled module (`scanModule` in `corpus/integrity.mjs`, parsed with acorn) and refuses one that
   names fetch, XMLHttpRequest, WebSocket, eval, Function, globalThis, window, document or process, calls `import()`,
   statically imports or re-exports from another module, requires anything but the three d3 names, or does not parse.

@@ -35,8 +35,8 @@ jobs:
 
       # d3 corpus attachments over 128 KB are not committed (packages/d3/compat/README.md). Fetch them into the
       # content-addressed store before any test, so a missing one fails here. The store is sha256-addressed and
-      # every file is verified on write, so an older cache (restore-keys) is safe to reuse. Today every file is
-      # committed and this step makes no request.
+      # every file is verified on write, so an older cache (restore-keys) is safe to reuse. Twelve files are over
+      # the cap (nine distinct): a cold runner makes nine requests, 3 s apart; a warm cache makes none.
       - name: Cache large d3 corpus files
         uses: actions/cache@v4
         with:
