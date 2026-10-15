@@ -102,6 +102,8 @@ talks to Observable, at build time.
 - `node compat/corpus/ingest.mjs --fetch-large` reads `manifest.json` and fetches each uncommitted file that is
   not in the store yet. It uses the same polite fetcher (3 s apart, URL host checked first) and checks size and
   sha256 before it stores anything. A file already in the store costs no request.
+  Its requests are logged to the git-ignored `.cache/fetch-large.log`, never to `requests.log`, which records the
+  run that ingested the corpus.
 - Locally, `pnpm compat:verify` prints `skipped: data-missing: <notebook>/<file>` for a large file that is not in
   the store, and exits 0. A skip is not a pass. CI fetches first, then runs `compat:verify --require-large`
   (also on when `CI=true`), so a missing large file fails there.
