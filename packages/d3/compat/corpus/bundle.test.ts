@@ -48,7 +48,16 @@ describe("renderBundle", () => {
   });
 });
 
-describe("the committed bundle", () => {
+const inGit = spawnSync("git", ["-C", here, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).status === 0;
+
+describe("the generated bundle", () => {
+  it.skipIf(!inGit)("is git-ignored and not tracked: it holds large files from the local store, so it differs per machine", () => {
+    const tracked = spawnSync("git", ["-C", here, "ls-files", "--", "bundle.generated.mjs"], { encoding: "utf8" });
+    expect(tracked.stdout).toBe("");
+    const ignored = spawnSync("git", ["-C", here, "check-ignore", "-q", "bundle.generated.mjs"]);
+    expect(ignored.status).toBe(0);
+  });
+
   it("is exactly what the manifest and vendored files generate (never hand-edited)", () => {
     const folderOf = (name: string) => name.replace(/^@/, "").replace(/\//g, "__");
     const generated = renderBundle(manifest.notebooks, attachmentReader(here), (name: string) =>

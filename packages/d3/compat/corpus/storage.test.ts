@@ -4,14 +4,14 @@
 // Every test here is offline: fetchers are fakes that record what they were asked for.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { generateBundle, renderBundle } from "./bundle.mjs";
+import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { createFetcher, diskStore, fetchLarge, ingestCorpus, ingestNotebook, storeLargeFile, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
@@ -409,16 +409,44 @@ describe("bundle with a missing large file", () => {
     expect(JSON.parse(r.stdout)).toEqual({ define: "function", files: ["a.csv"], missing: ["over.csv"] });
   }, 30_000);
 
-  it("never embeds an uncommitted file: with or without the store, the bundle is byte-identical and lists it missing", async () => {
+  it("embeds a large file from the store; without the store the bundle lists it missing and the build still works", async () => {
     const { dir } = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
     expect(storeList(dir)).toEqual([sha(OVER_CAP)]);
     generateBundle(dir);
     const withStore = readFileSync(join(dir, "bundle.generated.mjs"), "utf8");
-    expect(withStore).toContain('missing: ["over.csv"],');
-    expect(withStore).not.toContain(JSON.stringify(OVER_CAP.toString("utf8")));
+    expect(withStore).toContain('missing: [],');
+    expect(withStore).toContain(`["over.csv", bytes(${JSON.stringify(OVER_CAP.toString("utf8"))})],`);
     rmSync(join(dir, ".cache"), { recursive: true });
     generateBundle(dir);
-    expect(readFileSync(join(dir, "bundle.generated.mjs"), "utf8")).toBe(withStore);
+    const without = readFileSync(join(dir, "bundle.generated.mjs"), "utf8");
+    expect(without).toContain('missing: ["over.csv"],');
+    expect(without).not.toContain(JSON.stringify(OVER_CAP.toString("utf8")));
+  });
+
+  it("generateBundle leaves an identical bundle untouched", async () => {
+    const { dir } = await corpus({ "a.csv": text(10) });
+    generateBundle(dir);
+    const file = join(dir, "bundle.generated.mjs");
+    const old = new Date(1_000_000_000_000);
+    utimesSync(file, old, old);
+    generateBundle(dir);
+    expect(statSync(file).mtimeMs).toBe(old.getTime());
+  });
+
+  it("attachmentReader reads a committed file from its folder and an uncommitted one from the store only", async () => {
+    const { dir, entry } = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
+    const read = attachmentReader(dir);
+    const [a, over] = entry.files;
+    expect(read(NB, "a.csv", a)).toEqual(text(10));
+    expect(read(NB, "over.csv", over)).toEqual(OVER_CAP);
+    rmSync(join(dir, ".cache"), { recursive: true });
+    expect(read(NB, "over.csv", over)).toBeUndefined();
+  });
+
+  it("attachmentReader refuses a stored file that does not match its sha256 instead of embedding it", async () => {
+    const { dir, entry } = await corpus({ "over.csv": OVER_CAP });
+    writeFileSync(largeFilePath(dir, sha(OVER_CAP)), text(131073, "wrong"));
+    expect(() => attachmentReader(dir)(NB, "over.csv", entry.files[0])).toThrow(/over\.csv.*sha256/);
   });
 
   it("generateBundle still refuses a stored large file that does not match", async () => {

@@ -33,6 +33,7 @@
     "test:watch": "vitest",
     "compat:modules": "node compat/inventory.mjs",
     "compat:probes": "node compat/probes/run.mjs --write",
+    "compat:bundle": "node compat/corpus/bundle.mjs",
     "compat:verify": "node compat/corpus/verify.mjs",
     "check": "tsc --noEmit",
     "check:core": "tsc --noEmit -p tsconfig.core.json"

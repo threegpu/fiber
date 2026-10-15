@@ -2,14 +2,15 @@
 // text, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
 // or evaluated at runtime. Run: node compat/corpus/bundle.mjs   (ingest.mjs runs it for you)
 //
-// A committed attachment is read from its notebook folder. An uncommitted (large) one is never embedded: the
-// notebook is bundled without it and the name is listed under `missing`, so the module loads and a caller can
-// report "data-missing", never a pass. See attachmentReader for why.
+// bundle.generated.mjs is not committed (it is git-ignored): every build makes it. A committed attachment is read
+// from its notebook folder, a large one from the content-addressed store. A large file the store does not hold is
+// left out and its name is listed under `missing`, so the module loads and a caller can report "data-missing",
+// never a pass.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCommitted, verifyCorpus } from "./integrity.mjs";
+import { isCommitted, largeFilePath, sha256, storedLargeFile, verifyCorpus } from "./integrity.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
@@ -66,13 +67,21 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
 }
 
 /**
- * Attachment bytes for renderBundle: a committed file from its notebook folder; undefined (so: `missing`) for every
- * uncommitted file, whether or not .cache/files holds it. bundle.generated.mjs is committed, so it must come out the
- * same with and without the store, and embedding a large file would commit it inside the bundle, past the storage
- * rule. Once bundle.generated.mjs is no longer committed (plan item P1d), this reads large files from the store.
+ * Attachment bytes for renderBundle: a committed file from its notebook folder; a large one from the store, checked
+ * against its size and sha256 on the way in (undefined, so `missing`, when the store lacks it; an error when the
+ * store holds the wrong bytes). The bundle differs per machine by what the store holds, which is why it is not committed.
  */
 export function attachmentReader(corpusDir) {
-  return (name, file, entry) => (isCommitted(entry) ? readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file)) : undefined);
+  return (name, file, entry) => {
+    if (isCommitted(entry)) return readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file));
+    const stored = storedLargeFile(corpusDir, entry);
+    if (stored.missing) return undefined;
+    const where = `${name}/${file} in .cache/files`;
+    if (stored.problem) throw new Error(`${where} ${stored.problem}`);
+    const bytes = readFileSync(largeFilePath(corpusDir, entry.sha256));
+    if (sha256(bytes) !== entry.sha256) throw new Error(`${where} does not match its sha256`);
+    return bytes;
+  };
 }
 
 export function generateBundle(corpusDir) {
@@ -82,7 +91,9 @@ export function generateBundle(corpusDir) {
   const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir), (name) =>
     readFileSync(join(corpusDir, "notebooks", folderOf(name), "module.js")),
   );
-  writeFileSync(join(corpusDir, "bundle.generated.mjs"), text);
+  // Untouched when identical: a bundler that loads this twice, or a watcher, sees no change.
+  const target = join(corpusDir, "bundle.generated.mjs");
+  if (!existsSync(target) || readFileSync(target, "utf8") !== text) writeFileSync(target, text);
   console.log(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${text.length} bytes`);
 }
 
