@@ -44,11 +44,11 @@ describe("renderBundle", () => {
     expect(text).not.toContain('["x.csv", bytes(');
   });
 
-  it("gives back exactly the bytes it was given: every byte value, every length mod 3, empty, a BOM", () => {
+  it("gives back exactly the bytes it was given: base64 at every length mod 3; empty, a BOM and text stay text", () => {
     const every = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
     const files: Record<string, Buffer> = {
       "all.bin": every,
-      "one.bin": every.subarray(0, 1),
+      "one.bin": Buffer.from([0xff]),
       "two.bin": every.subarray(250, 252),
       "three.bin": every.subarray(0xfd),
       "empty.bin": Buffer.alloc(0),
