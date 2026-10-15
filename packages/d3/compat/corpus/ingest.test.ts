@@ -721,7 +721,7 @@ describe("verifyCorpus reports a bad manifest instead of throwing", () => {
   it("verify.mjs prints the problems and exits 1, with no stack trace", async () => {
     const dir = await corpusWith((good) => ({ notebooks: [{ name: "..", files: [] }, null, good] }));
     try {
-      for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(__dirname, file), join(dir, file));
+      for (const file of ["integrity.mjs", "helper-stubs.mjs", "verify.mjs"]) copyFileSync(join(__dirname, file), join(dir, file));
       // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
       mkdirSync(join(dir, "node_modules"));
       symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
