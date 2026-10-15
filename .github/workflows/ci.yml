@@ -33,6 +33,21 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # d3 corpus attachments over 128 KB are not committed (packages/d3/compat/README.md). Fetch them into the
+      # content-addressed store before any test, so a missing one fails here. The store is sha256-addressed and
+      # every file is verified on write, so an older cache (restore-keys) is safe to reuse. Today every file is
+      # committed and this step makes no request.
+      - name: Cache large d3 corpus files
+        uses: actions/cache@v4
+        with:
+          path: packages/d3/compat/corpus/.cache/files
+          key: d3-corpus-large-${{ hashFiles('packages/d3/compat/corpus/manifest.json') }}
+          restore-keys: d3-corpus-large-
+
+      - name: Fetch large d3 corpus files
+        working-directory: packages/d3
+        run: node compat/corpus/ingest.mjs --fetch-large
+
       # Types come from @types/three (three ships none) and TypeScript ~6.0.
       # TS 7 with the full three types is OOM-killed at 12.8GB; TS 6 checks
       # fiber in ~10s and ~470MB. Flags live in packages/fiber/tsconfig.json.
@@ -57,7 +72,7 @@ jobs:
 
       - name: Verify d3 corpus
         if: ${{ !cancelled() }}
-        run: pnpm --filter @react-native-three/d3 compat:verify
+        run: pnpm --filter @react-native-three/d3 compat:verify --require-large
 
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.

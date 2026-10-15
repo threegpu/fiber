@@ -10,7 +10,9 @@ import { GpuDocument, GpuElement } from "../../src/gpu-document";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { NOTEBOOKS } from "./bundle.generated.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { generateBundle, renderBundle } from "./bundle.mjs";
+import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { verifyCorpus } from "./integrity.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { runNotebook } from "./loader.mjs";
 
@@ -51,10 +53,8 @@ describe("renderBundle", () => {
 describe("the committed bundle", () => {
   it("is exactly what the manifest and vendored files generate (never hand-edited)", () => {
     const folderOf = (name: string) => name.replace(/^@/, "").replace(/\//g, "__");
-    const generated = renderBundle(
-      manifest.notebooks,
-      (name: string, file: string) => readFileSync(join(here, "notebooks", folderOf(name), "files", file)),
-      (name: string) => readFileSync(join(here, "notebooks", folderOf(name), "module.js")),
+    const generated = renderBundle(manifest.notebooks, attachmentReader(here, verifyCorpus(here).missing), (name: string) =>
+      readFileSync(join(here, "notebooks", folderOf(name), "module.js")),
     );
     expect(readFileSync(join(here, "bundle.generated.mjs"), "utf8")).toBe(generated);
   });
@@ -64,7 +64,8 @@ describe("the committed bundle", () => {
     for (const n of manifest.notebooks) {
       const slug = n.name.replace(/^@/, "").replace(/\//g, "__");
       expect(typeof NOTEBOOKS[slug].define, slug).toBe("function");
-      expect([...NOTEBOOKS[slug].files.keys()].sort(), slug).toEqual(n.files.map((f: { name: string }) => f.name).sort());
+      // Every listed file is either bundled or reported missing, never silently dropped.
+      expect([...NOTEBOOKS[slug].files.keys(), ...NOTEBOOKS[slug].missing].sort(), slug).toEqual(n.files.map((f: { name: string }) => f.name).sort());
     }
   });
 

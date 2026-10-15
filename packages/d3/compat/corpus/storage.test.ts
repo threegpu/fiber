@@ -1,0 +1,367 @@
+// The storage rule (compat/README.md, "The gallery corpus"): an attachment is committed only if it is at most
+// MAX_COMMITTED_FILE_BYTES and the committed total stays under MAX_COMMITTED_TOTAL_BYTES. A larger one lives in the
+// git-ignored, content-addressed store .cache/files/<sha256>. A missing large file is reported, never a pass.
+// Every test here is offline: fetchers are fakes that record what they were asked for.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { generateBundle, renderBundle } from "./bundle.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { createFetcher, fetchLarge, ingestCorpus, ingestNotebook, writeNotebook } from "./ingest.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { largeFilePath, MAX_COMMITTED_FILE_BYTES, MAX_COMMITTED_TOTAL_BYTES, verifyCorpus } from "./integrity.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
+const NB = "@d3/x/2";
+const FOLDER = "d3__x__2";
+const MODULE = "export default function define(runtime, observer) {}\n";
+const FILE_HOST = "https://static.observableusercontent.com/files/";
+
+/** ASCII text of exactly n bytes, distinct per seed so every file has its own sha256. */
+const text = (n: number, seed = "a") => Buffer.from(`${seed}\n`.padEnd(n, "x").slice(0, n));
+
+/** A fake clock: sleep advances now, so spacing is exact and tests run instantly. */
+function clock() {
+  let t = 1_000_000;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+}
+
+type Files = Record<string, Buffer>;
+const doc = (name: string, files: Files) =>
+  JSON.stringify({
+    id: name,
+    version: 2,
+    title: name,
+    license: "isc",
+    nodes: [],
+    files: Object.keys(files).map((f) => ({ name: f, url: `${FILE_HOST}${sha(name + f)}` })),
+  });
+
+/** A recording fetcher over fake notebooks: every request start (fake time) and URL is kept. */
+function observable(notebooks: Record<string, Files>, opts: { minIntervalMs?: number; tamper?: (url: string, body: Buffer) => Buffer } = {}) {
+  const c = clock();
+  const requests: Array<{ url: string; at: number }> = [];
+  const bodies = new Map<string, Buffer>();
+  for (const [name, files] of Object.entries(notebooks)) {
+    bodies.set(`https://api.observablehq.com/document/${name}`, Buffer.from(doc(name, files)));
+    bodies.set(`https://api.observablehq.com/${name}@2.js?v=4`, Buffer.from(MODULE));
+    for (const [f, body] of Object.entries(files)) bodies.set(`${FILE_HOST}${sha(name + f)}`, body);
+  }
+  const fetchImpl = async (url: string) => {
+    requests.push({ url, at: c.now() });
+    const body = bodies.get(url);
+    const out = body && opts.tamper ? opts.tamper(url, body) : body;
+    return { status: out ? 200 : 404, headers: { get: () => null }, arrayBuffer: async () => out ?? Buffer.from("") };
+  };
+  const fetcher = createFetcher({ fetchImpl, sleep: c.sleep, now: c.now, ...(opts.minIntervalMs === undefined ? {} : { minIntervalMs: opts.minIntervalMs }) });
+  return { fetcher, requests };
+}
+
+/** A temp corpus holding one ingested notebook with the given attachments, manifest written. */
+async function corpus(files: Files, name = NB) {
+  const dir = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+  const out = await ingestNotebook(name, observable({ [name]: files }, { minIntervalMs: 1 }).fetcher);
+  expect(out.rejected).toBeUndefined();
+  writeNotebook(dir, out);
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [out.entry] }));
+  return { dir, entry: out.entry, folder: join(dir, "notebooks", FOLDER) };
+}
+const readManifest = (dir: string) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+const writeManifest = (dir: string, m: unknown) => writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
+const storeList = (dir: string) => (existsSync(join(dir, ".cache", "files")) ? readdirSync(join(dir, ".cache", "files")) : []);
+
+const AT_CAP = text(131072, "cap");
+const OVER_CAP = text(131073, "over");
+
+describe("the storage limits", () => {
+  it("are 128 KiB per committed file and 5 MiB for all committed files", () => {
+    expect(MAX_COMMITTED_FILE_BYTES).toBe(131072);
+    expect(MAX_COMMITTED_TOTAL_BYTES).toBe(5 * 1024 * 1024);
+  });
+
+  it("every committed manifest file says whether it is committed, and the flag follows the size", () => {
+    const m = readManifest(here);
+    for (const n of m.notebooks)
+      for (const f of n.files) {
+        expect(typeof f.committed, `${n.name}/${f.name}`).toBe("boolean");
+        expect(f.committed, `${n.name}/${f.name}`).toBe(f.bytes <= MAX_COMMITTED_FILE_BYTES);
+      }
+  });
+});
+
+describe("ingest", () => {
+  it("commits a file of exactly 131072 bytes and stores one of 131073 in .cache/files/<sha256>", async () => {
+    const { dir, entry, folder } = await corpus({ "at.csv": AT_CAP, "over.csv": OVER_CAP });
+    expect(entry.files).toEqual([
+      { name: "at.csv", bytes: 131072, sha256: sha(AT_CAP), url: expect.any(String), committed: true },
+      { name: "over.csv", bytes: 131073, sha256: sha(OVER_CAP), url: expect.any(String), committed: false },
+    ]);
+    expect(readdirSync(join(folder, "files"))).toEqual(["at.csv"]);
+    expect(readFileSync(largeFilePath(dir, sha(OVER_CAP)))).toEqual(OVER_CAP);
+    expect(storeList(dir)).toEqual([sha(OVER_CAP)]);
+    expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+  });
+
+  it("writeNotebook refuses a large body that does not match its sha256 and stores nothing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const out = await ingestNotebook(NB, observable({ [NB]: { "over.csv": OVER_CAP } }, { minIntervalMs: 1 }).fetcher);
+    out.attachments.set("over.csv", text(131073, "tampered"));
+    expect(() => writeNotebook(dir, out)).toThrow(/over\.csv.*sha256/);
+    expect(storeList(dir)).toEqual([]);
+  });
+
+  it("writeNotebook refuses to commit a body over the limit, whatever the manifest flag says", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const out = await ingestNotebook(NB, observable({ [NB]: { "over.csv": OVER_CAP } }, { minIntervalMs: 1 }).fetcher);
+    out.entry.files[0].committed = true;
+    expect(() => writeNotebook(dir, out)).toThrow(/over\.csv.*131073 bytes/);
+    expect(existsSync(join(dir, "notebooks", FOLDER, "files", "over.csv"))).toBe(false);
+  });
+
+  /** n files of exactly the per-file cap, all committed. */
+  const capped = (n: number, seed: string) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}.csv`, text(131072, `${seed}${i}`)]));
+
+  it("fails, naming the notebook and sizes, when the committed total would reach 5 MiB, and writes nothing", async () => {
+    // 40 x 128 KiB = exactly 5 MiB: at the limit fails.
+    const dir = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const { fetcher } = observable({ "@d3/a/2": capped(20, "a"), "@d3/b/2": capped(20, "b") }, { minIntervalMs: 1 });
+    await expect(ingestCorpus(dir, ["@d3/a/2", "@d3/b/2"], fetcher)).rejects.toThrow(/@d3\/b\/2.*2621440 bytes.*5242880 bytes.*5242880/);
+    expect(existsSync(join(dir, "manifest.json"))).toBe(false);
+    expect(existsSync(join(dir, "notebooks"))).toBe(false);
+  });
+
+  it("fails over 5 MiB and passes just under it", async () => {
+    const over = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const big = observable({ "@d3/a/2": { ...capped(40, "a"), "g.csv": text(10, "g") } }, { minIntervalMs: 1 });
+    await expect(ingestCorpus(over, ["@d3/a/2"], big.fetcher)).rejects.toThrow(/@d3\/a\/2/);
+    expect(existsSync(join(over, "manifest.json"))).toBe(false);
+
+    const under = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const ok = observable({ "@d3/a/2": { ...capped(39, "a"), "g.csv": text(131071, "g") } }, { minIntervalMs: 1 });
+    const { entries } = await ingestCorpus(under, ["@d3/a/2"], ok.fetcher);
+    expect(entries.map((e: { name: string }) => e.name)).toEqual(["@d3/a/2"]);
+    expect(verifyCorpus(under)).toEqual({ ok: true, problems: [], missing: [] });
+  }, 30_000);
+
+  it("does not count an uncommitted file toward the committed total", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-storage-"));
+    const { fetcher } = observable({ "@d3/a/2": { ...capped(39, "a"), "huge.csv": text(6 * 1024 * 1024, "h") } }, { minIntervalMs: 1 });
+    await ingestCorpus(dir, ["@d3/a/2"], fetcher);
+    expect(readManifest(dir).notebooks[0].files.find((f: { name: string }) => f.name === "huge.csv").committed).toBe(false);
+    expect(verifyCorpus(dir).ok).toBe(true);
+  }, 30_000);
+});
+
+describe("verifyCorpus and the storage rule", () => {
+  it("reports a committed file over the per-file limit", async () => {
+    const { dir, folder } = await corpus({ "a.csv": text(10) });
+    writeFileSync(join(folder, "files", "a.csv"), OVER_CAP);
+    const m = readManifest(dir);
+    Object.assign(m.notebooks[0].files[0], { bytes: OVER_CAP.length, sha256: sha(OVER_CAP) });
+    writeManifest(dir, m);
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/a.csv is 131073 bytes, over the 131072 byte limit for a committed file`]);
+  });
+
+  it("reports committed files that total 5 MiB or more", async () => {
+    const files = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}.csv`, text(131072, `t${i}`)]));
+    const { dir } = await corpus(files);
+    expect(verifyCorpus(dir).problems).toEqual(["committed attachments total 5242880 bytes, at or over the 5242880 byte limit"]);
+  }, 30_000);
+
+  it("reports a file marked uncommitted that sits in the notebook folder", async () => {
+    const { dir, folder } = await corpus({ "over.csv": OVER_CAP });
+    writeFileSync(join(folder, "files", "over.csv"), OVER_CAP);
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/over.csv is marked uncommitted but is in the notebook folder`]);
+  });
+
+  it("reports a file within the limit that is marked uncommitted", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    const m = readManifest(dir);
+    m.notebooks[0].files[0].bytes = 100;
+    writeManifest(dir, m);
+    expect(verifyCorpus(dir).problems).toContain(`${NB}: files/over.csv is marked uncommitted but 100 bytes is within the 131072 byte limit`);
+  });
+
+  it("reports a stored large file whose bytes are wrong, and one whose size is wrong", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    const stored = largeFilePath(dir, sha(OVER_CAP));
+    writeFileSync(stored, text(131073, "wrong"));
+    expect(verifyCorpus(dir)).toEqual({ ok: false, problems: [`${NB}: files/over.csv in .cache/files does not match its sha256`], missing: [] });
+    writeFileSync(stored, text(131074, "wrong"));
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/over.csv in .cache/files is 131074 bytes, the manifest says 131073`]);
+  });
+
+  it("reports a stored large file that is a symlink, even to the right bytes", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    const stored = largeFilePath(dir, sha(OVER_CAP));
+    const outside = join(mkdtempSync(join(tmpdir(), "outside-")), "copy");
+    copyFileSync(stored, outside);
+    rmSync(stored);
+    symlinkSync(outside, stored);
+    expect(verifyCorpus(dir).problems).toEqual([`${NB}: files/over.csv in .cache/files is a symlink`]);
+  });
+
+  it("lists an absent large file as missing, not as a problem, unless requireLarge", async () => {
+    const { dir } = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
+    rmSync(join(dir, ".cache"), { recursive: true });
+    expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [{ notebook: NB, file: "over.csv" }] });
+    expect(verifyCorpus(dir, { requireLarge: true })).toEqual({
+      ok: false,
+      problems: [`${NB}: files/over.csv is data-missing (not in .cache/files; run node compat/corpus/ingest.mjs --fetch-large)`],
+      missing: [{ notebook: NB, file: "over.csv" }],
+    });
+  });
+
+  it("refuses an uncommitted entry whose sha256 is not a hash, without building a path from it", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    const m = readManifest(dir);
+    m.notebooks[0].files[0].sha256 = "../../manifest.json";
+    writeManifest(dir, m);
+    expect(verifyCorpus(dir, { requireLarge: true }).problems).toEqual([`${NB}: files/over.csv is marked uncommitted without a valid sha256`]);
+  });
+});
+
+describe("ingest.mjs --fetch-large", () => {
+  /** A corpus whose large files were never fetched: the manifest lists them, .cache/files is empty. */
+  async function unfetched(files: Files) {
+    const c = await corpus(files);
+    rmSync(join(c.dir, ".cache"), { recursive: true });
+    return c;
+  }
+
+  it("fetches each missing large file once, verifies it, stores it, and a rerun makes zero requests", async () => {
+    const files = { "a.csv": text(10), "big.csv": OVER_CAP, "bigger.csv": text(200_000, "b") };
+    const { dir } = await unfetched(files);
+    const first = observable({ [NB]: files });
+    const r1 = await fetchLarge(dir, first.fetcher);
+    expect(r1).toEqual({ fetched: [`${NB}/big.csv`, `${NB}/bigger.csv`], cached: [], failed: [] });
+    expect(first.requests.map((q) => q.url)).toEqual([`${FILE_HOST}${sha(`${NB}big.csv`)}`, `${FILE_HOST}${sha(`${NB}bigger.csv`)}`]);
+    expect(storeList(dir).sort()).toEqual([sha(OVER_CAP), sha(files["bigger.csv"])].sort());
+    expect(verifyCorpus(dir, { requireLarge: true })).toEqual({ ok: true, problems: [], missing: [] });
+
+    const second = observable({ [NB]: files });
+    expect(await fetchLarge(dir, second.fetcher)).toEqual({ fetched: [], cached: [`${NB}/big.csv`, `${NB}/bigger.csv`], failed: [] });
+    expect(second.requests).toEqual([]);
+  });
+
+  it("goes through the fetcher's default spacing: request starts at least 3 s apart", async () => {
+    const files = { "big.csv": OVER_CAP, "bigger.csv": text(200_000, "b") };
+    const { dir } = await unfetched(files);
+    const { fetcher, requests } = observable({ [NB]: files }); // createFetcher's own default interval
+    await fetchLarge(dir, fetcher);
+    expect(requests).toHaveLength(2);
+    expect(requests[1].at - requests[0].at).toBeGreaterThanOrEqual(3000);
+  });
+
+  it("stores nothing when the body does not match its sha256 or its size", async () => {
+    const files = { "big.csv": OVER_CAP };
+    for (const tamper of [(_: string, b: Buffer) => Buffer.concat([b.subarray(0, -1), Buffer.from("!")]), (_: string, b: Buffer) => b.subarray(1)]) {
+      const { dir } = await unfetched(files);
+      const r = await fetchLarge(dir, observable({ [NB]: files }, { tamper }).fetcher);
+      expect(r.fetched).toEqual([]);
+      expect(r.failed).toHaveLength(1);
+      expect(r.failed[0]).toMatch(new RegExp(`^${NB}/big\\.csv: .*(sha256|bytes)`));
+      expect(storeList(dir)).toEqual([]);
+    }
+  });
+
+  it("checks the recorded URL before any request", async () => {
+    const { dir } = await unfetched({ "big.csv": OVER_CAP });
+    const m = readManifest(dir);
+    m.notebooks[0].files[0].url = "https://evil.test/big.csv";
+    writeManifest(dir, m);
+    const { fetcher, requests } = observable({});
+    const r = await fetchLarge(dir, fetcher);
+    expect(r.failed).toEqual([`${NB}/big.csv: host "evil.test" is not static.observableusercontent.com`]);
+    expect(requests).toEqual([]);
+  });
+
+  it("makes no request for the committed corpus, where every file is committed", async () => {
+    const { fetcher, requests } = observable({});
+    expect(await fetchLarge(here, fetcher)).toEqual({ fetched: [], cached: [], failed: [] });
+    expect(requests).toEqual([]);
+  });
+});
+
+// spawnSync blocks, so vitest cannot interrupt a hung child; the per-spawn timeout turns a hang into a failure.
+const CHILD_TIMEOUT_MS = 25_000;
+
+describe("verify.mjs", () => {
+  async function runnable() {
+    const c = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
+    rmSync(join(c.dir, ".cache"), { recursive: true });
+    for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(here, file), join(c.dir, file));
+    // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
+    mkdirSync(join(c.dir, "node_modules"));
+    symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(c.dir, "node_modules", "acorn"), "dir");
+    // The test run itself may be in CI (CI=true), which verify.mjs reads: each spawn sets it explicitly.
+    const run = (args: string[], ci = "") =>
+      spawnSync(process.execPath, [join(c.dir, "verify.mjs"), ...args], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS, env: { ...process.env, CI: ci } });
+    return run;
+  }
+
+  it("prints a skipped line for a missing large file and exits 0 locally", async () => {
+    const r = (await runnable())([]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe(`skipped: data-missing: ${NB}/over.csv\n`);
+    expect(r.stderr).toBe("");
+  }, 30_000);
+
+  it("fails on a missing large file with --require-large, and when CI=true", async () => {
+    const run = await runnable();
+    const problem = `${NB}: files/over.csv is data-missing (not in .cache/files; run node compat/corpus/ingest.mjs --fetch-large)\n`;
+    for (const r of [run(["--require-large"]), run([], "true")]) {
+      expect(r.status).toBe(1);
+      expect(r.stderr).toBe(problem);
+      expect(r.stdout).toBe("");
+    }
+  }, 30_000);
+
+  it("refuses an unknown argument instead of ignoring it", async () => {
+    const r = (await runnable())(["--require-larg"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/--require-larg/);
+  }, 30_000);
+});
+
+describe("bundle with a missing large file", () => {
+  it("renderBundle leaves the absent file out of files and lists it under missing", () => {
+    const entry = { name: "@d3/a/2", files: [{ name: "big.csv", committed: false }, { name: "x.csv", committed: true }] };
+    const read = (_: string, file: string) => (file === "x.csv" ? Buffer.from("a,b\n") : undefined);
+    const out = renderBundle([entry], read);
+    expect(out).toContain('missing: ["big.csv"],');
+    expect(out).toContain('["x.csv", bytes("a,b\\n")],');
+    expect(out).not.toContain('["big.csv", bytes(');
+  });
+
+  it("generateBundle does not throw on an absent large file; the bundle loads and reports it", async () => {
+    const { dir } = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
+    rmSync(join(dir, ".cache"), { recursive: true });
+    expect(() => generateBundle(dir)).not.toThrow();
+    const script = "const { NOTEBOOKS } = await import(process.argv[1]); const b = NOTEBOOKS[process.argv[2]]; console.log(JSON.stringify({ define: typeof b.define, files: [...b.files.keys()], missing: b.missing }));";
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", script, `file://${join(dir, "bundle.generated.mjs")}`, FOLDER], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ define: "function", files: ["a.csv"], missing: ["over.csv"] });
+  }, 30_000);
+
+  it("generateBundle embeds a large file that is present in .cache/files", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    generateBundle(dir);
+    const bundle = readFileSync(join(dir, "bundle.generated.mjs"), "utf8");
+    expect(bundle).toContain(JSON.stringify(OVER_CAP.toString("utf8")));
+    expect(bundle).toContain("missing: [],");
+  });
+
+  it("generateBundle still refuses a stored large file that does not match", async () => {
+    const { dir } = await corpus({ "over.csv": OVER_CAP });
+    writeFileSync(largeFilePath(dir, sha(OVER_CAP)), text(131073, "wrong"));
+    expect(() => generateBundle(dir)).toThrow(/over\.csv in \.cache\/files does not match its sha256/);
+  });
+});

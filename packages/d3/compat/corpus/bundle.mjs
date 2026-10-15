@@ -1,11 +1,15 @@
 // Generate bundle.generated.mjs: static imports of every vendored compiled module plus the attachment
 // text, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
 // or evaluated at runtime. Run: node compat/corpus/bundle.mjs   (ingest.mjs runs it for you)
+//
+// A committed attachment is read from its notebook folder. An uncommitted (large) one is read from
+// .cache/files/<sha256> when it is there. When it is not, the notebook is still bundled, without that file, and
+// the name is listed under `missing`: the module loads, and a caller can report "data-missing", never a pass.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyCorpus } from "./integrity.mjs";
+import { isCommitted, largeFilePath, verifyCorpus } from "./integrity.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
@@ -14,6 +18,10 @@ const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
 // them to choose a font that has the glyphs, instead of guessing from the notebook's name.
 const glyphsIn = (text) => [...new Set([...text].filter((c) => c.codePointAt(0) > 127))].sort();
 
+/**
+ * readAttachment(notebookName, fileName, fileEntry) returns the bytes, or undefined for an uncommitted file the
+ * store does not hold: that file is left out of `files` and listed in `missing`.
+ */
 export function renderBundle(entries, readAttachment, readModule = () => "") {
   const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
   const lines = [
@@ -25,31 +33,57 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
   lines.push("", "const bytes = (text) => new TextEncoder().encode(text);", "", "export const NOTEBOOKS = {");
   for (const e of sorted) {
     const slug = folderOf(e.name);
-    const files = [...e.files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => {
-      const raw = readAttachment(e.name, f.name);
+    const missing = [];
+    const files = [...e.files].sort((a, b) => a.name.localeCompare(b.name)).flatMap((f) => {
+      const raw = readAttachment(e.name, f.name, f);
+      if (raw === undefined) {
+        missing.push(f.name);
+        return [];
+      }
       let text;
       try {
         text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
       } catch {
         throw new Error(`${e.name}/${f.name} is not valid UTF-8 text; the bundle embeds attachments as text`);
       }
-      return `      [${JSON.stringify(f.name)}, bytes(${JSON.stringify(text)})],`;
+      return [`      [${JSON.stringify(f.name)}, bytes(${JSON.stringify(text)})],`];
     });
     const glyphs = glyphsIn(readModule(e.name).toString("utf8"));
-    lines.push(`  ${JSON.stringify(slug)}: {`, `    name: ${JSON.stringify(e.name)},`, `    glyphs: ${JSON.stringify(glyphs)},`, `    define: ${identifier(slug)},`, "    files: new Map([", ...files, "    ]),", "  },");
+    lines.push(
+      `  ${JSON.stringify(slug)}: {`,
+      `    name: ${JSON.stringify(e.name)},`,
+      `    glyphs: ${JSON.stringify(glyphs)},`,
+      `    define: ${identifier(slug)},`,
+      "    files: new Map([",
+      ...files,
+      "    ]),",
+      `    missing: ${JSON.stringify(missing)},`,
+      "  },",
+    );
   }
   lines.push("};", "");
   return lines.join("\n");
 }
 
+/**
+ * Attachment bytes for renderBundle: a committed file from its notebook folder, an uncommitted one from the store,
+ * or undefined when verifyCorpus listed it as missing. Use it only on a corpus verifyCorpus passed.
+ */
+export function attachmentReader(corpusDir, missing) {
+  const absent = new Set(missing.map((m) => `${m.notebook}\n${m.file}`));
+  return (name, file, entry) => {
+    if (isCommitted(entry)) return readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file));
+    return absent.has(`${name}\n${file}`) ? undefined : readFileSync(largeFilePath(corpusDir, entry.sha256));
+  };
+}
+
 export function generateBundle(corpusDir) {
   const verification = verifyCorpus(corpusDir);
   if (!verification.ok) throw new Error(verification.problems.join("\n"));
+  for (const m of verification.missing) console.log(`skipped: data-missing: ${m.notebook}/${m.file} (bundled without it)`);
   const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
-  const text = renderBundle(
-    manifest.notebooks,
-    (name, file) => readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file)),
-    (name) => readFileSync(join(corpusDir, "notebooks", folderOf(name), "module.js")),
+  const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir, verification.missing), (name) =>
+    readFileSync(join(corpusDir, "notebooks", folderOf(name), "module.js")),
   );
   writeFileSync(join(corpusDir, "bundle.generated.mjs"), text);
   console.log(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${text.length} bytes`);

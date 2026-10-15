@@ -5,11 +5,23 @@
 // and it vendors only notebooks whose own API record names a permissive license. Nothing here runs at
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
-import { folderFor, isNotebookName, safeFileName, scanModule, sha256 } from "./integrity.mjs";
+import {
+  folderFor,
+  isCommitted,
+  isNotebookName,
+  isSha256,
+  largeFilePath,
+  MAX_COMMITTED_FILE_BYTES,
+  MAX_COMMITTED_TOTAL_BYTES,
+  safeFileName,
+  scanModule,
+  sha256,
+  storedLargeFile,
+} from "./integrity.mjs";
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
 const API = "https://api.observablehq.com/document/";
@@ -273,7 +285,8 @@ export async function ingestNotebook(name, fetcher) {
     const got = await fetcher.get(href);
     if (got.status !== 200) return { rejected: `attachment ${quoteRemote(file.name)}: HTTP ${got.status}` };
     attachments.set(file.name, got.body);
-    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: href });
+    // Committed iff within the per-file limit (compat/README.md); a larger file goes to the store, not to git.
+    files.push({ name: file.name, bytes: got.body.length, sha256: sha256(got.body), url: href, committed: got.body.length <= MAX_COMMITTED_FILE_BYTES });
   }
   files.sort((a, b) => a.name.localeCompare(b.name));
   return {
@@ -299,13 +312,125 @@ export async function ingestNotebook(name, fetcher) {
   };
 }
 
+/**
+ * Put a large file's bytes in the content-addressed store, .cache/files/<sha256>, after checking them against the
+ * manifest's size and sha256. A mismatch throws and stores nothing. Written to a temporary name and renamed, so
+ * the store never holds a partial file under a hash name.
+ */
+export function storeLargeFile(corpusDir, file, body, label = file.name) {
+  const fail = (why) => new Error(label ? `${label}: ${why}` : why);
+  if (!isSha256(file.sha256)) throw fail("the manifest sha256 is not a sha256");
+  if (body.length !== file.bytes) throw fail(`got ${body.length} bytes, the manifest says ${file.bytes}`);
+  if (sha256(body) !== file.sha256) throw fail("the bytes do not match the manifest sha256");
+  const path = largeFilePath(corpusDir, file.sha256);
+  mkdirSync(dirname(path), { recursive: true });
+  const partial = `${path}.partial-${process.pid}`;
+  writeFileSync(partial, body);
+  renameSync(partial, path);
+  return path;
+}
+
+/**
+ * Write one ingested notebook. A committed attachment goes to notebooks/<folder>/files/; an uncommitted one goes to
+ * the store and is removed from the folder if an older ingest left it there. A body over the per-file limit is
+ * never committed, whatever the entry says.
+ */
 export function writeNotebook(corpusDir, { entry, documentText, moduleText, attachments }) {
   const folder = join(corpusDir, "notebooks", folderFor(entry.name));
   mkdirSync(join(folder, "files"), { recursive: true });
   writeFileSync(join(folder, "document.json"), documentText);
   writeFileSync(join(folder, "module.js"), moduleText);
-  for (const [fileName, body] of attachments) writeFileSync(join(folder, "files", fileName), body);
+  for (const file of entry.files) {
+    const body = attachments.get(file.name);
+    const label = `${entry.name}/${file.name}`;
+    if (!body) throw new Error(`${label}: listed in the manifest entry but not fetched`);
+    if (!isCommitted(file)) {
+      storeLargeFile(corpusDir, file, body, label);
+      rmSync(join(folder, "files", file.name), { force: true });
+    } else if (body.length > MAX_COMMITTED_FILE_BYTES) {
+      throw new Error(`${label}: ${body.length} bytes is over the ${MAX_COMMITTED_FILE_BYTES} byte limit for a committed file`);
+    } else writeFileSync(join(folder, "files", file.name), body);
+  }
   return folder;
+}
+
+/** Bytes of committed attachments in one manifest entry. */
+const committedBytes = (entry) => entry.files.filter(isCommitted).reduce((sum, f) => sum + f.bytes, 0);
+
+/**
+ * Ingest every name: fetch all, check the committed total, then write the notebooks, manifest.json and NOTICE.md.
+ * When committing the attachments would bring the total to MAX_COMMITTED_TOTAL_BYTES or more, this throws before
+ * writing anything, naming the notebook that crossed it and the sizes. Nothing is dropped to make room.
+ */
+export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {
+  const accepted = [];
+  const rejected = [];
+  let total = 0;
+  for (const name of [...names].sort()) {
+    const out = await ingestNotebook(name, fetcher);
+    if (out.rejected) {
+      rejected.push({ name, reason: out.rejected });
+      log(rejectedLine(name, out.rejected));
+      continue;
+    }
+    const adds = committedBytes(out.entry);
+    if (total + adds >= MAX_COMMITTED_TOTAL_BYTES) {
+      throw new Error(
+        `${name}: its ${adds} bytes of committed attachments bring the corpus total to ${total + adds} bytes, at or over the ${MAX_COMMITTED_TOTAL_BYTES} byte limit. Nothing was written.`,
+      );
+    }
+    total += adds;
+    accepted.push(out);
+  }
+  for (const out of accepted) {
+    writeNotebook(corpusDir, out);
+    const kept = out.entry.files.filter((f) => !isCommitted(f)).length;
+    log(`vendored ${out.entry.name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files${kept ? `, ${kept} in .cache/files` : ""})`);
+  }
+  const entries = accepted.map((out) => out.entry);
+  writeFileSync(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
+  writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
+  return { entries, rejected };
+}
+
+/**
+ * `ingest.mjs --fetch-large`: for every uncommitted file in manifest.json that the store does not hold with the
+ * right size and sha256, fetch its recorded URL (checked first, through the same polite fetcher), verify size and
+ * sha256, and store it. A mismatch or a refused URL is a failure and stores nothing. Files already in the store
+ * cost no request. Returns { fetched, cached, failed }, each a list of "<notebook>/<file>" (failed: with why).
+ */
+export async function fetchLarge(corpusDir, fetcher) {
+  const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
+  const result = { fetched: [], cached: [], failed: [] };
+  for (const entry of Array.isArray(manifest?.notebooks) ? manifest.notebooks : []) {
+    for (const file of Array.isArray(entry?.files) ? entry.files : []) {
+      if (!file || isCommitted(file)) continue;
+      const label = `${isNotebookName(entry.name) ? entry.name : quoteRemote(entry.name)}/${safeFileName(file.name) ? file.name : quoteRemote(file.name)}`;
+      if (!isSha256(file.sha256)) {
+        result.failed.push(`${label}: the manifest sha256 is not a sha256`);
+        continue;
+      }
+      // A store file that is wrong in any way is fetched again and replaced only once the new bytes verify.
+      if (storedLargeFile(corpusDir, file).ok) {
+        result.cached.push(label);
+        continue;
+      }
+      const { href, problem } = checkedAttachmentUrl(file.url);
+      if (problem) {
+        result.failed.push(`${label}: ${problem}`);
+        continue;
+      }
+      try {
+        const got = await fetcher.get(href);
+        if (got.status !== 200) throw new Error(`HTTP ${got.status}`);
+        storeLargeFile(corpusDir, file, got.body, "");
+        result.fetched.push(label);
+      } catch (error) {
+        result.failed.push(`${label}: ${error?.message ?? error}`);
+      }
+    }
+  }
+  return result;
 }
 
 const ISC_TEXT = `Permission to use, copy, modify, and/or distribute this software for any
@@ -361,26 +486,28 @@ export function renderNotice(entries) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = dirname(fileURLToPath(import.meta.url));
-  const names = JSON.parse(readFileSync(join(here, "notebooks.json"), "utf8")).notebooks;
-  const fetcher = createFetcher({ store: diskStore(join(here, ".cache")) });
-  const entries = [];
-  const rejected = [];
-  for (const name of [...names].sort()) {
-    const out = await ingestNotebook(name, fetcher);
-    if (out.rejected) {
-      rejected.push({ name, reason: out.rejected });
-      console.log(rejectedLine(name, out.rejected));
-      continue;
-    }
-    writeNotebook(here, out);
-    entries.push(out.entry);
-    console.log(`vendored ${name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files)`);
+  const args = process.argv.slice(2);
+  if (args.length > 1 || (args.length === 1 && args[0] !== "--fetch-large")) {
+    console.error(`usage: node compat/corpus/ingest.mjs [--fetch-large] (got ${args.map((a) => quoteRemote(a)).join(" ")})`);
+    process.exit(2);
   }
-  writeFileSync(join(here, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
-  writeFileSync(join(here, "NOTICE.md"), `${renderNotice(entries)}\n`);
-  // The log is evidence of every request ever made for this corpus: append, never overwrite.
-  // Written before the bundle step, which throws when the corpus fails verification.
-  if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map(logLine).join("\n")}\n`);
-  generateBundle(here);
+  const fetcher = createFetcher({ store: diskStore(join(here, ".cache")) });
+  try {
+    if (args[0] === "--fetch-large") {
+      const { fetched, cached, failed } = await fetchLarge(here, fetcher);
+      for (const label of fetched) console.log(`fetched ${label}`);
+      for (const line of failed) console.error(`failed ${line}`);
+      console.log(`--fetch-large: ${fetched.length} fetched, ${cached.length} already in .cache/files, ${failed.length} failed`);
+      if (failed.length) process.exitCode = 1;
+    } else {
+      const names = JSON.parse(readFileSync(join(here, "notebooks.json"), "utf8")).notebooks;
+      await ingestCorpus(here, names, fetcher);
+    }
+  } finally {
+    // The log is evidence of every request ever made for this corpus: append, never overwrite. Written even
+    // when ingest fails, and before the bundle step, which throws when the corpus fails verification.
+    if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map(logLine).join("\n")}\n`);
+  }
+  if (args[0] !== "--fetch-large") generateBundle(here);
   console.log(`${fetcher.log.length} network requests this run`);
 }
