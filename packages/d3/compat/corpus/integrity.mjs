@@ -5,6 +5,7 @@ import { parse, tokTypes } from "acorn";
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { helperFor } from "./helper-stubs.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -71,7 +72,7 @@ const LOADS_A_MODULE = new Set(["ImportDeclaration", "ExportAllDeclaration", "Ex
  * catches careless use of network, eval and dynamic import; it cannot stop a hostile author. Trust rests on
  * Observable's public listing, the pinned sha and this scan.
  */
-export function scanModule(text, allowlist) {
+export function scanModule(text, allowlist, helpers = Object.freeze({})) {
   const hits = [];
   const hit = (token, at, loc) => hits.push({ token, line: loc.line, at });
   // Every name the parser reads, as it reads it. Kept even when the parse fails, so the report says what it saw.
@@ -93,8 +94,10 @@ export function scanModule(text, allowlist) {
   // Walk the tree with each node's parent, to see how import and require are used.
   for (const stack = program ? [[program, undefined]] : []; stack.length; ) {
     const [node, parent] = stack.pop();
-    if (node.type === "ImportExpression") hit("import(", node.start, node.loc.start);
-    else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
+    if (node.type === "ImportExpression") {
+      const literal = node.source.type === "Literal" && typeof node.source.value === "string" ? node.source : undefined;
+      if (!literal || literal.raw.includes("\\") || helperFor(helpers, literal.value) === undefined) hit("import(", node.start, node.loc.start);
+    } else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
     else if (node.type === "Identifier" && node.name === "require") {
       // A plain parameter named require (Observable compiles `d3 = require(...)` to function _d3(require)).
       const binding = FUNCTIONS.has(parent?.type) && parent.params.includes(node);

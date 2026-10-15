@@ -174,3 +174,68 @@ describe("out of reach of any denylist", () => {
     expect(scan(text)).toEqual([]);
   });
 });
+
+describe("reviewed helper imports", () => {
+  const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
+  const helpers = { [spec]: "@d3/color-legend" };
+  const moduleText = (argument: string) => `export default function define(runtime, observer) {
+    const main = runtime.module();
+    main.define("module 1", async () => runtime.module((await import(${argument})).default));
+    main.define("Legend", ["module 1", "@variable"], (_, v) => v.import("Legend", _));
+    return main;
+  }`;
+  const mapped = (text: string, map = helpers): Array<{ token: string; line: number }> => scanModule(text, REQUIRE_ALLOWLIST, map);
+
+  it("allows the exact mapped literal; the same real module is refused without the map", () => {
+    const text = moduleText(JSON.stringify(spec));
+    expect(mapped(text)).toEqual([]);
+    expect(scan(text)).toEqual([{ token: "import(", line: 3 }]);
+    expect(mapped(text, {})).toEqual([{ token: "import(", line: 3 }]);
+  });
+
+  it.each([
+    ["another resolutions value", JSON.stringify(spec.replace("@358", "@359"))],
+    ["reordered query", JSON.stringify("/@d3/color-legend.js?resolutions=9d7cc1d26bcca7c7@358&v=4")],
+    ["extra query key", JSON.stringify(`${spec}&extra=1`)],
+    ["trailing space", JSON.stringify(`${spec} `)],
+    ["template literal", "`" + spec + "`"],
+    ["concatenation", JSON.stringify(spec) + ' + ""'],
+    ["escaped literal", JSON.stringify(spec).replace("/@d3", String.raw`/\x40d3`)],
+    ["variable argument", "helperSpecifier"],
+    ["parenthesized literal", "(" + JSON.stringify(spec) + ")"],
+    ...["__proto__", "constructor", "toString", "hasOwnProperty"].map((key) => [key, JSON.stringify(key)]),
+  ])("still refuses %s", (_name, argument) => {
+    expect(mapped(moduleText(argument))).toEqual([{ token: "import(", line: 3 }]);
+  });
+
+  it("refuses invalid grammar even when the exact specifier is in the map", () => {
+    for (const invalid of [spec + " ", spec + "&extra=1", spec.replace("?v=4&resolutions=", "?resolutions=") + "&v=4"]) {
+      expect(mapped(moduleText(JSON.stringify(invalid)), { [invalid]: "@d3/color-legend" })).toEqual([{ token: "import(", line: 3 }]);
+    }
+  });
+
+  it("refuses a mapped helper outside policy and a map value that disagrees with the name", () => {
+    const other = spec.replace("color-legend", "other-helper");
+    expect(mapped(moduleText(JSON.stringify(other)), { [other]: "@d3/other-helper" })).toEqual([{ token: "import(", line: 3 }]);
+    expect(mapped(moduleText(JSON.stringify(other)), { [other]: "@d3/color-legend" })).toEqual([{ token: "import(", line: 3 }]);
+    expect(mapped(moduleText(JSON.stringify(spec)), { [spec]: "@d3/other-helper" })).toEqual([{ token: "import(", line: 3 }]);
+  });
+
+  it("refuses an inherited map entry even for an otherwise allowed literal", () => {
+    expect(mapped(moduleText(JSON.stringify(spec)), Object.create(helpers))).toEqual([{ token: "import(", line: 3 }]);
+  });
+
+  it("allows an in-map literal inside a user cell body; B3 and the stub counter guard its use", () => {
+    const text = `export default function define(runtime, observer) {
+      const main = runtime.module();
+      main.variable(observer("chart")).define("chart", [], async () => (await import(${JSON.stringify(spec)})).default());
+      return main;
+    }`;
+    expect(mapped(text)).toEqual([]);
+    expect(tokens(text)).toEqual(["import("]);
+  });
+
+  it.each(["import", "export * from", "export { default } from"])("still refuses %s with a mapped literal", (statement) => {
+    expect(mapped(`${statement} ${JSON.stringify(spec)};`)).toEqual([{ token: `import ${JSON.stringify(spec)}`, line: 1 }]);
+  });
+});
