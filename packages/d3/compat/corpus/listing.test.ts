@@ -22,13 +22,13 @@ const docUrl = (name: string) => `https://api.observablehq.com/document/${name}`
 type Files = Record<string, Buffer>;
 
 /** A recording fetchImpl over fake notebooks (version 2, ISC). A name not listed is a 404. */
-function observable(notebooks: Record<string, Files>, opts: { failAt?: (url: string) => boolean } = {}) {
+function observable(notebooks: Record<string, Files>, opts: { failAt?: (url: string) => boolean; module?: string } = {}) {
   const requests: string[] = [];
   const bodies = new Map<string, Buffer>();
   for (const [name, files] of Object.entries(notebooks)) {
     const doc = { id: name, version: 2, title: name, license: "isc", nodes: [], files: Object.keys(files).map((f) => ({ name: f, url: `${FILE_HOST}${sha(name + f)}` })) };
     bodies.set(docUrl(name), Buffer.from(JSON.stringify(doc)));
-    bodies.set(`https://api.observablehq.com/${name}@2.js?v=4`, Buffer.from(MODULE));
+    bodies.set(`https://api.observablehq.com/${name}@2.js?v=4`, Buffer.from(opts.module ?? MODULE));
     for (const [f, body] of Object.entries(files)) bodies.set(`${FILE_HOST}${sha(name + f)}`, body);
   }
   const fetchImpl = async (url: string) => {
@@ -174,6 +174,50 @@ describe("ingest.mjs exits 2 on bad arguments and bad listings, before any reque
   ])("a listing with %s", (_, listing, text) => {
     const dir = corpusDir([], listing, text);
     expectUsage(run(`--listing=${join(dir, "listing.json")}`, "--limit=1"), /--listing/);
+  });
+});
+
+describe("rejected notebook imports in the manifest", () => {
+  it("writes names, preserves them through a partial run, and verifies", async () => {
+    const dir = tmp();
+    const api = observable({ "@d3/a": {} }, { module: 'import("/@d3/color-legend.js?v=4&resolutions=x@3");' });
+    const lines: string[] = [];
+    await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), (line: string) => lines.push(line));
+    const rejected = [{ name: "@d3/a", reason: "module.js: import( at line 1", imports: ["@d3/color-legend"] }];
+    expect(readManifest(dir).rejected).toEqual(rejected);
+    expect(lines).toEqual(["rejected @d3/a: module.js: import( at line 1"]);
+    expect(verifyCorpus(dir).ok).toBe(true);
+
+    const later = observable({ "@d3/b": {} });
+    await ingestCorpus(dir, ["@d3/b"], fetcherFor(later.fetchImpl), quiet);
+    expect(readManifest(dir).rejected).toEqual(rejected);
+    expect(namesIn(dir)).toEqual(["@d3/b"]);
+    expect(later.requests).toEqual([docUrl("@d3/b"), "https://api.observablehq.com/@d3/b@2.js?v=4"]);
+    expect(verifyCorpus(dir).ok).toBe(true);
+  });
+
+  it("omits imports entirely when no notebook name can be parsed", async () => {
+    const dir = tmp();
+    const api = observable({ "@d3/a": {} }, { module: "import(someVariable);" });
+    await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet);
+    expect(readManifest(dir).rejected).toEqual([{ name: "@d3/a", reason: "module.js: import( at line 1" }]);
+  });
+
+  it.each([
+    ["a string", "@d3/helper"],
+    ["a non-string member", ["@d3/helper", 42]],
+    ["an invalid name", ["../x"]],
+    ["null", null],
+  ])("refuses previous imports containing %s before any request or write", async (_, imports) => {
+    const dir = tmp();
+    const bad = JSON.stringify({ notebooks: [], rejected: [{ name: "@d3/k", reason: "module.js: import( at line 1", imports }] });
+    writeFileSync(join(dir, "manifest.json"), bad);
+    const api = observable({ "@d3/a": {} });
+    await expect(ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet)).rejects.toThrow(/manifest\.json.*rejected\[0\]\.imports/);
+    expect(api.requests).toEqual([]);
+    expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe(bad);
+    expect(existsSync(join(dir, "notebooks"))).toBe(false);
+    expect(existsSync(join(dir, "NOTICE.md"))).toBe(false);
   });
 });
 

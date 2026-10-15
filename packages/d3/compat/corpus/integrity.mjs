@@ -113,6 +113,32 @@ export function scanModule(text, allowlist) {
   return hits.sort((a, b) => a.at - b.at).map(({ token, line }) => ({ token, line }));
 }
 
+/** Notebook names from literal dynamic imports, for refusal reports only. Query values are not trusted metadata. */
+export function importedNotebooks(moduleText) {
+  let program;
+  try {
+    program = parse(moduleText, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true, locations: true, preserveParens: true });
+  } catch {
+    return [];
+  }
+  const names = new Set();
+  for (const stack = [program]; stack.length; ) {
+    const node = stack.pop();
+    if (node.type === "ImportExpression" && node.source.type === "Literal" && typeof node.source.value === "string") {
+      const path = node.source.value.split("?", 1)[0];
+      if (path.startsWith("/@") && path.endsWith(".js")) {
+        const name = path.slice(1, -3);
+        if (isNotebookName(name)) names.add(name);
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "loc") continue;
+      for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === "string") stack.push(child);
+    }
+  }
+  return [...names].sort().slice(0, 50);
+}
+
 /** Every entry under dir: symbolic links (to a file or a directory) are collected apart and never descended. */
 function listFiles(dir, prefix = "", links = []) {
   const files = [];

@@ -164,6 +164,64 @@ function api(doc: string, file = "a,b\n1,2\n", mod = MODULE) {
   return createFetcher({ fetchImpl: impl, sleep: c.sleep, now: c.now, minIntervalMs: 1 });
 }
 
+describe("rejected notebook imports", () => {
+  it("records the imported notebook name without query or resolution values", async () => {
+    const mod = 'main.define("module 2", async () => runtime.module((await import("/@d3/color-legend.js?v=4&resolutions=x@3")).default));';
+    const fetcher = api(DOC(), "", mod);
+    const out = await ingestNotebook("@d3/bar-chart/2", fetcher);
+    expect(out.rejected).toBe("module.js: import( at line 1");
+    expect(out.imports).toEqual(["@d3/color-legend"]);
+    expect(out.entry).toBeUndefined();
+    expect(fetcher.log).toHaveLength(2); // no attachment request after refusal
+  });
+
+  it("sorts and de-duplicates names, including the /N form", async () => {
+    const mod = 'import("/@d3/foo/2.js?v=4"); import("/@d3/color-legend.js"); import("/@d3/foo/2.js?resolutions=other@9");';
+    const out = await ingestNotebook("@d3/x", api(DOC(), "", mod));
+    expect(out.rejected).toMatch(/import\(/);
+    expect(out.imports).toEqual(["@d3/color-legend", "@d3/foo/2"]);
+  });
+
+  it.each([
+    '"/../../etc/passwd.js"',
+    "someVariable",
+    '"/@D3/Upper.js"',
+    '"https://evil.example/x.js"',
+    JSON.stringify("/@d3/a.js\u2028"),
+    '"/@d3/foo/02.js?v=4"',
+    '"/@d3/foo_bar.js"',
+    '"/@d3/foo--bar.js"',
+    '"/@d3/foo.js/extra"',
+    '`/@d3/template.js`',
+  ])("drops hostile or unsupported input %s while still refusing the notebook", async (source) => {
+    const mod = `import(${source}); import("/@d3/valid.js?v=4");`;
+    const out = await ingestNotebook("@d3/x", api(DOC(), "", mod));
+    expect(out.rejected).toMatch(/import\(/);
+    expect(out.imports).toEqual(["@d3/valid"]);
+  });
+
+  it("caps names at the first 50 after sorting and de-duplication", async () => {
+    const names = Array.from({ length: 55 }, (_, i) => `@d3/helper-${i}`);
+    const mod = [...names].reverse().flatMap((name) => Array(2).fill(`import("/${name}.js?v=4");`)).join("\n");
+    const out = await ingestNotebook("@d3/x", api(DOC(), "", mod));
+    expect(out.rejected).toMatch(/import\(/);
+    expect(out.imports).toEqual([...names].sort().slice(0, 50));
+  });
+
+  it("records no names when the module does not parse", async () => {
+    const out = await ingestNotebook("@d3/x", api(DOC(), "", 'import("/@d3/valid.js"); const = ;'));
+    expect(out.rejected).toMatch(/does not parse/);
+    expect(out.imports).toEqual([]);
+  });
+
+  it("ignores static imports, comments and string contents", async () => {
+    const mod = 'import "/@d3/static.js"; /* import("/@d3/comment.js") */ const text = \'import("/@d3/string.js")\'; import("/@d3/valid.js");';
+    const out = await ingestNotebook("@d3/x", api(DOC(), "", mod));
+    expect(out.rejected).toMatch(/import\(/);
+    expect(out.imports).toEqual(["@d3/valid"]);
+  });
+});
+
 describe("ingestNotebook", () => {
   it("returns a manifest entry with versions, license, imports and sha256 of every byte kept", async () => {
     const fetcher = api(DOC());

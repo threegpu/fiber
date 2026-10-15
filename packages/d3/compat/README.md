@@ -75,6 +75,7 @@ talks to Observable, at build time.
   before any request if it cannot read `manifest.json`.
 - A notebook is kept only if its own record names a permissive license (isc, mit, bsd, apache-2.0, 0bsd).
   Anything else is listed under `rejected` in `manifest.json` and nothing is written.
+  A notebook refused for `import(` also lists the notebooks it imports (names only).
 - `manifest.json` has version, license, copyright, imports and the sha256 of every vendored byte;
   `verifyCorpus` fails if any file is edited, missing or unlisted. `NOTICE.md` is rendered from the manifest.
 - `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
