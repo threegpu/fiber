@@ -6,7 +6,7 @@
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
@@ -372,15 +372,46 @@ export function writeNotebook(corpusDir, { entry, documentText, moduleText, atta
 const committedBytes = (entry) => entry.files.filter(isCommitted).reduce((sum, f) => sum + f.bytes, 0);
 
 /**
- * Ingest every name: fetch all, check the committed total, then write the notebooks, manifest.json and NOTICE.md.
+ * The manifest a run merges into: { notebooks, rejected }, empty when there is none. A manifest that cannot be read
+ * as one throws: a run must never replace what it cannot read.
+ */
+function previousManifest(corpusDir) {
+  const path = join(corpusDir, "manifest.json");
+  if (!existsSync(path)) return { notebooks: [], rejected: [] };
+  const fail = (why) => new Error(`${path}: ${why}. Fix or remove it; nothing was fetched or written.`);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw fail("not JSON");
+  }
+  const notebooks = manifest?.notebooks;
+  const rejected = manifest?.rejected ?? [];
+  if (!Array.isArray(notebooks) || !notebooks.every((e) => isNotebookName(e?.name) && Array.isArray(e.files))) throw fail("notebooks is not a list of entries with valid names and files");
+  if (!Array.isArray(rejected) || !rejected.every((r) => typeof r?.name === "string")) throw fail("rejected is not a list of entries with string names");
+  return { notebooks, rejected };
+}
+
+const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/**
+ * Ingest the given names: fetch all, check the committed total, then write the notebooks, manifest.json and NOTICE.md.
  * When committing the attachments would bring the total to MAX_COMMITTED_TOTAL_BYTES or more, this throws before
  * writing anything, naming the notebook that crossed it and the sizes. Nothing is dropped to make room.
+ *
+ * The merge rule: a run replaces only the names it processed. For each of them, its new result (vendored or rejected)
+ * replaces whatever the manifest said. Every other manifest entry, vendored or rejected, is kept as it was, and so is
+ * its folder; kept entries count toward the committed total. So a --limit dry run, or a run without --listing after
+ * a gallery run, never drops a notebook it did not look at. Removing a notebook from the corpus is a hand edit.
  */
 export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {
+  const previous = previousManifest(corpusDir);
+  const processed = new Set(names);
+  const kept = previous.notebooks.filter((e) => !processed.has(e.name));
   const accepted = [];
-  const rejected = [];
-  let total = 0;
-  for (const name of [...names].sort()) {
+  const rejected = previous.rejected.filter((r) => !processed.has(r.name));
+  let total = kept.reduce((sum, e) => sum + committedBytes(e), 0);
+  for (const name of [...processed].sort()) {
     const out = await ingestNotebook(name, fetcher);
     if (out.rejected) {
       rejected.push({ name, reason: out.rejected });
@@ -401,7 +432,8 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
     const kept = out.entry.files.filter((f) => !isCommitted(f)).length;
     log(`vendored ${out.entry.name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files${kept ? `, ${kept} in .cache/files` : ""})`);
   }
-  const entries = accepted.map((out) => out.entry);
+  const entries = [...kept, ...accepted.map((out) => out.entry)].sort(byName);
+  rejected.sort(byName);
   writeFileSync(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
   return { entries, rejected };
@@ -515,16 +547,85 @@ export function renderNotice(entries) {
   return lines.join("\n");
 }
 
+/** A bad command line or listing: the CLI prints the message as one line and exits 2. */
+export class UsageError extends Error {
+  name = "UsageError";
+}
+
+const USAGE = "usage: node compat/corpus/ingest.mjs [--fetch-large | [--listing=<file>] [--limit=<n>]]";
+
+/**
+ * The command line: { fetchLarge, listing?, limit? }. Each flag at most once; --fetch-large alone; --limit a positive
+ * integer written plainly (no sign, no leading zero, no exponent). Anything else throws a UsageError.
+ */
+export function parseIngestArgs(args) {
+  const usage = () => new UsageError(`${USAGE} (got ${args.map((a) => quoteRemote(a)).join(" ")})`);
+  const out = { fetchLarge: false };
+  for (const arg of args) {
+    if (arg === "--fetch-large" && !out.fetchLarge) out.fetchLarge = true;
+    else if (arg.startsWith("--listing=") && arg.length > "--listing=".length && out.listing === undefined) out.listing = arg.slice("--listing=".length);
+    else if (arg.startsWith("--limit=") && out.limit === undefined) {
+      const value = arg.slice("--limit=".length);
+      const limit = Number(value);
+      if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(limit)) throw new UsageError(`--limit must be a positive integer (got ${quoteRemote(value)})`);
+      out.limit = limit;
+    } else throw usage();
+  }
+  if (out.fetchLarge && args.length > 1) throw usage();
+  return out;
+}
+
+/** The `notebooks` names of a { notebooks: [...] } file: strings, or a UsageError naming the flag and the problem. */
+function namesFrom(path, flag, read) {
+  const fail = (why) => new UsageError(`${flag} ${quoteRemote(path, 200)}: ${why}`);
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    throw fail(`cannot be read (${error?.code ?? "error"})`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw fail("is not valid JSON");
+  }
+  if (!Array.isArray(parsed?.notebooks)) throw fail("has no notebooks array");
+  return parsed.notebooks.map((item, i) => {
+    const name = read(item);
+    if (typeof name !== "string") throw fail(`notebooks[${i}] has no string name`);
+    return name;
+  });
+}
+
+/**
+ * The names a run ingests: notebooks.json, unioned with the listing's notebooks[].name when `listing` is given (a
+ * path relative to corpusDir, or absolute), de-duplicated and sorted; then the first `limit` of them. The union means
+ * a listing never drops a notebooks.json name. A string that is not a notebook name is kept: ingestNotebook rejects it
+ * before any request, and it is listed under `rejected`.
+ */
+export function ingestNames(corpusDir, { listing, limit } = {}) {
+  const names = new Set(namesFrom(join(corpusDir, "notebooks.json"), "notebooks.json", (item) => item));
+  if (listing !== undefined) for (const name of namesFrom(resolve(corpusDir, listing), "--listing", (item) => item?.name)) names.add(name);
+  const sorted = [...names].sort();
+  return limit === undefined ? sorted : sorted.slice(0, limit);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const here = dirname(fileURLToPath(import.meta.url));
-  const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && args[0] !== "--fetch-large")) {
-    console.error(`usage: node compat/corpus/ingest.mjs [--fetch-large] (got ${args.map((a) => quoteRemote(a)).join(" ")})`);
+  let options;
+  let names;
+  try {
+    options = parseIngestArgs(process.argv.slice(2));
+    if (!options.fetchLarge) names = ingestNames(here, options);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    console.error(error.message);
     process.exit(2);
   }
   let log = [];
   try {
-    if (args[0] === "--fetch-large") {
+    if (options.fetchLarge) {
       const { fetched, cached, failed, log: requests } = await fetchLarge(here).catch((error) => {
         if (Array.isArray(error?.log)) log = error.log;
         throw error;
@@ -535,7 +636,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`--fetch-large: ${fetched.length} fetched, ${cached.length} already in .cache/files, ${failed.length} failed`);
       if (failed.length) process.exitCode = 1;
     } else {
-      const names = JSON.parse(readFileSync(join(here, "notebooks.json"), "utf8")).notebooks;
       const fetcher = createFetcher({ store: diskStore(join(here, ".cache")) });
       log = fetcher.log;
       await ingestCorpus(here, names, fetcher);
@@ -545,6 +645,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // when ingest fails, and before the bundle step, which throws when the corpus fails verification.
     if (log.length) appendFileSync(join(here, "requests.log"), `${log.map(logLine).join("\n")}\n`);
   }
-  if (args[0] !== "--fetch-large") generateBundle(here);
+  if (!options.fetchLarge) generateBundle(here);
   console.log(`${log.length} network requests this run`);
 }
