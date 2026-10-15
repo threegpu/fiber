@@ -765,9 +765,23 @@ describe("notebook names map to distinct folders", () => {
     expect(f.calls).toHaveLength(0);
   });
 
-  it("keeps a numbered name with a leading zero, as before", () => {
-    expect(isNotebookName("@d3/x/02")).toBe(true);
-    expect(folderFor("@d3/x/02")).toBe("d3__x__02");
+  // A version is a positive integer with no leading zero: "@a/b/02" and "@a/b/2" would be two names, two
+  // folders and two manifest entries for what may be one remote notebook.
+  it.each(["@a/b/0", "@a/b/00", "@a/b/02", "@a/b/007", "@a/b/1x", "@a/b/-1", "@a/b/1/2"])("refuses the version in %j before any request", async (name) => {
+    expect(isNotebookName(name)).toBe(false);
+    expect(() => folderFor(name)).toThrow(/is not a notebook name/);
+    const f = recording(DOC());
+    expect((await ingestNotebook(name, f)).rejected).toBe(`${JSON.stringify(name)} is not a notebook name`);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it.each(["@a/b/1", "@a/b/2", "@a/b/10", "@a/b/100", "@a/b"])("accepts the version in %j", (name) => {
+    expect(isNotebookName(name)).toBe(true);
+    expect(folderFor(name)).toBe(name.slice(1).replace(/\//g, "__"));
+  });
+
+  it("folderFor throws on a leading-zero version", () => {
+    expect(() => folderFor("@a/b/02")).toThrow(/is not a notebook name/);
   });
 
   const distinctFolders = (names: string[]) => {
