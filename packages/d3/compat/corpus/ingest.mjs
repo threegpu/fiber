@@ -227,6 +227,12 @@ export const isNotebookVersion = (version) => Number.isSafeInteger(version) && v
 // safeFileName lives in integrity.mjs, which verifyCorpus shares; re-exported for existing importers.
 export { safeFileName };
 
+const MAX_SCAN_HITS = 10;
+// The scanner's own words: a denied name, import(, require(<not a string literal>) or a <reason>. Any other token,
+// such as require("...") or import "...", holds the module's own text, so it is quoted like all remote text.
+const SCANNER_WORD = /^(?:[A-Za-z]+|import\(|require\(<not a string literal>\)|<[a-z ]+>)$/;
+const scanToken = (token) => (SCANNER_WORD.test(token) ? token : quoteRemote(token));
+
 /** Fetch one notebook and its attachments. Returns { entry, documentText, attachments } or { rejected }. */
 export async function ingestNotebook(name, fetcher) {
   if (!isNotebookName(name)) return { rejected: `${JSON.stringify(name)} is not a notebook name` };
@@ -250,11 +256,13 @@ export async function ingestNotebook(name, fetcher) {
   const compiled = await fetcher.get(moduleUrl);
   if (compiled.status !== 200) return { rejected: `compiled module ${moduleUrl}: HTTP ${compiled.status}` };
   const moduleText = compiled.body.toString("utf8");
-  // Scanned before any attachment is fetched. A token can hold the module's own text (a require or import
-  // specifier), so anything but printable ASCII is quoted, like all remote text in a reason.
+  // Scanned before any attachment is fetched.
   const found = scanModule(moduleText, REQUIRE_ALLOWLIST);
-  const shown = (token) => (/^[\x20-\x7e]*$/.test(token) ? token : quoteRemote(token));
-  if (found.length) return { rejected: `module.js: ${found.map((f) => `${shown(f.token)} at line ${f.line}`).join("; ")}` };
+  if (found.length) {
+    const listed = found.slice(0, MAX_SCAN_HITS).map((f) => `${scanToken(f.token)} at line ${f.line}`);
+    if (found.length > MAX_SCAN_HITS) listed.push(`and ${found.length - MAX_SCAN_HITS} more`);
+    return { rejected: `module.js: ${listed.join("; ")}` };
+  }
 
   const attachments = new Map();
   const files = [];

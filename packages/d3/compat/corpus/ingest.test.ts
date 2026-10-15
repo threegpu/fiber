@@ -1130,6 +1130,37 @@ describe("ingest scans the compiled module", () => {
     expect(f.calls).toHaveLength(2);
   });
 
+  // The reason lands on the console and in manifest.json: bounded, and a claim like "at line 9" written inside the
+  // module's own text stays inside quotes.
+  const rejectedFor = async (mod: string) => (await ingestNotebook("@d3/bar-chart/2", recording(DOC(), undefined, mod))).rejected as string;
+  const claimsOutsideQuotes = (reason: string) => reason.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/at line/g)?.length;
+
+  it("bounds a require literal of 5000 characters", async () => {
+    const token = `require("${"A".repeat(5000)}")`;
+    const reason = await rejectedFor(`${token};\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(token)} at line 1`);
+    expect(reason.length).toBeLessThan(200);
+  });
+
+  it("bounds a static import specifier of 3000 characters", async () => {
+    const reason = await rejectedFor(`import "${"B".repeat(3000)}";\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(`import "${"B".repeat(3000)}"`)} at line 1`);
+    expect(reason.length).toBeLessThan(200);
+  });
+
+  it("lists the first 10 hits, then how many more", async () => {
+    const reason = await rejectedFor("fetch;\n".repeat(2000));
+    const first = Array.from({ length: 10 }, (_, i) => `fetch at line ${i + 1}`);
+    expect(reason).toBe(`module.js: ${first.join("; ")}; and 1990 more`);
+  });
+
+  it("quotes a literal that spells another hit, so it cannot pass for one", async () => {
+    const token = `require('a") at line 9; ok; require("b')`;
+    const reason = await rejectedFor(`${token};\n`);
+    expect(reason).toBe(`module.js: ${quoteRemote(token)} at line 1`);
+    expect(claimsOutsideQuotes(reason)).toBe(1);
+  });
+
   it("accepts a clean module and goes on to the attachments", async () => {
     const f = recording(DOC());
     const out = await ingestNotebook("@d3/bar-chart/2", f);
