@@ -4,7 +4,9 @@ import { Runtime, RuntimeError } from "@observablehq/runtime";
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import { HELPER_POLICY, helperFor, parseHelperSpecifier } from "./helper-stubs.mjs";
 // @ts-expect-error plain ESM script, not part of the typechecked package
-import defineStub, { resetStubInvocations, stubFor, stubInvocations } from "./helper-stub.mjs";
+import defineStub, { stubFor } from "./helper-stub.mjs";
+// @ts-expect-error plain ESM script, not part of the typechecked package
+import { resetStubInvocations, stubInvocations } from "./helper-stub-count.mjs";
 
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const helper = "@d3/color-legend";
@@ -67,7 +69,17 @@ describe("our inert helper stub", () => {
     const stub = await import("./helper-stub.mjs");
     expect(stub.default).toBe(defineStub);
     expect(invocationsAfterLoad).toBe(0);
-    expect(stub.stubInvocations()).toBe(0);
+    expect(stubInvocations()).toBe(0);
+  });
+
+  it("exports only the notebook-facing stub namespace", async () => {
+    const ns = await import("./helper-stub.mjs");
+    expect(Object.keys(ns).sort()).toEqual(["default", "stubFor"]);
+    expect(() => ns.default()).toThrowError(new Error("helper not vendored: @d3/color-legend"));
+    expect(stubInvocations()).toBe(1);
+    expect(Reflect.get(ns, "resetStubInvocations")).toBeUndefined();
+    expect(Reflect.get(ns, "stubInvocations")).toBeUndefined();
+    expect(stubInvocations()).toBe(1);
   });
 
   it("throws the fixed id, counts once and resets", () => {

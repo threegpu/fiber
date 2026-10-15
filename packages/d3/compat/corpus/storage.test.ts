@@ -366,7 +366,7 @@ describe("ingest.mjs --fetch-large keeps requests.log for the ingest run", () =>
       rmSync(join(dir, ".cache"), { recursive: true });
       // ingest.mjs reads REQUIRE_ALLOWLIST from loader.mjs, which imports the Observable runtime; the copy finds both
       // packages the way the original does.
-      for (const file of ["ingest.mjs", "integrity.mjs", "verify.mjs", "bundle.mjs", "loader.mjs"]) copyFileSync(join(here, file), join(dir, file));
+      for (const file of ["ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "verify.mjs", "bundle.mjs", "loader.mjs"]) copyFileSync(join(here, file), join(dir, file));
       mkdirSync(join(dir, "node_modules", "@observablehq"), { recursive: true });
       const require = createRequire(import.meta.url);
       symlinkSync(dirname(require.resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
@@ -401,7 +401,7 @@ describe("verify.mjs", () => {
   async function runnable() {
     const c = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
     rmSync(join(c.dir, ".cache"), { recursive: true });
-    for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(here, file), join(c.dir, file));
+    for (const file of ["integrity.mjs", "helper-stubs.mjs", "verify.mjs"]) copyFileSync(join(here, file), join(c.dir, file));
     // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
     mkdirSync(join(c.dir, "node_modules"));
     symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(c.dir, "node_modules", "acorn"), "dir");
