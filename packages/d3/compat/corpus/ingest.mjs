@@ -387,9 +387,35 @@ function previousManifest(corpusDir) {
   }
   const notebooks = manifest?.notebooks;
   const rejected = manifest?.rejected ?? [];
-  if (!Array.isArray(notebooks) || !notebooks.every((e) => isNotebookName(e?.name) && Array.isArray(e.files))) throw fail("notebooks is not a list of entries with valid names and files");
+  if (!Array.isArray(notebooks)) throw fail("notebooks is not a list");
   if (!Array.isArray(rejected) || !rejected.every((r) => typeof r?.name === "string")) throw fail("rejected is not a list of entries with string names");
+  const problem = entryProblem(notebooks, new Set(rejected.map((r) => r.name)));
+  if (problem) throw fail(problem);
   return { notebooks, rejected };
+}
+
+/**
+ * The first problem with a manifest's notebook entries, or undefined. A kept entry feeds the committed total and
+ * NOTICE.md, so it is held to verifyCorpus's entry rules: a notebook name, unique, not also rejected, a string
+ * license, and files that are plain names with a non-negative integer byte count and a boolean or absent committed.
+ */
+function entryProblem(notebooks, rejectedNames) {
+  const seen = new Set();
+  for (const [i, e] of notebooks.entries()) {
+    if (!isNotebookName(e?.name)) return `notebooks[${i}] has no notebook name`;
+    const at = `notebooks[${i}] ${quoteRemote(e.name)}`;
+    if (seen.has(e.name)) return `${at}: duplicate entry`;
+    seen.add(e.name);
+    if (rejectedNames.has(e.name)) return `${at}: listed under both notebooks and rejected`;
+    if (typeof e.license !== "string") return `${at}: license is not a string`;
+    if (!Array.isArray(e.files)) return `${at}: files is not a list`;
+    for (const [j, f] of e.files.entries()) {
+      if (!safeFileName(f?.name)) return `${at}: files[${j}].name is not a plain file name`;
+      if (!Number.isSafeInteger(f.bytes) || f.bytes < 0) return `${at}: files[${j}].bytes is not a non-negative integer`;
+      if (f.committed !== undefined && typeof f.committed !== "boolean") return `${at}: files[${j}].committed is not a boolean`;
+    }
+  }
+  return undefined;
 }
 
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -401,7 +427,7 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
  *
  * The merge rule: a run replaces only the names it processed. For each of them, its new result (vendored or rejected)
  * replaces whatever the manifest said. Every other manifest entry, vendored or rejected, is kept as it was, and so is
- * its folder; kept entries count toward the committed total. So a --limit dry run, or a run without --listing after
+ * its folder; kept entries count toward the committed total. So a --limit partial run, or a run without --listing after
  * a gallery run, never drops a notebook it did not look at. Removing a notebook from the corpus is a hand edit.
  */
 export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {

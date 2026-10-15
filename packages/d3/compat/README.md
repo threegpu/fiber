@@ -63,12 +63,14 @@ talks to Observable, at build time.
   `notebooks.json` names are never dropped. `--listing=gallery-listing.json` ingests the whole saved gallery.
   A listing that is not JSON, has no `notebooks` array or has an entry without a string name exits 2 before any
   request. A string that is not a notebook name is listed under `rejected` and the run goes on.
-- `--limit=<n>` ingests only the first n of the sorted names: a dry run. n must be a positive integer, else exit 2.
+- `--limit=<n>` ingests only the first n of the sorted names: a partial run, not a dry run. It makes the requests
+  for those names and writes their notebooks, `manifest.json`, `NOTICE.md`, `requests.log` and the bundle. n must
+  be a positive integer, else exit 2.
 - A killed run resumes: ingest fetches everything before it writes anything, and the rerun gets what was already
   fetched from `.cache`, with no request. A cached 404 is replayed too: delete its `.cache` entry to ask again.
 - Merge rule: a run replaces only the manifest entries for the names it processed. Each of those gets its new
   result, vendored or rejected. Every other entry, vendored or rejected, is kept, and so is its folder; kept
-  entries count toward the 5 MB total. So a `--limit` dry run, or a run without `--listing` after a gallery run,
+  entries count toward the 5 MB total. So a `--limit` partial run, or a run without `--listing` after a gallery run,
   never drops a notebook it did not look at. Removing a notebook from the corpus is a hand edit. Ingest stops
   before any request if it cannot read `manifest.json`.
 - A notebook is kept only if its own record names a permissive license (isc, mit, bsd, apache-2.0, 0bsd).

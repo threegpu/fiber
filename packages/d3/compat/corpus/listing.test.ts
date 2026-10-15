@@ -1,4 +1,4 @@
-// Ingesting from a saved listing (--listing), dry runs (--limit), the manifest merge rule and resuming a killed run.
+// Ingesting from a saved listing (--listing), partial runs (--limit), the manifest merge rule and resuming a killed run.
 // Every test is offline: fetchers are fakes that record what they were asked for, and a spawned ingest.mjs runs with
 // fetch replaced by a function that throws, and only on arguments that must exit 2 before any request.
 import { spawnSync } from "node:child_process";
@@ -201,7 +201,7 @@ describe("the manifest merge rule: a run replaces only the names it processed", 
     expect(namesIn(dir)).toEqual(["@d3/a", "@d3/b", "@d3/c/2"]);
     expect(readManifest(dir).rejected.map((r: { name: string }) => r.name)).toEqual(["@d3/gone"]);
 
-    // The dry run processes only @d3/a.
+    // The partial run processes only @d3/a.
     const api = observable(all);
     const { entries } = await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet);
     expect(api.requests).toEqual([docUrl("@d3/a"), "https://api.observablehq.com/@d3/a@2.js?v=4"]);
@@ -241,6 +241,50 @@ describe("the manifest merge rule: a run replaces only the names it processed", 
       expect(api.requests).toEqual([]);
       expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe(bad);
     }
+  });
+
+  // A kept entry feeds the committed total and NOTICE.md: a bad one must stop the run before any request, not
+  // turn the total into NaN or a string, or make renderNotice throw after the notebooks were written.
+  const file = { name: "f.csv", bytes: 3, sha256: "0".repeat(64), committed: true };
+  const entry = (over: object = {}, fileOver: object = {}) => ({ name: "@d3/k", license: "isc", title: "k", files: [{ ...file, ...fileOver }], ...over });
+  const { bytes: _bytes, ...noBytes } = file;
+  const { license: _license, ...noLicense } = entry();
+  it.each([
+    ["a file with no bytes", JSON.stringify({ notebooks: [{ ...entry(), files: [noBytes] }], rejected: [] }), /notebooks\[0\] "@d3\/k": files\[0\]\.bytes/],
+    ["string bytes", JSON.stringify({ notebooks: [entry({}, { bytes: "3" })] }), /files\[0\]\.bytes/],
+    ["NaN bytes (null in JSON)", JSON.stringify({ notebooks: [entry({}, { bytes: Number.NaN })] }), /files\[0\]\.bytes/],
+    ["infinite bytes", JSON.stringify({ notebooks: [entry()] }).replace('"bytes":3', '"bytes":1e999'), /files\[0\]\.bytes/],
+    ["negative bytes", JSON.stringify({ notebooks: [entry({}, { bytes: -1 })] }), /files\[0\]\.bytes/],
+    ["fractional bytes", JSON.stringify({ notebooks: [entry({}, { bytes: 1.5 })] }), /files\[0\]\.bytes/],
+    ["a non-boolean committed flag", JSON.stringify({ notebooks: [entry({}, { committed: "yes" })] }), /files\[0\]\.committed/],
+    ["a file that is not a plain name", JSON.stringify({ notebooks: [entry({}, { name: "../x" })] }), /files\[0\]\.name/],
+    ["a duplicate name", JSON.stringify({ notebooks: [entry(), entry()] }), /notebooks\[1\] "@d3\/k": duplicate/],
+    ["a name in both lists", JSON.stringify({ notebooks: [entry()], rejected: [{ name: "@d3/k", reason: "x" }] }), /"@d3\/k".*both/],
+    ["a missing license", JSON.stringify({ notebooks: [noLicense] }), /notebooks\[0\] "@d3\/k": license/],
+  ])("a kept entry with %s stops the run before any request and writes nothing", async (_, bad, why) => {
+    const dir = tmp();
+    writeFileSync(join(dir, "manifest.json"), bad);
+    const api = observable({ "@d3/a": {} });
+    const error = await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet).then(
+      () => undefined,
+      (e: Error) => e,
+    );
+    expect(error?.message).toMatch(/manifest\.json/);
+    expect(error?.message).toMatch(why);
+    expect(error?.message.split("\n")).toHaveLength(1);
+    expect(api.requests).toEqual([]);
+    expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe(bad);
+    expect(existsSync(join(dir, "notebooks"))).toBe(false);
+    expect(existsSync(join(dir, "NOTICE.md"))).toBe(false);
+  });
+
+  it("a well-formed kept entry passes the check (committed flag absent counts as committed)", async () => {
+    const dir = tmp();
+    const { committed: _c, ...plain } = file;
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [{ ...entry(), files: [plain] }], rejected: [] }));
+    const api = observable({ "@d3/a": {} });
+    const { entries } = await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet);
+    expect(entries.map((e: { name: string }) => e.name)).toEqual(["@d3/a", "@d3/k"]);
   });
 });
 
