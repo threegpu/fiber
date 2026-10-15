@@ -2,14 +2,14 @@
 // text, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
 // or evaluated at runtime. Run: node compat/corpus/bundle.mjs   (ingest.mjs runs it for you)
 //
-// A committed attachment is read from its notebook folder. An uncommitted (large) one is read from
-// .cache/files/<sha256> when it is there. When it is not, the notebook is still bundled, without that file, and
-// the name is listed under `missing`: the module loads, and a caller can report "data-missing", never a pass.
+// A committed attachment is read from its notebook folder. An uncommitted (large) one is never embedded: the
+// notebook is bundled without it and the name is listed under `missing`, so the module loads and a caller can
+// report "data-missing", never a pass. See attachmentReader for why.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCommitted, largeFilePath, verifyCorpus } from "./integrity.mjs";
+import { isCommitted, verifyCorpus } from "./integrity.mjs";
 
 const folderOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
 const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
@@ -66,23 +66,20 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
 }
 
 /**
- * Attachment bytes for renderBundle: a committed file from its notebook folder, an uncommitted one from the store,
- * or undefined when verifyCorpus listed it as missing. Use it only on a corpus verifyCorpus passed.
+ * Attachment bytes for renderBundle: a committed file from its notebook folder; undefined (so: `missing`) for every
+ * uncommitted file, whether or not .cache/files holds it. bundle.generated.mjs is committed, so it must come out the
+ * same with and without the store, and embedding a large file would commit it inside the bundle, past the storage
+ * rule. Once bundle.generated.mjs is no longer committed (plan item P1d), this reads large files from the store.
  */
-export function attachmentReader(corpusDir, missing) {
-  const absent = new Set(missing.map((m) => `${m.notebook}\n${m.file}`));
-  return (name, file, entry) => {
-    if (isCommitted(entry)) return readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file));
-    return absent.has(`${name}\n${file}`) ? undefined : readFileSync(largeFilePath(corpusDir, entry.sha256));
-  };
+export function attachmentReader(corpusDir) {
+  return (name, file, entry) => (isCommitted(entry) ? readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file)) : undefined);
 }
 
 export function generateBundle(corpusDir) {
   const verification = verifyCorpus(corpusDir);
   if (!verification.ok) throw new Error(verification.problems.join("\n"));
-  for (const m of verification.missing) console.log(`skipped: data-missing: ${m.notebook}/${m.file} (bundled without it)`);
   const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
-  const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir, verification.missing), (name) =>
+  const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir), (name) =>
     readFileSync(join(corpusDir, "notebooks", folderOf(name), "module.js")),
   );
   writeFileSync(join(corpusDir, "bundle.generated.mjs"), text);

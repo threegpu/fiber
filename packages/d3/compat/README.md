@@ -87,8 +87,10 @@ talks to Observable, at build time.
 - Locally, `pnpm compat:verify` prints `skipped: data-missing: <notebook>/<file>` for a large file that is not in
   the store, and exits 0. A skip is not a pass. CI fetches first, then runs `compat:verify --require-large`
   (also on when `CI=true`), so a missing large file fails there.
-- The bundle includes a large file when the store has it. When it does not, the notebook is still bundled
-  without that file, and the bundle lists the name under `missing`. Missing data never breaks the app build.
+- The bundle never includes a large file, even when the store has it: `bundle.generated.mjs` is committed, so it
+  must be the same on every machine. The notebook is bundled without that file, and the bundle lists the name
+  under `missing`. Missing data never breaks the app build. Once the bundle is no longer committed (plan item
+  P1d), it will read large files from the store.
 
 ### Running a vendored notebook (compat/corpus/loader.mjs)
 

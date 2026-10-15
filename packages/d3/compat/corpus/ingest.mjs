@@ -315,7 +315,8 @@ export async function ingestNotebook(name, fetcher) {
 /**
  * Put a large file's bytes in the content-addressed store, .cache/files/<sha256>, after checking them against the
  * manifest's size and sha256. A mismatch throws and stores nothing. Written to a temporary name and renamed, so
- * the store never holds a partial file under a hash name.
+ * the store never holds a partial file under a hash name. The temporary file is created exclusively ("wx"): a file
+ * or symlink already at that name is refused, never written through. A failed write or rename removes it.
  */
 export function storeLargeFile(corpusDir, file, body, label = file.name) {
   const fail = (why) => new Error(label ? `${label}: ${why}` : why);
@@ -325,8 +326,13 @@ export function storeLargeFile(corpusDir, file, body, label = file.name) {
   const path = largeFilePath(corpusDir, file.sha256);
   mkdirSync(dirname(path), { recursive: true });
   const partial = `${path}.partial-${process.pid}`;
-  writeFileSync(partial, body);
-  renameSync(partial, path);
+  writeFileSync(partial, body, { flag: "wx" }); // throws EEXIST before creating anything
+  try {
+    renameSync(partial, path);
+  } catch (error) {
+    rmSync(partial, { force: true });
+    throw error;
+  }
   return path;
 }
 
@@ -395,13 +401,18 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
 
 /**
  * `ingest.mjs --fetch-large`: for every uncommitted file in manifest.json that the store does not hold with the
- * right size and sha256, fetch its recorded URL (checked first, through the same polite fetcher), verify size and
- * sha256, and store it. A mismatch or a refused URL is a failure and stores nothing. Files already in the store
- * cost no request. Returns { fetched, cached, failed }, each a list of "<notebook>/<file>" (failed: with why).
+ * right size and sha256, fetch its recorded URL (checked first) and verify size and sha256 before storing it. A
+ * mismatch or a refused URL is a failure and stores nothing. A file already in .cache/files costs no request.
+ *
+ * The fetcher is createFetcher with `fetcherOptions` (the same spacing, retries and redirect rules as ingest) and
+ * deliberately NO URL store: diskStore keeps every response, a 404 or a body with the wrong bytes included, and
+ * would replay a bad one on every later run. The only thing kept between runs is a verified file in .cache/files.
+ * Returns { fetched, cached, failed, log }: lists of "<notebook>/<file>" (failed: with why) and the request log.
  */
-export async function fetchLarge(corpusDir, fetcher) {
+export async function fetchLarge(corpusDir, fetcherOptions = {}) {
+  const fetcher = createFetcher({ ...fetcherOptions, store: undefined });
   const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
-  const result = { fetched: [], cached: [], failed: [] };
+  const result = { fetched: [], cached: [], failed: [], log: fetcher.log };
   for (const entry of Array.isArray(manifest?.notebooks) ? manifest.notebooks : []) {
     for (const file of Array.isArray(entry?.files) ? entry.files : []) {
       if (!file || isCommitted(file)) continue;
@@ -491,23 +502,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`usage: node compat/corpus/ingest.mjs [--fetch-large] (got ${args.map((a) => quoteRemote(a)).join(" ")})`);
     process.exit(2);
   }
-  const fetcher = createFetcher({ store: diskStore(join(here, ".cache")) });
+  let log = [];
   try {
     if (args[0] === "--fetch-large") {
-      const { fetched, cached, failed } = await fetchLarge(here, fetcher);
+      const { fetched, cached, failed, log: requests } = await fetchLarge(here);
+      log = requests;
       for (const label of fetched) console.log(`fetched ${label}`);
       for (const line of failed) console.error(`failed ${line}`);
       console.log(`--fetch-large: ${fetched.length} fetched, ${cached.length} already in .cache/files, ${failed.length} failed`);
       if (failed.length) process.exitCode = 1;
     } else {
       const names = JSON.parse(readFileSync(join(here, "notebooks.json"), "utf8")).notebooks;
+      const fetcher = createFetcher({ store: diskStore(join(here, ".cache")) });
+      log = fetcher.log;
       await ingestCorpus(here, names, fetcher);
     }
   } finally {
     // The log is evidence of every request ever made for this corpus: append, never overwrite. Written even
     // when ingest fails, and before the bundle step, which throws when the corpus fails verification.
-    if (fetcher.log.length) appendFileSync(join(here, "requests.log"), `${fetcher.log.map(logLine).join("\n")}\n`);
+    if (log.length) appendFileSync(join(here, "requests.log"), `${log.map(logLine).join("\n")}\n`);
   }
   if (args[0] !== "--fetch-large") generateBundle(here);
-  console.log(`${fetcher.log.length} network requests this run`);
+  console.log(`${log.length} network requests this run`);
 }

@@ -12,8 +12,6 @@ import { NOTEBOOKS } from "./bundle.generated.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { verifyCorpus } from "./integrity.mjs";
-// @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { runNotebook } from "./loader.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,7 +51,7 @@ describe("renderBundle", () => {
 describe("the committed bundle", () => {
   it("is exactly what the manifest and vendored files generate (never hand-edited)", () => {
     const folderOf = (name: string) => name.replace(/^@/, "").replace(/\//g, "__");
-    const generated = renderBundle(manifest.notebooks, attachmentReader(here, verifyCorpus(here).missing), (name: string) =>
+    const generated = renderBundle(manifest.notebooks, attachmentReader(here), (name: string) =>
       readFileSync(join(here, "notebooks", folderOf(name), "module.js")),
     );
     expect(readFileSync(join(here, "bundle.generated.mjs"), "utf8")).toBe(generated);
