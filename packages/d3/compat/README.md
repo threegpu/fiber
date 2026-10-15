@@ -47,7 +47,7 @@ equal a fresh scan, so a hand-edited class fails the suite.
 
 ## The gallery corpus (compat/corpus)
 
-Reviewed, hash-pinned copies of Observable notebooks. Ingest records the pins in `manifest.json`;
+Hash-pinned copies of Observable notebooks. Ingest records the pins in `manifest.json`;
 `verifyCorpus` enforces them in the tests (`ingest.test.ts`, `bundle.test.ts`), before bundle generation, both
 during ingest (`corpus/ingest.mjs`) and when running `node compat/corpus/bundle.mjs`, and in
 `pnpm compat:verify`, which checks the committed corpus. CI runs the tests and
@@ -63,6 +63,12 @@ talks to Observable, at build time.
 - `manifest.json` has version, license, copyright, imports and the sha256 of every vendored byte;
   `verifyCorpus` fails if any file is edited, missing or unlisted. `NOTICE.md` is rendered from the manifest.
 - `requests.log` is the evidence of the run that fetched: no URL twice, no unresolved 429.
+- Ingest scans each compiled module (`scanModule` in `corpus/integrity.mjs`, parsed with acorn) and refuses one that
+  names fetch, XMLHttpRequest, WebSocket, eval, Function, globalThis, window, document or process, calls `import()`,
+  statically imports or re-exports from another module, requires anything but the three d3 names, or does not parse.
+  This is a tripwire, not a sandbox. The scan catches careless use of network, eval and dynamic import; it cannot stop
+  a hostile author, because no denylist follows a computed name to a global. Trust rests on Observable's public
+  listing, the pinned sha and this scan. Nobody reads every module by hand.
 - Datasets travel with their notebook. Their upstream terms are **not** verified; `NOTICE.md` says so.
 
 ### Running a vendored notebook (compat/corpus/loader.mjs)
@@ -71,7 +77,7 @@ talks to Observable, at build time.
 `@observablehq/runtime`. The cell code is never edited. The notebook gets: your `d3` with `create()` bound to
 the GPU document you pass (no global `document`), a `width` you choose, a `md` that records its text, a
 `FileAttachment` that reads only the vendored bytes by file name (the URL the notebook names is never used),
-and a `require` that accepts only `d3`, `d3@7` and `d3@7.9.0`. There is no fetch, XHR, eval or dynamic import
+and a `require` that accepts only `d3`, `d3@7` and `d3@7.9.0`. The loader supplies these; it removes nothing, so the module still runs with the ambient globals of Node and the app (the app also runs notebooks, bundled as source, on web, iOS and Android). There is no fetch, XHR, eval or dynamic import
 in the loader (a test greps for it). Cells you do not observe, and that no observed cell needs, never run.
 
 ## coverage.json: by gallery example
