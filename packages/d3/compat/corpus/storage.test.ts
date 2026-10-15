@@ -4,7 +4,7 @@
 // Every test here is offline: fetchers are fakes that record what they were asked for.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { createFetcher, fetchLarge, ingestCorpus, ingestNotebook, storeLargeFile, writeNotebook } from "./ingest.mjs";
+import { createFetcher, diskStore, fetchLarge, ingestCorpus, ingestNotebook, storeLargeFile, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { largeFilePath, MAX_COMMITTED_FILE_BYTES, MAX_COMMITTED_TOTAL_BYTES, verifyCorpus } from "./integrity.mjs";
 
@@ -170,8 +170,10 @@ describe("storeLargeFile", () => {
     writeFileSync(target, "untouched");
     mkdirSync(join(dir, ".cache", "files"), { recursive: true });
     symlinkSync(target, `${largeFilePath(dir, file.sha256)}.partial-${process.pid}`);
+    const planted = `${largeFilePath(dir, file.sha256)}.partial-${process.pid}`;
     expect(() => storeLargeFile(dir, file, OVER_CAP)).toThrow(/EEXIST/);
     expect(readFileSync(target, "utf8")).toBe("untouched");
+    expect(lstatSync(planted).isSymbolicLink()).toBe(true); // not ours, so not removed
     expect(existsSync(largeFilePath(dir, file.sha256))).toBe(false);
   });
 
@@ -261,11 +263,13 @@ describe("ingest.mjs --fetch-large", () => {
     const files = { "big.csv": OVER_CAP };
     const { dir } = await unfetched(files);
     const bad = observable({ [NB]: files }, { tamper: (_: string, b: Buffer) => Buffer.concat([b.subarray(0, -1), Buffer.from("!")]) });
-    const r1 = await fetchLarge(dir, bad.options);
+    // Both runs offer a URL store: fetchLarge must not use it, or run 2 would replay run 1's bad body.
+    const store = () => diskStore(join(dir, ".cache"));
+    const r1 = await fetchLarge(dir, { ...bad.options, store: store() });
     expect(r1.failed).toEqual([`${NB}/big.csv: the bytes do not match the manifest sha256`]);
     expect(r1.log).toHaveLength(1);
     const good = observable({ [NB]: files });
-    expect(outcome(await fetchLarge(dir, good.options))).toEqual({ fetched: [`${NB}/big.csv`], cached: [], failed: [] });
+    expect(outcome(await fetchLarge(dir, { ...good.options, store: store() }))).toEqual({ fetched: [`${NB}/big.csv`], cached: [], failed: [] });
     expect(good.requests).toHaveLength(1);
     expect(readFileSync(largeFilePath(dir, sha(OVER_CAP)))).toEqual(OVER_CAP);
   });
@@ -290,6 +294,19 @@ describe("ingest.mjs --fetch-large", () => {
     const second = observable({ [NB]: files });
     expect(outcome(await fetchLarge(dir, second.options))).toEqual({ fetched: [], cached: [`${NB}/big.csv`, `${NB}/bigger.csv`], failed: [] });
     expect(second.requests).toEqual([]);
+  });
+
+  it("rethrows an escaping error with the log of the requests already made", async () => {
+    const files = { "big.csv": OVER_CAP, "bigger.csv": text(200_000, "b") };
+    const { dir } = await unfetched(files);
+    const { options } = observable({ [NB]: files });
+    // The second request throws something whose message cannot be read, so it escapes the per-file handling.
+    const hostile = { get message(): string { throw new Error("unreadable message"); } };
+    let calls = 0;
+    const fetchImpl = (url: string, init: unknown) => (++calls === 2 ? Promise.reject({ get message() { throw hostile; } }) : options.fetchImpl(url));
+    const error = await fetchLarge(dir, { ...options, fetchImpl, maxRetries: 0 }).then(() => undefined, (e: Error & { log?: unknown[] }) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error!.log!.map((l: any) => l.status)).toEqual([200]);
   });
 
   it("goes through the fetcher's default spacing: request starts at least 3 s apart", async () => {

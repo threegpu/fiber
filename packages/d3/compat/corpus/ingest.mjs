@@ -5,7 +5,7 @@
 // and it vendors only notebooks whose own API record names a permissive license. Nothing here runs at
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
@@ -316,7 +316,8 @@ export async function ingestNotebook(name, fetcher) {
  * Put a large file's bytes in the content-addressed store, .cache/files/<sha256>, after checking them against the
  * manifest's size and sha256. A mismatch throws and stores nothing. Written to a temporary name and renamed, so
  * the store never holds a partial file under a hash name. The temporary file is created exclusively ("wx"): a file
- * or symlink already at that name is refused, never written through. A failed write or rename removes it.
+ * or symlink already at that name is refused (EEXIST), never written through and never removed, since it is not
+ * ours. A write or rename that fails after this call created the file removes it.
  */
 export function storeLargeFile(corpusDir, file, body, label = file.name) {
   const fail = (why) => new Error(label ? `${label}: ${why}` : why);
@@ -326,11 +327,18 @@ export function storeLargeFile(corpusDir, file, body, label = file.name) {
   const path = largeFilePath(corpusDir, file.sha256);
   mkdirSync(dirname(path), { recursive: true });
   const partial = `${path}.partial-${process.pid}`;
-  writeFileSync(partial, body, { flag: "wx" }); // throws EEXIST before creating anything
+  let created = false;
   try {
+    const fd = openSync(partial, "wx"); // EEXIST before creating anything
+    created = true;
+    try {
+      writeFileSync(fd, body);
+    } finally {
+      closeSync(fd);
+    }
     renameSync(partial, path);
   } catch (error) {
-    rmSync(partial, { force: true });
+    if (created) rmSync(partial, { force: true });
     throw error;
   }
   return path;
@@ -408,9 +416,21 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
  * deliberately NO URL store: diskStore keeps every response, a 404 or a body with the wrong bytes included, and
  * would replay a bad one on every later run. The only thing kept between runs is a verified file in .cache/files.
  * Returns { fetched, cached, failed, log }: lists of "<notebook>/<file>" (failed: with why) and the request log.
+ * Anything that escapes the per-file handling is rethrown with `log` attached, so the requests already made are
+ * still recorded in requests.log.
  */
 export async function fetchLarge(corpusDir, fetcherOptions = {}) {
   const fetcher = createFetcher({ ...fetcherOptions, store: undefined });
+  try {
+    return await fetchLargeWith(corpusDir, fetcher);
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error("--fetch-large failed", { cause: error });
+    failure.log = fetcher.log;
+    throw failure;
+  }
+}
+
+async function fetchLargeWith(corpusDir, fetcher) {
   const manifest = JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"));
   const result = { fetched: [], cached: [], failed: [], log: fetcher.log };
   for (const entry of Array.isArray(manifest?.notebooks) ? manifest.notebooks : []) {
@@ -505,7 +525,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let log = [];
   try {
     if (args[0] === "--fetch-large") {
-      const { fetched, cached, failed, log: requests } = await fetchLarge(here);
+      const { fetched, cached, failed, log: requests } = await fetchLarge(here).catch((error) => {
+        if (Array.isArray(error?.log)) log = error.log;
+        throw error;
+      });
       log = requests;
       for (const label of fetched) console.log(`fetched ${label}`);
       for (const line of failed) console.error(`failed ${line}`);
