@@ -71,6 +71,27 @@ talks to Observable, at build time.
   listing, the pinned sha and this scan. Nobody reads every module by hand.
 - Datasets travel with their notebook. Their upstream terms are **not** verified; `NOTICE.md` says so.
 
+### Storage rule: what is committed
+
+- Every `module.js` and the manifest are committed. The manifest records the size and sha256 of every file,
+  and `committed: true|false` for each attachment.
+- An attachment is committed only if it is at most **128 KB (131072 bytes)**, and all committed attachments
+  together stay **under 5 MB (5242880 bytes)**. There are no exceptions and no per-file exception list.
+  `MAX_COMMITTED_FILE_BYTES` and `MAX_COMMITTED_TOTAL_BYTES` in `corpus/integrity.mjs` hold the limits.
+- A larger attachment is not committed. Ingest checks its size and sha256, then keeps it in the git-ignored,
+  content-addressed store `corpus/.cache/files/<sha256>`. If the committed total would reach 5 MB, ingest stops
+  with an error and writes nothing. It never drops a file to make room.
+- `node compat/corpus/ingest.mjs --fetch-large` reads `manifest.json` and fetches each uncommitted file that is
+  not in the store yet. It uses the same polite fetcher (3 s apart, URL host checked first) and checks size and
+  sha256 before it stores anything. A file already in the store costs no request.
+- Locally, `pnpm compat:verify` prints `skipped: data-missing: <notebook>/<file>` for a large file that is not in
+  the store, and exits 0. A skip is not a pass. CI fetches first, then runs `compat:verify --require-large`
+  (also on when `CI=true`), so a missing large file fails there.
+- The bundle never includes a large file, even when the store has it: `bundle.generated.mjs` is committed, so it
+  must be the same on every machine. The notebook is bundled without that file, and the bundle lists the name
+  under `missing`. Missing data never breaks the app build. Once the bundle is no longer committed (plan item
+  P1d), it will read large files from the store.
+
 ### Running a vendored notebook (compat/corpus/loader.mjs)
 
 `runNotebook({ define, document, d3, files, observe })` runs a notebook's compiled module with
