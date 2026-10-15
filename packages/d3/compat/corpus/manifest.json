@@ -1,6 +1,150 @@
 {
   "notebooks": [
     {
+      "name": "@d3/arc-diagram",
+      "id": "5bdfd79e1ffdc48c",
+      "version": 308,
+      "title": "Arc diagram",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/arc-diagram",
+      "updateTime": "2023-08-01T14:22:22.895Z",
+      "imports": [],
+      "nodeCount": 8,
+      "documentSha256": "7855f340f38bf7a92225f998f545b0718f3efd9cbf367967950074ee060e2bea",
+      "moduleUrl": "https://api.observablehq.com/@d3/arc-diagram@308.js?v=4",
+      "moduleSha256": "da7a2fc9f61a75ed1e78c6feb6f79afdaf1c1ee716140bc82d78967964c7fd56",
+      "files": [
+        {
+          "name": "miserables.json",
+          "bytes": 18844,
+          "sha256": "e84d8083667ccd496313307bd7e7a036da77689b8acf3464fa0211fb0b61a675",
+          "url": "https://static.observableusercontent.com/files/31d904f6e21d42d4963ece9c8cc4fbd75efcbdc404bf511bc79906f0a1be68b5a01e935f65123670ed04e35ca8cae3c2b943f82bf8db49c5a67c85cbb58db052",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/area-chart-missing-data/2",
+      "id": "41ab440539b3d3ff",
+      "version": 373,
+      "title": "Area chart with missing data",
+      "license": "isc",
+      "copyright": "Copyright 2019–2021 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/area-chart-missing-data/2",
+      "updateTime": "2023-10-25T09:00:44.799Z",
+      "imports": [],
+      "nodeCount": 6,
+      "documentSha256": "ed8910abe312c592085a3688c90683d7bebccdfc84b3943a490e8156e7f80d4a",
+      "moduleUrl": "https://api.observablehq.com/@d3/area-chart-missing-data/2@373.js?v=4",
+      "moduleSha256": "0e1a5006f6a847ee572b14bbfb2661abbcdd115d8f9100a5d93021795d4e86f2",
+      "files": [
+        {
+          "name": "aapl.csv",
+          "bytes": 22707,
+          "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
+          "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/area-chart/2",
+      "id": "934ff8cfc0f091f9",
+      "version": 280,
+      "title": "Area chart",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/area-chart/2",
+      "updateTime": "2023-08-01T14:29:52.358Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "fc458b70d316a805005a6efc8f6c42378b4ea34311b04c2abb5e62eefe2e2fcc",
+      "moduleUrl": "https://api.observablehq.com/@d3/area-chart/2@280.js?v=4",
+      "moduleSha256": "72f1e5120707719bacad03f09729bd48c10655d94a72967bdec07ad70c917fe3",
+      "files": [
+        {
+          "name": "aapl.csv",
+          "bytes": 22707,
+          "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
+          "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/band-chart/2",
+      "id": "6a7d700668de47c4",
+      "version": 184,
+      "title": "Band chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/band-chart/2",
+      "updateTime": "2023-08-01T14:31:24.122Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "6d6ea4fb0ee52e85ba2da609d9ad8c48fe124e9874764d79dc73c97d79956bc3",
+      "moduleUrl": "https://api.observablehq.com/@d3/band-chart/2@184.js?v=4",
+      "moduleSha256": "5adc2e65b56067d96b394346137c8439788cfa20c58883c28cff876cc44b8fcc",
+      "files": [
+        {
+          "name": "temp.csv",
+          "bytes": 15105,
+          "sha256": "fae4a06765d6f13f7e5a31d3eae53b410a7d9f81db88da9b5009b42693cf0516",
+          "url": "https://static.observableusercontent.com/files/7455b6aec2d5892c8dd0ef31dec846e75a0cfaf209cb83cb38924da2b3db908a70506343b3261747c99f932e060f2bee8276610d63cec0ed69e7ac82195c05e2",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/bar-chart-race",
+      "id": "3ff9fa2c6593d814",
+      "version": 3087,
+      "title": "Bar Chart Race",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bar-chart-race",
+      "updateTime": "2023-08-01T13:46:16.166Z",
+      "imports": [],
+      "nodeCount": 31,
+      "documentSha256": "2c2c02949fc1b672e5a8e8ab8df2571c04bd125b4c675c13f15596ce2d40ad76",
+      "moduleUrl": "https://api.observablehq.com/@d3/bar-chart-race@3087.js?v=4",
+      "moduleSha256": "d6e681319f02bf2acfa82ba46d52c32ea5ac5f04bf24bd795290785ef2705cc6",
+      "files": [
+        {
+          "name": "category-brands.csv",
+          "bytes": 69821,
+          "sha256": "f727f94541cd02da7cddd733cd658e4c343d4e5f8691de2b117abd8b2caa4068",
+          "url": "https://static.observableusercontent.com/files/aec3792837253d4c6168f9bbecdf495140a5f9bb1cdb12c7c8113cec26332634a71ad29b446a1e8236e0a45732ea5d0b4e86d9d1568ff5791412f093ec06f4f1",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/bar-chart-transitions/2",
+      "id": "90c38a1f716830d0",
+      "version": 321,
+      "title": "Bar chart transitions",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bar-chart-transitions/2",
+      "updateTime": "2023-08-01T13:49:39.660Z",
+      "imports": [],
+      "nodeCount": 8,
+      "documentSha256": "6255d5147484a75b90ac1d87d22b1f515944b43ca0ed1ab5a35fed85cc62278e",
+      "moduleUrl": "https://api.observablehq.com/@d3/bar-chart-transitions/2@321.js?v=4",
+      "moduleSha256": "1647566877a8278ad25790051cd34998d517d107b1f0e0637e4259e7f466ec97",
+      "files": [
+        {
+          "name": "alphabet.csv",
+          "bytes": 275,
+          "sha256": "383ec39e9fc4f2aa1d269deceb9f55e350e1d9f7efd354c909e16ceb0748270e",
+          "url": "https://static.observableusercontent.com/files/09f63bb9ff086fef80717e2ea8c974f918a996d2bfa3d8773d3ae12753942c002d0dfab833d7bee1e0c9cd358cd3578c1cd0f9435595e76901508adc3964bbdc",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/bar-chart/2",
       "id": "f21f1667caefea2b",
       "version": 585,
@@ -20,6 +164,459 @@
           "bytes": 275,
           "sha256": "383ec39e9fc4f2aa1d269deceb9f55e350e1d9f7efd354c909e16ceb0748270e",
           "url": "https://static.observableusercontent.com/files/09f63bb9ff086fef80717e2ea8c974f918a996d2bfa3d8773d3ae12753942c002d0dfab833d7bee1e0c9cd358cd3578c1cd0f9435595e76901508adc3964bbdc",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/beeswarm/2",
+      "id": "f0b1d6ee61950e21",
+      "version": 474,
+      "title": "Beeswarm",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/beeswarm/2",
+      "updateTime": "2024-09-23T09:31:31.930Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "f913c1bfba60736f8aa32b92fdf73558c7eb68154efc1075f65648ee445b9bd1",
+      "moduleUrl": "https://api.observablehq.com/@d3/beeswarm/2@474.js?v=4",
+      "moduleSha256": "e9030dc909f84881187d13622ba716b6d2013cf70d8b76691ff6fcde41c077f1",
+      "files": []
+    },
+    {
+      "name": "@d3/bivariate-choropleth",
+      "id": "8b1da0468b5f1e92",
+      "version": 476,
+      "title": "Bivariate choropleth",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bivariate-choropleth",
+      "updateTime": "2024-09-06T19:58:12.229Z",
+      "imports": [],
+      "nodeCount": 11,
+      "documentSha256": "2943659dcea785632594364aa1d33340fb56631c2dce4de6728edd0f8cb2d21d",
+      "moduleUrl": "https://api.observablehq.com/@d3/bivariate-choropleth@476.js?v=4",
+      "moduleSha256": "f7a779174f9ee7dcb3c273acff067c9777e42876081db58feeadeb697fb05e25",
+      "files": [
+        {
+          "name": "cdc_diabetes_obesity_2020.csv",
+          "bytes": 46612,
+          "sha256": "ab7676ee8c1c9e4eefe200d98f4a8170a3f39ca2d58dcf810d88af6e47b8ed10",
+          "url": "https://static.observableusercontent.com/files/85cd1742bcef2c42ca4a117fb91627fc9df397f34399898dee65f3a90232edf24fb6348be342ee0216e0a6880bded77a0062a0223d5d96b60ddcffcf210532c6",
+          "committed": true
+        },
+        {
+          "name": "cdc-diabetes-obesity.csv",
+          "bytes": 49043,
+          "sha256": "65f0029dfa4860756f245a92dcddfb351818ce3597ec8b8d9366a5ca5f268b35",
+          "url": "https://static.observableusercontent.com/files/a532a3a211eb0a93bc9f24f5a1915f4689b36e46a99a8c3df3692cd9a26670a9b7c05aaee62ce583f4237797a1d489cc0f0c46549200744a0a5996417093a05c",
+          "committed": true
+        },
+        {
+          "name": "counties-albers-10m.json",
+          "bytes": 795407,
+          "sha256": "b82e08fb63aac373d976e0203e5b0d446c321c5e3fca0d7c772ae5900149a2fe",
+          "url": "https://static.observableusercontent.com/files/6b1776f5a0a0e76e6428805c0074a8f262e3f34b1b50944da27903e014b409958dc29b03a1c9cc331949d6a2a404c19dfd0d9d36d9c32274e6ffbc07c11350ee",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/bollinger-bands/2",
+      "id": "4cf2a6f4ca5000b8",
+      "version": 347,
+      "title": "Bollinger bands",
+      "license": "isc",
+      "copyright": "Copyright 2019–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bollinger-bands/2",
+      "updateTime": "2023-08-22T10:48:34.331Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "07b8c9e8ba40b1dbcaca36b7cbf24289855902a2e8c0328e7819f7f0054f0770",
+      "moduleUrl": "https://api.observablehq.com/@d3/bollinger-bands/2@347.js?v=4",
+      "moduleSha256": "964f8a0fbbf4cedc94d4f811f94bdcd5da30740445c8820487e66ca88f762869",
+      "files": []
+    },
+    {
+      "name": "@d3/box-plot/2",
+      "id": "4458ab419c3b5123",
+      "version": 308,
+      "title": "Box plot",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/box-plot/2",
+      "updateTime": "2023-08-01T14:15:19.930Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "09e73eca3c8a684fd216458de406fb716cbe404730971caf156d05916fdad8f8",
+      "moduleUrl": "https://api.observablehq.com/@d3/box-plot/2@308.js?v=4",
+      "moduleSha256": "3ff11496af5ca5126afd09db161135fa67051b993303253fee697467d87c3667",
+      "files": [
+        {
+          "name": "diamonds.csv",
+          "bytes": 513118,
+          "sha256": "3bbb0c987f321affc1a0eb03ca3706b46a4f6b251f0be7fec85086b67ed64b0e",
+          "url": "https://static.observableusercontent.com/files/b7255a952ef1deae136ddf9edb9495165ac68f275cd37d03094e920b56bd4bd9567831275771ed449cd0cf9ffe9089eff934dcd5e5c5221ab1a294a8fc97ac3e",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/brushable-scatterplot",
+      "id": "589f9a25112ad1c2",
+      "version": 289,
+      "title": "Brushable scatterplot",
+      "license": "isc",
+      "copyright": "Copyright 2017–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/brushable-scatterplot",
+      "updateTime": "2023-08-01T13:51:02.256Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "4f8f09569b7712c464f3dd10f696cc082a9c5df0c202b2ef525d66bb624f6b25",
+      "moduleUrl": "https://api.observablehq.com/@d3/brushable-scatterplot@289.js?v=4",
+      "moduleSha256": "c8acd861abbb1382a6b5a9ab5ff9320f8778969e15f5851cc919cfc739a73a7a",
+      "files": [
+        {
+          "name": "cars-2.csv",
+          "bytes": 20140,
+          "sha256": "12253f14c2d0e9b7a8f7f0c752bb2b765beb407c2f68aab944754ec3296d642a",
+          "url": "https://static.observableusercontent.com/files/53c407ee531bab128477148c9e28c49dd06bf83a93ae317e58dbb9fc819db0d4f6c4fb9646fa2fe20faad76addee20cfc360eab2362eeaec3340a5e4655b9996",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/bubble-map/2",
+      "id": "29574d60427b184d",
+      "version": 499,
+      "title": "Bubble map",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bubble-map/2",
+      "updateTime": "2023-08-01T14:33:38.813Z",
+      "imports": [],
+      "nodeCount": 15,
+      "documentSha256": "59493160cb96b9a571a03d952bbc16e3fe5bef840343efc07d08a6e5ba600065",
+      "moduleUrl": "https://api.observablehq.com/@d3/bubble-map/2@499.js?v=4",
+      "moduleSha256": "53610a67a791d4f1dac38acdbca08da57e838b414896cb22e9e1db950f4f0ede",
+      "files": [
+        {
+          "name": "counties-albers-10m.json",
+          "bytes": 795407,
+          "sha256": "b82e08fb63aac373d976e0203e5b0d446c321c5e3fca0d7c772ae5900149a2fe",
+          "url": "https://static.observableusercontent.com/files/6b1776f5a0a0e76e6428805c0074a8f262e3f34b1b50944da27903e014b409958dc29b03a1c9cc331949d6a2a404c19dfd0d9d36d9c32274e6ffbc07c11350ee",
+          "committed": false
+        },
+        {
+          "name": "population.json",
+          "bytes": 64302,
+          "sha256": "1c4c3989b504d79fb18862403433a4e40aef453a04564b4dec4ed0373206b33a",
+          "url": "https://static.observableusercontent.com/files/beb56a2d9534662123fa352ffff2db8472e481776fcc1608ee4adbd532ea9ccf2f1decc004d57adc76735478ee68c0fd18931ba01fc859ee4901deb1bee2ed1b",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/cancer-survival-rates/2",
+      "id": "144c1d679e0cd747",
+      "version": 276,
+      "title": "Cancer survival rates",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/cancer-survival-rates/2",
+      "updateTime": "2023-08-01T14:28:23.630Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "3b7d0193e56d9602420f5a8d28e2ec2845ddc35c28bb074099a55b324c3bb6a0",
+      "moduleUrl": "https://api.observablehq.com/@d3/cancer-survival-rates/2@276.js?v=4",
+      "moduleSha256": "dbb1afd91b5c22ab0990ae0e90928b15dc1b32d279b940b224469baae5c27d7e",
+      "files": [
+        {
+          "name": "cancer.csv",
+          "bytes": 2315,
+          "sha256": "a3e9e5e91e32cf65b9a399f2968a01ea3eea0c987a5e5e11b2a83e8facf49ffd",
+          "url": "https://static.observableusercontent.com/files/9eae943a4aff55ee78362020f649f8b87d6f20aac5576e06ce8d4af894dd14aaedade6e662c39a20dbef856bd2a288c9c323f68c7b4c376a29fe7221de8dc8d2",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/candlestick-chart/2",
+      "id": "e08a985d76af35ab",
+      "version": 334,
+      "title": "Candlestick chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/candlestick-chart/2",
+      "updateTime": "2024-09-23T09:45:48.080Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "f61736a9a08971d1e2877ed8d37fa02d5c0d7a5344c79c981186cd7538e11a11",
+      "moduleUrl": "https://api.observablehq.com/@d3/candlestick-chart/2@334.js?v=4",
+      "moduleSha256": "70e472c885236c6b08cc77019e6eec0f4d2e4728d119bca8a87108c825b252db",
+      "files": []
+    },
+    {
+      "name": "@d3/cascaded-treemap",
+      "id": "ad3dde47d2aa46cb",
+      "version": 199,
+      "title": "Cascaded treemap",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/cascaded-treemap",
+      "updateTime": "2023-08-01T14:18:34.933Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "af4a35f419cd29b7b68504aa161c94a5723b2bae6ad753e9fc954425c0f4b2a3",
+      "moduleUrl": "https://api.observablehq.com/@d3/cascaded-treemap@199.js?v=4",
+      "moduleSha256": "6c6c1e6ac682be6606014af72d5e0b9065f74301246f11d9a0e28a83a06c1c40",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/change-line-chart/2",
+      "id": "10d5a933bb58afa6",
+      "version": 367,
+      "title": "Line chart, percent change",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/change-line-chart/2",
+      "updateTime": "2023-08-01T14:28:05.387Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "da60c7c0b0df4c128b425b3dc1a866cae381dac054e93c0b1175ec2b6770c0a1",
+      "moduleUrl": "https://api.observablehq.com/@d3/change-line-chart/2@367.js?v=4",
+      "moduleSha256": "84d40486c8c538f29dad7a84a9916153ae92c88e99a2599b13138a618246dadd",
+      "files": []
+    },
+    {
+      "name": "@d3/chord-dependency-diagram/2",
+      "id": "4cddacef5317f8b8",
+      "version": 367,
+      "title": "Chord dependency diagram",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/chord-dependency-diagram/2",
+      "updateTime": "2023-08-01T14:24:12.635Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "4c0e5869cd5021fee49978e83f7f5768c640b9e77a6106287a0ef30c2458952a",
+      "moduleUrl": "https://api.observablehq.com/@d3/chord-dependency-diagram/2@367.js?v=4",
+      "moduleSha256": "51f29221e1b1912edeb00e8d2c2ba4ed14a3efeaa348aa7be7e138c2527ed489",
+      "files": [
+        {
+          "name": "flare-imports.csv",
+          "bytes": 3361,
+          "sha256": "677cde55355d61c09974716f1578dc607fe6262bb52f0b6708f58451f85ac808",
+          "url": "https://static.observableusercontent.com/files/bc3ae83fbfa3629f6d84f32ced165b4c09ebc4c4c8402bd365c0a8debc0bb6d1c9a94e42ca9cd955fc681f3347da7715a5be03ceb7cbace224260021f33f5d1a",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/chord-diagram",
+      "id": "acdccedb962dbf5a",
+      "version": 417,
+      "title": "Chord diagram",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/chord-diagram",
+      "updateTime": "2023-08-01T14:23:11.321Z",
+      "imports": [],
+      "nodeCount": 4,
+      "documentSha256": "e33243755efdbf537711f3ba18a1f095be69e4030936587a34fce99b34775e9e",
+      "moduleUrl": "https://api.observablehq.com/@d3/chord-diagram@417.js?v=4",
+      "moduleSha256": "3f46dcd50aee8ae33fdc555e3f7d7b5431a4702131d8ac6aaccfe16a1b092e98",
+      "files": []
+    },
+    {
+      "name": "@d3/cluster/2",
+      "id": "3c654a47d1d10010",
+      "version": 229,
+      "title": "Cluster tree",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/cluster/2",
+      "updateTime": "2024-09-23T09:42:35.048Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "8d8937816ca45448d94117c588015913dae4e43a49766f234b83603034252eb1",
+      "moduleUrl": "https://api.observablehq.com/@d3/cluster/2@229.js?v=4",
+      "moduleSha256": "ea96bb773d6c56e83d136ec100240a9405d452c9a7181b079ccc8fc72db8bdcc",
+      "files": [
+        {
+          "name": "flare.json",
+          "bytes": 11414,
+          "sha256": "9bb52a7d3a6dd3ce4afae3d2acfff998d1a7fd12cdd170b7f490163a808125d2",
+          "url": "https://static.observableusercontent.com/files/85b8f86120ba5c8012f55b82fb5af4fcc9ff5e3cf250d110e111b3ab98c32a3fa8f5c19f956e096fbf550c47d6895783a4edf72a9c474bef5782f879573750ba",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/connected-scatterplot/2",
+      "id": "8fc3faefbbd73413",
+      "version": 369,
+      "title": "Connected scatterplot",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/connected-scatterplot/2",
+      "updateTime": "2024-09-23T09:32:33.761Z",
+      "imports": [],
+      "nodeCount": 8,
+      "documentSha256": "560b4a9bd7fd666be98fc33918effac404836b87733e5c8b798ab2121a5e6f0e",
+      "moduleUrl": "https://api.observablehq.com/@d3/connected-scatterplot/2@369.js?v=4",
+      "moduleSha256": "4768a2be49a036fa678d0ef84cd46f6e336aa3917a33a5709d48d2e50d8d35c8",
+      "files": [
+        {
+          "name": "driving.csv",
+          "bytes": 1546,
+          "sha256": "3aced2fa41f2be51ee43f9da66d964d7c647dac27bcc37158d09098efad4ba4e",
+          "url": "https://static.observableusercontent.com/files/ee06c4a8d8043694d6cd5b884965b71db08aaa7cb4812f88d9c28990634cc013575274525781f41b5274158bc683a6657cb35026b291098a62bfbea380c250d3",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/d3-packenclose",
+      "id": "43c489687dd2d52c",
+      "version": 2107,
+      "title": "d3.packEnclose",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/d3-packenclose",
+      "updateTime": "2024-02-22T12:14:01.418Z",
+      "imports": [],
+      "nodeCount": 64,
+      "documentSha256": "35b991d013569ccd4291dd5b46caed75cc80ccd2eb61b4f74b314776d5576ddd",
+      "moduleUrl": "https://api.observablehq.com/@d3/d3-packenclose@2107.js?v=4",
+      "moduleSha256": "7062829747f2b713836cd315171cae780bbce4bbad551f8300a3cb6555ebd89d",
+      "files": []
+    },
+    {
+      "name": "@d3/density-contours",
+      "id": "9117990d82b96033",
+      "version": 196,
+      "title": "Density contours",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/density-contours",
+      "updateTime": "2024-09-23T09:44:14.627Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "475ee06259eef1c7d722c56328b36bd9ee46b251ae282162115acd1d796f2b87",
+      "moduleUrl": "https://api.observablehq.com/@d3/density-contours@196.js?v=4",
+      "moduleSha256": "d07181904ef31282c0914061cc8f1a3aa5627ce6f1ee7ed3ae2a9b2c3d6b8775",
+      "files": [
+        {
+          "name": "faithful.tsv",
+          "bytes": 2466,
+          "sha256": "b296ecadf2814baf29c18477441006c1c54f229dce6f811fc969d45204f0ba2a",
+          "url": "https://static.observableusercontent.com/files/98d78d7f290f9776833e989617d49b592039ea65fee3b451764067cccd582eac122b3a07619cf223e8526910284fc105dfcb24b9af785535ee1dc6914687f9ac",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/difference-chart/2",
+      "id": "1cd22a756bf783ef",
+      "version": 191,
+      "title": "Difference chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/difference-chart/2",
+      "updateTime": "2023-08-01T14:31:17.952Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "e856587d98384a12a9095e2b8f093a55a652333757dc80927deb5b4af166ef1c",
+      "moduleUrl": "https://api.observablehq.com/@d3/difference-chart/2@191.js?v=4",
+      "moduleSha256": "fb8fe30948d431a9b149df1a6cdc729610b1a872e56b26c5cd52be9273ffd5e8",
+      "files": [
+        {
+          "name": "weather.tsv",
+          "bytes": 6982,
+          "sha256": "f874933524de6297895ad5f83899f749d40d6c35dfea00aa5d7bba33d9375cd7",
+          "url": "https://static.observableusercontent.com/files/4adc98b10d124a9baedf976477b8848feecba26cc94672f2b1dc4fbc94c71c67635eb65915c37ad2e4c3d606ddd00b9dc62fde6f4515e399574907f9c0bf6431",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/directed-chord-diagram/2",
+      "id": "4067ea1327ab104e",
+      "version": 757,
+      "title": "Directed chord diagram",
+      "license": "isc",
+      "copyright": "Copyright 2020–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/directed-chord-diagram/2",
+      "updateTime": "2023-08-01T14:24:02.458Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "63647f31f63cc477ba219f206338ec1b6c4cf745f0b80dae13b259a1f4b324a5",
+      "moduleUrl": "https://api.observablehq.com/@d3/directed-chord-diagram/2@757.js?v=4",
+      "moduleSha256": "e4745761628a861cd4ef42604183cc6bb1d2119a1405420eca44591a2b8cee2a",
+      "files": [
+        {
+          "name": "debt.csv",
+          "bytes": 938,
+          "sha256": "c113a69e29a0dcd111cd729277a09b13b17d674fa3be43a17e0064ccccc3a218",
+          "url": "https://static.observableusercontent.com/files/fb478ddc59d580061fc5a6eb927e428912052c96cd4b44bbc4f484ff016ce6aace0409cf0bb8f172f46c41a9d41518e44e972c2136fa66b7e220329b9fbbf233",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/disjoint-force-directed-graph/2",
+      "id": "ba609e7e6741119b",
+      "version": 171,
+      "title": "Disjoint force-directed graph",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/disjoint-force-directed-graph/2",
+      "updateTime": "2023-10-24T09:45:38.484Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "9353d41e52bf60c9b97343be92521cc56feddc909982d018ad3215f609329e2e",
+      "moduleUrl": "https://api.observablehq.com/@d3/disjoint-force-directed-graph/2@171.js?v=4",
+      "moduleSha256": "2610c109f6c3477bdbb03cb1565b971c224348dae3ec937b59bff775dfc71378",
+      "files": [
+        {
+          "name": "graph.json",
+          "bytes": 73595,
+          "sha256": "3bddbdbbc6268daeb54754613d9fbbfd551eb01341750094011e0013f76c1f8b",
+          "url": "https://static.observableusercontent.com/files/e3680d5f766e85edde560c9c31a6dba2ddfcf2f66e1dced4afa18d8040f1f205e0bde1b8b234d866373f2bfc5806fafc47e244c5c9f48b60aaa1917c1b80fcb7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/diverging-bar-chart/2",
+      "id": "f30a4ace7c101067",
+      "version": 535,
+      "title": "Diverging bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/diverging-bar-chart/2",
+      "updateTime": "2024-09-23T09:41:02.156Z",
+      "imports": [],
+      "nodeCount": 6,
+      "documentSha256": "706c561bf1299789b14c0f64f75b2e91120b0d14cdb82a1e089a054046f53aff",
+      "moduleUrl": "https://api.observablehq.com/@d3/diverging-bar-chart/2@535.js?v=4",
+      "moduleSha256": "6bfebfa91331bf61421d7316af1581908d907b210123259580c62feff8ae5a4b",
+      "files": [
+        {
+          "name": "state-population-2010-2019.tsv",
+          "bytes": 1354,
+          "sha256": "ea430915a013fd99f26173f59a06f2e3082dabefbca6ca650ef94a4608485d50",
+          "url": "https://static.observableusercontent.com/files/553ece9b37cf5bc5cd7da5709585f70ecddac30e8df28cf16a0689d4e2ace1c35f6d18033cc2e4920ac7920b2549211e3b9f4b73460bf5c19e01a64051403866",
           "committed": true
         }
       ]
@@ -49,6 +646,174 @@
       ]
     },
     {
+      "name": "@d3/force-directed-graph/2",
+      "id": "2ae6ac9bd33574c4",
+      "version": 203,
+      "title": "Force-directed graph",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/force-directed-graph/2",
+      "updateTime": "2023-08-01T14:21:43.728Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "c48a1f1f60de4cf5e7a6f4749fca9468a232036fe6d5c2a6f41e8b1e09af9e7c",
+      "moduleUrl": "https://api.observablehq.com/@d3/force-directed-graph/2@203.js?v=4",
+      "moduleSha256": "34b9087e9c1729bb7c9b82f97d11ffdef88275173d13eca15e5329b519a60dc7",
+      "files": [
+        {
+          "name": "miserables.json",
+          "bytes": 18844,
+          "sha256": "e84d8083667ccd496313307bd7e7a036da77689b8acf3464fa0211fb0b61a675",
+          "url": "https://static.observableusercontent.com/files/31d904f6e21d42d4963ece9c8cc4fbd75efcbdc404bf511bc79906f0a1be68b5a01e935f65123670ed04e35ca8cae3c2b943f82bf8db49c5a67c85cbb58db052",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/force-directed-tree",
+      "id": "15c9432c35796ec0",
+      "version": 199,
+      "title": "Force-directed tree",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/force-directed-tree",
+      "updateTime": "2023-10-26T10:38:39.127Z",
+      "imports": [],
+      "nodeCount": 4,
+      "documentSha256": "33274c4cd78420425ea119e3e13cb954b7e626b291447e451807cecba65bb372",
+      "moduleUrl": "https://api.observablehq.com/@d3/force-directed-tree@199.js?v=4",
+      "moduleSha256": "a0b0c207a720b1170699470c2278af7bf3bd876d221068a25eae54601397c585",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/graticule-labels-stereographic",
+      "id": "9067ae08f51d55f2",
+      "version": 294,
+      "title": "Graticule labels (stereographic)",
+      "license": "isc",
+      "copyright": "Copyright 2019–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/graticule-labels-stereographic",
+      "updateTime": "2023-08-01T14:38:49.460Z",
+      "imports": [],
+      "nodeCount": 17,
+      "documentSha256": "00fc7aff59a17208b1e242ee882382b6fdb2d1010de2cf0dc91e191264985ccb",
+      "moduleUrl": "https://api.observablehq.com/@d3/graticule-labels-stereographic@294.js?v=4",
+      "moduleSha256": "00e17820c57103c1f9f3017fe21293f0e812d9020f087d4ec4a7aadf539a0991",
+      "files": [
+        {
+          "name": "land-50m.json",
+          "bytes": 545534,
+          "sha256": "619477ff690c086885e45cb91707d783805561bd75ae8e437b7d4694b0204e0f",
+          "url": "https://static.observableusercontent.com/files/efcaaf9f0b260e09b6afeaee6dbc1b91ad45f3328561cd67eb16a1754096c1095f70d284acdc4b004910e89265b60eba2706334e0dc84ded38fd9209083d4cef",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/hertzsprung-russell-diagram",
+      "id": "816580196d6c8261",
+      "version": 584,
+      "title": "Hertzsprung–Russell diagram",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/hertzsprung-russell-diagram",
+      "updateTime": "2024-09-23T21:15:01.712Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "7c025ed7f87a0ee6f69650d20f99cd29b55c8c72ac45a986807be15618247344",
+      "moduleUrl": "https://api.observablehq.com/@d3/hertzsprung-russell-diagram@584.js?v=4",
+      "moduleSha256": "4b552b43a041c39683282b2d86016acda1f3cc48b2662a4e27f403c4da13fd6a",
+      "files": [
+        {
+          "name": "catalog.csv",
+          "bytes": 665977,
+          "sha256": "176232680c9947d7f1c56cbdc9ea5221a7d38f35b7120f1a0a51e7fa49d75f3e",
+          "url": "https://static.observableusercontent.com/files/a01b08636a1314e9dc329d141684564156cb49190d762542f3b8d09a20f7c3275fe0be93d2ed6f9056af7b27708ed91037b729cf12263e63c0eb98abd43702fc",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/hierarchical-bar-chart",
+      "id": "0b07c3790ae4af2c",
+      "version": 369,
+      "title": "Hierarchical bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/hierarchical-bar-chart",
+      "updateTime": "2025-05-20T18:10:58.940Z",
+      "imports": [],
+      "nodeCount": 21,
+      "documentSha256": "5e93100d38e51a8aedf17ef6a025a975a8d7919b3f601190d01e2f7f75f1c291",
+      "moduleUrl": "https://api.observablehq.com/@d3/hierarchical-bar-chart@369.js?v=4",
+      "moduleSha256": "1b39d7be82a3aa8efdd9abde12a6fb660ffbaa5ac1715c4c726db16cddf2b717",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/hierarchical-edge-bundling",
+      "id": "22ac214fe83d7053",
+      "version": 439,
+      "title": "Hierarchical edge bundling",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/hierarchical-edge-bundling",
+      "updateTime": "2023-08-01T14:22:57.579Z",
+      "imports": [],
+      "nodeCount": 9,
+      "documentSha256": "1fa284b0e144e90e876f2ac7a35083cd8ebaa8ba7f2230e640b25661eb675751",
+      "moduleUrl": "https://api.observablehq.com/@d3/hierarchical-edge-bundling@439.js?v=4",
+      "moduleSha256": "a057097f1b79b4ad98c909911470ba3c8846ea1f983c2f24f33f5dc61f9db39e",
+      "files": [
+        {
+          "name": "flare.json",
+          "bytes": 34321,
+          "sha256": "670cff890ec932757ba446c0abb3786a2d5bdcff023430f09150cfa76eeb0376",
+          "url": "https://static.observableusercontent.com/files/9b6806e3dd9c4c2c26760ba784437138c78b43a9a8e58a0bbafe5833026e3265637c9c7810224d66b79ba907b4d0be731c1a81ad043e10376aec3c18a49f3d84",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/hierarchical-edge-bundling/2",
+      "id": "16ea6ba8fc487e0a",
+      "version": 798,
+      "title": "Hierarchical edge bundling II",
+      "license": "isc",
+      "copyright": "Copyright 2019–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/hierarchical-edge-bundling/2",
+      "updateTime": "2023-08-01T14:22:55.410Z",
+      "imports": [],
+      "nodeCount": 10,
+      "documentSha256": "8916db48ad56083386e8367cefce7a683510484d556526eba4035c59fe2c2c23",
+      "moduleUrl": "https://api.observablehq.com/@d3/hierarchical-edge-bundling/2@798.js?v=4",
+      "moduleSha256": "7ab25338c2c481caa7c9fbe32b6e6dbb7e046270bcde363c7ef3e13bb2c33aa1",
+      "files": [
+        {
+          "name": "flare.json",
+          "bytes": 34321,
+          "sha256": "670cff890ec932757ba446c0abb3786a2d5bdcff023430f09150cfa76eeb0376",
+          "url": "https://static.observableusercontent.com/files/9b6806e3dd9c4c2c26760ba784437138c78b43a9a8e58a0bbafe5833026e3265637c9c7810224d66b79ba907b4d0be731c1a81ad043e10376aec3c18a49f3d84",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/histogram/2",
       "id": "7008582edbb4279c",
       "version": 571,
@@ -68,6 +833,226 @@
           "bytes": 109820,
           "sha256": "a67788d4614784bdfab37e150506cdc4c8f4367301221da7203a145ed706c035",
           "url": "https://static.observableusercontent.com/files/8a6057f29caa4e010854bfc31984511e074ff9042ec2a99f30924984821414fbaeb75e59654e9303db359dfa0c1052534691dac86017c4c2f992d23b874f9b6e",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/horizon-chart/2",
+      "id": "035bc60369ecec98",
+      "version": 561,
+      "title": "Horizon chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/horizon-chart/2",
+      "updateTime": "2024-09-23T09:42:56.813Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "5d362c7a50663d52eba5e9eeb13149a4f583463a8af0223ae17f51b76b217f27",
+      "moduleUrl": "https://api.observablehq.com/@d3/horizon-chart/2@561.js?v=4",
+      "moduleSha256": "9c4b2f171dd59ac23e642410da3bbb45d66bf9019f6b523defdcfe2e73d47d4f",
+      "files": [
+        {
+          "name": "traffic.csv",
+          "bytes": 185565,
+          "sha256": "cca8449b0e48ad997f2572f054c5d98d146bd8422da9809d4af971d300d5a02f",
+          "url": "https://static.observableusercontent.com/files/4ea24221b4db5e916702f2056cc385f5a14a80a44c7c304af89957c5cb6c5707cf64372ab0c4ecd9858375af251ce70e9eb397da832f22afc57faf2f54eec9f9",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/horizontal-bar-chart/2",
+      "id": "32d9198887fc0274",
+      "version": 349,
+      "title": "Horizontal bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/horizontal-bar-chart/2",
+      "updateTime": "2023-08-01T14:24:54.789Z",
+      "imports": [],
+      "nodeCount": 6,
+      "documentSha256": "78bed2675251f198ebb5c22074343063a68cb11b1df4342e2073abf5d5576810",
+      "moduleUrl": "https://api.observablehq.com/@d3/horizontal-bar-chart/2@349.js?v=4",
+      "moduleSha256": "2978b08be2da624a0f08967de55a99a61af825b3f6a332d0fea0a277db908e59",
+      "files": [
+        {
+          "name": "alphabet.csv",
+          "bytes": 275,
+          "sha256": "383ec39e9fc4f2aa1d269deceb9f55e350e1d9f7efd354c909e16ceb0748270e",
+          "url": "https://static.observableusercontent.com/files/09f63bb9ff086fef80717e2ea8c974f918a996d2bfa3d8773d3ae12753942c002d0dfab833d7bee1e0c9cd358cd3578c1cd0f9435595e76901508adc3964bbdc",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/icicle/2",
+      "id": "34b9a37fa57f0dc6",
+      "version": 231,
+      "title": "Icicle",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/icicle/2",
+      "updateTime": "2024-09-23T09:43:53.977Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "8e0a4761d4085b5650cfc7ab97cf19981ffd313c9fdfa7120bbd0b1f2b8173a2",
+      "moduleUrl": "https://api.observablehq.com/@d3/icicle/2@231.js?v=4",
+      "moduleSha256": "198219fef5d5873569f9c6ae3a9f38ba18f26d7c3617530c0eb618228eeb2cb3",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/cd7473c8d22df421e1d13814d93aec5294e72dd53726b0fe3f3e3cbf2cc76069f8ccd3a69f0728774c97f5e34941bc5a8f8a0cea8ed1165f7bea9ca00e54cabd",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/indented-tree",
+      "id": "60d55953eb58a68d",
+      "version": 348,
+      "title": "Indented tree",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/indented-tree",
+      "updateTime": "2023-08-01T14:20:09.670Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "a7a841e764fe2e16df91305a812eb7c9a160505dbae20f698dfbd563f438acb5",
+      "moduleUrl": "https://api.observablehq.com/@d3/indented-tree@348.js?v=4",
+      "moduleSha256": "314fa8f89cbcc72220ef76b4d4424dc7073e77dbc2037e86fffcc8cde40ff03b",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/index-chart/2",
+      "id": "2f0ace0e97411ce9",
+      "version": 797,
+      "title": "Index chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/index-chart/2",
+      "updateTime": "2023-08-01T13:50:43.071Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "61e465a621ae863398c78e0f65f05f42c46a84bcbebbbdfe0697972f303aa421",
+      "moduleUrl": "https://api.observablehq.com/@d3/index-chart/2@797.js?v=4",
+      "moduleSha256": "bcba5c3083f4ced2c0b5ae1ffe5cf632df7ab8ad1e0a199414d940c3586a8e7b",
+      "files": [
+        {
+          "name": "AAPL.csv",
+          "bytes": 92399,
+          "sha256": "18dc8bf6542da26625d992544a619a5fc210d6dfc799e81ab7fb7f9edbc21f9a",
+          "url": "https://static.observableusercontent.com/files/3ccff97fd2d93da734e76829b2b066eafdaac6a1fafdec0faf6ebc443271cfc109d29e80dd217468fcb2aff1e6bffdc73f356cc48feb657f35378e6abbbb63b9",
+          "committed": true
+        },
+        {
+          "name": "AMZN.csv",
+          "bytes": 94124,
+          "sha256": "bccda0fb3ad28018d5c2a9de7c50c8b4cde8df43a5b15033d540da08fc210c26",
+          "url": "https://static.observableusercontent.com/files/51ef8c06edd5d139385ad9477c0a42cbf0152f5a4facf30a52d5eaa3ce4debecf1114c4a51199e734274e4411ec8149ffdd0d094cd334095cf8f2a004fc90d44",
+          "committed": true
+        },
+        {
+          "name": "GOOG.csv",
+          "bytes": 93857,
+          "sha256": "e16130eb50588b79d42a0f3aa23152207d83be1813e5ae1c81eecb6a9301b5ae",
+          "url": "https://static.observableusercontent.com/files/3ca44f93993f84575ab5461b4097d37b814438266e8cfe8774f70882f49bb289143c190963a158e8dc886989433af1161798ba76f2f4b36d17cc7150cba94477",
+          "committed": true
+        },
+        {
+          "name": "IBM.csv",
+          "bytes": 93315,
+          "sha256": "4dbd58000b695d3e5dab12134b07e853533487ca926d22856ad5e86b946ee4c1",
+          "url": "https://static.observableusercontent.com/files/c56b9e232d72bf1df96ca3eeca37e29e811adb72f49d943659a0006c015e74d2c429186d9dca251060784f364eb2a16fd39584695d523588bdcb87e4d9eac650",
+          "committed": true
+        },
+        {
+          "name": "MSFT.csv",
+          "bytes": 88250,
+          "sha256": "aa219d983d51d2c0191255ae76b8b76fea00f64ef3daa59447d3fdf6eb068bb2",
+          "url": "https://static.observableusercontent.com/files/a3a40558b8a2590e24ccfa34bd62710fbbbe31badd5ad593b7b897b043180a95ae018de2d4e8c92af37cb21395abde4462c3291223ea0652baccfd04db91a749",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/inequality-in-american-cities",
+      "id": "7ee8c541e2bf11af",
+      "version": 771,
+      "title": "Inequality in American cities",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/inequality-in-american-cities",
+      "updateTime": "2023-08-22T11:04:58.947Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "d91861f15318f672402baeb2eca5e913db46dbebd5eb09d1527b59b2bf32f2a0",
+      "moduleUrl": "https://api.observablehq.com/@d3/inequality-in-american-cities@771.js?v=4",
+      "moduleSha256": "bcc21e9e3cd7311204ef9359216e5c79a31f9b1233bb83dec449e31804a75a75",
+      "files": [
+        {
+          "name": "metros.csv",
+          "bytes": 15389,
+          "sha256": "9b50329064c16166026a8fee22c1f99f08c5de53697ab24271634b27d7b94a0b",
+          "url": "https://static.observableusercontent.com/files/39837ec5121fcc163131dbc2fe8c1a2e0b3423a5d1e96b5ce371e2ac2e20a290d78b71a4fb08b9fa6a0107776e17fb78af313b8ea70f4cc6648fad68ddf06f7a",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/kernel-density-estimation",
+      "id": "b7775f8549afff6b",
+      "version": 223,
+      "title": "Kernel density estimation",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/kernel-density-estimation",
+      "updateTime": "2024-10-07T08:36:52.439Z",
+      "imports": [],
+      "nodeCount": 8,
+      "documentSha256": "577205d9657cab3a4cbc3b5c670c9115e9975152148ae72cbbeb005056937bdf",
+      "moduleUrl": "https://api.observablehq.com/@d3/kernel-density-estimation@223.js?v=4",
+      "moduleSha256": "8aa73e6c85be874612030647f0ed6ee7722e02aedc15ec3b21b3d5a2a69700ef",
+      "files": [
+        {
+          "name": "faithful.json",
+          "bytes": 818,
+          "sha256": "d3b2948be2a60f73780bc1bc0d4259455f91258aa743ef95961f15f97d72e392",
+          "url": "https://static.observableusercontent.com/files/0e03c99b37791436e0cb486d09934b5aa6b6e000947328a81817caba4c5abf1e06276e260f42d089b9067e3e5cdd1a88c441c7193bbadc8b3a07503fd14bd7d7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/line-chart-missing-data/2",
+      "id": "3a38b0f430143e21",
+      "version": 362,
+      "title": "Line chart, missing data",
+      "license": "isc",
+      "copyright": "Copyright 2017–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/line-chart-missing-data/2",
+      "updateTime": "2023-10-25T08:55:30.011Z",
+      "imports": [],
+      "nodeCount": 6,
+      "documentSha256": "ed1c7fb9e9336c80e2d11d14ad302a4bf8053e4dccfd055135b413ae66b62de8",
+      "moduleUrl": "https://api.observablehq.com/@d3/line-chart-missing-data/2@362.js?v=4",
+      "moduleSha256": "5030aafebf87468a2867482a75c2a4ae6076dda7e652de1fa133e6c59a8dd34d",
+      "files": [
+        {
+          "name": "aapl.csv",
+          "bytes": 22707,
+          "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
+          "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7",
           "committed": true
         }
       ]
@@ -97,6 +1082,500 @@
       ]
     },
     {
+      "name": "@d3/line-with-tooltip/2",
+      "id": "1a77e4f83d1f0ed9",
+      "version": 354,
+      "title": "Line chart with tooltip",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/line-with-tooltip/2",
+      "updateTime": "2024-07-01T15:48:22.346Z",
+      "imports": [],
+      "nodeCount": 4,
+      "documentSha256": "1fe573778b1e135b9db4362edb57c2ee34e72a5142ed2d00858b2d33bc36a931",
+      "moduleUrl": "https://api.observablehq.com/@d3/line-with-tooltip/2@354.js?v=4",
+      "moduleSha256": "a7aa0db46925926a65b78c18923b59f155aee80209305ecb47998d8b2071577c",
+      "files": []
+    },
+    {
+      "name": "@d3/mareys-trains",
+      "id": "ceff1f8c68f85e39",
+      "version": 366,
+      "title": "Marey’s Trains",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/mareys-trains",
+      "updateTime": "2021-10-07T02:05:50.308Z",
+      "imports": [],
+      "nodeCount": 19,
+      "documentSha256": "7070e81ded0459399910b2aa459b41d7d20f17e6259500c8ec11696324c8d52a",
+      "moduleUrl": "https://api.observablehq.com/@d3/mareys-trains@366.js?v=4",
+      "moduleSha256": "a15eb6f716574d71d63e38302505e0a207ee3f8b8075a2a9473ceb7a3775fcb4",
+      "files": [
+        {
+          "name": "schedule.tsv",
+          "bytes": 20796,
+          "sha256": "5d69eeebfeb70b7f8014b98de750c0fa39b959cfc28697e7ddd0be13b00e0470",
+          "url": "https://static.observableusercontent.com/files/0e3512f9ea4acad93f31139305430732463aeb5662be165d4aa2f4099e6bbf5d6a362f0577d8a2ee051148a4eeec6128ccc9ef243eb0addeb27197d1fb6eaa95",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/marimekko-chart",
+      "id": "9b59e63da70c75ec",
+      "version": 222,
+      "title": "Marimekko",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/marimekko-chart",
+      "updateTime": "2023-08-01T14:26:23.711Z",
+      "imports": [],
+      "nodeCount": 4,
+      "documentSha256": "691f0d5c5161a919fde11e735cb4049bf53078220ea7f512c438272ebcb14c6e",
+      "moduleUrl": "https://api.observablehq.com/@d3/marimekko-chart@222.js?v=4",
+      "moduleSha256": "e19e2405827cf4b66dee760518a5f5d82bd51b5331cc3e383b0b30c675226443",
+      "files": [
+        {
+          "name": "sales.csv",
+          "bytes": 565,
+          "sha256": "4ea1368b207fa2b04fa5e0cd72f964c4f4deebfbe92e610fb43682bde936dd81",
+          "url": "https://static.observableusercontent.com/files/2378a45ba7042c019ad46d1361a4658e3b8e5de47a2049d3ddf19fd8b675db1e14994d017a36452566ea2ad346c6954891a12a35868ad44a082aa31a8840e0a1",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/moving-average",
+      "id": "dd37a4c605d90472",
+      "version": 246,
+      "title": "Moving average",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/moving-average",
+      "updateTime": "2023-08-01T14:14:55.290Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "3d027b80b339b492c9630ddfd1a98371db1a1affc4dda0b4f544673e74061b38",
+      "moduleUrl": "https://api.observablehq.com/@d3/moving-average@246.js?v=4",
+      "moduleSha256": "3f745c6fbd08d98d0084e2f0b69edee29a909df589aa89439eb644901a4ef461",
+      "files": [
+        {
+          "name": "chicago-homicide-dates.csv",
+          "bytes": 225864,
+          "sha256": "1d32bb9326915352b809ceb18bf9dbd1d58d275dbefaf62ff9dbdd5e4569661b",
+          "url": "https://static.observableusercontent.com/files/8271ea93a0683bf205b173733f35ecd232a405e45dbd70fa5b4ef239ec7855d0b3596c721a0d84e68e8aab1a9a45b76d78eb37dd198e98e668588d5a527e592d",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/multi-line-chart/2",
+      "id": "cd5d9620ec84924d",
+      "version": 415,
+      "title": "Line chart, multiple series",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/multi-line-chart/2",
+      "updateTime": "2024-09-23T09:31:59.102Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "17affbca49e00aeac2c38b38f7e318671a28c3ba583327ecfaf0e13976745954",
+      "moduleUrl": "https://api.observablehq.com/@d3/multi-line-chart/2@415.js?v=4",
+      "moduleSha256": "dec2d7e64886c8e31a29e08fb7608367545ec7c0f8c12a19481438645850453b",
+      "files": [
+        {
+          "name": "bls-metro-unemployment.csv",
+          "bytes": 406211,
+          "sha256": "43abd0f7a31a9e6a8c7b370ff5c140571216791fd5f6d033b14749739179e4cf",
+          "url": "https://static.observableusercontent.com/files/cf77aaa2e0dab4123d57f8421210e5fa6955d75017369c93e3086b7369e4a040e398ed494b71d541a9c0c72575ac29cdc9e7038b6ae681cc1d761fec2c99a85f",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/nested-treemap",
+      "id": "5752d221584a7334",
+      "version": 170,
+      "title": "Nested treemap",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/nested-treemap",
+      "updateTime": "2023-08-01T14:19:10.617Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "3930daccd90f5bb5696265ff21de5723f204220ecbd48c04ecfaa9af422b95f9",
+      "moduleUrl": "https://api.observablehq.com/@d3/nested-treemap@170.js?v=4",
+      "moduleSha256": "73dc162e5c3caa4e7dea85243657637c96f77c77bd5708ea3f8cf2a0592c7b58",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/new-zealand-tourists-1921-2018",
+      "id": "088a334de0fc1671",
+      "version": 434,
+      "title": "New Zealand tourists, 1921–2018",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/new-zealand-tourists-1921-2018",
+      "updateTime": "2024-02-25T18:25:07.369Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "d7d5a2ee39a6d0c13960f59d2c72509985451c35e8e9e8386a561ca16a440dcf",
+      "moduleUrl": "https://api.observablehq.com/@d3/new-zealand-tourists-1921-2018@434.js?v=4",
+      "moduleSha256": "576a5162c9976d4775ae6d6295b6203222c0b2d31100a8e43a4a5c702a518562",
+      "files": [
+        {
+          "name": "nz-tourists.csv",
+          "bytes": 19267,
+          "sha256": "2166fcffa1c0ddc4ef3f207df660f63e8d7228e0771905298e356ebb8cff8067",
+          "url": "https://static.observableusercontent.com/files/d783bec2c88e1a47813b82fba09170c1ed7100c93c283e982cb83bd6c6d65bc370707f2144186374090372200bb5462965097a838e190d35dde7ed19cca29189",
+          "committed": true
+        },
+        {
+          "name": "nz-tourists@1.csv",
+          "bytes": 19267,
+          "sha256": "a241f523e0e31057cec3173b976e468e833921d29257f6f08ef2f51cd4b3db12",
+          "url": "https://static.observableusercontent.com/files/104711c29d4003e8793a42fa49dbf98e0fe5aa6ab0b9bb8c155c5152de8fa407aa28a6be8b48e52fbf243287a052470e4cef054a78cd4c19d41f8642dbbd3c67",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/pack/2",
+      "id": "f7744fdf7f833a2c",
+      "version": 235,
+      "title": "Circle packing",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/pack/2",
+      "updateTime": "2024-09-23T09:31:16.151Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "4b1ded221353134c3fd431aa8cd26fc55e2640f13519f46f9bc1cda47fb40fab",
+      "moduleUrl": "https://api.observablehq.com/@d3/pack/2@235.js?v=4",
+      "moduleSha256": "1342b9e316f006b3b5447434a4c376295a4364620980370365d82704662394c9",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/pannable-chart",
+      "id": "9e990016a6064c5d",
+      "version": 303,
+      "title": "Pannable chart",
+      "license": "isc",
+      "copyright": "Copyright 2019–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/pannable-chart",
+      "updateTime": "2023-08-01T13:51:28.749Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "2a9c10847a806ee8c0d126ff4d98ad02338c7a5de3931e1c24ffafc745efecf4",
+      "moduleUrl": "https://api.observablehq.com/@d3/pannable-chart@303.js?v=4",
+      "moduleSha256": "732724e3cfa5560192a022b9d808c614b1e7af60b6b3559ceea97e838eb839bc",
+      "files": [
+        {
+          "name": "aapl.csv",
+          "bytes": 22707,
+          "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
+          "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/pie-chart/2",
+      "id": "f498226e89e1ae2c",
+      "version": 474,
+      "title": "Pie chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/pie-chart/2",
+      "updateTime": "2024-09-23T09:31:53.777Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "11d96264e920af587dd0d50c4066abe4b5c8e6c34fbb69fd6d96ed28130dc6d1",
+      "moduleUrl": "https://api.observablehq.com/@d3/pie-chart/2@474.js?v=4",
+      "moduleSha256": "4933635e441bacf95ce3e5c7182ecb77195a5d5c6ac80e688990fc53e576a22d",
+      "files": [
+        {
+          "name": "population-by-age.csv",
+          "bytes": 273,
+          "sha256": "979779dd29ec0b33b999a27bea08ce4164582d12a43a3137d8ddf28faa227945",
+          "url": "https://static.observableusercontent.com/files/bee673b386dd058ab8d2cf353acbedc6aa01ebd1e6f63e2a9ab1b4273c7e6efd1eeea526345e4be7f0012d5db3ec743ef39ad9e6a043c196670bf9658cb02e79",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/psr-b1919-21",
+      "id": "d36a9f60c5e143f3",
+      "version": 215,
+      "title": "PSR B1919+21",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/psr-b1919-21",
+      "updateTime": "2024-09-23T09:36:28.985Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "1a51f402389c2dfeb2cd3e413b160dc3217e57f85e8ee9f0fcff5ac915debc92",
+      "moduleUrl": "https://api.observablehq.com/@d3/psr-b1919-21@215.js?v=4",
+      "moduleSha256": "171a71d86e6a8fa752a90ba4b91718f6d9c76610e24a8c526372dbcc7bcdad26",
+      "files": [
+        {
+          "name": "pulsar.csv",
+          "bytes": 130465,
+          "sha256": "8163a7ca2d200ef65c0fc59c28187a09bf811633bf5452f9126d0ab07fa3da49",
+          "url": "https://static.observableusercontent.com/files/d8bb57e2ce25a2c277c80011c3aa3c6ad6c31df240f54193509f46623bc6612f19299403aba9778f5d3ce79285df9f615ac323906b2b1de2117e20f63af62f6b",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/q-q-plot",
+      "id": "6e07d9d022264c29",
+      "version": 446,
+      "title": "Q–Q Plot",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/q-q-plot",
+      "updateTime": "2024-09-23T09:38:15.010Z",
+      "imports": [],
+      "nodeCount": 13,
+      "documentSha256": "5e2c561c39787890b111bb2641aacccad0f355fe2c47ad2fe83f82cf831384fe",
+      "moduleUrl": "https://api.observablehq.com/@d3/q-q-plot@446.js?v=4",
+      "moduleSha256": "3b0d63649032afd380719ccef950b6960852acf4a51663e4178eda64199f3f53",
+      "files": [
+        {
+          "name": "ceramics.csv",
+          "bytes": 4689,
+          "sha256": "fcc9259c09e347637ca58badaca07d86443bce1977252d27da49f3cfc822662c",
+          "url": "https://static.observableusercontent.com/files/6df9b9a05f6a82db871b98bd2a0fd19ebb7ba2ff5def8d3de808b4efa7d22333d0b424dba15ed803f75b423567525c8862eab6f1e7aa05b85f65b66cdd99a1a4",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/radial-area-chart/2",
+      "id": "f5f7143f1dee3aef",
+      "version": 537,
+      "title": "Radial area chart",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/radial-area-chart/2",
+      "updateTime": "2023-08-01T14:35:56.316Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "dbea5146fe43223ab0325cd1cda44e1507e1653e994f608bfcd08d8047711075",
+      "moduleUrl": "https://api.observablehq.com/@d3/radial-area-chart/2@537.js?v=4",
+      "moduleSha256": "ca1bb06f54ec1cb2c53d99064d9bb191e99aaac068b27e835d327c35f4df6bdf",
+      "files": [
+        {
+          "name": "sfo-temperature.csv",
+          "bytes": 140446,
+          "sha256": "4539c249f18a82b3bf36edfeaf4a63d980bde266c1f6e1958c2d9988715d3e63",
+          "url": "https://static.observableusercontent.com/files/3d5bf947197b197e4d16880d261d141e3e7920df21dfece9aae543ac2628b787db1b84d0b1dbd55fd49a6d740c8375fe14f5d8934732bff6f5e0b99c488073b1",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/radial-cluster/2",
+      "id": "022b50a822f43982",
+      "version": 252,
+      "title": "Radial cluster tree",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/radial-cluster/2",
+      "updateTime": "2025-06-18T03:43:09.251Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "5a73fc6ab713b973eec37972e82e3ea3429177c812ee92034371b3b535a8716d",
+      "moduleUrl": "https://api.observablehq.com/@d3/radial-cluster/2@252.js?v=4",
+      "moduleSha256": "9c2eca045c2ae160811a3210bee86fcaa53852c171e451253b9e50486d933803",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/radial-stacked-bar-chart/2",
+      "id": "3f6789736b39154c",
+      "version": 226,
+      "title": "Radial stacked bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/radial-stacked-bar-chart/2",
+      "updateTime": "2023-08-01T14:36:03.384Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "36c32f9648809e6b0707e4f018d5c4d3ab08b9798ab4114e9bdc847da15bffd6",
+      "moduleUrl": "https://api.observablehq.com/@d3/radial-stacked-bar-chart/2@226.js?v=4",
+      "moduleSha256": "e089dcc39ad8ca54c42e6fbe9cb30c283e159ccad6063913566f76a7028523df",
+      "files": [
+        {
+          "name": "data-2.csv",
+          "bytes": 2806,
+          "sha256": "bfe7e9c87f296be146d439b9c929c1ecfa3d398a1482d1822dddb0c6528e01ca",
+          "url": "https://static.observableusercontent.com/files/33954e9770a615014df5bcb8be3e257700ec99c4eb9a3206db60577f0e63bf1f217621ab5d7eefa3b187ecb5418db4609bef452ae939370a9d89a709f803b31f",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/radial-stacked-bar-chart/3",
+      "id": "a677ae244e2ab150",
+      "version": 204,
+      "title": "Radial stacked bar chart, sorted",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/radial-stacked-bar-chart/3",
+      "updateTime": "2024-07-19T13:47:21.151Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "cca9037d5e67bbed24f6663475f02fd11f0ce9241779e303ae1d4f10638e2f27",
+      "moduleUrl": "https://api.observablehq.com/@d3/radial-stacked-bar-chart/3@204.js?v=4",
+      "moduleSha256": "e1e2551260ec3d4efd1169b45d12746c986d007084909d9529fa86761e33e363",
+      "files": [
+        {
+          "name": "data-2.csv",
+          "bytes": 2806,
+          "sha256": "bfe7e9c87f296be146d439b9c929c1ecfa3d398a1482d1822dddb0c6528e01ca",
+          "url": "https://static.observableusercontent.com/files/33954e9770a615014df5bcb8be3e257700ec99c4eb9a3206db60577f0e63bf1f217621ab5d7eefa3b187ecb5418db4609bef452ae939370a9d89a709f803b31f",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/radial-tree/2",
+      "id": "95ef11a0a0bd856c",
+      "version": 280,
+      "title": "Radial tidy tree",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/radial-tree/2",
+      "updateTime": "2024-09-23T09:30:52.907Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "b5a4bb9f033c8e2537de51bdee587fb49fd3de66a0d69f85ec237a6b003320c1",
+      "moduleUrl": "https://api.observablehq.com/@d3/radial-tree/2@280.js?v=4",
+      "moduleSha256": "ff7b41307784e400797eeb0b2dc2437c752447bb45b00fa1c6b6d915af0ed97c",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/realtime-horizon-chart",
+      "id": "5ba5faad224a4840",
+      "version": 749,
+      "title": "Realtime horizon chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/realtime-horizon-chart",
+      "updateTime": "2024-09-23T09:38:10.340Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "4932e490188ec5a127bb766aa7d1f292b628b267c511f453fb0bb02c8158a22e",
+      "moduleUrl": "https://api.observablehq.com/@d3/realtime-horizon-chart@749.js?v=4",
+      "moduleSha256": "ab998363ec85e0bb11affba9216f8c2a9eaf578804562477c55d11dfe0a5f457",
+      "files": []
+    },
+    {
+      "name": "@d3/ridgeline-plot",
+      "id": "16322ee964add9a2",
+      "version": 340,
+      "title": "Ridgeline plot",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/ridgeline-plot",
+      "updateTime": "2024-02-19T22:11:33.580Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "cec39c715768470b82f6be6eeaecd632e47a11e2c162dae44554cfe272276d81",
+      "moduleUrl": "https://api.observablehq.com/@d3/ridgeline-plot@340.js?v=4",
+      "moduleSha256": "75408b9759f4046ec592ced583affad1111fab55c076f0e8ff58f0ec697babc1",
+      "files": [
+        {
+          "name": "traffic_weekly.csv",
+          "bytes": 396861,
+          "sha256": "08c4527e5712d3009e316aae92d6fab8772565c19a911cca5ed9391dd0c398dc",
+          "url": "https://static.observableusercontent.com/files/85e56dd7e03d1fd6e3f168571424ccfe8957fae03867d04d8ae56652fd3abad908783d2adb7c9bd3a139ee57e39a4f97a31b118a6c8fea49601ea22b1756d51e",
+          "committed": false
+        },
+        {
+          "name": "traffic.csv",
+          "bytes": 185565,
+          "sha256": "cca8449b0e48ad997f2572f054c5d98d146bd8422da9809d4af971d300d5a02f",
+          "url": "https://static.observableusercontent.com/files/4ea24221b4db5e916702f2056cc385f5a14a80a44c7c304af89957c5cb6c5707cf64372ab0c4ecd9858375af251ce70e9eb397da832f22afc57faf2f54eec9f9",
+          "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/scatterplot-tour",
+      "id": "f79e753129e696f0",
+      "version": 178,
+      "title": "Scatterplot tour",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/scatterplot-tour",
+      "updateTime": "2023-08-01T13:45:55.032Z",
+      "imports": [],
+      "nodeCount": 10,
+      "documentSha256": "1be394b6c864961b17188bb38a4bd2c5a9e0ef23778fd6986b33f316cb7ac097",
+      "moduleUrl": "https://api.observablehq.com/@d3/scatterplot-tour@178.js?v=4",
+      "moduleSha256": "3864562d60000197f57e0202846e8353e10a37671bd70b6026553f175685377f",
+      "files": []
+    },
+    {
+      "name": "@d3/scatterplot-with-shapes",
+      "id": "bb8fa3789c777a5a",
+      "version": 430,
+      "title": "Scatterplot with shapes",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/scatterplot-with-shapes",
+      "updateTime": "2023-08-01T14:32:29.494Z",
+      "imports": [],
+      "nodeCount": 6,
+      "documentSha256": "a833e3f67a06dffa23698418cbd88188e6afaf32a2d6e81edf4e87a943d2d8c4",
+      "moduleUrl": "https://api.observablehq.com/@d3/scatterplot-with-shapes@430.js?v=4",
+      "moduleSha256": "7b4caa616c0f24a6fbc0dc902bd8f99b873f9719195937ac138ace4995fbd22e",
+      "files": [
+        {
+          "name": "iris.csv",
+          "bytes": 3712,
+          "sha256": "efd937bea2dde26e0b9f214b81cd43911051029dd9e0a77aa8704bf74c122302",
+          "url": "https://static.observableusercontent.com/files/67b348b4af22a0f7a76a1c9a87816fe04fb0dd89a871918ce90be31856867da9058bd1150712f3ee637d04f14b624fd193df5043c00c30f59e1b0635087e9254",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/scatterplot/2",
       "id": "670c39ee5be5505d",
       "version": 368,
@@ -119,7 +1598,808 @@
           "committed": true
         }
       ]
+    },
+    {
+      "name": "@d3/slope-chart/3",
+      "id": "4969319cf4b9cd24",
+      "version": 243,
+      "title": "Slope chart",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/slope-chart/3",
+      "updateTime": "2023-08-01T14:28:16.480Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "66959d7b0d9b0eaa8cdfc02889e6e3575db9aac83b4c132497cb5545c8b01585",
+      "moduleUrl": "https://api.observablehq.com/@d3/slope-chart/3@243.js?v=4",
+      "moduleSha256": "7c580ea8f78e5e97fd84faee01d22f0ef748db9e0cd92ad20dcec8b65d122877",
+      "files": [
+        {
+          "name": "government-receipts-of-gdp.csv",
+          "bytes": 291,
+          "sha256": "e3332605289c98355158fc47e4b6e55c96edbd779bd3b14bea3e17ad495a3557",
+          "url": "https://static.observableusercontent.com/files/1f3a7284ee0057fb10c882c6348cb22a8633a1454de1ab7eec14971c1f212b61d120f213b836b82cf9336d91dbf5a955aa9f5dce81660c4cf42d7661e5b403d3",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/smooth-zooming",
+      "id": "e52131b51741e347",
+      "version": 74,
+      "title": "Smooth zooming",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/smooth-zooming",
+      "updateTime": "2023-08-01T13:47:09.435Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "294457ca3a68c03abeac6dd4fc73dad2e2dbd2c7d689e994e40747433e3d43d5",
+      "moduleUrl": "https://api.observablehq.com/@d3/smooth-zooming@74.js?v=4",
+      "moduleSha256": "017fe8a1819d23b656dd41eea4c34a24b301932a249d16d05176e963cb46998e",
+      "files": []
+    },
+    {
+      "name": "@d3/spike-map/2",
+      "id": "5cff98638ae5e933",
+      "version": 346,
+      "title": "Spike map",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/spike-map/2",
+      "updateTime": "2023-08-01T14:34:00.767Z",
+      "imports": [],
+      "nodeCount": 17,
+      "documentSha256": "47d1348b181759d91de9934eb77ea16b646a442785ec7432a7a056d603c37148",
+      "moduleUrl": "https://api.observablehq.com/@d3/spike-map/2@346.js?v=4",
+      "moduleSha256": "8f6f81063b2a582a84fa2920a05881f01d65ac7b35cb55137dcdb39d1ba58a16",
+      "files": [
+        {
+          "name": "counties-albers-10m.json",
+          "bytes": 795407,
+          "sha256": "b82e08fb63aac373d976e0203e5b0d446c321c5e3fca0d7c772ae5900149a2fe",
+          "url": "https://static.observableusercontent.com/files/6b1776f5a0a0e76e6428805c0074a8f262e3f34b1b50944da27903e014b409958dc29b03a1c9cc331949d6a2a404c19dfd0d9d36d9c32274e6ffbc07c11350ee",
+          "committed": false
+        },
+        {
+          "name": "population.json",
+          "bytes": 64302,
+          "sha256": "1c4c3989b504d79fb18862403433a4e40aef453a04564b4dec4ed0373206b33a",
+          "url": "https://static.observableusercontent.com/files/beb56a2d9534662123fa352ffff2db8472e481776fcc1608ee4adbd532ea9ccf2f1decc004d57adc76735478ee68c0fd18931ba01fc859ee4901deb1bee2ed1b",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/stacked-to-grouped-bars",
+      "id": "208ac4d6c3f58ab1",
+      "version": 281,
+      "title": "Stacked-to-grouped bars",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/stacked-to-grouped-bars",
+      "updateTime": "2023-08-01T13:46:47.247Z",
+      "imports": [],
+      "nodeCount": 9,
+      "documentSha256": "4f39319405d6c60e39bd34643a1d69b42bc9edb940de382d29209399799b2af5",
+      "moduleUrl": "https://api.observablehq.com/@d3/stacked-to-grouped-bars@281.js?v=4",
+      "moduleSha256": "a96610b03041404209fc97ca71472788afba25938155b0040bc6a05f40d010e4",
+      "files": []
+    },
+    {
+      "name": "@d3/star-map",
+      "id": "6a3167acbfd6b2ca",
+      "version": 318,
+      "title": "Star map",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/star-map",
+      "updateTime": "2023-06-20T22:33:32.735Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "355c2c48cee9edda342ea84cd72fd04eb8232b454cd7495143c133f6a2c67c54",
+      "moduleUrl": "https://api.observablehq.com/@d3/star-map@318.js?v=4",
+      "moduleSha256": "937fa1f3d699a584b297567034a6f35c261eb75c07931b260293cab0810bc29d",
+      "files": [
+        {
+          "name": "stars.csv",
+          "bytes": 60896,
+          "sha256": "2dbf8dd9bf5219c5490ca324194fef754053712e5cf63ccda9add6ea80b1fc41",
+          "url": "https://static.observableusercontent.com/files/525e817e18867207108c9ba84d419ee1848791043df9ba6b4ba9f407300d8dd00b5bd706a9280c5172f83f34bf0953290158e402183a70998e8054a426546d24",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/streamgraph-transitions",
+      "id": "9422bec5e8b2d675",
+      "version": 167,
+      "title": "Streamgraph transitions",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/streamgraph-transitions",
+      "updateTime": "2024-09-23T09:38:05.755Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "e693488d2ca11d4d9e9505ef28e727adb27374dd6d184aa0335a903b3d7e7eea",
+      "moduleUrl": "https://api.observablehq.com/@d3/streamgraph-transitions@167.js?v=4",
+      "moduleSha256": "bc061064e20b25b2e144bc1cc61a20e9d84687b145444992f6cfe3410b9b5002",
+      "files": []
+    },
+    {
+      "name": "@d3/styled-axes",
+      "id": "8bf5ae577b09eb28",
+      "version": 126,
+      "title": "Styled axes",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/styled-axes",
+      "updateTime": "2023-08-01T14:39:04.481Z",
+      "imports": [],
+      "nodeCount": 2,
+      "documentSha256": "51d1fb2faeb90fcf14a110650e1514661d769a8e4825c7772af4f9690371a4ed",
+      "moduleUrl": "https://api.observablehq.com/@d3/styled-axes@126.js?v=4",
+      "moduleSha256": "a24c5fa7f22f874641344abd8fbddb89a30f7dafe95721f4b146e4bed86df842",
+      "files": []
+    },
+    {
+      "name": "@d3/threshold-encoding",
+      "id": "9470740be73a1fec",
+      "version": 316,
+      "title": "Threshold encoding",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/threshold-encoding",
+      "updateTime": "2026-05-27T15:16:47.140Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "5d60cc57fbcf75fe6255fa894714bbc4b99ed12581610daa5d161f551d95a77b",
+      "moduleUrl": "https://api.observablehq.com/@d3/threshold-encoding@316.js?v=4",
+      "moduleSha256": "16a9b52d980075d133e5184e1f7739c337eb9f67be1bb0bb61a0e0ea6ad5e075",
+      "files": [
+        {
+          "name": "temperature.csv",
+          "bytes": 5873,
+          "sha256": "87203fcc23bd1b258aedc68ca1456d200fdfee55f659ea9810ce232688869da2",
+          "url": "https://static.observableusercontent.com/files/9a14470ba5e0af46cf088ab46c9668850837be8d09b914f2a50977cc2a8d110a695b1337825641fa0d75242d88f803b75805eee2ef2e7878fc74a1cb1ce4b606",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/tree-of-life",
+      "id": "05775bc344fcf638",
+      "version": 150,
+      "title": "Tree of Life",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/tree-of-life",
+      "updateTime": "2026-05-28T04:48:58.763Z",
+      "imports": [],
+      "nodeCount": 20,
+      "documentSha256": "019c8a5f502b930f1dce83e4aa46d7aeb93b0f3e0870f45661788687c86ee777",
+      "moduleUrl": "https://api.observablehq.com/@d3/tree-of-life@150.js?v=4",
+      "moduleSha256": "34ce37d7430ee719594b0c2ce9686a173d87b3aea2b29c903bc21334edeab075",
+      "files": [
+        {
+          "name": "life.txt",
+          "bytes": 11978,
+          "sha256": "c93c3e1f8bac8b9f36e61a05e9dcbcc989103811149bfebbb6fd3b43efb47041",
+          "url": "https://static.observableusercontent.com/files/818ec1334688a0bd315222228552b87133fafe8dd3cd130a2a919d7ddec2d7c6ca00d5ae74243773a907fa62bc19082c9c985c9d6e55b95d5a340991852d92a7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/tree/2",
+      "id": "3cb067fcbad39ce1",
+      "version": 311,
+      "title": "Tidy tree",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/tree/2",
+      "updateTime": "2024-09-23T09:43:04.167Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "8c3e105978e26bfed4f8495080e1c26f898d177dbbf69fd57230c13cc435ced0",
+      "moduleUrl": "https://api.observablehq.com/@d3/tree/2@311.js?v=4",
+      "moduleSha256": "15129e4973429e24dafbf4bf8d25b47446c5268eb465008be536a24382e3842b",
+      "files": [
+        {
+          "name": "flare.json",
+          "bytes": 11414,
+          "sha256": "9bb52a7d3a6dd3ce4afae3d2acfff998d1a7fd12cdd170b7f490163a808125d2",
+          "url": "https://static.observableusercontent.com/files/85b8f86120ba5c8012f55b82fb5af4fcc9ff5e3cf250d110e111b3ab98c32a3fa8f5c19f956e096fbf550c47d6895783a4edf72a9c474bef5782f879573750ba",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/vector-field",
+      "id": "1757018c6e7836bc",
+      "version": 285,
+      "title": "Vector field",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/vector-field",
+      "updateTime": "2023-08-01T14:42:06.679Z",
+      "imports": [],
+      "nodeCount": 7,
+      "documentSha256": "d9438434a4bf00ce2d7d956cb8bc0f155e0953a734c32f5a67c7a86006eda3e7",
+      "moduleUrl": "https://api.observablehq.com/@d3/vector-field@285.js?v=4",
+      "moduleSha256": "be493913167932021f3bd516f26369c26739d0933b31537d6882989eab2ee7d3",
+      "files": [
+        {
+          "name": "wind.csv",
+          "bytes": 123907,
+          "sha256": "c4d83abea6a08f63c8ef1c41398ef8edd5a4c5b311d1cc62361e9d79ce2f35b6",
+          "url": "https://static.observableusercontent.com/files/6eefcec611a3198f982b88415965199ff3b5d591dd61cf3267b44cc473167afce645c6397b6f497040b64b859bb8d8c571136bda2c9535e57234f609728d5afc",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/volcano-contours/2",
+      "id": "2131bc2dd3ddab08",
+      "version": 192,
+      "title": "Volcano contours",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/volcano-contours/2",
+      "updateTime": "2023-08-01T14:16:20.112Z",
+      "imports": [],
+      "nodeCount": 5,
+      "documentSha256": "ac6433fb5bae03c722fc7bf4214bc93ebf3374288acca3a70001988fb73bed07",
+      "moduleUrl": "https://api.observablehq.com/@d3/volcano-contours/2@192.js?v=4",
+      "moduleSha256": "9502ef2972b450d18e88a2980e79cf3368e8b06d4fe39a89205b27885b929da3",
+      "files": [
+        {
+          "name": "volcano.json",
+          "bytes": 20846,
+          "sha256": "f5223ec98032634f121adef600c947fab5ab9389d689a0bb1e21d6a877d21178",
+          "url": "https://static.observableusercontent.com/files/923ed37945bbd1d7d9a2be8ef0dd59238d6ea7fdff3bf8802007a8b705e38c38a09e6572a4bf546adbad6e69bfae180801cb9a2899b6c334b7f6de1baac533a3",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/voronoi-labels",
+      "id": "9b652b9f5cbafe53",
+      "version": 143,
+      "title": "Voronoi labels",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/voronoi-labels",
+      "updateTime": "2023-08-01T14:38:24.106Z",
+      "imports": [],
+      "nodeCount": 9,
+      "documentSha256": "f7ee6b1f667f8046670eabc163b01f52806a9ea0eadd508a3d2a601ed47ed336",
+      "moduleUrl": "https://api.observablehq.com/@d3/voronoi-labels@143.js?v=4",
+      "moduleSha256": "c3f1c07c344ed38379cb20ec9bafd051ef9c7c2862420a34cce9a38fa838afc8",
+      "files": []
+    },
+    {
+      "name": "@d3/zoom-to-bounding-box",
+      "id": "416392da175798b4",
+      "version": 182,
+      "title": "Zoom to bounding box",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Mike Bostock",
+      "url": "https://observablehq.com/@d3/zoom-to-bounding-box",
+      "updateTime": "2023-08-01T13:47:18.275Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "69d89e34d90cb1562c3bfb5e769d2740941fd2ab6322bde2e17b6cf5e40b1aa0",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoom-to-bounding-box@182.js?v=4",
+      "moduleSha256": "18ac337b181eef5caf310f7c894a4e81da72bd8f6fc441f3a1767406a44abc11",
+      "files": [
+        {
+          "name": "states-albers-10m.json",
+          "bytes": 82031,
+          "sha256": "6e7bb086a3c791490361968a3094f377f7726c5d0c4900fec03cc42db2305a3d",
+          "url": "https://static.observableusercontent.com/files/75faaaca1f1a4f415145b9db520349a3a0b93a53c1071346a30e6824586a7c251f45367d9262ed148b7a2b5c2694aa7703f3ac88051abc65066fd0074fdf9c9e",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-area-chart",
+      "id": "74e759f055c8c1f1",
+      "version": 251,
+      "title": "Zoomable area chart",
+      "license": "isc",
+      "copyright": "Copyright 2012–2023 Mike Bostock",
+      "url": "https://observablehq.com/@d3/zoomable-area-chart",
+      "updateTime": "2023-08-01T13:51:39.796Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "9944248be0f4858364c5bdac2f81630feaf72e3895c2e007c994a84932e78292",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-area-chart@251.js?v=4",
+      "moduleSha256": "61aa418517ce51fda09f0b0d8abe7045eba0954ae9990cd9834d0fffd1c4ef0a",
+      "files": [
+        {
+          "name": "flights.csv",
+          "bytes": 130406,
+          "sha256": "548dfc19ce5dad7e9193ec7486203d1d3a34e843e8c72d6c4927441ae3730dd8",
+          "url": "https://static.observableusercontent.com/files/1171cb24da0255c434c1ff554b4964c39c1253aa9349f2d356a25351acd3579367f92b24366ae5b6c208c9336811489c0a176cbc0cc62e31feff51e294a178fe",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-bar-chart",
+      "id": "82e30120833e2dfb",
+      "version": 264,
+      "title": "Zoomable bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/zoomable-bar-chart",
+      "updateTime": "2023-08-01T13:51:47.549Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "b709339a296b0218a34c758c36d0f2b16ebe42094dc4c65078de40b1148d3cc8",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-bar-chart@264.js?v=4",
+      "moduleSha256": "b39266efd9ea8dd1ddaf8af5a2662152e74c049403e7a54eaa63dc70991feac0",
+      "files": [
+        {
+          "name": "alphabet.csv",
+          "bytes": 275,
+          "sha256": "383ec39e9fc4f2aa1d269deceb9f55e350e1d9f7efd354c909e16ceb0748270e",
+          "url": "https://static.observableusercontent.com/files/09f63bb9ff086fef80717e2ea8c974f918a996d2bfa3d8773d3ae12753942c002d0dfab833d7bee1e0c9cd358cd3578c1cd0f9435595e76901508adc3964bbdc",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-circle-packing",
+      "id": "5831f55fccfa1c41",
+      "version": 187,
+      "title": "Zoomable circle packing",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/zoomable-circle-packing",
+      "updateTime": "2023-08-01T13:48:49.606Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "d763117c9242d79a7137e2af676897646a74ec995fc41405769ea70f3fbd6783",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-circle-packing@187.js?v=4",
+      "moduleSha256": "94d849d3fb9a5216af0888beeec966997adca396bf6a58456f7cf531b5ddc18a",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-icicle",
+      "id": "349116b280ed2fdf",
+      "version": 275,
+      "title": "Zoomable icicle",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/zoomable-icicle",
+      "updateTime": "2024-09-23T09:37:59.644Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "a531a275438ace4dc7b65def576645554e5b327bf5fc38bd83ec4034e27568a9",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-icicle@275.js?v=4",
+      "moduleSha256": "fb3b1e262b4f8eb5b3e8e129cab409543b95b863dd3e778447822c3d7f3faed0",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-sunburst",
+      "id": "86ddbc29bd33f9d6",
+      "version": 380,
+      "title": "Zoomable sunburst",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/zoomable-sunburst",
+      "updateTime": "2025-05-20T21:14:56.096Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "1284deb444ff7d7c2259aaf2352ecf36ff034199e862438e52c1763ca33754bc",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-sunburst@380.js?v=4",
+      "moduleSha256": "876e122d6a0c3da6d2cfecc427d803f8a61f5acb2b40ca402e135de62b21b0f7",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/zoomable-treemap",
+      "id": "dffe0d34a20a472b",
+      "version": 428,
+      "title": "Zoomable treemap",
+      "license": "isc",
+      "copyright": "Copyright 2012–2023 Mike Bostock",
+      "url": "https://observablehq.com/@d3/zoomable-treemap",
+      "updateTime": "2024-09-23T09:37:51.090Z",
+      "imports": [],
+      "nodeCount": 3,
+      "documentSha256": "00334f191f9b1f3d6166afa4e68373a9da5870fd41973551a4ea4156d0629594",
+      "moduleUrl": "https://api.observablehq.com/@d3/zoomable-treemap@428.js?v=4",
+      "moduleSha256": "7239b650314cf6964a4db6c62abd2968142198365375291e6ac4d3421c198742",
+      "files": [
+        {
+          "name": "flare-2.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de",
+          "committed": true
+        }
+      ]
     }
   ],
-  "rejected": []
+  "rejected": [
+    {
+      "name": "@d3/animated-treemap",
+      "reason": "module.js: import( at line 187",
+      "imports": [
+        "@mbostock/scrubber"
+      ]
+    },
+    {
+      "name": "@d3/brushable-scatterplot-matrix",
+      "reason": "module.js: import( at line 175",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/bubble-chart-component",
+      "reason": "module.js: import( at line 137; import( at line 138",
+      "imports": [
+        "@d3/color-legend",
+        "@d3/example-components"
+      ]
+    },
+    {
+      "name": "@d3/bubble-chart/2",
+      "reason": "module.js: import( at line 93",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/calendar/2",
+      "reason": "module.js: import( at line 148",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/choropleth/2",
+      "reason": "module.js: import( at line 92",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/clipped-map-tiles",
+      "reason": "module.js: require(<not a string literal>) at line 62"
+    },
+    {
+      "name": "@d3/collapsible-tree",
+      "reason": "module.js: window at line 68"
+    },
+    {
+      "name": "@d3/color-legend",
+      "reason": "module.js: document at line 126"
+    },
+    {
+      "name": "@d3/color-schemes",
+      "reason": "module.js: document at line 245; document at line 278; document at line 291"
+    },
+    {
+      "name": "@d3/contours",
+      "reason": "module.js: import( at line 151",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/diverging-stacked-bar-chart/2",
+      "reason": "module.js: import( at line 149",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/dot-plot/2",
+      "reason": "module.js: import( at line 164",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/geotiff-contours-ii",
+      "reason": "module.js: \"require(\\\"geotiff@2.0.7\\\")\" at line 118; require(<not a string literal>) at line 122"
+    },
+    {
+      "name": "@d3/gradient-encoding",
+      "reason": "module.js: import( at line 102",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/grouped-bar-chart/2",
+      "reason": "module.js: import( at line 118",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/hexbin",
+      "reason": "module.js: require(<not a string literal>) at line 96"
+    },
+    {
+      "name": "@d3/hexbin-area",
+      "reason": "module.js: require(<not a string literal>) at line 102"
+    },
+    {
+      "name": "@d3/hexbin-map",
+      "reason": "module.js: require(<not a string literal>) at line 91; import( at line 114",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/mobile-patent-suits",
+      "reason": "module.js: import( at line 137",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/non-contiguous-cartogram",
+      "reason": "module.js: import( at line 108",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/normal-quantile-plot",
+      "reason": "module.js: \"require(\\\"simple-statistics@7\\\")\" at line 124"
+    },
+    {
+      "name": "@d3/normalized-stacked-area-chart/2",
+      "reason": "module.js: import( at line 98",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/orthographic-to-equirectangular",
+      "reason": "module.js: require(<not a string literal>) at line 87"
+    },
+    {
+      "name": "@d3/pack-component",
+      "reason": "module.js: import( at line 141",
+      "imports": [
+        "@d3/example-components"
+      ]
+    },
+    {
+      "name": "@d3/parallel-coordinates",
+      "reason": "module.js: import( at line 105",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/parallel-sets",
+      "reason": "module.js: require(<not a string literal>) at line 131"
+    },
+    {
+      "name": "@d3/pie-chart-component",
+      "reason": "module.js: import( at line 116",
+      "imports": [
+        "@d3/example-components"
+      ]
+    },
+    {
+      "name": "@d3/projection-comparison",
+      "reason": "module.js: require(<not a string literal>) at line 202"
+    },
+    {
+      "name": "@d3/raster-tiles",
+      "reason": "module.js: require(<not a string literal>) at line 60"
+    },
+    {
+      "name": "@d3/raster-vector",
+      "reason": "module.js: require(<not a string literal>) at line 59"
+    },
+    {
+      "name": "@d3/revenue-by-music-format-1973-2018",
+      "reason": "module.js: import( at line 140",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/sankey/2",
+      "reason": "module.js: require(<not a string literal>) at line 135"
+    },
+    {
+      "name": "@d3/sea-ice-extent-1978-2017",
+      "reason": "module.js: import( at line 149",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/seamless-zoomable-map-tiles",
+      "reason": "module.js: require(<not a string literal>) at line 86"
+    },
+    {
+      "name": "@d3/solar-path",
+      "reason": "module.js: \"require(\\\"solar-calculator@0.2\\\")\" at line 159; import( at line 164",
+      "imports": [
+        "@mbostock/scrubber"
+      ]
+    },
+    {
+      "name": "@d3/solar-terminator",
+      "reason": "module.js: fetch at line 67; \"require(\\\"topojson-client@3\\\")\" at line 71; \"require(\\\"d3-geo@1\\\")\" at line 75; \"require(\\\"solar-calculator@0.3/dist/solar-calculator.min.js\\\")\" at line 79"
+    },
+    {
+      "name": "@d3/spilhaus-shoreline-map",
+      "reason": "module.js: \"require(\\\"d3-geo@1\\\")\" at line 60"
+    },
+    {
+      "name": "@d3/splom/2",
+      "reason": "module.js: import( at line 119",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/stacked-area-chart/2",
+      "reason": "module.js: import( at line 112",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/stacked-bar-chart/2",
+      "reason": "module.js: import( at line 109",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/stacked-horizontal-bar-chart/2",
+      "reason": "module.js: import( at line 110",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/stacked-normalized-horizontal-bar/2",
+      "reason": "module.js: import( at line 119",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/streamgraph/2",
+      "reason": "module.js: import( at line 114",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/sunburst/2",
+      "reason": "module.js: document at line 72; document at line 74"
+    },
+    {
+      "name": "@d3/temporal-force-directed-graph",
+      "reason": "module.js: import( at line 151",
+      "imports": [
+        "@mbostock/scrubber"
+      ]
+    },
+    {
+      "name": "@d3/tissots-indicatrix",
+      "reason": "module.js: require(<not a string literal>) at line 77; import( at line 82",
+      "imports": [
+        "@d3/projection-comparison"
+      ]
+    },
+    {
+      "name": "@d3/treemap/2",
+      "reason": "module.js: import( at line 98",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/u-s-population-by-state-1790-1990",
+      "reason": "module.js: document at line 41"
+    },
+    {
+      "name": "@d3/us-airports-voronoi",
+      "reason": "module.js: require(<not a string literal>) at line 75"
+    },
+    {
+      "name": "@d3/us-state-choropleth/2",
+      "reason": "module.js: import( at line 108",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/variable-color-line",
+      "reason": "module.js: document at line 38"
+    },
+    {
+      "name": "@d3/vector-tiles",
+      "reason": "module.js: fetch at line 20; require(<not a string literal>) at line 54"
+    },
+    {
+      "name": "@d3/versor-dragging",
+      "reason": "module.js: \"require(\\\"versor@0.2/dist/versor.min.js\\\")\" at line 114"
+    },
+    {
+      "name": "@d3/walmarts-growth",
+      "reason": "module.js: import( at line 95",
+      "imports": [
+        "@mbostock/scrubber"
+      ]
+    },
+    {
+      "name": "@d3/web-mercator-tiles",
+      "reason": "module.js: require(<not a string literal>) at line 172"
+    },
+    {
+      "name": "@d3/word-cloud",
+      "reason": "module.js: \"require(\\\"d3-cloud@1\\\")\" at line 125; import( at line 130",
+      "imports": [
+        "@d3/example-components"
+      ]
+    },
+    {
+      "name": "@d3/world-airports-voronoi",
+      "reason": "module.js: require(<not a string literal>) at line 81; import( at line 86",
+      "imports": [
+        "@d3/versor-dragging"
+      ]
+    },
+    {
+      "name": "@d3/world-choropleth/2",
+      "reason": "module.js: import( at line 149",
+      "imports": [
+        "@d3/color-legend"
+      ]
+    },
+    {
+      "name": "@d3/world-map",
+      "reason": "module.js: require(<not a string literal>) at line 56; import( at line 61",
+      "imports": [
+        "@d3/projection-comparison"
+      ]
+    },
+    {
+      "name": "@d3/world-tour",
+      "reason": "module.js: window at line 19"
+    }
+  ]
 }

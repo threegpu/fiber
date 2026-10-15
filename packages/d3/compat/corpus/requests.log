@@ -14,3 +14,344 @@
 200 https://api.observablehq.com/@d3/line-chart/2@350.js?v=4
 200 https://api.observablehq.com/@d3/scatterplot/2@368.js?v=4
 200 https://api.observablehq.com/collection/@d3/gallery (one-off, by curl; saved as gallery-listing.json)
+200 https://api.observablehq.com/document/@d3/q-q-plot
+200 https://api.observablehq.com/@d3/q-q-plot@446.js?v=4
+200 https://static.observableusercontent.com/files/6df9b9a05f6a82db871b98bd2a0fd19ebb7ba2ff5def8d3de808b4efa7d22333d0b424dba15ed803f75b423567525c8862eab6f1e7aa05b85f65b66cdd99a1a4
+200 https://api.observablehq.com/document/@d3/radial-area-chart/2
+200 https://api.observablehq.com/@d3/radial-area-chart/2@537.js?v=4
+200 https://static.observableusercontent.com/files/3d5bf947197b197e4d16880d261d141e3e7920df21dfece9aae543ac2628b787db1b84d0b1dbd55fd49a6d740c8375fe14f5d8934732bff6f5e0b99c488073b1
+200 https://api.observablehq.com/document/@d3/radial-cluster/2
+200 https://api.observablehq.com/@d3/radial-cluster/2@252.js?v=4
+200 https://api.observablehq.com/document/@d3/radial-tree/2
+200 https://api.observablehq.com/@d3/radial-tree/2@280.js?v=4
+200 https://api.observablehq.com/document/@d3/raster-tiles
+200 https://api.observablehq.com/@d3/raster-tiles@181.js?v=4
+200 https://api.observablehq.com/document/@d3/raster-vector
+200 https://api.observablehq.com/@d3/raster-vector@230.js?v=4
+200 https://api.observablehq.com/document/@d3/realtime-horizon-chart
+200 https://api.observablehq.com/@d3/realtime-horizon-chart@749.js?v=4
+200 https://api.observablehq.com/document/@d3/revenue-by-music-format-1973-2018
+200 https://api.observablehq.com/@d3/revenue-by-music-format-1973-2018@642.js?v=4
+200 https://api.observablehq.com/document/@d3/ridgeline-plot
+200 https://api.observablehq.com/@d3/ridgeline-plot@340.js?v=4
+200 https://static.observableusercontent.com/files/85e56dd7e03d1fd6e3f168571424ccfe8957fae03867d04d8ae56652fd3abad908783d2adb7c9bd3a139ee57e39a4f97a31b118a6c8fea49601ea22b1756d51e
+200 https://api.observablehq.com/document/@d3/sankey/2
+200 https://api.observablehq.com/@d3/sankey/2@339.js?v=4
+200 https://api.observablehq.com/document/@d3/scatterplot-tour
+200 https://api.observablehq.com/@d3/scatterplot-tour@178.js?v=4
+200 https://api.observablehq.com/document/@d3/scatterplot-with-shapes
+200 https://api.observablehq.com/@d3/scatterplot-with-shapes@430.js?v=4
+200 https://static.observableusercontent.com/files/67b348b4af22a0f7a76a1c9a87816fe04fb0dd89a871918ce90be31856867da9058bd1150712f3ee637d04f14b624fd193df5043c00c30f59e1b0635087e9254
+200 https://api.observablehq.com/document/@d3/sea-ice-extent-1978-2017
+200 https://api.observablehq.com/@d3/sea-ice-extent-1978-2017@403.js?v=4
+200 https://api.observablehq.com/document/@d3/seamless-zoomable-map-tiles
+200 https://api.observablehq.com/@d3/seamless-zoomable-map-tiles@242.js?v=4
+200 https://api.observablehq.com/document/@d3/slope-chart/3
+200 https://api.observablehq.com/@d3/slope-chart/3@243.js?v=4
+200 https://static.observableusercontent.com/files/1f3a7284ee0057fb10c882c6348cb22a8633a1454de1ab7eec14971c1f212b61d120f213b836b82cf9336d91dbf5a955aa9f5dce81660c4cf42d7661e5b403d3
+200 https://api.observablehq.com/document/@d3/smooth-zooming
+200 https://api.observablehq.com/@d3/smooth-zooming@74.js?v=4
+200 https://api.observablehq.com/document/@d3/solar-path
+200 https://api.observablehq.com/@d3/solar-path@326.js?v=4
+200 https://api.observablehq.com/document/@d3/solar-terminator
+200 https://api.observablehq.com/@d3/solar-terminator@212.js?v=4
+200 https://api.observablehq.com/document/@d3/spike-map/2
+200 https://api.observablehq.com/@d3/spike-map/2@346.js?v=4
+200 https://api.observablehq.com/document/@d3/spilhaus-shoreline-map
+200 https://api.observablehq.com/@d3/spilhaus-shoreline-map@248.js?v=4
+200 https://api.observablehq.com/document/@d3/splom/2
+200 https://api.observablehq.com/@d3/splom/2@321.js?v=4
+200 https://api.observablehq.com/document/@d3/stacked-area-chart/2
+200 https://api.observablehq.com/@d3/stacked-area-chart/2@584.js?v=4
+200 https://api.observablehq.com/document/@d3/stacked-bar-chart/2
+200 https://api.observablehq.com/@d3/stacked-bar-chart/2@718.js?v=4
+200 https://api.observablehq.com/document/@d3/stacked-horizontal-bar-chart/2
+200 https://api.observablehq.com/@d3/stacked-horizontal-bar-chart/2@630.js?v=4
+200 https://api.observablehq.com/document/@d3/stacked-normalized-horizontal-bar/2
+200 https://api.observablehq.com/@d3/stacked-normalized-horizontal-bar/2@659.js?v=4
+200 https://api.observablehq.com/document/@d3/stacked-to-grouped-bars
+200 https://api.observablehq.com/@d3/stacked-to-grouped-bars@281.js?v=4
+200 https://api.observablehq.com/document/@d3/star-map
+200 https://api.observablehq.com/@d3/star-map@318.js?v=4
+200 https://static.observableusercontent.com/files/525e817e18867207108c9ba84d419ee1848791043df9ba6b4ba9f407300d8dd00b5bd706a9280c5172f83f34bf0953290158e402183a70998e8054a426546d24
+200 https://api.observablehq.com/document/@d3/streamgraph-transitions
+200 https://api.observablehq.com/@d3/streamgraph-transitions@167.js?v=4
+200 https://api.observablehq.com/document/@d3/streamgraph/2
+200 https://api.observablehq.com/@d3/streamgraph/2@676.js?v=4
+200 https://api.observablehq.com/document/@d3/styled-axes
+200 https://api.observablehq.com/@d3/styled-axes@126.js?v=4
+200 https://api.observablehq.com/document/@d3/sunburst/2
+200 https://api.observablehq.com/@d3/sunburst/2@265.js?v=4
+200 https://api.observablehq.com/document/@d3/temporal-force-directed-graph
+200 https://api.observablehq.com/@d3/temporal-force-directed-graph@291.js?v=4
+200 https://api.observablehq.com/document/@d3/threshold-encoding
+200 https://api.observablehq.com/@d3/threshold-encoding@316.js?v=4
+200 https://static.observableusercontent.com/files/9a14470ba5e0af46cf088ab46c9668850837be8d09b914f2a50977cc2a8d110a695b1337825641fa0d75242d88f803b75805eee2ef2e7878fc74a1cb1ce4b606
+200 https://api.observablehq.com/document/@d3/tissots-indicatrix
+200 https://api.observablehq.com/@d3/tissots-indicatrix@253.js?v=4
+200 https://api.observablehq.com/document/@d3/tree-of-life
+200 https://api.observablehq.com/@d3/tree-of-life@150.js?v=4
+200 https://static.observableusercontent.com/files/818ec1334688a0bd315222228552b87133fafe8dd3cd130a2a919d7ddec2d7c6ca00d5ae74243773a907fa62bc19082c9c985c9d6e55b95d5a340991852d92a7
+200 https://api.observablehq.com/document/@d3/tree/2
+200 https://api.observablehq.com/@d3/tree/2@311.js?v=4
+200 https://api.observablehq.com/document/@d3/treemap/2
+200 https://api.observablehq.com/@d3/treemap/2@229.js?v=4
+200 https://api.observablehq.com/document/@d3/u-s-population-by-state-1790-1990
+200 https://api.observablehq.com/@d3/u-s-population-by-state-1790-1990@218.js?v=4
+200 https://api.observablehq.com/document/@d3/us-airports-voronoi
+200 https://api.observablehq.com/@d3/us-airports-voronoi@111.js?v=4
+200 https://api.observablehq.com/document/@d3/us-state-choropleth/2
+200 https://api.observablehq.com/@d3/us-state-choropleth/2@341.js?v=4
+200 https://api.observablehq.com/document/@d3/variable-color-line
+200 https://api.observablehq.com/@d3/variable-color-line@209.js?v=4
+200 https://api.observablehq.com/document/@d3/vector-field
+200 https://api.observablehq.com/@d3/vector-field@285.js?v=4
+200 https://static.observableusercontent.com/files/6eefcec611a3198f982b88415965199ff3b5d591dd61cf3267b44cc473167afce645c6397b6f497040b64b859bb8d8c571136bda2c9535e57234f609728d5afc
+200 https://api.observablehq.com/document/@d3/vector-tiles
+200 https://api.observablehq.com/@d3/vector-tiles@135.js?v=4
+200 https://api.observablehq.com/document/@d3/versor-dragging
+200 https://api.observablehq.com/@d3/versor-dragging@231.js?v=4
+200 https://api.observablehq.com/document/@d3/volcano-contours/2
+200 https://api.observablehq.com/@d3/volcano-contours/2@192.js?v=4
+200 https://static.observableusercontent.com/files/923ed37945bbd1d7d9a2be8ef0dd59238d6ea7fdff3bf8802007a8b705e38c38a09e6572a4bf546adbad6e69bfae180801cb9a2899b6c334b7f6de1baac533a3
+200 https://api.observablehq.com/document/@d3/voronoi-labels
+200 https://api.observablehq.com/@d3/voronoi-labels@143.js?v=4
+200 https://api.observablehq.com/document/@d3/walmarts-growth
+200 https://api.observablehq.com/@d3/walmarts-growth@341.js?v=4
+200 https://api.observablehq.com/document/@d3/web-mercator-tiles
+200 https://api.observablehq.com/@d3/web-mercator-tiles@403.js?v=4
+200 https://api.observablehq.com/document/@d3/word-cloud
+200 https://api.observablehq.com/@d3/word-cloud@249.js?v=4
+200 https://api.observablehq.com/document/@d3/world-airports-voronoi
+200 https://api.observablehq.com/@d3/world-airports-voronoi@345.js?v=4
+200 https://api.observablehq.com/document/@d3/world-choropleth/2
+200 https://api.observablehq.com/@d3/world-choropleth/2@503.js?v=4
+200 https://api.observablehq.com/document/@d3/world-map
+200 https://api.observablehq.com/@d3/world-map@76.js?v=4
+200 https://api.observablehq.com/document/@d3/world-tour
+200 https://api.observablehq.com/@d3/world-tour@274.js?v=4
+200 https://api.observablehq.com/document/@d3/zoom-to-bounding-box
+200 https://api.observablehq.com/@d3/zoom-to-bounding-box@182.js?v=4
+200 https://static.observableusercontent.com/files/75faaaca1f1a4f415145b9db520349a3a0b93a53c1071346a30e6824586a7c251f45367d9262ed148b7a2b5c2694aa7703f3ac88051abc65066fd0074fdf9c9e
+200 https://api.observablehq.com/document/@d3/zoomable-area-chart
+200 https://api.observablehq.com/@d3/zoomable-area-chart@251.js?v=4
+200 https://static.observableusercontent.com/files/1171cb24da0255c434c1ff554b4964c39c1253aa9349f2d356a25351acd3579367f92b24366ae5b6c208c9336811489c0a176cbc0cc62e31feff51e294a178fe
+200 https://api.observablehq.com/document/@d3/zoomable-bar-chart
+200 https://api.observablehq.com/@d3/zoomable-bar-chart@264.js?v=4
+200 https://api.observablehq.com/document/@d3/zoomable-circle-packing
+200 https://api.observablehq.com/@d3/zoomable-circle-packing@187.js?v=4
+200 https://api.observablehq.com/document/@d3/zoomable-icicle
+200 https://api.observablehq.com/@d3/zoomable-icicle@275.js?v=4
+200 https://api.observablehq.com/document/@d3/zoomable-sunburst
+200 https://api.observablehq.com/@d3/zoomable-sunburst@380.js?v=4
+200 https://api.observablehq.com/document/@d3/zoomable-treemap
+200 https://api.observablehq.com/@d3/zoomable-treemap@428.js?v=4
+200 https://api.observablehq.com/document/@d3/area-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/area-chart/2@280.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/box-plot/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/box-plot/2@308.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/b7255a952ef1deae136ddf9edb9495165ac68f275cd37d03094e920b56bd4bd9567831275771ed449cd0cf9ffe9089eff934dcd5e5c5221ab1a294a8fc97ac3e (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/choropleth (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/choropleth@599.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hierarchical-edge-bundling (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hierarchical-edge-bundling@439.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/9b6806e3dd9c4c2c26760ba784437138c78b43a9a8e58a0bbafe5833026e3265637c9c7810224d66b79ba907b4d0be731c1a81ad043e10376aec3c18a49f3d84 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hierarchical-edge-bundling/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hierarchical-edge-bundling/2@798.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/radial-stacked-bar-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/radial-stacked-bar-chart/2@226.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/33954e9770a615014df5bcb8be3e257700ec99c4eb9a3206db60577f0e63bf1f217621ab5d7eefa3b187ecb5418db4609bef452ae939370a9d89a709f803b31f (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/radial-stacked-bar-chart/3 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/radial-stacked-bar-chart/3@204.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/streamgraph (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/streamgraph@642.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/animated-treemap (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/animated-treemap@644.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/arc-diagram (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/arc-diagram@308.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/31d904f6e21d42d4963ece9c8cc4fbd75efcbdc404bf511bc79906f0a1be68b5a01e935f65123670ed04e35ca8cae3c2b943f82bf8db49c5a67c85cbb58db052 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/area-chart-missing-data/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/area-chart-missing-data/2@373.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/band-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/band-chart/2@184.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/7455b6aec2d5892c8dd0ef31dec846e75a0cfaf209cb83cb38924da2b3db908a70506343b3261747c99f932e060f2bee8276610d63cec0ed69e7ac82195c05e2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bar-chart-race (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bar-chart-race@3087.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/aec3792837253d4c6168f9bbecdf495140a5f9bb1cdb12c7c8113cec26332634a71ad29b446a1e8236e0a45732ea5d0b4e86d9d1568ff5791412f093ec06f4f1 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bar-chart-transitions/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bar-chart-transitions/2@321.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/beeswarm/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/beeswarm/2@474.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bivariate-choropleth (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bivariate-choropleth@476.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/6b1776f5a0a0e76e6428805c0074a8f262e3f34b1b50944da27903e014b409958dc29b03a1c9cc331949d6a2a404c19dfd0d9d36d9c32274e6ffbc07c11350ee (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/a532a3a211eb0a93bc9f24f5a1915f4689b36e46a99a8c3df3692cd9a26670a9b7c05aaee62ce583f4237797a1d489cc0f0c46549200744a0a5996417093a05c (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/85cd1742bcef2c42ca4a117fb91627fc9df397f34399898dee65f3a90232edf24fb6348be342ee0216e0a6880bded77a0062a0223d5d96b60ddcffcf210532c6 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bollinger-bands/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bollinger-bands/2@347.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/brushable-scatterplot (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/brushable-scatterplot@289.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/53c407ee531bab128477148c9e28c49dd06bf83a93ae317e58dbb9fc819db0d4f6c4fb9646fa2fe20faad76addee20cfc360eab2362eeaec3340a5e4655b9996 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/brushable-scatterplot-matrix (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/brushable-scatterplot-matrix@315.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bubble-chart-component (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bubble-chart-component@387.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bubble-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bubble-chart/2@265.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/bubble-map/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/bubble-map/2@499.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/beb56a2d9534662123fa352ffff2db8472e481776fcc1608ee4adbd532ea9ccf2f1decc004d57adc76735478ee68c0fd18931ba01fc859ee4901deb1bee2ed1b (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/calendar/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/calendar/2@1169.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/cancer-survival-rates/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/cancer-survival-rates/2@276.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/9eae943a4aff55ee78362020f649f8b87d6f20aac5576e06ce8d4af894dd14aaedade6e662c39a20dbef856bd2a288c9c323f68c7b4c376a29fe7221de8dc8d2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/candlestick-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/candlestick-chart/2@334.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/cascaded-treemap (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/cascaded-treemap@199.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/e65374209781891f37dea1e7a6e1c5e020a3009b8aedf113b4c80942018887a1176ad4945cf14444603ff91d3da371b3b0d72419fa8d2ee0f6e815732475d5de (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/change-line-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/change-line-chart/2@367.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/chord-dependency-diagram/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/chord-dependency-diagram/2@367.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/bc3ae83fbfa3629f6d84f32ced165b4c09ebc4c4c8402bd365c0a8debc0bb6d1c9a94e42ca9cd955fc681f3347da7715a5be03ceb7cbace224260021f33f5d1a (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/chord-diagram (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/chord-diagram@417.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/choropleth/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/choropleth/2@733.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/clipped-map-tiles (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/clipped-map-tiles@321.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/cluster/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/cluster/2@229.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/85b8f86120ba5c8012f55b82fb5af4fcc9ff5e3cf250d110e111b3ab98c32a3fa8f5c19f956e096fbf550c47d6895783a4edf72a9c474bef5782f879573750ba (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/collapsible-tree (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/collapsible-tree@505.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/color-legend (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/color-legend@817.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/color-schemes (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/color-schemes@321.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/connected-scatterplot/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/connected-scatterplot/2@369.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/ee06c4a8d8043694d6cd5b884965b71db08aaa7cb4812f88d9c28990634cc013575274525781f41b5274158bc683a6657cb35026b291098a62bfbea380c250d3 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/contours (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/contours@358.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/d3-packenclose (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/d3-packenclose@2107.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/density-contours (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/density-contours@196.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/98d78d7f290f9776833e989617d49b592039ea65fee3b451764067cccd582eac122b3a07619cf223e8526910284fc105dfcb24b9af785535ee1dc6914687f9ac (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/difference-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/difference-chart/2@191.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/4adc98b10d124a9baedf976477b8848feecba26cc94672f2b1dc4fbc94c71c67635eb65915c37ad2e4c3d606ddd00b9dc62fde6f4515e399574907f9c0bf6431 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/directed-chord-diagram/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/directed-chord-diagram/2@757.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/fb478ddc59d580061fc5a6eb927e428912052c96cd4b44bbc4f484ff016ce6aace0409cf0bb8f172f46c41a9d41518e44e972c2136fa66b7e220329b9fbbf233 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/disjoint-force-directed-graph/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/disjoint-force-directed-graph/2@171.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/e3680d5f766e85edde560c9c31a6dba2ddfcf2f66e1dced4afa18d8040f1f205e0bde1b8b234d866373f2bfc5806fafc47e244c5c9f48b60aaa1917c1b80fcb7 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/diverging-bar-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/diverging-bar-chart/2@535.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/553ece9b37cf5bc5cd7da5709585f70ecddac30e8df28cf16a0689d4e2ace1c35f6d18033cc2e4920ac7920b2549211e3b9f4b73460bf5c19e01a64051403866 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/diverging-stacked-bar-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/diverging-stacked-bar-chart/2@427.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/dot-plot/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/dot-plot/2@840.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/force-directed-graph/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/force-directed-graph/2@203.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/force-directed-tree (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/force-directed-tree@199.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/geotiff-contours-ii (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/geotiff-contours-ii@149.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/gradient-encoding (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/gradient-encoding@324.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/graticule-labels-stereographic (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/graticule-labels-stereographic@294.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/efcaaf9f0b260e09b6afeaee6dbc1b91ad45f3328561cd67eb16a1754096c1095f70d284acdc4b004910e89265b60eba2706334e0dc84ded38fd9209083d4cef (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/grouped-bar-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/grouped-bar-chart/2@777.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hertzsprung-russell-diagram (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hertzsprung-russell-diagram@584.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/a01b08636a1314e9dc329d141684564156cb49190d762542f3b8d09a20f7c3275fe0be93d2ed6f9056af7b27708ed91037b729cf12263e63c0eb98abd43702fc (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hexbin (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hexbin@201.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hexbin-area (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hexbin-area@241.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hexbin-map (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hexbin-map@310.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/hierarchical-bar-chart (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/hierarchical-bar-chart@369.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/horizon-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/horizon-chart/2@561.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/4ea24221b4db5e916702f2056cc385f5a14a80a44c7c304af89957c5cb6c5707cf64372ab0c4ecd9858375af251ce70e9eb397da832f22afc57faf2f54eec9f9 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/horizontal-bar-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/horizontal-bar-chart/2@349.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/icicle/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/icicle/2@231.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/cd7473c8d22df421e1d13814d93aec5294e72dd53726b0fe3f3e3cbf2cc76069f8ccd3a69f0728774c97f5e34941bc5a8f8a0cea8ed1165f7bea9ca00e54cabd (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/indented-tree (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/indented-tree@348.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/index-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/index-chart/2@797.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/3ca44f93993f84575ab5461b4097d37b814438266e8cfe8774f70882f49bb289143c190963a158e8dc886989433af1161798ba76f2f4b36d17cc7150cba94477 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/c56b9e232d72bf1df96ca3eeca37e29e811adb72f49d943659a0006c015e74d2c429186d9dca251060784f364eb2a16fd39584695d523588bdcb87e4d9eac650 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/3ccff97fd2d93da734e76829b2b066eafdaac6a1fafdec0faf6ebc443271cfc109d29e80dd217468fcb2aff1e6bffdc73f356cc48feb657f35378e6abbbb63b9 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/51ef8c06edd5d139385ad9477c0a42cbf0152f5a4facf30a52d5eaa3ce4debecf1114c4a51199e734274e4411ec8149ffdd0d094cd334095cf8f2a004fc90d44 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/a3a40558b8a2590e24ccfa34bd62710fbbbe31badd5ad593b7b897b043180a95ae018de2d4e8c92af37cb21395abde4462c3291223ea0652baccfd04db91a749 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/inequality-in-american-cities (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/inequality-in-american-cities@771.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/39837ec5121fcc163131dbc2fe8c1a2e0b3423a5d1e96b5ce371e2ac2e20a290d78b71a4fb08b9fa6a0107776e17fb78af313b8ea70f4cc6648fad68ddf06f7a (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/kernel-density-estimation (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/kernel-density-estimation@223.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/0e03c99b37791436e0cb486d09934b5aa6b6e000947328a81817caba4c5abf1e06276e260f42d089b9067e3e5cdd1a88c441c7193bbadc8b3a07503fd14bd7d7 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/line-chart-missing-data/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/line-chart-missing-data/2@362.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/line-with-tooltip/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/line-with-tooltip/2@354.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/mareys-trains (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/mareys-trains@366.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/0e3512f9ea4acad93f31139305430732463aeb5662be165d4aa2f4099e6bbf5d6a362f0577d8a2ee051148a4eeec6128ccc9ef243eb0addeb27197d1fb6eaa95 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/marimekko-chart (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/marimekko-chart@222.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/2378a45ba7042c019ad46d1361a4658e3b8e5de47a2049d3ddf19fd8b675db1e14994d017a36452566ea2ad346c6954891a12a35868ad44a082aa31a8840e0a1 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/mobile-patent-suits (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/mobile-patent-suits@254.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/moving-average (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/moving-average@246.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/8271ea93a0683bf205b173733f35ecd232a405e45dbd70fa5b4ef239ec7855d0b3596c721a0d84e68e8aab1a9a45b76d78eb37dd198e98e668588d5a527e592d (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/multi-line-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/multi-line-chart/2@415.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/cf77aaa2e0dab4123d57f8421210e5fa6955d75017369c93e3086b7369e4a040e398ed494b71d541a9c0c72575ac29cdc9e7038b6ae681cc1d761fec2c99a85f (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/nested-treemap (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/nested-treemap@170.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/new-zealand-tourists-1921-2018 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/new-zealand-tourists-1921-2018@434.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/d783bec2c88e1a47813b82fba09170c1ed7100c93c283e982cb83bd6c6d65bc370707f2144186374090372200bb5462965097a838e190d35dde7ed19cca29189 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/104711c29d4003e8793a42fa49dbf98e0fe5aa6ab0b9bb8c155c5152de8fa407aa28a6be8b48e52fbf243287a052470e4cef054a78cd4c19d41f8642dbbd3c67 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/non-contiguous-cartogram (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/non-contiguous-cartogram@503.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/normal-quantile-plot (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/normal-quantile-plot@499.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/normalized-stacked-area-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/normalized-stacked-area-chart/2@571.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/orthographic-to-equirectangular (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/orthographic-to-equirectangular@176.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/pack-component (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/pack-component@383.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/pack/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/pack/2@235.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/pannable-chart (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/pannable-chart@303.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/parallel-coordinates (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/parallel-coordinates@208.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/parallel-sets (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/parallel-sets@274.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/pie-chart-component (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/pie-chart-component@656.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/pie-chart/2 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/pie-chart/2@474.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/projection-comparison (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/projection-comparison@252.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/document/@d3/psr-b1919-21 (from .cache: the run that fetched it was killed or not logged)
+200 https://api.observablehq.com/@d3/psr-b1919-21@215.js?v=4 (from .cache: the run that fetched it was killed or not logged)
+200 https://static.observableusercontent.com/files/d8bb57e2ce25a2c277c80011c3aa3c6ad6c31df240f54193509f46623bc6612f19299403aba9778f5d3ce79285df9f615ac323906b2b1de2117e20f63af62f6b (from .cache: the run that fetched it was killed or not logged)

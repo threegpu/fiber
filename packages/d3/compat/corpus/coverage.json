@@ -1,11 +1,11 @@
 {
   "totals": {
-    "examples": 5,
+    "examples": 87,
     "platformsPerExample": 3,
     "renders": 12,
     "correct": 0,
-    "correctOf": 5,
-    "of": 15
+    "correctOf": 87,
+    "of": 261
   },
   "knownDefects": {
     "ios": [],
@@ -13,6 +13,102 @@
     "web": []
   },
   "rows": [
+    {
+      "example": "@d3/arc-diagram",
+      "slug": "d3__arc-diagram",
+      "version": 308,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/area-chart-missing-data/2",
+      "slug": "d3__area-chart-missing-data__2",
+      "version": 373,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/area-chart/2",
+      "slug": "d3__area-chart__2",
+      "version": 280,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/band-chart/2",
+      "slug": "d3__band-chart__2",
+      "version": 184,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/bar-chart-race",
+      "slug": "d3__bar-chart-race",
+      "version": 3087,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/bar-chart-transitions/2",
+      "slug": "d3__bar-chart-transitions__2",
+      "version": 321,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
     {
       "example": "@d3/bar-chart/2",
       "slug": "d3__bar-chart__2",
@@ -88,6 +184,326 @@
       }
     },
     {
+      "example": "@d3/beeswarm/2",
+      "slug": "d3__beeswarm__2",
+      "version": 474,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/bivariate-choropleth",
+      "slug": "d3__bivariate-choropleth",
+      "version": 476,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/bollinger-bands/2",
+      "slug": "d3__bollinger-bands__2",
+      "version": 347,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/box-plot/2",
+      "slug": "d3__box-plot__2",
+      "version": 308,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/brushable-scatterplot",
+      "slug": "d3__brushable-scatterplot",
+      "version": 289,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/bubble-map/2",
+      "slug": "d3__bubble-map__2",
+      "version": 499,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/cancer-survival-rates/2",
+      "slug": "d3__cancer-survival-rates__2",
+      "version": 276,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/candlestick-chart/2",
+      "slug": "d3__candlestick-chart__2",
+      "version": 334,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/cascaded-treemap",
+      "slug": "d3__cascaded-treemap",
+      "version": 199,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/change-line-chart/2",
+      "slug": "d3__change-line-chart__2",
+      "version": 367,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/chord-dependency-diagram/2",
+      "slug": "d3__chord-dependency-diagram__2",
+      "version": 367,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/chord-diagram",
+      "slug": "d3__chord-diagram",
+      "version": 417,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/cluster/2",
+      "slug": "d3__cluster__2",
+      "version": 229,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/connected-scatterplot/2",
+      "slug": "d3__connected-scatterplot__2",
+      "version": 369,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/d3-packenclose",
+      "slug": "d3__d3-packenclose",
+      "version": 2107,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/density-contours",
+      "slug": "d3__density-contours",
+      "version": 196,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/difference-chart/2",
+      "slug": "d3__difference-chart__2",
+      "version": 191,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/directed-chord-diagram/2",
+      "slug": "d3__directed-chord-diagram__2",
+      "version": 757,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/disjoint-force-directed-graph/2",
+      "slug": "d3__disjoint-force-directed-graph__2",
+      "version": 171,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/diverging-bar-chart/2",
+      "slug": "d3__diverging-bar-chart__2",
+      "version": 535,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
       "example": "@d3/donut-chart/2",
       "slug": "d3__donut-chart__2",
       "version": 445,
@@ -149,6 +565,118 @@
           "count": 2
         }
       ],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/force-directed-graph/2",
+      "slug": "d3__force-directed-graph__2",
+      "version": 203,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/force-directed-tree",
+      "slug": "d3__force-directed-tree",
+      "version": 199,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/graticule-labels-stereographic",
+      "slug": "d3__graticule-labels-stereographic",
+      "version": 294,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/hertzsprung-russell-diagram",
+      "slug": "d3__hertzsprung-russell-diagram",
+      "version": 584,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/hierarchical-bar-chart",
+      "slug": "d3__hierarchical-bar-chart",
+      "version": 369,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/hierarchical-edge-bundling",
+      "slug": "d3__hierarchical-edge-bundling",
+      "version": 439,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/hierarchical-edge-bundling/2",
+      "slug": "d3__hierarchical-edge-bundling__2",
+      "version": 798,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
       "score": {
         "renders": 0,
         "correct": 0,
@@ -237,6 +765,134 @@
       }
     },
     {
+      "example": "@d3/horizon-chart/2",
+      "slug": "d3__horizon-chart__2",
+      "version": 561,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/horizontal-bar-chart/2",
+      "slug": "d3__horizontal-bar-chart__2",
+      "version": 349,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/icicle/2",
+      "slug": "d3__icicle__2",
+      "version": 231,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/indented-tree",
+      "slug": "d3__indented-tree",
+      "version": 348,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/index-chart/2",
+      "slug": "d3__index-chart__2",
+      "version": 797,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/inequality-in-american-cities",
+      "slug": "d3__inequality-in-american-cities",
+      "version": 771,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/kernel-density-estimation",
+      "slug": "d3__kernel-density-estimation",
+      "version": 223,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/line-chart-missing-data/2",
+      "slug": "d3__line-chart-missing-data__2",
+      "version": 362,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
       "example": "@d3/line-chart/2",
       "slug": "d3__line-chart__2",
       "version": 350,
@@ -307,6 +963,342 @@
       }
     },
     {
+      "example": "@d3/line-with-tooltip/2",
+      "slug": "d3__line-with-tooltip__2",
+      "version": 354,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/mareys-trains",
+      "slug": "d3__mareys-trains",
+      "version": 366,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/marimekko-chart",
+      "slug": "d3__marimekko-chart",
+      "version": 222,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/moving-average",
+      "slug": "d3__moving-average",
+      "version": 246,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/multi-line-chart/2",
+      "slug": "d3__multi-line-chart__2",
+      "version": 415,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/nested-treemap",
+      "slug": "d3__nested-treemap",
+      "version": 170,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/new-zealand-tourists-1921-2018",
+      "slug": "d3__new-zealand-tourists-1921-2018",
+      "version": 434,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/pack/2",
+      "slug": "d3__pack__2",
+      "version": 235,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/pannable-chart",
+      "slug": "d3__pannable-chart",
+      "version": 303,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/pie-chart/2",
+      "slug": "d3__pie-chart__2",
+      "version": 474,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/psr-b1919-21",
+      "slug": "d3__psr-b1919-21",
+      "version": 215,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/q-q-plot",
+      "slug": "d3__q-q-plot",
+      "version": 446,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/radial-area-chart/2",
+      "slug": "d3__radial-area-chart__2",
+      "version": 537,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/radial-cluster/2",
+      "slug": "d3__radial-cluster__2",
+      "version": 252,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/radial-stacked-bar-chart/2",
+      "slug": "d3__radial-stacked-bar-chart__2",
+      "version": 226,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/radial-stacked-bar-chart/3",
+      "slug": "d3__radial-stacked-bar-chart__3",
+      "version": 204,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/radial-tree/2",
+      "slug": "d3__radial-tree__2",
+      "version": 280,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/realtime-horizon-chart",
+      "slug": "d3__realtime-horizon-chart",
+      "version": 749,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/ridgeline-plot",
+      "slug": "d3__ridgeline-plot",
+      "version": 340,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/scatterplot-tour",
+      "slug": "d3__scatterplot-tour",
+      "version": 178,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/scatterplot-with-shapes",
+      "slug": "d3__scatterplot-with-shapes",
+      "version": 430,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
       "example": "@d3/scatterplot/2",
       "slug": "d3__scatterplot__2",
       "version": 368,
@@ -371,6 +1363,326 @@
       ],
       "score": {
         "renders": 3,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/slope-chart/3",
+      "slug": "d3__slope-chart__3",
+      "version": 243,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/smooth-zooming",
+      "slug": "d3__smooth-zooming",
+      "version": 74,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/spike-map/2",
+      "slug": "d3__spike-map__2",
+      "version": 346,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/stacked-to-grouped-bars",
+      "slug": "d3__stacked-to-grouped-bars",
+      "version": 281,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/star-map",
+      "slug": "d3__star-map",
+      "version": 318,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/streamgraph-transitions",
+      "slug": "d3__streamgraph-transitions",
+      "version": 167,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/styled-axes",
+      "slug": "d3__styled-axes",
+      "version": 126,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/threshold-encoding",
+      "slug": "d3__threshold-encoding",
+      "version": 316,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/tree-of-life",
+      "slug": "d3__tree-of-life",
+      "version": 150,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/tree/2",
+      "slug": "d3__tree__2",
+      "version": 311,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/vector-field",
+      "slug": "d3__vector-field",
+      "version": 285,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/volcano-contours/2",
+      "slug": "d3__volcano-contours__2",
+      "version": 192,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/voronoi-labels",
+      "slug": "d3__voronoi-labels",
+      "version": 143,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoom-to-bounding-box",
+      "slug": "d3__zoom-to-bounding-box",
+      "version": 182,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-area-chart",
+      "slug": "d3__zoomable-area-chart",
+      "version": 251,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-bar-chart",
+      "slug": "d3__zoomable-bar-chart",
+      "version": 264,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-circle-packing",
+      "slug": "d3__zoomable-circle-packing",
+      "version": 187,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-icicle",
+      "slug": "d3__zoomable-icicle",
+      "version": 275,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-sunburst",
+      "slug": "d3__zoomable-sunburst",
+      "version": 380,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
+        "correct": 0,
+        "correctOf": 1,
+        "of": 3
+      }
+    },
+    {
+      "example": "@d3/zoomable-treemap",
+      "slug": "d3__zoomable-treemap",
+      "version": 428,
+      "license": "isc",
+      "web": "not run",
+      "ios": "not run",
+      "android": "not run",
+      "missing": [],
+      "score": {
+        "renders": 0,
         "correct": 0,
         "correctOf": 1,
         "of": 3
