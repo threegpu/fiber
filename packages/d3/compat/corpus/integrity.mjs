@@ -44,8 +44,10 @@ const LOADS_A_MODULE = new Set(["ImportDeclaration", "ExportAllDeclaration", "Ex
  * or a call with a string literal on `allowlist`. A module that does not parse is refused, so it fails closed.
  *
  * A tripwire, not a sandbox: computed access ([].constructor.constructor, obj["fe" + "tch"]) and objects that
- * lead to the global (node.ownerDocument.defaultView) defeat any denylist. The runtime environment
- * (loader.mjs) is the boundary; this only stops the obvious before a file is vendored.
+ * lead to the global (node.ownerDocument.defaultView) defeat any denylist. loader.mjs gives a notebook its
+ * environment but removes nothing, so the module runs with the ambient globals of Node and the app. The scan
+ * catches careless use of network, eval and dynamic import; it cannot stop a hostile author. Trust rests on
+ * Observable's public listing, the pinned sha and this scan.
  */
 export function scanModule(text, allowlist) {
   const hits = [];
