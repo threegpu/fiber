@@ -38,9 +38,37 @@ describe("renderBundle", () => {
     expect(text).toMatch(/GENERATED/);
   });
 
-  it("refuses an attachment that is not valid UTF-8 text rather than corrupting it", () => {
-    expect(() => renderBundle([entry], () => Buffer.from([0xff, 0xfe, 0x00]))).toThrow(/UTF-8/);
+  it("embeds an attachment that is not UTF-8 text as base64, and keeps text as text", () => {
+    const text = renderBundle([entry], (_: string, file: string) => (file === "x.csv" ? Buffer.from([0xff, 0xfe, 0x00]) : Buffer.from("")));
+    expect(text).toContain('["x.csv", base64("//4A")],');
+    expect(text).not.toContain('["x.csv", bytes(');
   });
+
+  it("gives back exactly the bytes it was given: base64 at every length mod 3; empty, a BOM and text stay text", () => {
+    const every = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+    const files: Record<string, Buffer> = {
+      "all.bin": every,
+      "one.bin": Buffer.from([0xff]),
+      "two.bin": every.subarray(250, 252),
+      "three.bin": every.subarray(0xfd),
+      "empty.bin": Buffer.alloc(0),
+      "bom.csv": Buffer.from("\ufeffa,b\n"),
+      "text.csv": Buffer.from("a,é\n"),
+    };
+    const dir = mkdtempSync(join(tmpdir(), "corpus-binary-"));
+    try {
+      mkdirSync(join(dir, "notebooks", "d3__a__2"), { recursive: true });
+      writeFileSync(join(dir, "notebooks", "d3__a__2", "module.js"), "export default function define() {}\n");
+      const e = { name: "@d3/a/2", files: Object.keys(files).map((name) => ({ name })) };
+      writeFileSync(join(dir, "bundle.generated.mjs"), renderBundle([e], (_: string, file: string) => files[file]));
+      const script = "const { NOTEBOOKS } = await import(process.argv[1]); console.log(JSON.stringify(Object.fromEntries([...NOTEBOOKS.d3__a__2.files].map(([k, v]) => [k, Array.from(v)]))));";
+      const r = spawnSync(process.execPath, ["--input-type=module", "-e", script, `file://${join(dir, "bundle.generated.mjs")}`], { encoding: "utf8", timeout: 25_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(JSON.parse(r.stdout)).toEqual(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [...v]])));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("is deterministic and ordered by name", () => {
     const a = { name: "@d3/b/2", files: [] };

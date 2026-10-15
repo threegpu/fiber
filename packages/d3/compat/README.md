@@ -107,7 +107,9 @@ talks to Observable, at build time.
   `export`, `run:ios` and `run:android` all do). It embeds a large file from the store after checking its size and
   sha256, so it differs per machine by what the store holds. A large file the store lacks is left out and listed
   under `missing`; missing data never breaks the app build. A stored file with the wrong bytes does.
-- An attachment must be UTF-8 text: the bundle embeds it as text, and refuses any other bytes, large or not.
+- The bundle embeds an attachment that is valid UTF-8 as text and any other attachment (an image, an archive) as
+  base64, decoded by a few lines of plain JavaScript in the bundle (Hermes has no `Buffer`). The bytes come back
+  exactly, a BOM included. Notebook code reads them through `FileAttachment`.
 
 ### Running a vendored notebook (compat/corpus/loader.mjs)
 

@@ -1,5 +1,5 @@
 // Generate bundle.generated.mjs: static imports of every vendored compiled module plus the attachment
-// text, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
+// bytes, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
 // or evaluated at runtime. Run: node compat/corpus/bundle.mjs   (ingest.mjs runs it for you)
 //
 // bundle.generated.mjs is not committed (it is git-ignored): every build makes it. A committed attachment is read
@@ -19,6 +19,27 @@ const identifier = (slug) => `define_${slug.replace(/[^A-Za-z0-9_]/g, "_")}`;
 // them to choose a font that has the glyphs, instead of guessing from the notebook's name.
 const glyphsIn = (text) => [...new Set([...text].filter((c) => c.codePointAt(0) > 127))].sort();
 
+// Pure JS, so it runs on Hermes, which has no Buffer.
+const HELPERS = [
+  "const bytes = (text) => new TextEncoder().encode(text);",
+  "const base64 = (text) => {",
+  '  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";',
+  "  const out = [];",
+  "  let acc = 0;",
+  "  let bits = 0;",
+  '  for (const c of text) {',
+  '    if (c === "=") break;',
+  "    acc = ((acc << 6) | table.indexOf(c)) & 0xffff;",
+  "    bits += 6;",
+  "    if (bits >= 8) {",
+  "      bits -= 8;",
+  "      out.push((acc >> bits) & 255);",
+  "    }",
+  "  }",
+  "  return new Uint8Array(out);",
+  "};",
+];
+
 /**
  * readAttachment(notebookName, fileName, fileEntry) returns the bytes, or undefined for an uncommitted file the
  * store does not hold: that file is left out of `files` and listed in `missing`.
@@ -31,7 +52,7 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
     "",
   ];
   for (const e of sorted) lines.push(`import ${identifier(folderOf(e.name))} from "./notebooks/${folderOf(e.name)}/module.js";`);
-  lines.push("", "const bytes = (text) => new TextEncoder().encode(text);", "", "export const NOTEBOOKS = {");
+  lines.push("", ...HELPERS, "", "export const NOTEBOOKS = {");
   for (const e of sorted) {
     const slug = folderOf(e.name);
     const missing = [];
@@ -41,13 +62,13 @@ export function renderBundle(entries, readAttachment, readModule = () => "") {
         missing.push(f.name);
         return [];
       }
-      let text;
+      // Valid UTF-8 stays readable text (BOM kept: the bytes must come back exactly); anything else is base64.
       try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+        return [`      [${JSON.stringify(f.name)}, bytes(${JSON.stringify(text)})],`];
       } catch {
-        throw new Error(`${e.name}/${f.name} is not valid UTF-8 text; the bundle embeds attachments as text`);
+        return [`      [${JSON.stringify(f.name)}, base64(${JSON.stringify(Buffer.from(raw).toString("base64"))})],`];
       }
-      return [`      [${JSON.stringify(f.name)}, bytes(${JSON.stringify(text)})],`];
     });
     const glyphs = glyphsIn(readModule(e.name).toString("utf8"));
     lines.push(
