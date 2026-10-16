@@ -35,6 +35,8 @@ export function classify(message) {
 
 export function webStatus(row) {
   if (row.error) return "error";
+  // A run that used a helper stub failed, whatever else the row says (native turns it into run-error).
+  if (row.helperStubs !== undefined && !(Array.isArray(row.helperStubs) && row.helperStubs.length === 0)) return "error";
   if (row.pass) return "pass";
   if (row.nonTextDiffPx === 0 && row.geometryDiffPx === 0 && row.textResidualPx === 0) return "pixel-pass-text-fail";
   return "fail";

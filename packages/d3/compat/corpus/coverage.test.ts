@@ -142,6 +142,21 @@ describe("trusted helperStubs rows", () => {
     expect(coverage.rows[0].missing.some((m: any) => m.feature.startsWith("helper:"))).toBe(false);
     expect(coverage.rows[0].dataErrors).toEqual([expect.stringContaining("../FORGED")]);
   });
+  it("a web row that used a helper stub never passes, even with pass:true", () => {
+    const m = { notebooks: [{ name: "@d3/x", version: 1, license: "isc" }] };
+    const row = { slug: "d3__x", pass: true, failures: [], warnings: [] };
+    const used = buildCoverage({ manifest: m, web: { rows: [{ ...row, helperStubs: ["@d3/color-legend"] }] } }).rows[0];
+    expect(used.web.status).toBe("error");
+    expect(used.score.correct).toBe(0);
+    expect(used.score.renders).toBe(0);
+    expect(buildCoverage({ manifest: m, web: { rows: [{ ...row, helperStubs: [] }] } }).rows[0].web.status).toBe("pass");
+    const notAList = buildCoverage({ manifest: m, web: { rows: [{ ...row, helperStubs: "@d3/color-legend" }] } }).rows[0];
+    expect(notAList.web.status).toBe("error");
+    expect(notAList.score.correct).toBe(0);
+    expect(webStatus({ pass: true, helperStubs: null })).toBe("error");
+    expect(webStatus({ pass: true })).toBe("pass");
+  });
+
   it("threads trusted helper metadata through native verdicts", () => {
     expect(verdictFor("a__b", 'D3NOTEBOOK {"slug":"a__b","ok":false,"error":"unattributed","helperStubs":["@d3/color-legend"]}')).toMatchObject({ status: "run-error", helperStubs: ["@d3/color-legend"] });
   });

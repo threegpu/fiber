@@ -79,7 +79,7 @@ try {
         height: HEIGHT,
       });
       if (errors.length) score.warnings.push(`${errors.length} browser console error(s): ${errors[0]}`);
-      rows.push({ slug, ...score, helperStubs: [...helperStubs], pass: score.failures.length === 0 });
+      rows.push({ slug, ...score, helperStubs: [...helperStubs], pass: score.failures.length === 0 && helperStubs.size === 0 });
     } catch (error) {
       rows.push({ slug, helperStubs: [...helperStubs], error: String(error?.message ?? error), failures: [`capture failed: ${String(error?.message ?? error)}`], warnings: [], pass: false });
     } finally {
