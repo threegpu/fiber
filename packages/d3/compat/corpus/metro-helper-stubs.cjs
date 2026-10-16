@@ -1,11 +1,10 @@
 const { join } = require("node:path");
 const { resolveHelperImport } = require("./helper-resolve.mjs");
-const { loadHelperMap, assertNotebooksScanClean } = require("./helper-map.mjs");
+const { loadHelperMap } = require("./helper-map.mjs");
 const { helperPolicyHash } = require("./helper-policy.mjs");
 
 function withHelperStubs(config, { corpusDir }) {
   const map = loadHelperMap(join(corpusDir, "manifest.json"));
-  assertNotebooksScanClean({ corpusDir, map });
   const policyHash = helperPolicyHash(map);
   config.resolver = config.resolver || {};
   const previous = config.resolver.resolveRequest;

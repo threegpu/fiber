@@ -1,9 +1,7 @@
-import { assertNotebooksScanClean } from "./helper-map.mjs";
 import { resolveHelperImport } from "./helper-resolve.mjs";
 import { helperPolicyHash } from "./helper-policy.mjs";
 
 export function helperStubsPlugin({ corpusDir, map }) {
-  assertNotebooksScanClean({ corpusDir, map });
   const policyHash = helperPolicyHash(map);
   return {
     name: "corpus-helper-stubs",

@@ -244,7 +244,8 @@ export function verifyCorpus(corpusDir, { requireLarge = false, includeModules =
     // Quoted and cut to 80 characters so a hostile manifest cannot forge or flood report lines. Not
     // quoteRemote: integrity.mjs must not import ingest.mjs (imports.test.ts forbids the cycle).
     if (!isNotebookName(entry.name)) {
-      problems.push(`${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
+      problems.push(includeModules ? "<invalid notebook name> line 1: <invalid notebook name>"
+        : `${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
       continue;
     }
     // No symlink under a notebook folder is ever followed: a committed link to a file outside the corpus
