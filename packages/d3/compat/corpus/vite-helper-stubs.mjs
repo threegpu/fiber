@@ -1,6 +1,8 @@
+import { assertNotebooksScanClean } from "./helper-map.mjs";
 import { resolveHelperImport } from "./helper-resolve.mjs";
 
 export function helperStubsPlugin({ corpusDir, map }) {
+  assertNotebooksScanClean({ corpusDir, map });
   return {
     name: "corpus-helper-stubs",
     enforce: "pre",

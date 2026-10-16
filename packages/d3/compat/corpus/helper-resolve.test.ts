@@ -149,10 +149,10 @@ describe("trusted manifest helper map", () => {
 function fixture() {
   const root = temp();
   const corpusDir = join(root, "corpus");
-  const importer = join(corpusDir, "notebooks/a/module.js");
+  const importer = join(corpusDir, "notebooks/a__b/module.js");
   const conflict = join(root, "@d3/color-legend.js");
   write(conflict, 'throw new Error("REAL HELPER LOADED");');
-  write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: map }));
+  write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: map, notebooks: [{ name: "@a/b" }] }));
   write(importer, `export default function define(runtime, observer) {
     const main = runtime.module();
     main.define("module 1", async () => runtime.module((await import(${JSON.stringify(spec)})).default));

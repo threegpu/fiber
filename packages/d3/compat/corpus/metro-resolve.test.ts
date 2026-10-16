@@ -16,16 +16,16 @@ const conflictMarker = "RN3_B2_CONFLICTING_HELPER_MUST_NOT_SHIP";
 const stub = resolve(__dirname, "helper-stub.mjs");
 const counter = resolve(__dirname, "helper-stub-count.mjs");
 
-async function bundleNotebook(helpers: Record<string, string>, specifier = spec) {
+async function bundleNotebook(helpers: Record<string, string>, specifier = spec, moduleText?: string, expectConfigFailure = false) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "metro-helper-resolve-")));
   const corpusDir = join(root, "corpus");
-  const notebook = join(corpusDir, "notebooks/a/module.js");
+  const notebook = join(corpusDir, "notebooks/a__b/module.js");
   const entry = join(root, "entry.js");
   const write = (path: string, text: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
   try {
-    write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: helpers }));
+    write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: helpers, notebooks: [{ name: "@a/b" }] }));
     write(join(root, "@d3/color-legend.js"), `throw new Error(${JSON.stringify(conflictMarker)});`);
-    write(notebook, `export default function define(runtime, observer) {
+    write(notebook, moduleText ?? `export default function define(runtime, observer) {
       const main = runtime.module();
       main.define("module 1", async () => runtime.module((await import(${JSON.stringify(specifier)})).default));
       main.define("Legend", ["module 1", "@variable"], (_, v) => v.import("Legend", _));
@@ -33,7 +33,7 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
       return main;
     }`);
     // The scorer and stub reach the counter independently; the graph must contain one module for both paths.
-    write(entry, `export { default } from "./corpus/notebooks/a/module.js"; export { stubInvocations } from ${JSON.stringify(counter)};`);
+    write(entry, `export { default } from "./corpus/notebooks/a__b/module.js"; export { stubInvocations } from ${JSON.stringify(counter)};`);
     const config = await getDefaultConfig(root);
     config.maxWorkers = 1;
     config.server.port = 0;
@@ -49,6 +49,7 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
     config.watchFolders = [root, __dirname, nodeModules];
     config.transformer.enableBabelRCLookup = false;
     config.transformer.enableBabelRuntime = false;
+    config.transformer.allowOptionalDependencies = true;
     // The bare transformer has no Babel preset; Metro must lower ESM itself.
     config.transformer.getTransformOptions = async () => ({ transform: { experimentalImportSupport: true, inlineRequires: false } });
     config.reporter = { update() {} };
@@ -64,6 +65,11 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
     expect(config.cacheStores[0], "Metro must use the fixture's cache store").toBe(store);
     expect(resolve(storeRoot).startsWith(resolve(root) + sep), "Transform cache must stay inside the fixture").toBe(true);
     expect(resolve(config.fileMapCacheDirectory).startsWith(resolve(root) + sep), "File-map cache must stay inside the fixture").toBe(true);
+    if (expectConfigFailure) {
+      expect(config.transformer.allowOptionalDependencies).toBe(true);
+      expect(() => withHelperStubs(config, { corpusDir })).toThrow(/@a\/b line 1: import\(/);
+      return { code: "", dependencies };
+    }
     const bundle = await Metro.runBuild(withHelperStubs(config, { corpusDir }), { entry, dev: false, minify: false, platform: "ios" });
     return { code: bundle.code as string, dependencies };
   } finally {
@@ -72,6 +78,10 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
 }
 
 describe("real Metro helper resolution", () => {
+  it("rejects optional imports at config time before Metro can swallow the error", async () => {
+    await bundleNotebook({}, "./unmapped.js", 'export default async function probe() { try { await import("./unmapped.js"); } catch {} }', true);
+  }, 90_000);
+
   it("bundles the canonical stub before downstream root and query resolution", async () => {
     const { code, dependencies } = await bundleNotebook(map);
     expect(() => new Script(code)).not.toThrow();
@@ -82,12 +92,12 @@ describe("real Metro helper resolution", () => {
     expect(dependencies.filter((path) => basename(path) === "helper-stub-count.mjs")).toEqual([counter]);
   }, 90_000);
 
-  it("refuses an empty map with the quoted original specifier", async () => {
-    await expect(bundleNotebook({})).rejects.toThrow(`helper import not mapped: ${JSON.stringify(spec)}`);
+  it("refuses an empty map at config time", async () => {
+    await expect(bundleNotebook({})).rejects.toThrow("@a/b line 3: import(");
   }, 90_000);
 
-  it("refuses a helper pin differing by one character", async () => {
+  it("refuses a helper pin differing by one character at config time", async () => {
     const changed = spec.replace("@358", "@359");
-    await expect(bundleNotebook(map, changed)).rejects.toThrow(`helper import not mapped: ${JSON.stringify(changed)}`);
+    await expect(bundleNotebook(map, changed)).rejects.toThrow("@a/b line 3: import(");
   }, 90_000);
 });
