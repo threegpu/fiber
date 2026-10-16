@@ -16,6 +16,7 @@ import { helperStubsPlugin } from "./vite-helper-stubs.mjs";
 const require = createRequire(import.meta.url);
 const { withHelperStubs } = require("./metro-helper-stubs.cjs");
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
+const injected = "metro-runtime/src/modules/asyncRequire";
 const map = Object.freeze({ [spec]: "@d3/color-legend" });
 const stub = resolve(__dirname, "helper-stub.mjs");
 const roots: string[] = [];
@@ -24,6 +25,20 @@ function write(path: string, text: string) { mkdirSync(dirname(path), { recursiv
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe("shared original-specifier decision", () => {
+  it("passes through only the exact Metro-injected dependency", () => {
+    const corpusDir = temp();
+    expect(resolveHelperImport({ specifier: injected, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir })).toBeUndefined();
+  });
+
+  it.each([
+    injected + "/", injected + ".js", "./" + injected, injected.toUpperCase(), injected + " ",
+    injected + "?x=1", injected + "2", "metro-runtime/src/modules", "metro-runtime/src/modules/HMRClient",
+  ])("refuses an injected-dependency lookalike %j", (specifier) => {
+    const corpusDir = temp();
+    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir }))
+      .toEqual({ error: `helper import not mapped: ${JSON.stringify(specifier)}` });
+  });
+
   it("maps only notebook importers and fails closed for their other imports", () => {
     const corpusDir = temp();
     const decide = (specifier: string, importer: string) => resolveHelperImport({ specifier, importer, map, corpusDir });
@@ -96,6 +111,7 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
     try {
       expect((await server.pluginContainer.resolveId(spec, importer))?.id).toBe(stub);
       await expect(server.pluginContainer.resolveId(spec + " ", importer)).rejects.toThrow(/helper/);
+      await expect(server.pluginContainer.resolveId(injected, importer)).rejects.toThrow(`helper import not mapped: ${JSON.stringify(injected)}`);
       const ordinary = join(root, "app.js");
       expect((await server.pluginContainer.resolveId("/@d3/color-legend.js", ordinary))?.id).toBe(conflict);
       // Load the scorer's normal path in the same Vite graph as the notebook, not through the stub namespace.
@@ -122,7 +138,7 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
 });
 
 describe("Metro wrapper before delegate", () => {
-  it("never delegates notebook imports, preserves previous resolver for app imports", () => {
+  it("delegates only injected notebook dependencies and preserves the app resolver", () => {
     const { corpusDir, importer } = fixture();
     const calls: any[] = [];
     const previous = (...args: any[]) => { calls.push(args); return { type: "sourceFile", filePath: "delegate" }; };
@@ -132,6 +148,9 @@ describe("Metro wrapper before delegate", () => {
     expect(() => config.resolver.resolveRequest(context, "./unknown.js", "ios")).toThrow(/helper/);
     expect(() => config.resolver.resolveRequest(context, "../../helper-stub-count.mjs", "ios")).toThrow(/helper/);
     expect(calls).toEqual([]);
+    expect(config.resolver.resolveRequest(context, injected, "ios")).toEqual({ type: "sourceFile", filePath: "delegate" });
+    expect(calls).toEqual([[context, injected, "ios"]]);
+    calls.length = 0;
     const appContext = { ...context, originModulePath: join(corpusDir, "app.js") };
     expect(config.resolver.resolveRequest(appContext, spec, "web")).toEqual({ type: "sourceFile", filePath: "delegate" });
     expect(calls).toEqual([[appContext, spec, "web"]]);

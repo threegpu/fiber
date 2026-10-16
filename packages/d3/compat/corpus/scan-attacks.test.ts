@@ -203,6 +203,7 @@ describe("reviewed helper imports", () => {
     ["template literal", "`" + spec + "`"],
     ["concatenation", JSON.stringify(spec) + ' + ""'],
     ["escaped literal", JSON.stringify(spec).replace("/@d3", String.raw`/\x40d3`)],
+    ["Metro-injected dependency authored by a notebook", JSON.stringify("metro-runtime/src/modules/asyncRequire")],
     ["variable argument", "helperSpecifier"],
     ["parenthesized literal", "(" + JSON.stringify(spec) + ")"],
     ...["__proto__", "constructor", "toString", "hasOwnProperty"].map((key) => [key, JSON.stringify(key)]),
