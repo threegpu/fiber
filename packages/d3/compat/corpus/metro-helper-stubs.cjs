@@ -1,14 +1,16 @@
 const { join } = require("node:path");
 const { resolveHelperImport } = require("./helper-resolve.mjs");
 const { loadHelperMap, assertNotebooksScanClean } = require("./helper-map.mjs");
+const { helperPolicyHash } = require("./helper-policy.mjs");
 
 function withHelperStubs(config, { corpusDir }) {
   const map = loadHelperMap(join(corpusDir, "manifest.json"));
   assertNotebooksScanClean({ corpusDir, map });
+  const policyHash = helperPolicyHash(map);
   config.resolver = config.resolver || {};
   const previous = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, moduleName, platform) => {
-    const result = resolveHelperImport({ specifier: moduleName, importer: context.originModulePath, map, corpusDir, allowBundlerInjected: true });
+    const result = resolveHelperImport({ specifier: moduleName, importer: context.originModulePath, map, corpusDir, policyHash, allowBundlerInjected: true });
     if (result?.stub) return { type: "sourceFile", filePath: result.stub };
     if (result?.error) throw new Error(result.error);
     return previous ? previous(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);

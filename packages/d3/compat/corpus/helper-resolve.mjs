@@ -13,14 +13,14 @@ const STUBS = Object.freeze({
 const canonicalRoots = new Map();
 const FS_OPS = Object.freeze({ realpath: realpathSync.native, stat: statSync });
 
-function checkRootIdentity(corpusDir, root, fsOps) {
-  const path = resolve(corpusDir, "notebooks");
+function checkRootIdentity(corpusDir, kind, root, fsOps) {
+  const path = resolve(corpusDir, kind);
   let identity;
   try {
     identity = fsOps.stat(path);
   } catch (cause) {
     throw new Error(root ? `corpus moved, restart: ${JSON.stringify(corpusDir)}`
-      : `cannot canonicalize notebooks directory ${JSON.stringify(path)}`, { cause });
+      : `cannot canonicalize ${kind} directory ${JSON.stringify(path)}`, { cause });
   }
   if (root && (root.dev !== identity.dev || root.ino !== identity.ino)) {
     throw new Error(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
@@ -28,45 +28,62 @@ function checkRootIdentity(corpusDir, root, fsOps) {
   return identity;
 }
 
-function canonicalNotebooks(corpusDir, fsOps) {
-  let root = canonicalRoots.get(corpusDir);
-  const identity = checkRootIdentity(corpusDir, root, fsOps);
+function canonicalRoot(corpusDir, kind, fsOps) {
+  const key = resolve(corpusDir, kind);
+  let root = canonicalRoots.get(key);
+  const identity = checkRootIdentity(corpusDir, kind, root, fsOps);
   if (!root) {
-    const path = resolve(corpusDir, "notebooks");
+    const path = resolve(corpusDir, kind);
     try {
       root = { canonical: fsOps.realpath(path), dev: identity.dev, ino: identity.ino };
     } catch (cause) {
-      throw new Error(`cannot canonicalize notebooks directory ${JSON.stringify(path)}`, { cause });
+      throw new Error(`cannot canonicalize ${kind} directory ${JSON.stringify(path)}`, { cause });
     }
-    canonicalRoots.set(corpusDir, root);
+    canonicalRoots.set(key, root);
   }
   return root;
 }
 
-export function isNotebookPath(path, corpusDir, fsOps = FS_OPS) {
-  const root = canonicalNotebooks(corpusDir, fsOps);
-  // isAbsolute rejects Vite virtual ids ('\0' prefix), so no separate check
-  if (typeof path !== "string" || !isAbsolute(path)) return false;
+function notebookLocation(path, corpusDir, fsOps) {
+  const roots = ["notebooks", "verified"].map((kind) => ({ kind, ...canonicalRoot(corpusDir, kind, fsOps) }));
+  const location = { inside: false, policies: new Set() };
+  // isAbsolute rejects Vite virtual ids ('\0' prefix), so no separate check.
+  if (typeof path !== "string" || !isAbsolute(path)) return location;
   const stripped = path.split(/[?#]/, 1)[0];
   const candidates = path === stripped ? [path] : [path, stripped];
-  const lexicalRoot = resolve(corpusDir, "notebooks") + sep;
-  let inside = false;
+  function consider(candidate, root, prefix) {
+    if (!candidate.startsWith(prefix + sep)) return;
+    location.inside = true;
+    if (root.kind === "verified") {
+      const generation = candidate.slice(prefix.length + 1).split(sep)[0];
+      location.policies.add(/^([a-f0-9]{16})-[a-f0-9]{16}$/.exec(generation)?.[1]);
+    }
+  }
   for (const candidate of candidates) {
-    inside = resolve(candidate).startsWith(lexicalRoot) || inside;
+    for (const root of roots) consider(resolve(candidate), root, resolve(corpusDir, root.kind));
     try {
-      inside = fsOps.realpath(candidate).startsWith(root.canonical + sep) || inside;
+      const canonical = fsOps.realpath(candidate);
+      for (const root of roots) consider(canonical, root, root.canonical);
     } catch (cause) {
       // A missing candidate must not erase a lexical notebook match.
       if (cause.code !== "ENOENT") throw cause;
     }
   }
   // Catch a retarget during classification before any caller can delegate.
-  checkRootIdentity(corpusDir, root, fsOps);
-  return inside;
+  for (const root of roots) checkRootIdentity(corpusDir, root.kind, root, fsOps);
+  return location;
 }
 
-export function resolveHelperImport({ specifier, importer, map, corpusDir, allowBundlerInjected = false }, fsOps = FS_OPS) {
-  if (!isNotebookPath(importer, corpusDir, fsOps)) return undefined;
+export function isNotebookPath(path, corpusDir, fsOps = FS_OPS) {
+  return notebookLocation(path, corpusDir, fsOps).inside;
+}
+
+export function resolveHelperImport({ specifier, importer, map, corpusDir, policyHash, allowBundlerInjected = false }, fsOps = FS_OPS) {
+  const location = notebookLocation(importer, corpusDir, fsOps);
+  if (!location.inside) return undefined;
+  for (const policy of location.policies) {
+    if (policy === undefined || policy !== policyHash) throw new Error("policy changed, restart");
+  }
   const helper = helperFor(map, specifier);
   if (helper !== undefined) return { stub: STUBS[helper] };
   if (allowBundlerInjected && BUNDLER_INJECTED.includes(specifier)) return undefined;

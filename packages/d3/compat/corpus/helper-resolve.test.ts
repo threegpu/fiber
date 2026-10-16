@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync, statSync, unlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync, statSync, unlinkSync, renameSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -14,14 +14,19 @@ import { loadHelperMap } from "./helper-map.mjs";
 // @ts-expect-error plain ESM scripts
 import { helperStubsPlugin } from "./vite-helper-stubs.mjs";
 
+// @ts-expect-error plain ESM scripts
+import { helperPolicyHash } from "./helper-policy.mjs";
+
 const require = createRequire(import.meta.url);
+const { generateBundle } = require("./bundle.mjs");
+const { sha256 } = require("./integrity.mjs");
 const { withHelperStubs } = require("./metro-helper-stubs.cjs");
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const injected = "metro-runtime/src/modules/asyncRequire";
 const map = Object.freeze({ [spec]: "@d3/color-legend" });
 const stub = resolve(__dirname, "helper-stub.mjs");
 const roots: string[] = [];
-const temp = () => { const root = realpathSync(mkdtempSync(join(tmpdir(), "helper-resolve-"))); roots.push(root); mkdirSync(join(root, "notebooks")); return root; };
+const temp = () => { const root = realpathSync(mkdtempSync(join(tmpdir(), "helper-resolve-"))); roots.push(root); mkdirSync(join(root, "notebooks")); mkdirSync(join(root, "verified")); return root; };
 function write(path: string, text: string) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); }
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -67,6 +72,7 @@ describe("notebook containment through filesystem aliases", () => {
   function paths() {
     const root = temp();
     const corpusDir = join(root, "real/corpus");
+    mkdirSync(join(corpusDir, "verified"), { recursive: true });
     const importer = join(corpusDir, "notebooks/a/module.js");
     write(importer, "export default 1;");
     write(join(corpusDir, "notebooks-evil/a/module.js"), "export default 2;");
@@ -144,6 +150,7 @@ describe("raw and suffixed notebook paths", () => {
   }
   it.each(["a?b", "c#d"])("keeps a literal %s corpus directory inside", (name) => {
     const corpusDir = join(temp(), name);
+    mkdirSync(join(corpusDir, "verified"), { recursive: true });
     const importer = join(corpusDir, "notebooks/a/module.js");
     write(importer, "export default 1;");
     enforced(corpusDir, importer);
@@ -153,6 +160,7 @@ describe("raw and suffixed notebook paths", () => {
     const corpusDir = join(root, "p?q");
     const stripped = join(root, "p");
     for (const dir of order === "raw first" ? [corpusDir, stripped] : [stripped, corpusDir]) mkdirSync(dir);
+    mkdirSync(join(corpusDir, "verified"));
     const importer = join(corpusDir, "notebooks/a/module.js");
     write(importer, "export default 1;");
     expect(realpathSync.native(importer.split("?", 1)[0])).toBe(stripped);
@@ -189,6 +197,7 @@ describe("cached corpus root identity", () => {
     const root = temp();
     const first = join(root, "real1");
     const second = join(root, "real2");
+    for (const dir of [first, second]) mkdirSync(join(dir, "verified"), { recursive: true });
     const oldImporter = join(first, "notebooks/a/module.js");
     const newImporter = join(second, "notebooks/a/module.js");
     write(oldImporter, "export default 1;"); write(newImporter, "export default 2;");
@@ -213,13 +222,13 @@ describe("cached corpus root identity", () => {
     let stats = 0;
     const checked: string[] = [];
     const fsOps = {
-      stat: (path: string) => { const value = statSync(path); return ++stats === 1 ? value : { ...value, ino: value.ino + 1 }; },
+      stat: (path: string) => { const value = statSync(path); return ++stats <= 2 ? value : { ...value, ino: value.ino + 1 }; },
       realpath: (path: string) => { checked.push(path); return realpathSync.native(path); },
     };
     expect(() => resolveHelperImport({ specifier: injected, importer, corpusDir, map, allowBundlerInjected: true }, fsOps))
       .toThrow(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
     expect(checked).toContain(importer);
-    expect(stats).toBe(2);
+    expect(stats).toBe(3);
   });
   it("control: two corpus directories keep separate identities in one process", () => {
     for (const corpusDir of [temp(), temp()]) {
@@ -259,10 +268,10 @@ describe("trusted manifest helper map", () => {
 function fixture() {
   const root = temp();
   const corpusDir = join(root, "corpus");
+  mkdirSync(join(corpusDir, "verified"), { recursive: true });
   const importer = join(corpusDir, "notebooks/a__b/module.js");
   const conflict = join(root, "@d3/color-legend.js");
   write(conflict, 'throw new Error("REAL HELPER LOADED");');
-  write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: map, notebooks: [{ name: "@a/b" }] }));
   write(importer, `export default function define(runtime, observer) {
     const main = runtime.module();
     main.define("module 1", async () => runtime.module((await import(${JSON.stringify(spec)})).default));
@@ -271,12 +280,19 @@ function fixture() {
     main.variable(observer("legendUse")).define("legendUse", ["Legend"], Legend => Legend("x"));
     return main;
   }`);
-  return { root, corpusDir, importer, conflict };
+  write(join(corpusDir, "notebooks/a__b/document.json"), "{}");
+  write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: map, notebooks: [{
+    name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(readFileSync(importer)),
+  }] }));
+  generateBundle(corpusDir);
+  const snapshot = readFileSync(join(corpusDir, "bundle.generated.mjs"), "utf8").match(/from "(\.\/verified\/[^"\n]+\/module\.js)"/)![1];
+  return { root, corpusDir, importer: join(corpusDir, snapshot), live: importer, conflict };
 }
 
 describe("real Vite resolution and lazy Observable evaluation", () => {
   it("wins before Vite's root-absolute query handling and shares the scorer counter", async () => {
     const { root, corpusDir, importer, conflict } = fixture();
+    expect(importer).toMatch(/\/verified\/[a-f0-9]{16}-[a-f0-9]{16}\/a__b\/module\.js$/);
     const plugin = helperStubsPlugin({ corpusDir, map });
     const listeningServers = () => (process as any)._getActiveHandles().filter((handle: unknown) => handle instanceof Server && handle.listening);
     const before = new Set(listeningServers());
@@ -342,5 +358,60 @@ describe("Metro wrapper before delegate", () => {
     const config = withHelperStubs({}, { corpusDir });
     expect(config.resolver.resolveRequest(context, "react", "android")).toBe("context");
     expect(calls).toEqual([[context, "react", "android"]]);
+  });
+});
+
+describe("verified snapshot importers", () => {
+  const policy = helperPolicyHash(map);
+  const generation = `${policy}-0123456789abcdef`;
+  function snapshot(name = "corpus") {
+    const root = temp(); const corpusDir = join(root, name);
+    mkdirSync(join(corpusDir, "notebooks"), { recursive: true });
+    const importer = join(corpusDir, "verified", generation, "a__b/module.js");
+    write(importer, "export default 1;");
+    const inputs = { corpusDir, map, policyHash: policy };
+    return { root, corpusDir, importer, inputs };
+  }
+  it("maps snapshot imports, refuses unmapped imports, and checks policy before stub or runtime delegation", () => {
+    const { importer, inputs } = snapshot();
+    expect(resolveHelperImport({ ...inputs, importer, specifier: spec })).toEqual({ stub });
+    expect(resolveHelperImport({ ...inputs, importer, specifier: "./unmapped.js" })).toEqual({ error: 'helper import not mapped: "./unmapped.js"' });
+    for (const specifier of [spec, injected, "./unmapped.js"]) {
+      expect(() => resolveHelperImport({ ...inputs, importer, specifier, policyHash: "0000000000000000", allowBundlerInjected: true })).toThrow("policy changed, restart");
+    }
+  });
+  it.each(["?v=1", "#hmr", "?v=1#hmr"])("checks snapshot policy through symlinks and suffix %s", (suffix) => {
+    const { root, corpusDir, importer, inputs } = snapshot();
+    const alias = join(root, "linked"); symlinkSync(corpusDir, alias, "dir");
+    const linked = join(alias, "verified", generation, "a__b/module.js");
+    for (const options of [{ ...inputs, corpusDir: alias, importer: importer + suffix }, { ...inputs, importer: linked + suffix }]) {
+      expect(resolveHelperImport({ ...options, specifier: spec })).toEqual({ stub });
+      expect(() => resolveHelperImport({ ...options, specifier: spec, policyHash: "0000000000000000" })).toThrow("policy changed, restart");
+    }
+  });
+  it.each(["corpus?literal", "corpus#literal"])("classifies raw snapshot paths in %s", (name) => {
+    const { importer, inputs } = snapshot(name);
+    expect(resolveHelperImport({ ...inputs, importer, specifier: spec })).toEqual({ stub });
+  });
+  it.each(["?", "#"])("unions raw and stripped snapshot identities for %s", (suffix) => {
+    for (const rawInside of [true, false]) {
+      const { root, importer, inputs } = snapshot();
+      const outside = join(root, "app.js"); const raw = outside + suffix + "raw";
+      write(rawInside ? outside : raw, "export default 2;");
+      symlinkSync(importer, rawInside ? raw : outside);
+      expect(resolveHelperImport({ ...inputs, importer: raw, specifier: spec })).toEqual({ stub });
+      expect(() => resolveHelperImport({ ...inputs, importer: raw, specifier: spec, policyHash: "0000000000000000" })).toThrow("policy changed, restart");
+    }
+  });
+  it("rejects a replaced verified root before following importer paths", () => {
+    const { corpusDir, importer, inputs } = snapshot();
+    expect(resolveHelperImport({ ...inputs, importer, specifier: spec })).toEqual({ stub });
+    const original = join(corpusDir, "verified"); const moved = join(corpusDir, "old-verified");
+    renameSync(original, moved); mkdirSync(original);
+    const followed: string[] = [];
+    expect(() => resolveHelperImport({ ...inputs, importer, specifier: spec }, {
+      stat: statSync, realpath: (path: string) => { followed.push(path); return realpathSync.native(path); },
+    })).toThrow("corpus moved, restart");
+    expect(followed).toEqual([]);
   });
 });
