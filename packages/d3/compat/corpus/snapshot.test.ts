@@ -19,9 +19,9 @@ function fixture(text = 'export default "ORIGINAL_VERIFIED_NOTEBOOK";', helpers 
     mkdirSync(join(root, "notebooks", folder), { recursive: true });
     writeFileSync(join(root, "notebooks", folder, "module.js"), text);
     writeFileSync(join(root, "notebooks", folder, "document.json"), "{}");
-    return { name, moduleSha256: hash(text), documentSha256: hash("{}"), files: [] };
+    return { name, helpers, moduleSha256: hash(text), documentSha256: hash("{}"), files: [] };
   });
-  const manifest = { notebooks, helperStubs: helpers };
+  const manifest = { notebooks };
   const save = () => writeFileSync(join(root, "manifest.json"), JSON.stringify(manifest)); save();
   const module = join(root, "notebooks/a__b/module.js");
   const bundle = join(root, "bundle.generated.mjs");
@@ -49,8 +49,8 @@ describe("verified snapshot gate", () => {
     const f = fixture(`export default () => import(${JSON.stringify(spec)});`, map);
     expect(() => generateBundle(f.root)).not.toThrow();
     expect(imports(readFileSync(f.bundle, "utf8"))).toHaveLength(1);
-    f.manifest.helperStubs = { bad: "@d3/color-legend" }; f.save();
-    expect(() => generateBundle(f.root)).toThrow(/helperStubs/);
+    f.manifest.notebooks[0].helpers = { bad: "@d3/color-legend" }; f.save();
+    expect(() => generateBundle(f.root)).toThrow(/helpers/);
   });
   it("hides module text and controls in scan errors", () => {
     const f = fixture('import "./evil\u202e.js";\nrequire("evil\\n\\u001b[31m");');

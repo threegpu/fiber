@@ -10,7 +10,7 @@ import { Runtime } from "@observablehq/runtime";
 // @ts-expect-error plain ESM scripts
 import { resolveHelperImport } from "./helper-resolve.mjs";
 // @ts-expect-error plain ESM scripts
-import { loadHelperMap } from "./helper-map.mjs";
+import { loadHelperPolicy } from "./helper-map.mjs";
 // @ts-expect-error plain ESM scripts
 import { helperStubsPlugin } from "./vite-helper-stubs.mjs";
 
@@ -24,6 +24,7 @@ const { withHelperStubs } = require("./metro-helper-stubs.cjs");
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const injected = "metro-runtime/src/modules/asyncRequire";
 const map = Object.freeze({ [spec]: "@d3/color-legend" });
+const policy = Object.freeze({ a: map, a__b: map, missing: Object.freeze({}) });
 const stub = resolve(__dirname, "helper-stub.mjs");
 const roots: string[] = [];
 const temp = () => { const root = realpathSync(mkdtempSync(join(tmpdir(), "helper-resolve-"))); roots.push(root); mkdirSync(join(root, "notebooks")); mkdirSync(join(root, "verified")); return root; };
@@ -33,7 +34,7 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 describe("shared original-specifier decision", () => {
   it("passes through only the exact Metro-injected dependency", () => {
     const corpusDir = temp();
-    const inputs = { importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir, allowBundlerInjected: true };
+    const inputs = { importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir, allowBundlerInjected: true };
     expect(resolveHelperImport({ ...inputs, specifier: "./unmapped.js" })).toEqual({ error: 'helper import not mapped: "./unmapped.js"' });
     expect(resolveHelperImport({ ...inputs, specifier: injected })).toBeUndefined();
   });
@@ -43,13 +44,13 @@ describe("shared original-specifier decision", () => {
     injected + "?x=1", injected + "2", "metro-runtime/src/modules", "metro-runtime/src/modules/HMRClient",
   ])("refuses an injected-dependency lookalike %j", (specifier) => {
     const corpusDir = temp();
-    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir }))
+    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir }))
       .toEqual({ error: `helper import not mapped: ${JSON.stringify(specifier)}` });
   });
 
   it("maps only notebook importers and fails closed for their other imports", () => {
     const corpusDir = temp();
-    const decide = (specifier: string, importer: string) => resolveHelperImport({ specifier, importer, map, corpusDir });
+    const decide = (specifier: string, importer: string) => resolveHelperImport({ specifier, importer, policy, corpusDir });
     expect(decide(spec, join(corpusDir, "notebooks/a/module.js"))).toEqual({ stub });
     expect(decide("./unknown.js", join(corpusDir, "notebooks/a/module.js"))).toEqual({ error: expect.stringContaining('"./unknown.js"') });
     for (const importer of [join(corpusDir, "app.js"), join(corpusDir, "notebooks-evil/x.js"), corpusDir + "/notebooks/../x.js"]) {
@@ -63,7 +64,7 @@ describe("shared original-specifier decision", () => {
     spec + " ", spec.replace("@d3", "%40d3"), spec.replace("color-legend", "color%2dlegend"),
   ])("refuses the original variant %j", (specifier) => {
     const corpusDir = temp();
-    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir }))
+    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir }))
       .toEqual({ error: expect.stringContaining(JSON.stringify(specifier)) });
   });
 });
@@ -83,70 +84,70 @@ describe("notebook containment through filesystem aliases", () => {
   it("refuses an unmapped import with a symlinked corpus and real importer", () => {
     const { corpusDir, importer, linkedCorpus } = paths();
     expect(realpathSync.native(linkedCorpus)).toBe(corpusDir);
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir: linkedCorpus })).toEqual(error);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, policy, corpusDir: linkedCorpus })).toEqual(error);
   });
   it("refuses an unmapped import with a real corpus and symlinked importer", () => {
     const { corpusDir, linkedImporter } = paths();
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter, map, corpusDir })).toEqual(error);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter, policy, corpusDir })).toEqual(error);
   });
   it("maps a helper through the symlink to the canonical stub", () => {
     const { corpusDir, linkedImporter } = paths();
-    expect(resolveHelperImport({ specifier: spec, importer: linkedImporter, map, corpusDir })).toEqual({ stub });
+    expect(resolveHelperImport({ specifier: spec, importer: linkedImporter, policy, corpusDir })).toEqual({ stub });
   });
   it("leaves a notebooks-evil sibling outside even through a symlink", () => {
     const { corpusDir, linkedImporter } = paths();
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter.replace("/notebooks/", "/notebooks-evil/"), map, corpusDir })).toBeUndefined();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter.replace("/notebooks/", "/notebooks-evil/"), policy, corpusDir })).toBeUndefined();
   });
   it.each(["?v=1", "#hmr", "?v=1#hmr"])("strips importer suffix %s before canonical containment", (suffix) => {
     const { corpusDir, linkedImporter } = paths();
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter + suffix, map, corpusDir })).toEqual(error);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter + suffix, policy, corpusDir })).toEqual(error);
   });
   it("keeps a lexical notebook inside when its file cannot be canonicalized", () => {
     const { corpusDir } = paths();
     const importer = join(corpusDir, "notebooks/missing/module.js");
     expect(existsSync(importer)).toBe(false);
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir })).toEqual(error);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, policy, corpusDir })).toEqual(error);
   });
   it("throws naming the notebooks path when the corpus is missing", () => {
     const root = temp();
     const corpusDir = join(root, "missing");
-    expect(() => resolveHelperImport({ specifier: spec, importer: join(root, "app.js"), map, corpusDir })).toThrow(join(corpusDir, "notebooks"));
+    expect(() => resolveHelperImport({ specifier: spec, importer: join(root, "app.js"), policy, corpusDir })).toThrow(join(corpusDir, "notebooks"));
   });
   it("a Vite virtual id ('\\0...') is not a notebook importer", () => {
     const { corpusDir, importer } = paths();
     // Without the absolute-path check, normalization would erase the virtual prefix and enter the corpus.
     const virtual = "\0/../" + relative(process.cwd(), importer);
     expect(resolve(virtual)).toBe(importer);
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: virtual, map, corpusDir })).toBeUndefined();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: virtual, policy, corpusDir })).toBeUndefined();
   });
   it("control: a relative-path importer is not a notebook importer", () => {
     const { corpusDir, importer } = paths();
     const relativeImporter = relative(process.cwd(), importer);
     expect(resolve(relativeImporter)).toBe(importer);
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: relativeImporter, map, corpusDir })).toBeUndefined();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: relativeImporter, policy, corpusDir })).toBeUndefined();
   });
   it.each(["", undefined, null, 42])("ignores non-file importer %j", (importer) => {
     const { corpusDir } = paths();
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir })).toBeUndefined();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, policy, corpusDir })).toBeUndefined();
   });
   it("recognizes a differently cased importer on a case-insensitive filesystem", (context) => {
     const { corpusDir, importer } = paths();
     const differentCase = importer.replace("/real/", "/REAL/");
     if (!existsSync(differentCase)) context.skip("Fixture filesystem is case-sensitive; case alias is not the same file");
     expect(realpathSync.native(differentCase)).toBe(importer);
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: differentCase, map, corpusDir })).toEqual(error);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: differentCase, policy, corpusDir })).toEqual(error);
   });
   it("refuses the Metro runtime by default unless the caller opts in", () => {
     const { corpusDir, importer } = paths();
-    expect(resolveHelperImport({ specifier: injected, importer, map, corpusDir })).toEqual({ error: `helper import not mapped: ${JSON.stringify(injected)}` });
+    expect(resolveHelperImport({ specifier: injected, importer, policy, corpusDir })).toEqual({ error: `helper import not mapped: ${JSON.stringify(injected)}` });
   });
 });
 
 describe("raw and suffixed notebook paths", () => {
   const error = { error: 'helper import not mapped: "./unmapped.js"' };
   function enforced(corpusDir: string, importer: string) {
-    expect(resolveHelperImport({ specifier: spec, importer, corpusDir, map })).toEqual({ stub });
-    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, map })).toEqual(error);
+    expect(resolveHelperImport({ specifier: spec, importer, corpusDir, policy })).toEqual({ stub });
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, policy })).toEqual(error);
   }
   it.each(["a?b", "c#d"])("keeps a literal %s corpus directory inside", (name) => {
     const corpusDir = join(temp(), name);
@@ -205,10 +206,10 @@ describe("cached corpus root identity", () => {
     symlinkSync(first, corpusDir, "dir");
     const checked: string[] = [];
     const fsOps = { stat: statSync, realpath: (path: string) => { checked.push(path); return realpathSync.native(path); } };
-    expect(resolveHelperImport({ specifier: spec, importer: oldImporter, corpusDir, map }, fsOps)).toEqual({ stub });
+    expect(resolveHelperImport({ specifier: spec, importer: oldImporter, corpusDir, policy }, fsOps)).toEqual({ stub });
     checked.length = 0;
     unlinkSync(corpusDir); symlinkSync(second, corpusDir, "dir");
-    expect(() => resolveHelperImport({ specifier: spec, importer: which === "old" ? oldImporter : newImporter, corpusDir, map }, fsOps))
+    expect(() => resolveHelperImport({ specifier: spec, importer: which === "old" ? oldImporter : newImporter, corpusDir, policy }, fsOps))
       .toThrow(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
     expect(checked, "reject a changed root before following importer paths").toEqual([]);
   });
@@ -217,7 +218,7 @@ describe("cached corpus root identity", () => {
     const notebook = join(corpusDir, "notebooks/a/module.js");
     const app = join(corpusDir, "app.js");
     write(notebook, "export default 1;"); write(app, "export default 2;");
-    expect(resolveHelperImport({ specifier: spec, importer: notebook, corpusDir, map })).toEqual({ stub });
+    expect(resolveHelperImport({ specifier: spec, importer: notebook, corpusDir, policy })).toEqual({ stub });
     const importer = kind === "outside importer" ? app : notebook;
     let stats = 0;
     const checked: string[] = [];
@@ -225,7 +226,7 @@ describe("cached corpus root identity", () => {
       stat: (path: string) => { const value = statSync(path); return ++stats <= 2 ? value : { ...value, ino: value.ino + 1 }; },
       realpath: (path: string) => { checked.push(path); return realpathSync.native(path); },
     };
-    expect(() => resolveHelperImport({ specifier: injected, importer, corpusDir, map, allowBundlerInjected: true }, fsOps))
+    expect(() => resolveHelperImport({ specifier: injected, importer, corpusDir, policy, allowBundlerInjected: true }, fsOps))
       .toThrow(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
     expect(checked).toContain(importer);
     expect(stats).toBe(3);
@@ -234,8 +235,8 @@ describe("cached corpus root identity", () => {
     for (const corpusDir of [temp(), temp()]) {
       const importer = join(corpusDir, "notebooks/a/module.js");
       write(importer, "export default 1;");
-      expect(resolveHelperImport({ specifier: spec, importer, corpusDir, map })).toEqual({ stub });
-      expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, map }))
+      expect(resolveHelperImport({ specifier: spec, importer, corpusDir, policy })).toEqual({ stub });
+      expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, policy }))
         .toEqual({ error: 'helper import not mapped: "./unmapped.js"' });
     }
   });
@@ -245,14 +246,17 @@ describe("trusted manifest helper map", () => {
   function load(value: unknown) {
     const path = join(temp(), "manifest.json");
     write(path, JSON.stringify(value));
-    return loadHelperMap(path);
+    return loadHelperPolicy(JSON.parse(readFileSync(path, "utf8")));
   }
   it("returns frozen null-prototype maps for absent and valid entries", () => {
-    for (const value of [{}, { helperStubs: map }]) {
+    for (const helpers of [undefined, map]) {
+      const value = { notebooks: [{ name: "@a/b", ...(helpers ? { helpers } : {}) }] };
       const loaded = load(value);
       expect(Object.getPrototypeOf(loaded)).toBeNull();
       expect(Object.isFrozen(loaded)).toBe(true);
-      expect(Object.entries(loaded)).toEqual(Object.entries((value as any).helperStubs ?? {}));
+      expect(loaded.a__b).toEqual(helpers ?? {});
+      expect(Object.isFrozen(loaded.a__b)).toBe(true);
+      expect(Object.getPrototypeOf(loaded.a__b)).toBeNull();
     }
   });
   it.each([
@@ -260,8 +264,8 @@ describe("trusted manifest helper map", () => {
     ["non-grammar key", { bad: "@d3/color-legend" }], ["mismatch", { [spec]: "@d3/other" }],
     ["off-policy", { [spec.replace("color-legend", "other")]: "@d3/other" }],
     ["prototype key", JSON.parse('{"__proto__":"@d3/color-legend"}')],
-  ])("refuses %s before a bundler starts", (_name, helperStubs) => {
-    expect(() => load({ helperStubs })).toThrow(/helperStubs/);
+  ])("refuses %s before a bundler starts", (_name, helpers) => {
+    expect(() => load({ notebooks: [{ name: "@a/b", helpers }] })).toThrow(/helpers/);
   });
 });
 
@@ -281,8 +285,8 @@ function fixture() {
     return main;
   }`);
   write(join(corpusDir, "notebooks/a__b/document.json"), "{}");
-  write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: map, notebooks: [{
-    name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(readFileSync(importer)),
+  write(join(corpusDir, "manifest.json"), JSON.stringify({ notebooks: [{
+    helpers: map, name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(readFileSync(importer)),
   }] }));
   generateBundle(corpusDir);
   const snapshot = readFileSync(join(corpusDir, "bundle.generated.mjs"), "utf8").match(/from "(\.\/verified\/[^"\n]+\/module\.js)"/)![1];
@@ -293,7 +297,7 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
   it("wins before Vite's root-absolute query handling and shares the scorer counter", async () => {
     const { root, corpusDir, importer, conflict } = fixture();
     expect(importer).toMatch(/\/verified\/[a-f0-9]{16}-[a-f0-9]{16}\/a__b\/module\.js$/);
-    const plugin = helperStubsPlugin({ corpusDir, map });
+    const plugin = helperStubsPlugin({ corpusDir, policy: loadHelperPolicy(JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"))) });
     const listeningServers = () => (process as any)._getActiveHandles().filter((handle: unknown) => handle instanceof Server && handle.listening);
     const before = new Set(listeningServers());
     const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null, hmr: false, ws: false }, plugins: [plugin] });
@@ -324,7 +328,7 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
 
   it("registers before built-in resolution and never strips the query", () => {
     const { corpusDir, importer } = fixture();
-    const plugin = helperStubsPlugin({ corpusDir, map });
+    const plugin = helperStubsPlugin({ corpusDir, policy: loadHelperPolicy(JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"))) });
     expect(plugin.enforce).toBe("pre");
     expect(plugin.resolveId(spec, importer)).toBe(stub);
     expect(() => plugin.resolveId(spec + "&extra=1", importer)).toThrow(/helper/);
@@ -362,14 +366,14 @@ describe("Metro wrapper before delegate", () => {
 });
 
 describe("verified snapshot importers", () => {
-  const policy = helperPolicyHash(map);
-  const generation = `${policy}-0123456789abcdef`;
+  const policyHash = helperPolicyHash(policy);
+  const generation = `${policyHash}-0123456789abcdef`;
   function snapshot(name = "corpus") {
     const root = temp(); const corpusDir = join(root, name);
     mkdirSync(join(corpusDir, "notebooks"), { recursive: true });
     const importer = join(corpusDir, "verified", generation, "a__b/module.js");
     write(importer, "export default 1;");
-    const inputs = { corpusDir, map, policyHash: policy };
+    const inputs = { corpusDir, policy, policyHash };
     return { root, corpusDir, importer, inputs };
   }
   it("maps snapshot imports, refuses unmapped imports, and checks policy before stub or runtime delegation", () => {

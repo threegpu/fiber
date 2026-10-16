@@ -5,7 +5,7 @@ import { parse, tokTypes } from "acorn";
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { helperFor } from "./helper-stubs.mjs";
+import { HELPER_POLICY, helperFor, parseHelperSpecifier } from "./helper-stubs.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -140,6 +140,28 @@ export function importedNotebooks(moduleText) {
     }
   }
   return [...names].sort().slice(0, 50);
+}
+
+/** Candidate literals only: the reviewed helper list and grammar supply permission. */
+export function helperCandidates(moduleText) {
+  const helpers = Object.create(null);
+  let program;
+  try {
+    program = parse(moduleText, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true, preserveParens: true });
+  } catch {
+    return helpers;
+  }
+  for (const stack = [program]; stack.length; ) {
+    const node = stack.pop();
+    if (node.type === "ImportExpression" && node.source.type === "Literal" && typeof node.source.value === "string" && !node.source.raw.includes("\\")) {
+      const name = parseHelperSpecifier(node.source.value);
+      if (HELPER_POLICY.includes(name)) helpers[node.source.value] = name;
+    }
+    for (const value of Object.values(node)) {
+      for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === "string") stack.push(child);
+    }
+  }
+  return helpers;
 }
 
 /** Every entry under dir: symbolic links (to a file or a directory) are collected apart and never descended. */

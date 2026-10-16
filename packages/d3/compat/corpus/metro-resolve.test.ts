@@ -35,8 +35,8 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec,
       return main;
     }`);
     write(join(corpusDir, "notebooks/a__b/document.json"), "{}");
-    write(join(corpusDir, "manifest.json"), JSON.stringify({ helperStubs: helpers, notebooks: [{
-      name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(readFileSync(notebook)),
+    write(join(corpusDir, "manifest.json"), JSON.stringify({ notebooks: [{
+      helpers, name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(readFileSync(notebook)),
     }] }));
     if (expectConfigFailure) {
       expect(() => generateBundle(corpusDir)).toThrow(/@a\/b line 1: import\(/);
@@ -153,7 +153,7 @@ describe("real Metro verified snapshot lifecycle", () => {
       // The live source is irrelevant. Keep it clean so the old config rescan cannot supply this refusal.
       write(notebook, "export default 1;");
       const path = join(corpusDir, "manifest.json"); const manifest = JSON.parse(readFileSync(path, "utf8"));
-      manifest.helperStubs = {}; write(path, JSON.stringify(manifest));
+      manifest.notebooks[0].helpers = {}; write(path, JSON.stringify(manifest));
       const denied = withHelperStubs(base, { corpusDir });
       await expect(build(denied)).rejects.toThrow("policy changed, restart");
     });

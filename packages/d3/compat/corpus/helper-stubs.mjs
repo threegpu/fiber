@@ -1,3 +1,5 @@
+// Permission comes only from this REVIEWED LIST and parseHelperSpecifier’s strict literal grammar.
+// A notebook supplies a candidate literal; nothing generated can add to HELPER_POLICY.
 export const HELPER_POLICY = Object.freeze(["@d3/color-legend"]);
 
 export function parseHelperSpecifier(spec) {

@@ -46,7 +46,7 @@ function canonicalRoot(corpusDir, kind, fsOps) {
 
 function notebookLocation(path, corpusDir, fsOps) {
   const roots = ["notebooks", "verified"].map((kind) => ({ kind, ...canonicalRoot(corpusDir, kind, fsOps) }));
-  const location = { inside: false, policies: new Set() };
+  const location = { inside: false, policies: new Set(), folders: new Set() };
   // isAbsolute rejects Vite virtual ids ('\0' prefix), so no separate check.
   if (typeof path !== "string" || !isAbsolute(path)) return location;
   const stripped = path.split(/[?#]/, 1)[0];
@@ -54,8 +54,11 @@ function notebookLocation(path, corpusDir, fsOps) {
   function consider(candidate, root, prefix) {
     if (!candidate.startsWith(prefix + sep)) return;
     location.inside = true;
+    const segments = candidate.slice(prefix.length + 1).split(sep);
+    const offset = root.kind === "verified" ? 1 : 0;
+    location.folders.add(segments.length > offset + 1 ? segments[offset] : undefined);
     if (root.kind === "verified") {
-      const generation = candidate.slice(prefix.length + 1).split(sep)[0];
+      const generation = segments[0];
       location.policies.add(/^([a-f0-9]{16})-[a-f0-9]{16}$/.exec(generation)?.[1]);
     }
   }
@@ -78,13 +81,18 @@ export function isNotebookPath(path, corpusDir, fsOps = FS_OPS) {
   return notebookLocation(path, corpusDir, fsOps).inside;
 }
 
-export function resolveHelperImport({ specifier, importer, map, corpusDir, policyHash, allowBundlerInjected = false }, fsOps = FS_OPS) {
+export function resolveHelperImport({ specifier, importer, policy, corpusDir, policyHash, allowBundlerInjected = false }, fsOps = FS_OPS) {
   const location = notebookLocation(importer, corpusDir, fsOps);
   if (!location.inside) return undefined;
   for (const policy of location.policies) {
     if (policy === undefined || policy !== policyHash) throw new Error("policy changed, restart");
   }
-  const helper = helperFor(map, specifier);
+  for (const folder of location.folders) {
+    if (folder === undefined || !Object.hasOwn(policy, folder)) return { error: "unknown notebook folder" };
+  }
+  // Every lexical/canonical interpretation must grant the same permission.
+  const helpers = [...location.folders].map((folder) => helperFor(policy[folder], specifier));
+  const helper = helpers.every((value) => value === helpers[0]) ? helpers[0] : undefined;
   if (helper !== undefined) return { stub: STUBS[helper] };
   if (allowBundlerInjected && BUNDLER_INJECTED.includes(specifier)) return undefined;
   return { error: `helper import not mapped: ${JSON.stringify(specifier)}` };

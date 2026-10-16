@@ -11,7 +11,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isCommitted, readPlainFile, scanModule, sha256, storedLargeFile, verifyCorpus } from "./integrity.mjs";
-import { loadHelperMap } from "./helper-map.mjs";
+import { loadHelperPolicy } from "./helper-map.mjs";
 import { helperPolicyHash } from "./helper-policy.mjs";
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
@@ -111,12 +111,12 @@ const GENERATION = /^[a-f0-9]{16}-[a-f0-9]{16}$/;
 const MAX_SCAN_HITS = 10;
 const SCANNER_WORD = /^(?:[A-Za-z]+|import\(|require\(<not a string literal>\)|<[a-z ]+>)$/;
 
-function scanVerifiedModules(modules, map) {
+function scanVerifiedModules(modules, policy) {
   const reports = [];
   let total = 0;
   for (const [name, bytes] of modules) {
     // verifyCorpus only returns buffers for validated notebook names.
-    const hits = scanModule(bytes.toString("utf8"), REQUIRE_ALLOWLIST, map);
+    const hits = scanModule(bytes.toString("utf8"), REQUIRE_ALLOWLIST, policy[folderOf(name)]);
     total += hits.length;
     for (const hit of hits.slice(0, MAX_SCAN_HITS - reports.length)) {
       reports.push(`${name} line ${hit.line}: ${SCANNER_WORD.test(hit.token) ? hit.token : "<module text>"}`);
@@ -167,11 +167,11 @@ export function generateBundle(corpusDir, { readModule } = {}) {
   const verification = verifyCorpus(corpusDir, { readModule, includeModules: true });
   if (!verification.ok) throw new Error(verification.problems.join("\n"));
   const { manifest, modules } = verification;
-  const map = loadHelperMap(join(corpusDir, "manifest.json"));
-  scanVerifiedModules(modules, map);
+  const helpers = loadHelperPolicy(manifest);
+  scanVerifiedModules(modules, helpers);
   const content = manifest.notebooks.map((entry) => [folderOf(entry.name), entry.moduleSha256])
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  const policy = helperPolicyHash(map);
+  const policy = helperPolicyHash(helpers);
   const generation = `${policy}-${sha256(JSON.stringify(content)).slice(0, 16)}`;
   const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir), (name) => modules.get(name), generation);
   const target = join(corpusDir, "bundle.generated.mjs");

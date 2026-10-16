@@ -5,7 +5,7 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain ESM scripts
-import { loadHelperMap } from "./helper-map.mjs";
+import { loadHelperPolicy } from "./helper-map.mjs";
 // @ts-expect-error plain ESM scripts
 import { generateBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts
@@ -22,8 +22,8 @@ function fixture(text: string, helperStubs = {}, name: unknown = "@a/b") {
   mkdirSync(join(corpusDir, "notebooks/a__b"), { recursive: true });
   writeFileSync(join(corpusDir, "notebooks/a__b/module.js"), text);
   writeFileSync(join(corpusDir, "notebooks/a__b/document.json"), "{}");
-  writeFileSync(join(corpusDir, "manifest.json"), JSON.stringify({ notebooks: [{ name, files: [], moduleSha256: sha(text), documentSha256: sha("{}") }], helperStubs }));
-  return { corpusDir, map: loadHelperMap(join(corpusDir, "manifest.json")) };
+  writeFileSync(join(corpusDir, "manifest.json"), JSON.stringify({ notebooks: [{ name, helpers: helperStubs, files: [], moduleSha256: sha(text), documentSha256: sha("{}") }] }));
+  return { corpusDir, policy: loadHelperPolicy({ notebooks: [{ name: "@a/b", helpers: helperStubs }] }) };
 }
 function refusal(inputs: ReturnType<typeof fixture>) {
   let caught: unknown;
