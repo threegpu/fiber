@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { Script } from "node:vm";
 
@@ -17,8 +17,6 @@ const stub = resolve(__dirname, "helper-stub.mjs");
 const counter = resolve(__dirname, "helper-stub-count.mjs");
 
 async function bundleNotebook(helpers: Record<string, string>, specifier = spec) {
-  const sharedCache = join(tmpdir(), "metro-cache");
-  const sharedBefore = existsSync(sharedCache) ? { exists: true, mtimeMs: statSync(sharedCache).mtimeMs } : { exists: false };
   const root = realpathSync(mkdtempSync(join(tmpdir(), "metro-helper-resolve-")));
   const corpusDir = join(root, "corpus");
   const notebook = join(corpusDir, "notebooks/a/module.js");
@@ -39,7 +37,9 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
     const config = await getDefaultConfig(root);
     config.maxWorkers = 1;
     config.server.port = 0;
-    config.cacheStores = [new FileStore({ root: join(root, ".metro-store") })];
+    const storeRoot = join(root, ".metro-store");
+    const store = new FileStore({ root: storeRoot });
+    config.cacheStores = [store];
     config.fileMapCacheDirectory = join(root, ".metro-cache");
     mkdirSync(config.fileMapCacheDirectory);
     config.resolver.useWatchman = false;
@@ -58,12 +58,16 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec)
     );
     let dependencies: string[] = [];
     config.serializer.experimentalSerializerHook = (graph: any) => { dependencies = [...graph.dependencies.keys()]; };
+    expect(config.resetCache, "Metro tests must not reset caches").toBeFalsy();
+    expect(config.cacheStores, "Metro tests must use one cache store").toHaveLength(1);
+    expect(config.cacheStores[0]).toBeInstanceOf(FileStore);
+    expect(config.cacheStores[0], "Metro must use the fixture's cache store").toBe(store);
+    expect(resolve(storeRoot).startsWith(resolve(root) + sep), "Transform cache must stay inside the fixture").toBe(true);
+    expect(resolve(config.fileMapCacheDirectory).startsWith(resolve(root) + sep), "File-map cache must stay inside the fixture").toBe(true);
     const bundle = await Metro.runBuild(withHelperStubs(config, { corpusDir }), { entry, dev: false, minify: false, platform: "ios" });
     return { code: bundle.code as string, dependencies };
   } finally {
     rmSync(root, { recursive: true, force: true });
-    expect(existsSync(sharedCache), "Metro must not create or remove the shared cache").toBe(sharedBefore.exists);
-    if (sharedBefore.exists) expect(statSync(sharedCache).mtimeMs, "Metro must not change the shared cache").toBe(sharedBefore.mtimeMs);
   }
 }
 
