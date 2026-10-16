@@ -154,3 +154,17 @@ describe("real Observable runtime with the compiled lazy helper wiring", () => {
     }
   });
 });
+
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { isNotebookName } from "./integrity.mjs";
+
+describe("helper and corpus name grammars agree", () => {
+  it.each([
+    "@a/b", "@d3/color-legend", "@a1/b2", "@1/2", "@a-b/c-d", "@a/b/1", "@a/b/2", "@a/b/99",
+    "@a/b/0", "@a/b/01", "@a/b/10", "@A/b", "@a/B", "@-a/b", "@a/-b", "@a-/b", "@a/b-",
+    "@a--b/c", "@a/b--c", "@a/b/2/3", "@/b", "@a/", "@a//1", "@a/b/", "", "a/b", "@a",
+    "@а/b", "@a/ｂ", "@a/b_", "@a.b/c", "@a/b?", "@a/b/1.0", "@a/b/+1", "@a/b/١", "@@a/b",
+  ])("agrees for %j", (name) => {
+    expect(parseHelperSpecifier("/" + name + ".js?v=4&resolutions=a@1")).toBe(isNotebookName(name) ? name : undefined);
+  });
+});

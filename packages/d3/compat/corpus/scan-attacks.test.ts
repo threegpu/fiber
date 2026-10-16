@@ -194,6 +194,8 @@ describe("reviewed helper imports", () => {
   });
 
   it.each([
+    ["second argument", JSON.stringify(spec) + ', { with: { type: "json" } }'],
+    ["null second argument", JSON.stringify(spec) + ", null"],
     ["another resolutions value", JSON.stringify(spec.replace("@358", "@359"))],
     ["reordered query", JSON.stringify("/@d3/color-legend.js?resolutions=9d7cc1d26bcca7c7@358&v=4")],
     ["extra query key", JSON.stringify(`${spec}&extra=1`)],

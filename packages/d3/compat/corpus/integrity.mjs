@@ -96,7 +96,7 @@ export function scanModule(text, allowlist, helpers = Object.freeze({})) {
     const [node, parent] = stack.pop();
     if (node.type === "ImportExpression") {
       const literal = node.source.type === "Literal" && typeof node.source.value === "string" ? node.source : undefined;
-      if (!literal || literal.raw.includes("\\") || helperFor(helpers, literal.value) === undefined) hit("import(", node.start, node.loc.start);
+      if (node.options !== null || !literal || literal.raw.includes("\\") || helperFor(helpers, literal.value) === undefined) hit("import(", node.start, node.loc.start);
     } else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
     else if (node.type === "Identifier" && node.name === "require") {
       // A plain parameter named require (Observable compiles `d3 = require(...)` to function _d3(require)).
