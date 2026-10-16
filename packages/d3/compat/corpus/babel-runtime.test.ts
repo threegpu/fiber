@@ -46,10 +46,12 @@ const modules = generations.flatMap((generation) =>
   readdirSync(join(verified, generation)).map((folder) => join(verified, generation, folder, "module.js")));
 
 describe("Babel adds no dependency to a notebook module on native", () => {
+  // Runs Expo's real transformer (the first call also loads the preset); parallel test load multiplies the time.
+  const TIMEOUT = 60_000;
   it("the harness is live: the same transform adds @babel/runtime helpers to app code", () => {
     const appFile = join(app, "src/lib/d3-notebook-fixture.ts");
     expect(specifiers(transform(appFile, "ios")).some((s) => s.startsWith("@babel/runtime/helpers/"))).toBe(true);
-  });
+  }, TIMEOUT);
 
   it.each(["ios", "android"])("every verified notebook module on %s", (platform) => {
     expect(generations).toHaveLength(1);
@@ -61,5 +63,5 @@ describe("Babel adds no dependency to a notebook module on native", () => {
       if (added.length) injected[file.slice(verified.length + 1)] = [...new Set(added)];
     }
     expect(injected).toEqual({});
-  });
+  }, TIMEOUT);
 });
