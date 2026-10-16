@@ -12,6 +12,8 @@ import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, e
 import { folderFor, isNotebookName, scanModule, verifyCorpus } from "./integrity.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
+// @ts-expect-error plain ESM scripts, not part of the typechecked package
+import { loadHelperPolicy } from "./helper-map.mjs";
 
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
 
@@ -1166,26 +1168,51 @@ describe("scanModule", () => {
     expect(scan("x = o.return / 2; s = '/'; fetch(u)")).toEqual([{ token: "fetch", line: 1 }]);
   });
 
-  const modules = readdirSync(join(__dirname, "notebooks")).map((d) => join(__dirname, "notebooks", d, "module.js"));
-  it("passes every committed notebook module", () => {
-    expect(modules.length).toBeGreaterThanOrEqual(5);
-    for (const path of modules) expect(scan(readFileSync(path, "utf8")), path).toEqual([]);
+  // Each committed module is scanned with its own folder's helper map, as the start gate does.
+  const corpusManifest = JSON.parse(readFileSync(join(__dirname, "manifest.json"), "utf8"));
+  const policy = loadHelperPolicy(corpusManifest);
+  const mapFor = (folder: string) => {
+    expect(Object.hasOwn(policy, folder), `${folder} has a manifest entry`).toBe(true);
+    return policy[folder];
+  };
+  const moduleOf = (folder: string) => readFileSync(join(__dirname, "notebooks", folder, "module.js"), "utf8");
+  const folders = readdirSync(join(__dirname, "notebooks"));
+  const scanIn = (folder: string, text: string) => scanModule(text, REQUIRE_ALLOWLIST, mapFor(folder));
+  it("passes every committed notebook module, with its own helper map", () => {
+    expect(folders.length).toBeGreaterThanOrEqual(5);
+    for (const folder of folders) expect(scanIn(folder, moduleOf(folder)), folder).toEqual([]);
   });
 
-  it.each(modules)("would catch fetch added to the code of %s, but not to its first markdown cell", (path) => {
-    const lines = readFileSync(path, "utf8").split("\n");
+  it.each(folders)("would catch fetch added to the code of %s, but not to its first markdown cell", (folder) => {
+    const lines = moduleOf(folder).split("\n");
     const define = lines.findIndex((l) => l.startsWith("export default function define"));
     expect(define).toBeGreaterThan(0);
     const inCode = [...lines];
     inCode.splice(define + 1, 0, "  fetch(u);");
-    expect(scan(inCode.join("\n"))).toEqual([{ token: "fetch", line: define + 2 }]);
+    expect(scanIn(folder, inCode.join("\n"))).toEqual([{ token: "fetch", line: define + 2 }]);
     // A notebook may open with a "// https://observablehq.com/..." comment line, so find the first markdown cell.
     const markdown = lines.findIndex((l) => l.startsWith("md`"));
     expect(markdown).toBeGreaterThan(0);
     expect(markdown).toBeLessThan(define);
     const inText = [...lines];
     inText.splice(markdown + 1, 0, "fetch(u) the document");
-    expect(scan(inText.join("\n"))).toEqual([]);
+    expect(scanIn(folder, inText.join("\n"))).toEqual([]);
+  });
+
+  it("the map, not a lax scanner, admits a helper import, and one notebook's map does not admit another's", () => {
+    const withHelpers = corpusManifest.notebooks.filter((e: { helpers?: object }) => Object.keys(e.helpers ?? {}).length > 0);
+    expect(withHelpers.length).toBeGreaterThanOrEqual(2);
+    const imports = (hits: { token: string }[]) => hits.filter((h) => h.token === "import(");
+    withHelpers.forEach((entry: { name: string; id: string; version: number; helpers: object }, i: number) => {
+      const folder = folderFor(entry.name);
+      const text = moduleOf(folder);
+      expect(imports(scanModule(text, REQUIRE_ALLOWLIST, {})).length, `${folder} with an empty map`).toBeGreaterThan(0);
+      expect(scanIn(folder, text), `${folder} with its own map`).toEqual([]);
+      // Each literal pins the importer's own id@version, so another notebook's map never matches it.
+      for (const spec of Object.keys(entry.helpers)) expect(spec, folder).toContain(`resolutions=${entry.id}@${entry.version}`);
+      const other = folderFor(withHelpers[(i + 1) % withHelpers.length].name);
+      expect(imports(scanModule(text, REQUIRE_ALLOWLIST, mapFor(other))).length, `${folder} with ${other}'s map`).toBeGreaterThan(0);
+    });
   });
 });
 
