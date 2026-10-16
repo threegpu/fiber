@@ -1,13 +1,13 @@
 import { defineConfig } from "vitest/config";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadHelperPolicy } from "./compat/corpus/helper-map.mjs";
-import { helperStubsPlugin } from "./compat/corpus/vite-helper-stubs.mjs";
+import { gatedHelperStubsPlugin } from "./compat/corpus/vite-helper-stubs.mjs";
 
 const corpusDir = join(__dirname, "compat/corpus");
 
 export default defineConfig({
-  plugins: [helperStubsPlugin({ corpusDir, policy: loadHelperPolicy(JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"))) })],
+  // Runs the start gate now, at config load, as metro.config.js does: vitest loads globalSetup through this
+  // plugin, so on a fresh checkout verified/ must exist before then.
+  plugins: [gatedHelperStubsPlugin(corpusDir)],
   test: {
     root: __dirname,
     globalSetup: ["./compat/bundle-setup.mjs"],

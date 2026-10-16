@@ -14,7 +14,7 @@ import { resolveHelperImport } from "./helper-resolve.mjs";
 // @ts-expect-error plain ESM scripts
 import { loadHelperPolicy } from "./helper-map.mjs";
 // @ts-expect-error plain ESM scripts
-import { helperStubsPlugin } from "./vite-helper-stubs.mjs";
+import { gatedHelperStubsPlugin, helperStubsPlugin } from "./vite-helper-stubs.mjs";
 
 // @ts-expect-error plain ESM scripts
 import { helperPolicyHash } from "./helper-policy.mjs";
@@ -459,5 +459,49 @@ describe("verified snapshot importers", () => {
       stat: statSync, realpath: (path: string) => { followed.push(path); return realpathSync.native(path); },
     })).toThrow("corpus moved, restart");
     expect(followed).toEqual([]);
+  });
+});
+
+// A fresh checkout has no verified/ (git-ignored) until the start gate runs. vitest loads its globalSetup through
+// Vite, so the plugin resolves that import before any globalSetup could run the gate.
+describe("fresh checkout: the gate runs before the plugin exists", () => {
+  function freshCorpus() {
+    const root = temp();
+    rmSync(join(root, "verified"), { recursive: true });
+    const corpusDir = join(root, "corpus");
+    const text = "export default function define(runtime, observer) { return runtime.module(); }\n";
+    write(join(corpusDir, "notebooks/a__b/module.js"), text);
+    write(join(corpusDir, "notebooks/a__b/document.json"), "{}");
+    write(join(corpusDir, "manifest.json"), JSON.stringify({ notebooks: [{ name: "@a/b", files: [], documentSha256: sha256("{}"), moduleSha256: sha256(text) }] }));
+    write(join(root, "bundle-setup.mjs"), "export default () => {};\n");
+    return { root, corpusDir, setup: join(root, "bundle-setup.mjs") };
+  }
+  const serve = (root: string, plugin: unknown) =>
+    createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null, hmr: false, ws: false }, plugins: [plugin as any] });
+
+  it("the gated plugin makes verified/ first, so resolving a non-notebook import does not throw", async () => {
+    const { root, corpusDir, setup } = freshCorpus();
+    expect(existsSync(join(corpusDir, "verified"))).toBe(false);
+    const server = await serve(root, gatedHelperStubsPlugin(corpusDir));
+    try {
+      expect(existsSync(join(corpusDir, "verified"))).toBe(true);
+      expect((await server.pluginContainer.resolveId("./bundle-setup.mjs", join(root, "vitest.config.ts")))?.id).toBe(setup);
+    } finally { await server.close(); }
+  });
+
+  it("without the gate, a missing verified root still fails closed (the resolver is unchanged)", async () => {
+    const { root, corpusDir } = freshCorpus();
+    const policy = loadHelperPolicy(JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8")));
+    const server = await serve(root, helperStubsPlugin({ corpusDir, policy }));
+    try {
+      await expect(server.pluginContainer.resolveId("./bundle-setup.mjs", join(root, "vitest.config.ts"))).rejects.toThrow("cannot canonicalize verified directory");
+    } finally { await server.close(); }
+  });
+
+  it("a missing notebooks root still throws", () => {
+    const { corpusDir } = freshCorpus();
+    mkdirSync(join(corpusDir, "verified"));
+    rmSync(join(corpusDir, "notebooks"), { recursive: true });
+    expect(() => resolveHelperImport({ specifier: "./x.js", importer: join(corpusDir, "../app.js"), policy: {}, corpusDir })).toThrow("cannot canonicalize notebooks directory");
   });
 });
