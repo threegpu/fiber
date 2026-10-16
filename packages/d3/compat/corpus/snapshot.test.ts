@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 // @ts-expect-error plain ESM scripts
 import { generateBundle } from "./bundle.mjs";
@@ -115,19 +115,19 @@ describe("verified snapshot gate", () => {
     const other = fixture('export default 1;', {}, ["@a/b", "@a/d"]); generateBundle(other.root);
     expect(generation(other.root).split("-")[1]).not.toBe(generation(f.root).split("-")[1]);
   });
-  it("keeps current and previous generations and reuses identical generations", () => {
+  it("keeps every published generation and reuses identical generations", () => {
     const f = fixture(); generateBundle(f.root); const first = generation(f.root);
     f.update('export default 2;'); generateBundle(f.root); const second = generation(f.root);
     generateBundle(f.root); expect(generation(f.root)).toBe(second);
     expect(readdirSync(join(f.root, "verified")).sort()).toEqual([first, second].sort());
     f.update('export default 3;'); generateBundle(f.root); const third = generation(f.root);
-    expect(readdirSync(join(f.root, "verified")).sort()).toEqual([second, third].sort());
+    expect(readdirSync(join(f.root, "verified")).sort()).toEqual([first, second, third].sort());
   });
 });
 
 
 describe("snapshot publication recovery", () => {
-  it("keeps only current and previous even after a bundle rename fails", () => {
+  it("keeps published generations even after a bundle rename fails", () => {
     const f = fixture(); generateBundle(f.root); const first = generation(f.root);
     f.update('export default 2;'); generateBundle(f.root); const second = generation(f.root);
     f.update('export default 3;');
@@ -138,9 +138,151 @@ describe("snapshot publication recovery", () => {
     }); syncBuiltinESMExports();
     expect(() => generateBundle(f.root)).toThrow("bundle rename interrupted");
     expect(generation(f.root)).toBe(second);
-    expect(readdirSync(join(f.root, "verified"))).toHaveLength(3);
+    const published = readdirSync(join(f.root, "verified")).sort();
+    expect(published).toHaveLength(3);
+    expect(published).toEqual(expect.arrayContaining([first, second]));
     vi.restoreAllMocks(); syncBuiltinESMExports();
     f.update('export default 2;'); generateBundle(f.root);
-    expect(readdirSync(join(f.root, "verified")).sort()).toEqual([first, second].sort());
+    expect(readdirSync(join(f.root, "verified")).sort()).toEqual(published);
+  });
+});
+
+
+// Reentrant gates at the actual rename boundary impose a deterministic schedule without clocks or processes.
+describe("concurrent snapshot gates", () => {
+  function assertPublished(root: string, id: string, entries: ReturnType<typeof fixture>["manifest"]["notebooks"]) {
+    const path = join(root, "verified", id);
+    expect(readdirSync(path).sort()).toEqual(entries.map((e) => e.name.slice(1).replaceAll("/", "__")).sort());
+    for (const entry of entries) {
+      const folder = entry.name.slice(1).replaceAll("/", "__");
+      expect(readdirSync(join(path, folder))).toEqual(["module.js"]);
+      expect(hash(readFileSync(join(path, folder, "module.js")))).toBe(entry.moduleSha256);
+    }
+  }
+  function assertBundle(root: string, manifests: Map<string, ReturnType<typeof fixture>["manifest"]["notebooks"]>) {
+    const paths = imports(readFileSync(join(root, "bundle.generated.mjs"), "utf8"));
+    expect(paths.length).toBeGreaterThan(0);
+    const ids = [...new Set(paths.map((path) => path.split("/")[2]))];
+    expect(ids).toHaveLength(1);
+    const entries = manifests.get(ids[0]); expect(entries).toBeDefined();
+    expect(paths).toHaveLength(entries!.length);
+    assertPublished(root, ids[0], entries!);
+    for (const path of paths) {
+      const entry = entries!.find((e) => e.name.slice(1).replaceAll("/", "__") === path.split("/")[3]);
+      expect(entry).toBeDefined();
+      expect(hash(readFileSync(join(root, path)))).toBe(entry!.moduleSha256);
+    }
+  }
+  function assertNoTemps(root: string) {
+    expect(readdirSync(root).filter((name) => name.startsWith(".bundle-"))).toEqual([]);
+    expect(readdirSync(join(root, "verified")).filter((name) => name.startsWith(".generation-"))).toEqual([]);
+  }
+
+  it("S1: a paused publisher can finish after a later gate without losing either generation", () => {
+    const f = fixture('export default 1;', {}, ["@a/b", "@a/c"]); generateBundle(f.root);
+    const manifests = new Map([[generation(f.root), structuredClone(f.manifest.notebooks)]]);
+    f.update('export default 2;');
+    const secondManifest = structuredClone(f.manifest.notebooks);
+    const rename = fs.renameSync;
+    let paused = false; let second = ""; let third = "";
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      rename(from, to);
+      if (!paused && dirname(String(to)) === join(f.root, "verified")) {
+        paused = true; second = basename(String(to)); manifests.set(second, secondManifest);
+        assertPublished(f.root, second, secondManifest);
+        f.update('export default 3;'); const thirdManifest = structuredClone(f.manifest.notebooks);
+        generateBundle(f.root);
+        third = generation(f.root); manifests.set(third, thirdManifest);
+        assertBundle(f.root, manifests);
+      }
+    }); syncBuiltinESMExports();
+    generateBundle(f.root);
+    expect(paused).toBe(true); expect(second).not.toBe(third);
+    expect(generation(f.root)).toBe(second);
+    assertBundle(f.root, manifests);
+    assertPublished(f.root, second, secondManifest);
+    assertPublished(f.root, third, manifests.get(third)!);
+    assertNoTemps(f.root);
+  });
+
+  it.each(["generation", "bundle"])("S2: identical gates overlap at %s publication and leave no temporary files", (boundary) => {
+    const f = fixture('export default 1;', {}, ["@a/b", "@a/c"]);
+    const rename = fs.renameSync;
+    const sources = { generation: [] as string[], bundle: [] as string[] };
+    let paused = false; let winnerFinished = false; let collision: string | undefined;
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      const kind = dirname(String(to)) === join(f.root, "verified") ? "generation" : "bundle";
+      sources[kind].push(String(from));
+      if (!paused && kind === boundary) {
+        paused = true;
+        generateBundle(f.root); winnerFinished = true;
+        assertPublished(f.root, generation(f.root), f.manifest.notebooks);
+      }
+      try { return rename(from, to); }
+      catch (error) { collision = (error as NodeJS.ErrnoException).code; throw error; }
+    }); syncBuiltinESMExports();
+    generateBundle(f.root);
+    expect(paused).toBe(true); expect(winnerFinished).toBe(true);
+    if (boundary === "generation") {
+      expect(["EEXIST", "ENOTEMPTY"]).toContain(collision);
+      expect(sources.generation).toHaveLength(2);
+      expect(new Set(sources.generation).size).toBe(2);
+      for (const path of sources.generation) expect(basename(path)).toMatch(new RegExp(`^\\.generation-${process.pid}-[A-Za-z0-9]+$`));
+    }
+    expect(sources.bundle).toHaveLength(2);
+    expect(new Set(sources.bundle).size).toBe(2);
+    for (const path of sources.bundle) expect(basename(path)).toMatch(new RegExp(`^\\.bundle-${process.pid}-[A-Za-z0-9]+\\.mjs$`));
+    assertBundle(f.root, new Map([[generation(f.root), f.manifest.notebooks]]));
+    assertNoTemps(f.root);
+  });
+
+  it("S3: a reader's generation stays byte-identical through five changing gates", () => {
+    const f = fixture('export default 1;', {}, ["@a/b", "@a/c"]); generateBundle(f.root);
+    const first = generation(f.root); const entries = structuredClone(f.manifest.notebooks);
+    const paths = imports(readFileSync(f.bundle, "utf8"));
+    expect(paths).toHaveLength(2);
+    const held = new Map(paths.map((path) => [path, readFileSync(join(f.root, path))]));
+    for (let n = 2; n <= 6; n++) { f.update(`export default ${n};`); generateBundle(f.root); }
+    assertPublished(f.root, first, entries);
+    for (const [path, bytes] of held) {
+      expect(readFileSync(join(f.root, path))).toEqual(bytes);
+      expect(hash(readFileSync(join(f.root, path)))).toBe(hash(bytes));
+    }
+    expect(readdirSync(join(f.root, "verified"))).toHaveLength(6);
+  });
+
+  it.each(["extra file", "symlink", "missing file", "changed byte"])("S4: a losing gate refuses a winner with %s", (damage) => {
+    const f = fixture('export default 1;', {}, ["@a/b", "@a/c"]);
+    const rename = fs.renameSync;
+    let paused = false; let collision: string | undefined; let winnerBundle: Buffer | undefined;
+    let winner = ""; let damaged = ""; let corruption: Buffer | undefined;
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (!paused && dirname(String(to)) === join(f.root, "verified")) {
+        paused = true;
+        generateBundle(f.root);
+        winner = String(to); winnerBundle = readFileSync(f.bundle);
+        assertPublished(f.root, basename(winner), f.manifest.notebooks);
+        const module = join(winner, "a__b/module.js");
+        damaged = damage === "extra file" ? join(winner, "extra.js") : module;
+        if (damage === "extra file") writeFileSync(damaged, "extra");
+        if (damage === "symlink") { rmSync(module); symlinkSync(f.module, module); }
+        if (damage === "missing file") rmSync(module);
+        if (damage === "changed byte") { corruption = readFileSync(module); corruption[0] ^= 1; writeFileSync(module, corruption); }
+      }
+      try { return rename(from, to); }
+      catch (error) { collision = (error as NodeJS.ErrnoException).code; throw error; }
+    }); syncBuiltinESMExports();
+    const refusal = damage === "extra file" ? /^verified generation has unexpected files$/
+      : damage === "missing file" ? /^verified notebook is not a plain module directory$/
+      : /^@a\/b: verified module\.js does not match its sha256$/;
+    expect(() => generateBundle(f.root)).toThrow(refusal);
+    expect(paused).toBe(true); expect(["EEXIST", "ENOTEMPTY"]).toContain(collision);
+    expect(readFileSync(f.bundle)).toEqual(winnerBundle);
+    expect(existsSync(winner)).toBe(true);
+    if (damage === "extra file") expect(readFileSync(damaged, "utf8")).toBe("extra");
+    if (damage === "symlink") expect(fs.lstatSync(damaged).isSymbolicLink()).toBe(true);
+    if (damage === "missing file") expect(existsSync(damaged)).toBe(false);
+    if (damage === "changed byte") expect(readFileSync(damaged)).toEqual(corruption);
+    assertNoTemps(f.root);
   });
 });

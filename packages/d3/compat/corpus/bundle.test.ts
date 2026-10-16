@@ -81,6 +81,12 @@ describe("renderBundle", () => {
 const inGit = spawnSync("git", ["-C", here, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).status === 0;
 
 describe("the generated bundle", () => {
+  it("guard: this tested revision tracks no verified snapshots; it cannot prevent a later checkout", () => {
+    const tracked = spawnSync("git", ["-C", here, "ls-files", "--", "verified"], { encoding: "utf8" });
+    expect(tracked.status, tracked.stderr).toBe(0);
+    expect(tracked.stdout).toBe("");
+  });
+
   it.skipIf(!inGit)("is git-ignored and not tracked: it holds large files from the local store, so it differs per machine", () => {
     const tracked = spawnSync("git", ["-C", here, "ls-files", "--", "bundle.generated.mjs"], { encoding: "utf8" });
     expect(tracked.stdout).toBe("");

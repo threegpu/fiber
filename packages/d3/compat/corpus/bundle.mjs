@@ -8,7 +8,7 @@
 // never a pass.
 
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isCommitted, readPlainFile, scanModule, sha256, storedLargeFile, verifyCorpus } from "./integrity.mjs";
 import { loadHelperMap } from "./helper-map.mjs";
@@ -126,7 +126,9 @@ function scanVerifiedModules(modules, map) {
   if (total) throw new Error(reports.join("\n"));
 }
 
-function checkGeneration(path, entries) {
+function checkGeneration(path, entries, policy) {
+  const generation = basename(path);
+  if (!GENERATION.test(generation) || generation.split("-")[0] !== policy) throw new Error("policy changed, restart");
   if (!lstatSync(path).isDirectory()) throw new Error("verified generation is not a plain directory");
   const folders = entries.map((entry) => folderOf(entry.name)).sort();
   if (JSON.stringify(readdirSync(path).sort()) !== JSON.stringify(folders)) throw new Error("verified generation has unexpected files");
@@ -140,19 +142,24 @@ function checkGeneration(path, entries) {
   }
 }
 
-function publishGeneration(root, generation, entries, modules) {
+function publishGeneration(root, generation, entries, modules, policy) {
   mkdirSync(root, { recursive: true });
   if (!lstatSync(root).isDirectory()) throw new Error("verified root is not a plain directory");
   const target = join(root, generation);
-  if (existsSync(target)) { checkGeneration(target, entries); return; }
-  const temp = mkdtempSync(join(root, ".generation-"));
+  if (existsSync(target)) { checkGeneration(target, entries, policy); return; }
+  const temp = mkdtempSync(join(root, `.generation-${process.pid}-`));
   try {
     for (const [name, bytes] of modules) {
       const folder = join(temp, folderOf(name));
       mkdirSync(folder);
       writeFileSync(join(folder, "module.js"), bytes);
     }
-    renameSync(temp, target);
+    try {
+      renameSync(temp, target);
+    } catch (error) {
+      if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY" && !existsSync(target)) throw error;
+      checkGeneration(target, entries, policy);
+    }
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 
@@ -164,31 +171,24 @@ export function generateBundle(corpusDir, { readModule } = {}) {
   scanVerifiedModules(modules, map);
   const content = manifest.notebooks.map((entry) => [folderOf(entry.name), entry.moduleSha256])
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  const generation = `${helperPolicyHash(map)}-${sha256(JSON.stringify(content)).slice(0, 16)}`;
-  const body = renderBundle(manifest.notebooks, attachmentReader(corpusDir), (name) => modules.get(name), generation);
+  const policy = helperPolicyHash(map);
+  const generation = `${policy}-${sha256(JSON.stringify(content)).slice(0, 16)}`;
+  const text = renderBundle(manifest.notebooks, attachmentReader(corpusDir), (name) => modules.get(name), generation);
   const target = join(corpusDir, "bundle.generated.mjs");
   const previousText = existsSync(target) ? readFileSync(target, "utf8") : "";
-  const previous = previousText.match(/from "\.\/verified\/([a-f0-9]{16}-[a-f0-9]{16})\//)?.[1];
-  const predecessor = previous === generation
-    ? previousText.match(/^\/\/ Previous verified generation: ([a-f0-9]{16}-[a-f0-9]{16})$/m)?.[1]
-    : previous;
-  const text = (predecessor ? `// Previous verified generation: ${predecessor}\n` : "") + body;
   const root = join(corpusDir, "verified");
-  publishGeneration(root, generation, manifest.notebooks, modules);
+  publishGeneration(root, generation, manifest.notebooks, modules, policy);
   // The import list changes last: a failed generation publish cannot expose partial files.
   if (previousText !== text) {
-    const temp = mkdtempSync(join(corpusDir, ".bundle-"));
+    const temp = mkdtempSync(join(corpusDir, `.bundle-${process.pid}-`));
     try {
-      const staged = join(temp, "bundle.generated.mjs");
+      const staged = join(temp, `${basename(temp)}.mjs`);
       writeFileSync(staged, text);
       renameSync(staged, target);
     } finally { rmSync(temp, { recursive: true, force: true }); }
   }
-  // Keep the current and previous generation for readers still finishing the previous bundle.
-  // Record the predecessor in the atomic bundle so identical rebuilds also clean abandoned generations.
-  for (const name of readdirSync(root)) {
-    if (GENERATION.test(name) && name !== generation && name !== predecessor) rmSync(join(root, name), { recursive: true, force: true });
-  }
+  // Generations are content+policy addressed and change only with the corpus or map; a gate never deletes them
+  // because a running reader or a paused publisher may still reference them.
   console.log(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${text.length} bytes`);
 }
 
