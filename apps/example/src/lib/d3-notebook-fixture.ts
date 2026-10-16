@@ -29,7 +29,15 @@ export type NotebookRun = { dispose(): void };
 export async function runNotebookFixture(fixture: string, root: Element | GpuElement, document: { documentElement: unknown }): Promise<NotebookRun> {
   const book = books[slugOf(fixture)];
   if (!book) throw new Error(`no vendored notebook for ${fixture}`);
-  const run = await runNotebook({ define: book.define, document, d3, files: book.files, root, width: NOTEBOOK_WIDTH, observe: ["chart"], timeoutMs: 30_000 });
+  const helperError = (usage: { stubUsage: string[] }) => new Error(`notebook ${book.name}: helper not vendored: ${usage.stubUsage[0]}`);
+  const run = await runNotebook({ define: book.define, document, d3, files: book.files, root, width: NOTEBOOK_WIDTH, observe: ["chart"], timeoutMs: 30_000 }).catch((error: Error & { stubUse?: number; stubUsage: string[] }) => {
+    if (error.stubUse && error.stubUse > 0) throw helperError(error);
+    throw error;
+  });
+  if (run.stubUse > 0) {
+    run.dispose();
+    throw helperError(run);
+  }
   if (run.errors.size > 0) {
     const [name, error] = [...run.errors.entries()][0] as [string, Error];
     run.dispose();

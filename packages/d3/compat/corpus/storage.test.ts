@@ -366,7 +366,7 @@ describe("ingest.mjs --fetch-large keeps requests.log for the ingest run", () =>
       rmSync(join(dir, ".cache"), { recursive: true });
       // ingest.mjs reads REQUIRE_ALLOWLIST from loader.mjs, which imports the Observable runtime; the copy finds both
       // packages the way the original does.
-      for (const file of ["ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "verify.mjs", "bundle.mjs", "loader.mjs", "helper-map.mjs", "helper-policy.mjs"]) copyFileSync(join(here, file), join(dir, file));
+      for (const file of ["ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "verify.mjs", "bundle.mjs", "loader.mjs", "helper-stub-count.mjs", "helper-map.mjs", "helper-policy.mjs"]) copyFileSync(join(here, file), join(dir, file));
       mkdirSync(join(dir, "node_modules", "@observablehq"), { recursive: true });
       const require = createRequire(import.meta.url);
       symlinkSync(dirname(require.resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");

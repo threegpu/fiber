@@ -29,6 +29,7 @@ export function classify(message) {
   if (/could not pair text labels/.test(m)) return { feature: "text:label-count-mismatch", severity: "blocks", evidence: m };
   if (/SVG style attribute .* is not parsed/.test(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
   if (/masks cover|largest label mask/.test(m)) return { feature: "text:mask-size-over-calibration", severity: "warns", evidence: m };
+  if ((hit = /helper not vendored: ([@A-Za-z0-9/_.-]+)(?![\s\S])/.exec(m))) return { feature: `helper:${hit[1]}`, severity: "blocks", evidence: m };
   return { feature: "unknown", severity: "blocks", evidence: m };
 }
 

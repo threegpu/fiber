@@ -6,11 +6,12 @@ import { HELPER_POLICY, helperFor, parseHelperSpecifier } from "./helper-stubs.m
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import defineStub, { stubFor } from "./helper-stub.mjs";
 // @ts-expect-error plain ESM script, not part of the typechecked package
-import { resetStubInvocations, stubInvocations } from "./helper-stub-count.mjs";
+import { stubInvocations } from "./helper-stub-count.mjs";
 
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const helper = "@d3/color-legend";
-const invocationsAfterLoad = stubInvocations();
+let runtime: object = {};
+const invocationsAfterLoad = stubInvocations(runtime);
 
 describe("helper specifier grammar and authority", () => {
   it("keeps the reviewed policy fixed and frozen", () => {
@@ -63,46 +64,47 @@ describe("helper specifier grammar and authority", () => {
 });
 
 describe("our inert helper stub", () => {
-  beforeEach(() => resetStubInvocations());
+  beforeEach(() => { runtime = {}; });
 
   it("loads inert with counter zero", async () => {
     const stub = await import("./helper-stub.mjs");
     expect(stub.default).toBe(defineStub);
     expect(invocationsAfterLoad).toBe(0);
-    expect(stubInvocations()).toBe(0);
+    expect(stubInvocations(runtime)).toBe(0);
   });
 
   it("exports only the notebook-facing stub namespace", async () => {
     const ns = await import("./helper-stub.mjs");
     expect(Object.keys(ns).sort()).toEqual(["default", "stubFor"]);
-    expect(() => ns.default()).toThrowError(new Error("helper not vendored: @d3/color-legend"));
-    expect(stubInvocations()).toBe(1);
+    expect(() => ns.default(runtime)).toThrowError(new Error("helper not vendored: @d3/color-legend"));
+    expect(stubInvocations(runtime)).toBe(1);
     expect(Reflect.get(ns, "resetStubInvocations")).toBeUndefined();
     expect(Reflect.get(ns, "stubInvocations")).toBeUndefined();
-    expect(stubInvocations()).toBe(1);
+    const counter = await import("./helper-stub-count.mjs");
+    expect(Object.keys(counter).sort()).toEqual(["record", "stubInvocations", "stubUsage"]);
+    expect(stubInvocations(runtime)).toBe(1);
   });
 
-  it("throws the fixed id, counts once and resets", () => {
-    expect(() => defineStub()).toThrowError(new Error("helper not vendored: @d3/color-legend"));
-    expect(stubInvocations()).toBe(1);
-    resetStubInvocations();
-    expect(stubInvocations()).toBe(0);
+  it("throws the fixed id and counts only for that runtime", () => {
+    expect(() => defineStub(runtime)).toThrowError(new Error("helper not vendored: @d3/color-legend"));
+    expect(stubInvocations(runtime)).toBe(1);
+    expect(stubInvocations({})).toBe(0);
   });
 
   it("keeps evidence of a caught invocation", () => {
     let caught;
-    try { defineStub(); } catch (error) { caught = error; }
+    try { defineStub(runtime); } catch (error) { caught = error; }
     expect(caught).toBeInstanceOf(Error);
     expect((caught as Error).message).toBe("helper not vendored: @d3/color-legend");
-    expect(stubInvocations()).toBe(1);
+    expect(stubInvocations(runtime)).toBe(1);
   });
 
   it("keeps each factory id fixed and shares the invocation count", () => {
     const other = stubFor("@internal/other");
-    expect(stubInvocations()).toBe(0);
-    expect(() => other()).toThrowError(new Error("helper not vendored: @internal/other"));
-    expect(() => defineStub()).toThrowError(new Error("helper not vendored: @d3/color-legend"));
-    expect(stubInvocations()).toBe(2);
+    expect(stubInvocations(runtime)).toBe(0);
+    expect(() => other(runtime)).toThrowError(new Error("helper not vendored: @internal/other"));
+    expect(() => defineStub(runtime)).toThrowError(new Error("helper not vendored: @d3/color-legend"));
+    expect(stubInvocations(runtime)).toBe(2);
   });
 });
 
@@ -117,7 +119,6 @@ function define(runtime: any, observer: any) {
 }
 
 describe("real Observable runtime with the compiled lazy helper wiring", () => {
-  beforeEach(() => resetStubInvocations());
 
   it("observes the chart without computing the unused helper", async () => {
     const runtime = new Runtime();
@@ -131,7 +132,7 @@ describe("real Observable runtime with the compiled lazy helper wiring", () => {
       });
       expect(value).toBe("CHART OK");
       expect(events).toEqual([["chart", "CHART OK"]]);
-      expect(stubInvocations()).toBe(0);
+      expect(stubInvocations(runtime)).toBe(0);
     } finally {
       runtime.dispose();
     }
@@ -148,7 +149,7 @@ describe("real Observable runtime with the compiled lazy helper wiring", () => {
       });
       expect(error).toBeInstanceOf(RuntimeError);
       expect((error as Error).message).toBe("helper not vendored: @d3/color-legend");
-      expect(stubInvocations()).toBe(1);
+      expect(stubInvocations(runtime)).toBe(1);
     } finally {
       runtime.dispose();
     }

@@ -129,7 +129,7 @@ describe("bundle generation", () => {
   it("rejects a changed module before overwriting the existing bundle", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
     try {
-      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "helper-map.mjs", "helper-policy.mjs", "loader.mjs", "verify.mjs", "manifest.json", "notebooks"]) {
+      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "helper-map.mjs", "helper-policy.mjs", "loader.mjs", "helper-stub-count.mjs", "verify.mjs", "manifest.json", "notebooks"]) {
         cpSync(join(here, file), join(dir, file), { recursive: true });
       }
       // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.

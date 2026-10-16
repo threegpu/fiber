@@ -315,13 +315,12 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
       expect((await server.pluginContainer.resolveId("/@d3/color-legend.js", ordinary))?.id).toBe(conflict);
       // Load the scorer's normal path in the same Vite graph as the notebook, not through the stub namespace.
       const counter = await server.ssrLoadModule(resolve(__dirname, "helper-stub-count.mjs"));
-      counter.resetStubInvocations();
       const notebook = await server.ssrLoadModule(importer);
       for (const name of ["chart", "legendUse"]) {
         const runtime = new Runtime(); runtimes.push(runtime);
         const value = new Promise((fulfilled, rejected) => runtime.module(notebook.default, (cell: string) => cell === name ? { fulfilled, rejected } : undefined));
-        if (name === "chart") { expect(await value).toBe("CHART OK"); expect(counter.stubInvocations()).toBe(0); }
-        else { await expect(value).rejects.toThrow("helper not vendored: @d3/color-legend"); expect(counter.stubInvocations()).toBe(1); }
+        if (name === "chart") { expect(await value).toBe("CHART OK"); expect(counter.stubInvocations(runtime)).toBe(0); }
+        else { await expect(value).rejects.toThrow("helper not vendored: @d3/color-legend"); expect(counter.stubInvocations(runtime)).toBe(1); }
       }
     } finally { for (const runtime of runtimes) runtime.dispose(); await server.close(); }
   });

@@ -25,6 +25,15 @@ describe("classify: failure messages become named missing features", () => {
     expect(classify(message)).toMatchObject({ feature, severity });
   });
 
+  it("names a missing helper before the unknown fallback", () => {
+    expect(classify("notebook @a/b: helper not vendored: @d3/color-legend")).toMatchObject({ feature: "helper:@d3/color-legend", severity: "blocks" });
+  });
+  it.each(["@d3/color legend", "@d3/color-legend\nforged", "@d3/color-legend\n", "@d3/color-legend\u001b[31m", "@d3/color-legend extra"])("never trusts an invalid helper id %j", (id) => {
+    const message = `helper not vendored: ${id}`;
+    expect(classify(message)).toEqual({ feature: "unknown", severity: "blocks", evidence: message });
+    expect(JSON.stringify(classify(message))).not.toMatch(/[\n\u001b]/);
+  });
+
   it("a browser console-error echo is not a feature, even when it quotes one (it can belong to another page)", () => {
     expect(classify("1 browser console error(s): %o\n\n%s\n Error: SVG path children are not supported in @react-native-three/d3")).toBeNull();
     expect(classify("capture failed: notebook:x gpu reference font: boom")).toBeNull();
