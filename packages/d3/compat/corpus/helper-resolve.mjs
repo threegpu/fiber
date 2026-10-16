@@ -3,8 +3,12 @@ import { isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { helperFor } from "./helper-stubs.mjs";
 
-// Metro injects this dependency for import(); notebook-authored imports of it are refused by the scan.
-const BUNDLER_INJECTED = Object.freeze(["metro-runtime/src/modules/asyncRequire"]);
+// The bundler's own async-import runtime, which its transform adds as a dependency of any module with import().
+// Exact names only; notebook-authored imports of them are refused by the scan.
+const BUNDLER_INJECTED = Object.freeze([
+  "metro-runtime/src/modules/asyncRequire", // plain Metro: metro-config defaults transformer.asyncRequireModulePath
+  "expo/internal/async-require-module", // Expo: @expo/metro-config sets asyncRequireModulePath to it when expo is installed
+]);
 
 const STUBS = Object.freeze({
   "@d3/color-legend": fileURLToPath(new URL("./helper-stub.mjs", import.meta.url)),

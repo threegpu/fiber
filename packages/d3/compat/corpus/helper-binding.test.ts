@@ -114,7 +114,7 @@ describe("per-notebook helper binding", () => {
     writeFileSync(join(parent, "a__b/target.js"), "export default 1;");
     symlinkSync(join(parent, "a__b/target.js"), join(parent, "a__c/alias.js"));
     expect(resolveHelperImport({ specifier: spec, importer: join(parent, "a__c/alias.js"), policy, policyHash, corpusDir: f.root })).toHaveProperty("error");
-    for (const specifier of [spec, "metro-runtime/src/modules/asyncRequire"]) {
+    for (const specifier of [spec, "metro-runtime/src/modules/asyncRequire", "expo/internal/async-require-module"]) {
       for (const importer of [join(parent, "module.js"), join(parent, "unknown/module.js")]) {
         expect(resolveHelperImport({ specifier, importer, policy, policyHash, corpusDir: f.root, allowBundlerInjected: true })).toHaveProperty("error");
       }

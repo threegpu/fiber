@@ -25,6 +25,8 @@ const { sha256 } = require("./integrity.mjs");
 const { withHelperStubs } = require("./metro-helper-stubs.cjs");
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const injected = "metro-runtime/src/modules/asyncRequire";
+// Expo's metro-config sets transformer.asyncRequireModulePath to this name when expo/internal/async-require-module resolves.
+const expoInjected = "expo/internal/async-require-module";
 const map = Object.freeze({ [spec]: "@d3/color-legend" });
 const policy = Object.freeze({ a: map, a__b: map, missing: Object.freeze({}) });
 const stub = resolve(__dirname, "helper-stub.mjs");
@@ -41,13 +43,22 @@ describe("shared original-specifier decision", () => {
     expect(resolveHelperImport({ ...inputs, specifier: injected })).toBeUndefined();
   });
 
-  it.each([
-    injected + "/", injected + ".js", "./" + injected, injected.toUpperCase(), injected + " ",
-    injected + "?x=1", injected + "2", "metro-runtime/src/modules", "metro-runtime/src/modules/HMRClient",
-  ])("refuses an injected-dependency lookalike %j", (specifier) => {
+  it.each([injected, expoInjected])("passes %j through from a notebook importer only when the bundler injected it", (name) => {
     const corpusDir = temp();
-    expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir }))
-      .toEqual({ error: `helper import not mapped: ${JSON.stringify(specifier)}` });
+    const inputs = { specifier: name, importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir };
+    expect(resolveHelperImport({ ...inputs, allowBundlerInjected: true })).toBeUndefined();
+    expect(resolveHelperImport(inputs)).toEqual({ error: `helper import not mapped: ${JSON.stringify(name)}` });
+  });
+
+  const lookalikes = (name: string) => [
+    name + "/", name + ".js", "./" + name, name.toUpperCase(), name + " ", name + "?x=1",
+    name + "/index", name.slice(0, name.lastIndexOf("/")), "expo/internal/babel-preset", "metro-runtime/src/modules/HMRClient",
+  ];
+  it.each([...lookalikes(injected), ...lookalikes(expoInjected), injected + "2", "metro-runtime/src/modules"])("refuses an injected-dependency lookalike %j, even as bundler-injected", (specifier) => {
+    const corpusDir = temp();
+    const inputs = { specifier, importer: join(corpusDir, "notebooks/a/module.js"), policy, corpusDir };
+    expect(resolveHelperImport(inputs)).toEqual({ error: `helper import not mapped: ${JSON.stringify(specifier)}` });
+    expect(resolveHelperImport({ ...inputs, allowBundlerInjected: true })).toEqual({ error: `helper import not mapped: ${JSON.stringify(specifier)}` });
   });
 
   it("maps only notebook importers and fails closed for their other imports", () => {
