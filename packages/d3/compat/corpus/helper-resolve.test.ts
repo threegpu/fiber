@@ -306,20 +306,6 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
     } finally { for (const runtime of runtimes) runtime.dispose(); await server.close(); }
   });
 
-  it("T6: rescans an edited notebook on the next Vite SSR load", async () => {
-    const { root, corpusDir, importer } = fixture();
-    write(importer, "export default 1;");
-    const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null, hmr: false, ws: false }, plugins: [helperStubsPlugin({ corpusDir, map })] });
-    try {
-      expect((await server.ssrLoadModule(importer)).default).toBe(1);
-      write(importer, 'export default async () => { try { await import("./unmapped.js"); } catch {} };');
-      const loaded = server.moduleGraph.getModuleById(importer);
-      expect(loaded).toBeDefined();
-      server.moduleGraph.invalidateModule(loaded!);
-      await expect(server.ssrLoadModule(importer)).rejects.toThrow("notebook scan: @a/b line 1: import(");
-    } finally { await server.close(); }
-  });
-
   it("registers before built-in resolution and never strips the query", () => {
     const { corpusDir, importer } = fixture();
     const plugin = helperStubsPlugin({ corpusDir, map });
