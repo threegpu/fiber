@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { Server } from "node:net";
 import { createServer } from "vite";
 // @ts-expect-error plain ESM dependency
 import { Runtime } from "@observablehq/runtime";
@@ -135,6 +136,102 @@ describe("notebook containment through filesystem aliases", () => {
   });
 });
 
+describe("raw and suffixed notebook paths", () => {
+  const error = { error: 'helper import not mapped: "./unmapped.js"' };
+  function enforced(corpusDir: string, importer: string) {
+    expect(resolveHelperImport({ specifier: spec, importer, corpusDir, map })).toEqual({ stub });
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, map })).toEqual(error);
+  }
+  it.each(["a?b", "c#d"])("keeps a literal %s corpus directory inside", (name) => {
+    const corpusDir = join(temp(), name);
+    const importer = join(corpusDir, "notebooks/a/module.js");
+    write(importer, "export default 1;");
+    enforced(corpusDir, importer);
+  });
+  it.each(["raw first", "stripped first"])("keeps both existing directory interpretations inside: %s", (order) => {
+    const root = temp();
+    const corpusDir = join(root, "p?q");
+    const stripped = join(root, "p");
+    for (const dir of order === "raw first" ? [corpusDir, stripped] : [stripped, corpusDir]) mkdirSync(dir);
+    const importer = join(corpusDir, "notebooks/a/module.js");
+    write(importer, "export default 1;");
+    expect(realpathSync.native(importer.split("?", 1)[0])).toBe(stripped);
+    enforced(corpusDir, importer);
+  });
+  it.each(["?", "#"])("unions existing raw-inside and stripped-outside files for %s", (suffix) => {
+    const corpusDir = temp();
+    const notebook = join(corpusDir, "notebooks/a/module.js");
+    write(notebook, "export default 1;");
+    const outside = join(corpusDir, "outside.js");
+    write(outside, "export default 2;");
+    const importer = outside + suffix + "raw";
+    symlinkSync(notebook, importer);
+    expect(realpathSync.native(importer)).toBe(notebook);
+    expect(realpathSync.native(outside)).toBe(outside);
+    enforced(corpusDir, importer);
+  });
+  it.each(["?", "#"])("control: unions existing raw-outside and stripped-inside files for %s", (suffix) => {
+    const corpusDir = temp();
+    const notebook = join(corpusDir, "notebooks/a/module.js");
+    write(notebook, "export default 1;");
+    const alias = join(corpusDir, "outside.js");
+    symlinkSync(notebook, alias);
+    const importer = alias + suffix + "raw";
+    write(importer, "export default 2;");
+    expect(realpathSync.native(alias)).toBe(notebook);
+    expect(realpathSync.native(importer)).toBe(importer);
+    enforced(corpusDir, importer);
+  });
+});
+
+describe("cached corpus root identity", () => {
+  it.each(["old", "new"])("rejects a retargeted corpus before reading its %s real importer", (which) => {
+    const root = temp();
+    const first = join(root, "real1");
+    const second = join(root, "real2");
+    const oldImporter = join(first, "notebooks/a/module.js");
+    const newImporter = join(second, "notebooks/a/module.js");
+    write(oldImporter, "export default 1;"); write(newImporter, "export default 2;");
+    const corpusDir = join(root, "link");
+    symlinkSync(first, corpusDir, "dir");
+    const checked: string[] = [];
+    const fsOps = { stat: statSync, realpath: (path: string) => { checked.push(path); return realpathSync.native(path); } };
+    expect(resolveHelperImport({ specifier: spec, importer: oldImporter, corpusDir, map }, fsOps)).toEqual({ stub });
+    checked.length = 0;
+    unlinkSync(corpusDir); symlinkSync(second, corpusDir, "dir");
+    expect(() => resolveHelperImport({ specifier: spec, importer: which === "old" ? oldImporter : newImporter, corpusDir, map }, fsOps))
+      .toThrow(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
+    expect(checked, "reject a changed root before following importer paths").toEqual([]);
+  });
+  it.each(["outside importer", "Metro runtime passthrough"])("rechecks identity after classification before delegating: %s", (kind) => {
+    const corpusDir = temp();
+    const notebook = join(corpusDir, "notebooks/a/module.js");
+    const app = join(corpusDir, "app.js");
+    write(notebook, "export default 1;"); write(app, "export default 2;");
+    expect(resolveHelperImport({ specifier: spec, importer: notebook, corpusDir, map })).toEqual({ stub });
+    const importer = kind === "outside importer" ? app : notebook;
+    let stats = 0;
+    const checked: string[] = [];
+    const fsOps = {
+      stat: (path: string) => { const value = statSync(path); return ++stats === 1 ? value : { ...value, ino: value.ino + 1 }; },
+      realpath: (path: string) => { checked.push(path); return realpathSync.native(path); },
+    };
+    expect(() => resolveHelperImport({ specifier: injected, importer, corpusDir, map, allowBundlerInjected: true }, fsOps))
+      .toThrow(`corpus moved, restart: ${JSON.stringify(corpusDir)}`);
+    expect(checked).toContain(importer);
+    expect(stats).toBe(2);
+  });
+  it("control: two corpus directories keep separate identities in one process", () => {
+    for (const corpusDir of [temp(), temp()]) {
+      const importer = join(corpusDir, "notebooks/a/module.js");
+      write(importer, "export default 1;");
+      expect(resolveHelperImport({ specifier: spec, importer, corpusDir, map })).toEqual({ stub });
+      expect(resolveHelperImport({ specifier: "./unmapped.js", importer, corpusDir, map }))
+        .toEqual({ error: 'helper import not mapped: "./unmapped.js"' });
+    }
+  });
+});
+
 describe("trusted manifest helper map", () => {
   function load(value: unknown) {
     const path = join(temp(), "manifest.json");
@@ -181,9 +278,16 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
   it("wins before Vite's root-absolute query handling and shares the scorer counter", async () => {
     const { root, corpusDir, importer, conflict } = fixture();
     const plugin = helperStubsPlugin({ corpusDir, map });
-    const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null }, plugins: [plugin] });
+    const listeningServers = () => (process as any)._getActiveHandles().filter((handle: unknown) => handle instanceof Server && handle.listening);
+    const before = new Set(listeningServers());
+    const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null, hmr: false, ws: false }, plugins: [plugin] });
     const runtimes: any[] = [];
     try {
+      await new Promise<void>((done) => setImmediate(done));
+      expect(server.config.server.hmr).toBe(false);
+      expect(server.config.server.ws).toBe(false);
+      expect(listeningServers()).toHaveLength(before.size);
+      expect(listeningServers().filter((handle: unknown) => !before.has(handle))).toEqual([]);
       expect((await server.pluginContainer.resolveId(spec, importer))?.id).toBe(stub);
       await expect(server.pluginContainer.resolveId(spec + " ", importer)).rejects.toThrow(/helper/);
       await expect(server.pluginContainer.resolveId(injected, importer)).rejects.toThrow(`helper import not mapped: ${JSON.stringify(injected)}`);
