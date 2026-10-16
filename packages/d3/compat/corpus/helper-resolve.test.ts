@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -20,14 +20,16 @@ const injected = "metro-runtime/src/modules/asyncRequire";
 const map = Object.freeze({ [spec]: "@d3/color-legend" });
 const stub = resolve(__dirname, "helper-stub.mjs");
 const roots: string[] = [];
-const temp = () => { const root = realpathSync(mkdtempSync(join(tmpdir(), "helper-resolve-"))); roots.push(root); return root; };
+const temp = () => { const root = realpathSync(mkdtempSync(join(tmpdir(), "helper-resolve-"))); roots.push(root); mkdirSync(join(root, "notebooks")); return root; };
 function write(path: string, text: string) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); }
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 describe("shared original-specifier decision", () => {
   it("passes through only the exact Metro-injected dependency", () => {
     const corpusDir = temp();
-    expect(resolveHelperImport({ specifier: injected, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir })).toBeUndefined();
+    const inputs = { importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir, allowBundlerInjected: true };
+    expect(resolveHelperImport({ ...inputs, specifier: "./unmapped.js" })).toEqual({ error: 'helper import not mapped: "./unmapped.js"' });
+    expect(resolveHelperImport({ ...inputs, specifier: injected })).toBeUndefined();
   });
 
   it.each([
@@ -57,6 +59,66 @@ describe("shared original-specifier decision", () => {
     const corpusDir = temp();
     expect(resolveHelperImport({ specifier, importer: join(corpusDir, "notebooks/a/module.js"), map, corpusDir }))
       .toEqual({ error: expect.stringContaining(JSON.stringify(specifier)) });
+  });
+});
+
+describe("notebook containment through filesystem aliases", () => {
+  function paths() {
+    const root = temp();
+    const corpusDir = join(root, "real/corpus");
+    const importer = join(corpusDir, "notebooks/a/module.js");
+    write(importer, "export default 1;");
+    write(join(corpusDir, "notebooks-evil/a/module.js"), "export default 2;");
+    symlinkSync(join(root, "real"), join(root, "link"), "dir");
+    return { corpusDir, importer, linkedCorpus: join(root, "link/corpus"), linkedImporter: join(root, "link/corpus/notebooks/a/module.js") };
+  }
+  const error = { error: 'helper import not mapped: "./unmapped.js"' };
+  it("refuses an unmapped import with a symlinked corpus and real importer", () => {
+    const { corpusDir, importer, linkedCorpus } = paths();
+    expect(realpathSync.native(linkedCorpus)).toBe(corpusDir);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir: linkedCorpus })).toEqual(error);
+  });
+  it("refuses an unmapped import with a real corpus and symlinked importer", () => {
+    const { corpusDir, linkedImporter } = paths();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter, map, corpusDir })).toEqual(error);
+  });
+  it("maps a helper through the symlink to the canonical stub", () => {
+    const { corpusDir, linkedImporter } = paths();
+    expect(resolveHelperImport({ specifier: spec, importer: linkedImporter, map, corpusDir })).toEqual({ stub });
+  });
+  it("leaves a notebooks-evil sibling outside even through a symlink", () => {
+    const { corpusDir, linkedImporter } = paths();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter.replace("/notebooks/", "/notebooks-evil/"), map, corpusDir })).toBeUndefined();
+  });
+  it.each(["?v=1", "#hmr", "?v=1#hmr"])("strips importer suffix %s before canonical containment", (suffix) => {
+    const { corpusDir, linkedImporter } = paths();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: linkedImporter + suffix, map, corpusDir })).toEqual(error);
+  });
+  it("keeps a lexical notebook inside when its file cannot be canonicalized", () => {
+    const { corpusDir } = paths();
+    const importer = join(corpusDir, "notebooks/missing/module.js");
+    expect(existsSync(importer)).toBe(false);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir })).toEqual(error);
+  });
+  it("throws naming the notebooks path when the corpus is missing", () => {
+    const root = temp();
+    const corpusDir = join(root, "missing");
+    expect(() => resolveHelperImport({ specifier: spec, importer: join(root, "app.js"), map, corpusDir })).toThrow(join(corpusDir, "notebooks"));
+  });
+  it.each(["\0virtual", "notebooks/a/module.js", "", undefined, null, 42])("ignores non-file importer %j", (importer) => {
+    const { corpusDir } = paths();
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir })).toBeUndefined();
+  });
+  it("recognizes a differently cased importer on a case-insensitive filesystem", (context) => {
+    const { corpusDir, importer } = paths();
+    const differentCase = importer.replace("/real/", "/REAL/");
+    if (!existsSync(differentCase)) context.skip("Fixture filesystem is case-sensitive; case alias is not the same file");
+    expect(realpathSync.native(differentCase)).toBe(importer);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: differentCase, map, corpusDir })).toEqual(error);
+  });
+  it("refuses the Metro runtime by default unless the caller opts in", () => {
+    const { corpusDir, importer } = paths();
+    expect(resolveHelperImport({ specifier: injected, importer, map, corpusDir })).toEqual({ error: `helper import not mapped: ${JSON.stringify(injected)}` });
   });
 });
 

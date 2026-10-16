@@ -7,7 +7,7 @@ function withHelperStubs(config, { corpusDir }) {
   config.resolver = config.resolver || {};
   const previous = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, moduleName, platform) => {
-    const result = resolveHelperImport({ specifier: moduleName, importer: context.originModulePath, map, corpusDir });
+    const result = resolveHelperImport({ specifier: moduleName, importer: context.originModulePath, map, corpusDir, allowBundlerInjected: true });
     if (result?.stub) return { type: "sourceFile", filePath: result.stub };
     if (result?.error) throw new Error(result.error);
     return previous ? previous(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);
