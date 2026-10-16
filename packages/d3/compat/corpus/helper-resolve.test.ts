@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { createServer } from "vite";
 // @ts-expect-error plain ESM dependency
@@ -105,7 +105,20 @@ describe("notebook containment through filesystem aliases", () => {
     const corpusDir = join(root, "missing");
     expect(() => resolveHelperImport({ specifier: spec, importer: join(root, "app.js"), map, corpusDir })).toThrow(join(corpusDir, "notebooks"));
   });
-  it.each(["\0virtual", "notebooks/a/module.js", "", undefined, null, 42])("ignores non-file importer %j", (importer) => {
+  it("a Vite virtual id ('\\0...') is not a notebook importer", () => {
+    const { corpusDir, importer } = paths();
+    // Without the absolute-path check, normalization would erase the virtual prefix and enter the corpus.
+    const virtual = "\0/../" + relative(process.cwd(), importer);
+    expect(resolve(virtual)).toBe(importer);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: virtual, map, corpusDir })).toBeUndefined();
+  });
+  it("control: a relative-path importer is not a notebook importer", () => {
+    const { corpusDir, importer } = paths();
+    const relativeImporter = relative(process.cwd(), importer);
+    expect(resolve(relativeImporter)).toBe(importer);
+    expect(resolveHelperImport({ specifier: "./unmapped.js", importer: relativeImporter, map, corpusDir })).toBeUndefined();
+  });
+  it.each(["", undefined, null, 42])("ignores non-file importer %j", (importer) => {
     const { corpusDir } = paths();
     expect(resolveHelperImport({ specifier: "./unmapped.js", importer, map, corpusDir })).toBeUndefined();
   });

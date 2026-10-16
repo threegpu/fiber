@@ -26,7 +26,8 @@ function canonicalNotebooks(corpusDir) {
 
 export function resolveHelperImport({ specifier, importer, map, corpusDir, allowBundlerInjected = false }) {
   const canonicalRoot = canonicalNotebooks(corpusDir);
-  if (typeof importer !== "string" || importer.startsWith("\0") || !isAbsolute(importer)) return undefined;
+  // isAbsolute rejects Vite virtual ids ('\0' prefix), so no separate check
+  if (typeof importer !== "string" || !isAbsolute(importer)) return undefined;
   importer = importer.split(/[?#]/, 1)[0];
   let inside = resolve(importer).startsWith(resolve(corpusDir, "notebooks") + sep);
   try {
