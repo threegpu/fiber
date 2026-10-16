@@ -71,6 +71,13 @@ describe("verdictFor: competing records", () => {
     expect([...v.helperStubs].sort()).toEqual(["@m/n", "@p/q", "@x/y"]);
   });
 
+  it("an empty error string is still a failure (an honest new Error(\"\") rejection)", () => {
+    expect(verdictFor("a", record({ ok: false, error: "" }))).toMatchObject({ status: "run-error", error: "notebook reported failure" });
+    expect(verdictFor("a", record({ ok: false, error: "", helperStubs: ["@x/y"] }))).toMatchObject({ status: "run-error", error: "notebook reported failure", helperStubs: ["@x/y"] });
+    // A present error field fails even beside ok:true.
+    expect(verdictFor("a", record({ ok: true, error: "", counts: {} }))).toMatchObject({ status: "run-error", error: "notebook reported failure" });
+  });
+
   it("an ok record that names a stub is a failure", () => {
     expect(verdictFor("a", record({ ok: true, counts: {}, helperStubs: ["@x/y"] }))).toMatchObject({ status: "run-error", error: "helper stub used: @x/y", helperStubs: ["@x/y"] });
   });

@@ -19,7 +19,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 // publishes exactly one record, more than one is "competing records" and fails closed.
 function recordFailure(record) {
   if (!Array.isArray(record.helperStubs ?? [])) return "helperStubs is not a list";
-  if (!record.ok || record.error !== undefined) return record.error ?? "notebook reported failure";
+  if (!record.ok || record.error !== undefined) return String(record.error ?? "").trim() || "notebook reported failure";
   if (record.helperStubs?.length) return `helper stub used: ${record.helperStubs.join(", ")}`;
 }
 
