@@ -45,6 +45,7 @@ try {
     await page.setViewport({ width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 });
     page.setDefaultTimeout(180_000);
     const errors = [];
+    const helperStubs = new Set();
     let failFast;
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
     page.on("pageerror", (e) => {
@@ -55,7 +56,13 @@ try {
     const aborted = new Promise((_, reject) => { failFast = reject; });
     aborted.catch(() => {});
     try {
-      const capture = (target, layer = "all") => Promise.race([captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT }), aborted]);
+      const capture = async (target, layer = "all") => {
+        try { return await Promise.race([captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT }), aborted]); }
+        finally {
+          const ids = await page.evaluate(() => window.__d3TwinHelperStubs ?? []).catch(() => []);
+          for (const id of ids) helperStubs.add(id);
+        }
+      };
       const svg = await capture("svg");
       const gpu = await capture("gpu");
       const gs = await capture("svg", "geometry");
@@ -72,9 +79,9 @@ try {
         height: HEIGHT,
       });
       if (errors.length) score.warnings.push(`${errors.length} browser console error(s): ${errors[0]}`);
-      rows.push({ slug, ...score, pass: score.failures.length === 0 });
+      rows.push({ slug, ...score, helperStubs: [...helperStubs], pass: score.failures.length === 0 });
     } catch (error) {
-      rows.push({ slug, error: String(error?.message ?? error), failures: [`capture failed: ${String(error?.message ?? error)}`], warnings: [], pass: false });
+      rows.push({ slug, helperStubs: [...helperStubs], error: String(error?.message ?? error), failures: [`capture failed: ${String(error?.message ?? error)}`], warnings: [], pass: false });
     } finally {
       await page.close();
     }

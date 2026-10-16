@@ -14,7 +14,7 @@
 // observed cell needs are never computed, so documentation cells needing Plot or Inputs never run.
 
 import { Runtime } from "@observablehq/runtime";
-import { stubInvocations, stubUsage } from "./helper-stub-count.mjs";
+import { registerRuntime, unregisterRuntime, stubInvocations, stubUsage } from "./helper-stub-count.mjs";
 
 export const REQUIRE_ALLOWLIST = ["d3", "d3@7", "d3@7.9.0"];
 
@@ -84,16 +84,24 @@ const deferred = () => {
  *
  * @param {{ define: any, document: { documentElement: any }, d3: any, files: Map<string, Uint8Array>,
  *           root?: any, width?: number, observe?: string[], timeoutMs?: number }} options
- * @returns {Promise<{ values: Map<string, any>, errors: Map<string, any>, dispose: () => void, stubUse: number, stubUsage: string[] }>}
+ * @returns {Promise<{ values: Map<string, any>, errors: Map<string, any>, dispose: () => void, stubUse: { own: string[], spoofed: number }, readStubUse: () => { own: string[], spoofed: number }, helperStubs: () => string[] }>}
  */
 export async function runNotebook({ define, document, d3, files, root, width = 640, observe = [], timeoutMs = 10_000 }) {
+  const fallbackStart = stubInvocations(undefined);
   const values = new Map();
   const errors = new Map();
   const pending = new Map(observe.map((name) => [name, deferred()]));
   let runtime;
   let timer;
   let failure;
-  const result = { values, errors, dispose: () => runtime?.dispose(), stubUse: 0, stubUsage: [] };
+  // The scoring interval runs from run start until the page publishes its result;
+  // the notebook code is not sandboxed, so a call after publication cannot change a published result.
+  const readStubUse = () => ({ own: runtime ? stubUsage(runtime) : [], spoofed: stubInvocations(undefined) - fallbackStart });
+  const helperStubs = () => [...new Set([...(runtime ? stubUsage(runtime) : []), ...stubUsage(undefined).slice(fallbackStart)])];
+  const dispose = () => {
+    try { runtime?.dispose(); } finally { unregisterRuntime(runtime); }
+  };
+  const result = { values, errors, dispose, readStubUse, helperStubs, stubUse: { own: [], spoofed: 0 } };
   try {
     const bound = bindD3(d3, document, root);
 
@@ -103,6 +111,7 @@ export async function runNotebook({ define, document, d3, files, root, width = 6
     };
     // A builtin whose value is a function is called to produce its value, so functions are wrapped.
     runtime = new Runtime({ d3: bound, width, md: () => md, require: () => require }, () => undefined);
+    registerRuntime(runtime);
     runtime.fileAttachments = () => (name) => {
       const bytes = files.get(name);
       if (!bytes) throw new Error(`Unable to load file: ${name} (not among the vendored attachments)`);
@@ -137,13 +146,12 @@ export async function runNotebook({ define, document, d3, files, root, width = 6
     return result;
   } catch (error) {
     failure = error instanceof Error ? error : new Error(String(error));
-    runtime?.dispose();
     throw failure;
   } finally {
     clearTimeout(timer);
-    // A call without a runtime cannot be attributed safely. Fail closed until restart.
-    result.stubUse = (runtime ? stubInvocations(runtime) : 0) + stubInvocations(undefined);
-    result.stubUsage = [...(runtime ? stubUsage(runtime) : []), ...stubUsage(undefined)];
-    if (failure) Object.assign(failure, { stubUse: result.stubUse, stubUsage: result.stubUsage });
+    try { dispose(); } finally {
+      result.stubUse = readStubUse();
+      if (failure) Object.assign(failure, { stubUse: result.stubUse, helperStubs: helperStubs() });
+    }
   }
 }

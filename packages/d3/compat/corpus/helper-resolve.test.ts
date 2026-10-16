@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { Server } from "node:net";
+import * as d3 from "d3";
+import { GpuDocument } from "../../src/gpu-document";
 import { createServer } from "vite";
 // @ts-expect-error plain ESM dependency
 import { Runtime } from "@observablehq/runtime";
@@ -269,14 +271,14 @@ describe("trusted manifest helper map", () => {
   });
 });
 
-function fixture() {
+function fixture(moduleText?: string) {
   const root = temp();
   const corpusDir = join(root, "corpus");
   mkdirSync(join(corpusDir, "verified"), { recursive: true });
   const importer = join(corpusDir, "notebooks/a__b/module.js");
   const conflict = join(root, "@d3/color-legend.js");
   write(conflict, 'throw new Error("REAL HELPER LOADED");');
-  write(importer, `export default function define(runtime, observer) {
+  write(importer, moduleText ?? `export default function define(runtime, observer) {
     const main = runtime.module();
     main.define("module 1", async () => runtime.module((await import(${JSON.stringify(spec)})).default));
     main.define("Legend", ["module 1", "@variable"], (_, v) => v.import("Legend", _));
@@ -317,12 +319,42 @@ describe("real Vite resolution and lazy Observable evaluation", () => {
       const counter = await server.ssrLoadModule(resolve(__dirname, "helper-stub-count.mjs"));
       const notebook = await server.ssrLoadModule(importer);
       for (const name of ["chart", "legendUse"]) {
-        const runtime = new Runtime(); runtimes.push(runtime);
+        const runtime = new Runtime(); counter.registerRuntime(runtime); runtimes.push(runtime);
         const value = new Promise((fulfilled, rejected) => runtime.module(notebook.default, (cell: string) => cell === name ? { fulfilled, rejected } : undefined));
         if (name === "chart") { expect(await value).toBe("CHART OK"); expect(counter.stubInvocations(runtime)).toBe(0); }
         else { await expect(value).rejects.toThrow("helper not vendored: @d3/color-legend"); expect(counter.stubInvocations(runtime)).toBe(1); }
+        counter.unregisterRuntime(runtime);
       }
     } finally { for (const runtime of runtimes) runtime.dispose(); await server.close(); }
+  });
+
+  it.each([
+    ["{}", { own: [], spoofed: 1 }], ["Object.freeze({})", { own: [], spoofed: 1 }],
+    ["new Proxy(runtime, {})", { own: [], spoofed: 1 }], ["1", { own: [], spoofed: 1 }],
+    ["", { own: [], spoofed: 1 }], ["runtime", { own: ["@d3/color-legend"], spoofed: 0 }],
+  ])("verified snapshot catches stub(%s), renders, and retains trusted accounting", async (argument, usage) => {
+    const { root, corpusDir, importer } = fixture(`export default function define(runtime, observer) {
+      const main = runtime.module();
+      main.variable(observer("chart")).define("chart", ["d3"], async d3 => {
+        const child = (await import(${JSON.stringify(spec)})).default;
+        try { child(${argument}); } catch {}
+        return d3.create("svg").append("rect").attr("width", 10).attr("height", 10).node().parentNode;
+      });
+      return main;
+    }`);
+    expect(importer).toContain("/verified/");
+    const plugin = helperStubsPlugin({ corpusDir, policy: loadHelperPolicy(JSON.parse(readFileSync(join(corpusDir, "manifest.json"), "utf8"))) });
+    const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, watch: null, hmr: false, ws: false }, plugins: [plugin] });
+    try {
+      const notebook = await server.ssrLoadModule(importer);
+      const { runNotebook } = await server.ssrLoadModule(resolve(__dirname, "loader.mjs"));
+      const run = await runNotebook({ define: notebook.default, document: new GpuDocument(), d3, files: new Map(), observe: ["chart"] });
+      expect(run.errors.size).toBe(0);
+      expect(run.values.get("chart").querySelectorAll("rect")).toHaveLength(1);
+      expect(run.stubUse).toEqual(usage);
+      expect(run.helperStubs()).toEqual(["@d3/color-legend"]);
+      run.dispose();
+    } finally { await server.close(); }
   });
 
   it("registers before built-in resolution and never strips the query", () => {

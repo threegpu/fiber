@@ -22,6 +22,7 @@ export function verdictFor(slug, logText) {
   else if (!status.ok) verdict = { status: "run-error", error: status.error };
   else if (errors.length) verdict = { status: "render-error", error: errors[0], counts: status.counts };
   else verdict = { status: "rendered", counts: status.counts };
+  if (status?.helperStubs !== undefined) verdict.helperStubs = status.helperStubs;
   if (warnings.length) verdict.warnings = warnings;
   return verdict;
 }

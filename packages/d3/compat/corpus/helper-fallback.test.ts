@@ -26,7 +26,7 @@ describe("unattributed helper calls fail closed", () => {
       return main;
     } };
     try {
-      await expect(runNotebookFixture("notebook:b3__fallback", root, document)).rejects.toThrow("notebook @b3/fallback: helper not vendored: @d3/color-legend");
+      await expect(runNotebookFixture("notebook:b3__fallback", root, document)).rejects.toThrow("notebook @b3/fallback: unattributed helper stub use");
       expect(root.querySelectorAll("rect")).toHaveLength(1);
     } finally { delete NOTEBOOKS.b3__fallback; }
   });

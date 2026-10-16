@@ -6,7 +6,7 @@ import { HELPER_POLICY, helperFor, parseHelperSpecifier } from "./helper-stubs.m
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import defineStub, { stubFor } from "./helper-stub.mjs";
 // @ts-expect-error plain ESM script, not part of the typechecked package
-import { stubInvocations } from "./helper-stub-count.mjs";
+import { registerRuntime, unregisterRuntime, stubInvocations } from "./helper-stub-count.mjs";
 
 const spec = "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358";
 const helper = "@d3/color-legend";
@@ -64,7 +64,7 @@ describe("helper specifier grammar and authority", () => {
 });
 
 describe("our inert helper stub", () => {
-  beforeEach(() => { runtime = {}; });
+  beforeEach(() => { runtime = {}; registerRuntime(runtime); });
 
   it("loads inert with counter zero", async () => {
     const stub = await import("./helper-stub.mjs");
@@ -81,7 +81,7 @@ describe("our inert helper stub", () => {
     expect(Reflect.get(ns, "resetStubInvocations")).toBeUndefined();
     expect(Reflect.get(ns, "stubInvocations")).toBeUndefined();
     const counter = await import("./helper-stub-count.mjs");
-    expect(Object.keys(counter).sort()).toEqual(["record", "stubInvocations", "stubUsage"]);
+    expect(Object.keys(counter).sort()).toEqual(["record", "registerRuntime", "stubInvocations", "stubUsage", "unregisterRuntime"]);
     expect(stubInvocations(runtime)).toBe(1);
   });
 
@@ -121,7 +121,7 @@ function define(runtime: any, observer: any) {
 describe("real Observable runtime with the compiled lazy helper wiring", () => {
 
   it("observes the chart without computing the unused helper", async () => {
-    const runtime = new Runtime();
+    const runtime = new Runtime(); registerRuntime(runtime);
     const events: Array<[string, unknown]> = [];
     try {
       const value = await new Promise((resolve, reject) => {
@@ -134,12 +134,12 @@ describe("real Observable runtime with the compiled lazy helper wiring", () => {
       expect(events).toEqual([["chart", "CHART OK"]]);
       expect(stubInvocations(runtime)).toBe(0);
     } finally {
-      runtime.dispose();
+      runtime.dispose(); unregisterRuntime(runtime);
     }
   });
 
   it("observing a Legend user rejects with RuntimeError and counts the helper invocation", async () => {
-    const runtime = new Runtime();
+    const runtime = new Runtime(); registerRuntime(runtime);
     try {
       const error = await new Promise((resolve, reject) => {
         runtime.module(define, (name: string) => name === "legendUse" ? {
@@ -151,7 +151,7 @@ describe("real Observable runtime with the compiled lazy helper wiring", () => {
       expect((error as Error).message).toBe("helper not vendored: @d3/color-legend");
       expect(stubInvocations(runtime)).toBe(1);
     } finally {
-      runtime.dispose();
+      runtime.dispose(); unregisterRuntime(runtime);
     }
   });
 });

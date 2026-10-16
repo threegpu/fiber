@@ -1,10 +1,19 @@
 const usages = new WeakMap();
+const registered = new WeakSet();
 const fallback = [];
 const isRuntime = (runtime) => runtime !== null && typeof runtime === "object";
 
+export function registerRuntime(runtime) {
+  registered.add(runtime);
+}
+
+export function unregisterRuntime(runtime) {
+  registered.delete(runtime);
+}
+
 export function record(runtime, id) {
-  if (!isRuntime(runtime)) {
-    fallback.push(id);
+  if (!registered.has(runtime)) {
+    fallback.push({ id });
     return;
   }
   const ids = usages.get(runtime) ?? [];
@@ -17,5 +26,5 @@ export function stubInvocations(runtime) {
 }
 
 export function stubUsage(runtime) {
-  return [...(isRuntime(runtime) ? usages.get(runtime) ?? [] : fallback)];
+  return [...(isRuntime(runtime) ? usages.get(runtime) ?? [] : fallback.map(({ id }) => id))];
 }

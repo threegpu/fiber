@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HELPER_POLICY } from "./helper-stubs.mjs";
 
 const PLATFORMS = ["web", "ios", "android"];
 // Only web is scored against pixels. A native "rendered" means the notebook ran and the log had no ERROR,
@@ -29,7 +30,6 @@ export function classify(message) {
   if (/could not pair text labels/.test(m)) return { feature: "text:label-count-mismatch", severity: "blocks", evidence: m };
   if (/SVG style attribute .* is not parsed/.test(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
   if (/masks cover|largest label mask/.test(m)) return { feature: "text:mask-size-over-calibration", severity: "warns", evidence: m };
-  if ((hit = /helper not vendored: ([@A-Za-z0-9/_.-]+)(?![\s\S])/.exec(m))) return { feature: `helper:${hit[1]}`, severity: "blocks", evidence: m };
   return { feature: "unknown", severity: "blocks", evidence: m };
 }
 
@@ -49,8 +49,8 @@ export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
     .map((n) => {
       const slug = slugOf(n.name);
       const found = new Map();
-      const note = (platform, message) => {
-        const c = classify(message);
+      const dataErrors = [];
+      const add = (platform, c) => {
         if (!c) return;
         const prior = found.get(c.feature);
         if (!prior) found.set(c.feature, { ...c, platforms: [platform], count: 1 });
@@ -60,13 +60,23 @@ export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
           if (SEVERITY.indexOf(c.severity) > SEVERITY.indexOf(prior.severity)) prior.severity = c.severity;
         }
       };
+      const note = (platform, message) => add(platform, classify(message));
+      const helpers = (platform, row) => {
+        if (row.helperStubs === undefined) return;
+        if (!Array.isArray(row.helperStubs)) { dataErrors.push(`${platform}: helperStubs is not a list`); return; }
+        for (const id of new Set(row.helperStubs)) {
+          if (!HELPER_POLICY.includes(id)) { dataErrors.push(`${platform}: invalid helperStubs id ${JSON.stringify(id)}`); continue; }
+          add(platform, { feature: `helper:${id}`, severity: "blocks", evidence: "trusted scorer helperStubs" });
+        }
+      };
 
       const w = web?.rows?.find((r) => r.slug === slug);
       const webCol = w
-        ? drop({ status: webStatus(w), labels: w.labels, nonTextDiffPx: w.nonTextDiffPx, geometryDiffPx: w.geometryDiffPx, textResidualPx: w.textResidualPx, maxEdge: w.maxEdge, chartInkRatio: w.chartInkRatio, failures: w.failures, warnings: w.warnings, error: w.error })
+        ? drop({ status: webStatus(w), labels: w.labels, nonTextDiffPx: w.nonTextDiffPx, geometryDiffPx: w.geometryDiffPx, textResidualPx: w.textResidualPx, maxEdge: w.maxEdge, chartInkRatio: w.chartInkRatio, failures: w.failures, warnings: w.warnings, error: w.error, helperStubs: w.helperStubs })
         : "not run";
       if (w) for (const message of [w.error, ...(w.failures ?? []), ...(w.warnings ?? [])].filter(Boolean)) note("web", message);
 
+      if (w) helpers("web", w);
       const col = { web: webCol };
       for (const p of ["ios", "android"]) {
         const v = native[p]?.notebooks?.[slug];
@@ -74,14 +84,15 @@ export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
           col[p] = "not run";
           continue;
         }
-        col[p] = drop({ status: v.status, counts: v.counts, error: v.error, warnings: v.warnings, defects: v.status === "rendered" && (defects[p] ?? []).length ? defects[p].map((d) => d.id) : undefined });
+        col[p] = drop({ status: v.status, counts: v.counts, error: v.error, helperStubs: v.helperStubs, warnings: v.warnings, defects: v.status === "rendered" && (defects[p] ?? []).length ? defects[p].map((d) => d.id) : undefined });
+        helpers(p, v);
         for (const message of [v.error, ...(v.warnings ?? [])].filter(Boolean)) note(p, message);
       }
 
       const renders = PLATFORMS.filter((p) => (p === "web" ? col.web !== "not run" && col.web.status !== "error" : col[p] !== "not run" && col[p].status === "rendered")).length;
       const correct = PIXEL_GATED.filter((p) => col[p] !== "not run" && col[p].status === "pass").length;
       const missing = [...found.values()].sort((a, b) => SEVERITY.indexOf(b.severity) - SEVERITY.indexOf(a.severity) || a.feature.localeCompare(b.feature));
-      return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, score: { renders, correct, correctOf: PIXEL_GATED.length, of: PLATFORMS.length } };
+      return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, ...(dataErrors.length ? { dataErrors } : {}), score: { renders, correct, correctOf: PIXEL_GATED.length, of: PLATFORMS.length } };
     });
   const sum = (key) => rows.reduce((total, r) => total + r.score[key], 0);
   return {

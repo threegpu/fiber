@@ -15,13 +15,14 @@ import {
   twinFixture,
   type TwinFixtureName,
 } from "../lib/d3-twin-fixtures";
-import { isNotebookFixture, notebookNeedsArrowFont, runNotebookFixture, type NotebookRun } from "../lib/d3-notebook-fixture";
+import { isNotebookFixture, notebookNeedsArrowFont, runNotebookFixture, publishNotebookResult, notebookFailure, type NotebookRun } from "../lib/d3-notebook-fixture";
 
 type TwinTarget = "svg" | "gpu";
 // The scatterplot labels include "\u2192", which needs the symbols face. A notebook says so itself (its recorded glyphs).
 const needsArrowFont = (fixture: string) => fixture === "scatterplot" || notebookNeedsArrowFont(fixture);
 // While a notebook is still running, frames must not count toward readiness.
 let notebookPending = false;
+let notebookRun: NotebookRun | undefined;
 type TwinFontProof = { family: string; faces: { source: string; sha256: string; status: string; unicodeRange: string }[]; textFamilies: string[] };
 
 // Use the same source bytes as D11, with the explicit scatter atlas's arrow source.
@@ -60,6 +61,7 @@ function SvgTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
     window.__d3TwinReady = false;
     window.__d3TwinFontProof = undefined;
     window.__d3TwinFontError = undefined;
+    window.__d3TwinHelperStubs = [];
     const render = async () => {
       const fontProof = await loadReferenceFont(fixture);
       if (cancelled) return;
@@ -88,9 +90,20 @@ function SvgTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
       window.__d3TwinFontProof = fontProof;
       window.__d3TwinTextBounds = svgTextBounds(svg, container);
       isolateTwinLayer(svg, layer);
-      window.__d3TwinReady = true;
+      publishNotebookResult(run, (result) => {
+        window.__d3TwinHelperStubs = result.helperStubs;
+        if (result.error) window.__d3TwinFontError = result.error;
+        else window.__d3TwinReady = true;
+      });
     };
-    void render().catch((error: Error) => { if (!cancelled) window.__d3TwinFontError = error.message; });
+    void render().catch((error: Error) => {
+      if (cancelled) return;
+      const failure = notebookFailure(error);
+      publishNotebookResult(run, (result) => {
+        window.__d3TwinHelperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
+        window.__d3TwinFontError = result.error ?? failure.error;
+      });
+    });
     return () => {
       cancelled = true;
       run?.dispose();
@@ -116,7 +129,13 @@ function FrameCount() {
   useFrame(() => {
     if (notebookPending) { frames.current = 0; return; }
     frames.current++;
-    if (frames.current > 2) window.__d3TwinReady = true;
+    if (frames.current > 2 && !window.__d3TwinReady && !window.__d3TwinFontError) {
+      publishNotebookResult(notebookRun, (result) => {
+        window.__d3TwinHelperStubs = result.helperStubs;
+        if (result.error) window.__d3TwinFontError = result.error;
+        else window.__d3TwinReady = true;
+      });
+    }
   });
   return null;
 }
@@ -125,6 +144,8 @@ function GpuTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
   const size = exampleSize(fixture);
   useEffect(() => {
     window.__d3TwinReady = false;
+    window.__d3TwinFontError = undefined;
+    window.__d3TwinHelperStubs = [];
   }, [fixture]);
 
   return (
@@ -139,16 +160,26 @@ function GpuTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
           let cancelled = false;
           let run: NotebookRun | undefined;
           notebookPending = true;
+          notebookRun = undefined;
           const fontKind = needsArrowFont(fixture) ? "scatterplot" : "bar-chart";
           runNotebookFixture(fixture, svg, svg.ownerDocument).then((finished) => {
             if (cancelled) { finished.dispose(); return; }
             run = finished;
+            notebookRun = finished;
             window.__d3TwinTextBounds = gpuTextBounds(svg, fontKind, TWIN_WIDTH, TWIN_HEIGHT);
             isolateTwinLayer(svg, layer);
             notebookPending = false;
-          }).catch((error: Error) => { window.__d3TwinFontError = `notebook: ${error.message}`; });
-          return () => { cancelled = true; notebookPending = false; run?.dispose(); };
+          }).catch((error: Error) => {
+            if (cancelled) return;
+            const failure = notebookFailure(error);
+            publishNotebookResult(run, (result) => {
+              window.__d3TwinHelperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
+              window.__d3TwinFontError = result.error ?? failure.error;
+            });
+          });
+          return () => { cancelled = true; notebookPending = false; if (notebookRun === run) notebookRun = undefined; run?.dispose(); };
         }
+        notebookRun = undefined;
         drawTwinFixture(fixture, svg);
         window.__d3TwinTextBounds = gpuTextBounds(svg, fixture, TWIN_WIDTH, TWIN_HEIGHT);
         isolateTwinLayer(svg, layer);
@@ -167,6 +198,7 @@ declare global {
     __d3TwinTextBounds?: TwinTextBounds[];
     __d3TwinFontProof?: TwinFontProof;
     __d3TwinFontError?: string;
+    __d3TwinHelperStubs?: string[];
   }
 }
 
