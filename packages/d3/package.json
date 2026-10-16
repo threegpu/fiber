@@ -89,9 +89,14 @@
     "d3-time-format": "4.1.0",
     "d3-timer": "3.0.1",
     "d3-transition": "^3.0.1",
+    "metro": "0.84.4",
+    "metro-cache": "0.84.4",
+    "metro-config": "0.84.4",
+    "metro-runtime": "0.84.4",
     "puppeteer-core": "^25.12.0",
     "sharp": "^0.35.4",
     "typescript": "~6.0.3",
+    "vite": "8.2.1",
     "vitest": "^4.1.10"
   },
   "dependencies": {

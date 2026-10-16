@@ -55,7 +55,9 @@ async function bundleNotebook(helpers: Record<string, string>, specifier = spec,
     mkdirSync(config.fileMapCacheDirectory);
     config.resolver.useWatchman = false;
     config.resolver.sourceExts.push("mjs");
-    const nodeModules = resolve(__dirname, "../../../../node_modules");
+    // The fixture lives in tmpdir, so Metro needs the node_modules that holds metro-runtime (for the async-import
+    // runtime it injects): the directory this package's own dependency resolves into, hoisted or pnpm-isolated.
+    const nodeModules = dirname(dirname(require.resolve("metro-runtime/package.json")));
     config.resolver.nodeModulesPaths = [nodeModules];
     config.watchFolders = [root, __dirname, nodeModules];
     config.transformer.enableBabelRCLookup = false;
