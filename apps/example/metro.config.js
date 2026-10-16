@@ -3,6 +3,7 @@
 const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
+const { withHelperStubs } = require("../../packages/d3/compat/corpus/metro-helper-stubs.cjs");
 const { withThreeFiber } = require("@react-native-three/fiber/metro");
 
 // The d3 gallery bundle is generated, not committed (packages/d3/compat/README.md). Make it before Metro resolves
@@ -10,4 +11,6 @@ const { withThreeFiber } = require("@react-native-three/fiber/metro");
 // corpus fails its hash pins.
 execFileSync(process.execPath, [join(__dirname, "../../packages/d3/compat/corpus/bundle.mjs")], { stdio: "inherit" });
 
-module.exports = withThreeFiber(getDefaultConfig(__dirname));
+module.exports = withHelperStubs(withThreeFiber(getDefaultConfig(__dirname)), {
+  corpusDir: join(__dirname, "../../packages/d3/compat/corpus"),
+});
