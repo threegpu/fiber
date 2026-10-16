@@ -169,7 +169,7 @@ const lstatOrUndefined = (path) => {
  * without blocking, then checked again on the open descriptor, so a swap between the lstat and the read is
  * caught too. No O_NOFOLLOW: read as before. With `size`, a regular file of another size is not read at all.
  */
-function readPlainFile(path, size) {
+export function readPlainFile(path, size) {
   const stat = lstatOrUndefined(path);
   if (!stat) return { problem: "is missing" };
   if (stat.isSymbolicLink()) return { problem: "is a symlink" };
@@ -208,8 +208,10 @@ export function storedLargeFile(corpusDir, file) {
  * uncommitted file is absent from its notebook folder, and its bytes in .cache/files/<sha256>, when present, match.
  * An uncommitted file absent from the store is listed in `missing` ("data-missing"); it is a problem only with
  * requireLarge (CI, which fetches first). Missing data is never a pass: the caller reports it.
+ * includeModules returns the manifest and the exact hashed module buffers for the start gate to scan and publish.
  */
-export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
+export function verifyCorpus(corpusDir, { requireLarge = false, includeModules = false, readModule = readPlainFile } = {}) {
+  const modules = new Map();
   const problems = [];
   const missing = [];
   const manifestPath = join(corpusDir, "manifest.json");
@@ -262,15 +264,16 @@ export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
     }
     // The bytes at path, or undefined after reporting why not: missing, a symlink (dangling included), or not
     // a regular readable file.
-    const read = (path, label) => {
-      const got = readPlainFile(path);
+    const read = (path, label, reader = readPlainFile) => {
+      const got = reader(path);
       if (got.problem) problems.push(`${entry.name}: ${label} ${got.problem}`);
       return got.bytes;
     };
     const doc = read(join(folder, "document.json"), "document.json");
     if (doc && sha256(doc) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
     const expected = new Set(["document.json", "module.js"]);
-    const mod = read(join(folder, "module.js"), "module.js");
+    const mod = read(join(folder, "module.js"), "module.js", readModule);
+    if (mod && includeModules) modules.set(entry.name, mod);
     if (mod && sha256(mod) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
     const filesDir = resolve(folder, "files");
     // lstat does not follow the last component only: through a symlinked files/ it would read outside. The
@@ -332,7 +335,7 @@ export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
       problems.push(`notebooks/${JSON.stringify(item.name.slice(0, 80))} is not in the manifest`);
     }
   }
-  return { ok: problems.length === 0, problems, missing };
+  return { ok: problems.length === 0, problems, missing, ...(includeModules ? { manifest, modules } : {}) };
 
   /**
    * A file the manifest marks uncommitted: over the per-file limit, absent from its notebook folder (folderPath is
