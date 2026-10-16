@@ -5,6 +5,13 @@ const { loadHelperMap, assertNotebooksScanClean } = require("./helper-map.mjs");
 function withHelperStubs(config, { corpusDir }) {
   const map = loadHelperMap(join(corpusDir, "manifest.json"));
   assertNotebooksScanClean({ corpusDir, map });
+  config.transformer = config.transformer || {};
+  config.transformer.helperStubs = {
+    upstreamTransformerPath: config.transformerPath ?? require.resolve("metro-transform-worker"),
+    corpusDir,
+    map,
+  };
+  config.transformerPath = require.resolve("./metro-helper-transform.cjs");
   config.resolver = config.resolver || {};
   const previous = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, moduleName, platform) => {
