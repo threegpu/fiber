@@ -85,12 +85,33 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2017–2020 Observable, Inc.
 - Attached data: cars-2.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Brushable scatterplot matrix (@d3/brushable-scatterplot-matrix)
+
+- Source: https://observablehq.com/@d3/brushable-scatterplot-matrix (version 315)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: iris.csv, penguins.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Bubble chart (@d3/bubble-chart/2)
+
+- Source: https://observablehq.com/@d3/bubble-chart/2 (version 265)
+- License: ISC
+- Copyright 2017–2023 Observable, Inc.
+- Attached data: flare.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Bubble map (@d3/bubble-map/2)
 
 - Source: https://observablehq.com/@d3/bubble-map/2 (version 499)
 - License: ISC
 - Copyright 2017–2023 Observable, Inc.
 - Attached data: counties-albers-10m.json, population.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Calendar (@d3/calendar/2)
+
+- Source: https://observablehq.com/@d3/calendar/2 (version 1169)
+- License: ISC
+- Copyright 2018–2021 Observable, Inc.
+- Attached data: ^DJI.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Cancer survival rates (@d3/cancer-survival-rates/2)
 
@@ -131,6 +152,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - License: ISC
 - Copyright 2018–2020 Observable, Inc.
 
+## Choropleth (@d3/choropleth/2)
+
+- Source: https://observablehq.com/@d3/choropleth/2 (version 733)
+- License: ISC
+- Copyright 2017–2023 Observable, Inc.
+- Attached data: counties-albers-10m.json, unemployment-x.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Cluster tree (@d3/cluster/2)
 
 - Source: https://observablehq.com/@d3/cluster/2 (version 229)
@@ -144,6 +172,12 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - License: ISC
 - Copyright 2018–2020 Observable, Inc.
 - Attached data: driving.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Contours (@d3/contours)
+
+- Source: https://observablehq.com/@d3/contours (version 358)
+- License: ISC
+- Copyright 2018–2020 Observable, Inc.
 
 ## d3.packEnclose (@d3/d3-packenclose)
 
@@ -186,12 +220,26 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2020-2023 Observable, Inc.
 - Attached data: state-population-2010-2019.tsv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Diverging stacked bar chart (@d3/diverging-stacked-bar-chart/2)
+
+- Source: https://observablehq.com/@d3/diverging-stacked-bar-chart/2 (version 427)
+- License: ISC
+- Copyright 2020-2023 Observable, Inc.
+- Attached data: politifact.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Donut chart (@d3/donut-chart/2)
 
 - Source: https://observablehq.com/@d3/donut-chart/2 (version 445)
 - License: ISC
 - Copyright 2018–2021 Observable, Inc.
 - Attached data: population-by-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Dot plot (@d3/dot-plot/2)
+
+- Source: https://observablehq.com/@d3/dot-plot/2 (version 840)
+- License: ISC
+- Copyright 2018–2020 Observable, Inc.
+- Attached data: us-population-state-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Force-directed graph (@d3/force-directed-graph/2)
 
@@ -207,12 +255,26 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2019–2023 Observable, Inc.
 - Attached data: flare-2.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Gradient encoding (@d3/gradient-encoding)
+
+- Source: https://observablehq.com/@d3/gradient-encoding (version 324)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: temperature.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Graticule labels \(stereographic\) (@d3/graticule-labels-stereographic)
 
 - Source: https://observablehq.com/@d3/graticule-labels-stereographic (version 294)
 - License: ISC
 - Copyright 2019–2020 Observable, Inc.
 - Attached data: land-50m.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Grouped bar chart (@d3/grouped-bar-chart/2)
+
+- Source: https://observablehq.com/@d3/grouped-bar-chart/2 (version 777)
+- License: ISC
+- Copyright 2018–2020 Observable, Inc.
+- Attached data: us-population-state-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Hertzsprung–Russell diagram (@d3/hertzsprung-russell-diagram)
 
@@ -332,6 +394,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2019–2023 Observable, Inc.
 - Attached data: sales.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Mobile patent suits (@d3/mobile-patent-suits)
+
+- Source: https://observablehq.com/@d3/mobile-patent-suits (version 254)
+- License: ISC
+- Copyright 2012–2023 Mike Bostock
+- Attached data: suits.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Moving average (@d3/moving-average)
 
 - Source: https://observablehq.com/@d3/moving-average (version 246)
@@ -360,6 +429,20 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2012–2020 Mike Bostock
 - Attached data: nz-tourists.csv, nz-tourists@1.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Non-contiguous cartogram (@d3/non-contiguous-cartogram)
+
+- Source: https://observablehq.com/@d3/non-contiguous-cartogram (version 503)
+- License: ISC
+- Copyright 2012–2023 Mike Bostock
+- Attached data: obesity-2008-2018.csv, obesity-2018.csv, states-albers-10m.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Normalized stacked area chart (@d3/normalized-stacked-area-chart/2)
+
+- Source: https://observablehq.com/@d3/normalized-stacked-area-chart/2 (version 571)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: unemployment.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Circle packing (@d3/pack/2)
 
 - Source: https://observablehq.com/@d3/pack/2 (version 235)
@@ -373,6 +456,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - License: ISC
 - Copyright 2019–2020 Observable, Inc.
 - Attached data: aapl.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Parallel coordinates (@d3/parallel-coordinates)
+
+- Source: https://observablehq.com/@d3/parallel-coordinates (version 208)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: cars.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Pie chart (@d3/pie-chart/2)
 
@@ -436,6 +526,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - License: ISC
 - Copyright 2018–2023 Observable, Inc.
 
+## Revenue by music format, 1973–2018 (@d3/revenue-by-music-format-1973-2018)
+
+- Source: https://observablehq.com/@d3/revenue-by-music-format-1973-2018 (version 642)
+- License: ISC
+- Copyright 2020 Mike Bostock
+- Attached data: music.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Ridgeline plot (@d3/ridgeline-plot)
 
 - Source: https://observablehq.com/@d3/ridgeline-plot (version 340)
@@ -463,6 +560,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2017–2023 Observable, Inc.
 - Attached data: mtcars.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Sea ice extent, 1978–2017 (@d3/sea-ice-extent-1978-2017)
+
+- Source: https://observablehq.com/@d3/sea-ice-extent-1978-2017 (version 403)
+- License: ISC
+- Copyright 2012–2020 Mike Bostock
+- Attached data: sea-ice-extent.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Slope chart (@d3/slope-chart/3)
 
 - Source: https://observablehq.com/@d3/slope-chart/3 (version 243)
@@ -483,6 +587,41 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2020-2023 Observable, Inc.
 - Attached data: counties-albers-10m.json, population.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Scatterplot matrix (@d3/splom/2)
+
+- Source: https://observablehq.com/@d3/splom/2 (version 321)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: penguins.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Stacked area chart (@d3/stacked-area-chart/2)
+
+- Source: https://observablehq.com/@d3/stacked-area-chart/2 (version 584)
+- License: ISC
+- Copyright 2018–2023 Observable, Inc.
+- Attached data: unemployment.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Stacked bar chart (@d3/stacked-bar-chart/2)
+
+- Source: https://observablehq.com/@d3/stacked-bar-chart/2 (version 718)
+- License: ISC
+- Copyright 2018–2020 Observable, Inc.
+- Attached data: us-population-state-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Stacked bar chart, horizontal (@d3/stacked-horizontal-bar-chart/2)
+
+- Source: https://observablehq.com/@d3/stacked-horizontal-bar-chart/2 (version 630)
+- License: ISC
+- Copyright 2018–2020 Observable, Inc.
+- Attached data: us-population-state-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## Stacked bar chart, normalized (@d3/stacked-normalized-horizontal-bar/2)
+
+- Source: https://observablehq.com/@d3/stacked-normalized-horizontal-bar/2 (version 659)
+- License: ISC
+- Copyright 2018–2023 Observable, Inc.
+- Attached data: us-population-state-age.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Stacked-to-grouped bars (@d3/stacked-to-grouped-bars)
 
 - Source: https://observablehq.com/@d3/stacked-to-grouped-bars (version 281)
@@ -501,6 +640,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Source: https://observablehq.com/@d3/streamgraph-transitions (version 167)
 - License: ISC
 - Copyright 2018–2023 Observable, Inc.
+
+## Streamgraph (@d3/streamgraph/2)
+
+- Source: https://observablehq.com/@d3/streamgraph/2 (version 676)
+- License: ISC
+- Copyright 2018–2023 Observable, Inc.
+- Attached data: unemployment.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Styled axes (@d3/styled-axes)
 
@@ -529,6 +675,20 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Copyright 2017–2023 Observable, Inc.
 - Attached data: flare.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
+## Treemap (@d3/treemap/2)
+
+- Source: https://observablehq.com/@d3/treemap/2 (version 229)
+- License: ISC
+- Copyright 2017–2023 Observable, Inc.
+- Attached data: flare.json (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
+## U.S. state choropleth (@d3/us-state-choropleth/2)
+
+- Source: https://observablehq.com/@d3/us-state-choropleth/2 (version 341)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: counties-albers-10m.json, unemployment201907.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
+
 ## Vector field (@d3/vector-field)
 
 - Source: https://observablehq.com/@d3/vector-field (version 285)
@@ -548,6 +708,13 @@ Each notebook below is copied unchanged from Observable under the license its ow
 - Source: https://observablehq.com/@d3/voronoi-labels (version 143)
 - License: ISC
 - Copyright 2018–2023 Observable, Inc.
+
+## World choropleth (@d3/world-choropleth/2)
+
+- Source: https://observablehq.com/@d3/world-choropleth/2 (version 503)
+- License: ISC
+- Copyright 2019–2023 Observable, Inc.
+- Attached data: countries-50m.json, hale.csv (shipped with the notebook; upstream source and terms not verified, review before this data ships anywhere public)
 
 ## Zoom to bounding box (@d3/zoom-to-bounding-box)
 

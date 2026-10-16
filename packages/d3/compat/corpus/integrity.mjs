@@ -5,6 +5,7 @@ import { parse, tokTypes } from "acorn";
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { HELPER_POLICY, helperFor, parseHelperSpecifier } from "./helper-stubs.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -71,7 +72,7 @@ const LOADS_A_MODULE = new Set(["ImportDeclaration", "ExportAllDeclaration", "Ex
  * catches careless use of network, eval and dynamic import; it cannot stop a hostile author. Trust rests on
  * Observable's public listing, the pinned sha and this scan.
  */
-export function scanModule(text, allowlist) {
+export function scanModule(text, allowlist, helpers = Object.freeze({})) {
   const hits = [];
   const hit = (token, at, loc) => hits.push({ token, line: loc.line, at });
   // Every name the parser reads, as it reads it. Kept even when the parse fails, so the report says what it saw.
@@ -93,8 +94,10 @@ export function scanModule(text, allowlist) {
   // Walk the tree with each node's parent, to see how import and require are used.
   for (const stack = program ? [[program, undefined]] : []; stack.length; ) {
     const [node, parent] = stack.pop();
-    if (node.type === "ImportExpression") hit("import(", node.start, node.loc.start);
-    else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
+    if (node.type === "ImportExpression") {
+      const literal = node.source.type === "Literal" && typeof node.source.value === "string" ? node.source : undefined;
+      if (node.options !== null || !literal || literal.raw.includes("\\") || helperFor(helpers, literal.value) === undefined) hit("import(", node.start, node.loc.start);
+    } else if (LOADS_A_MODULE.has(node.type) && node.source) hit(`import ${node.source.raw}`, node.start, node.loc.start);
     else if (node.type === "Identifier" && node.name === "require") {
       // A plain parameter named require (Observable compiles `d3 = require(...)` to function _d3(require)).
       const binding = FUNCTIONS.has(parent?.type) && parent.params.includes(node);
@@ -139,6 +142,28 @@ export function importedNotebooks(moduleText) {
   return [...names].sort().slice(0, 50);
 }
 
+/** Candidate literals only: the reviewed helper list and grammar supply permission. */
+export function helperCandidates(moduleText) {
+  const helpers = Object.create(null);
+  let program;
+  try {
+    program = parse(moduleText, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true, preserveParens: true });
+  } catch {
+    return helpers;
+  }
+  for (const stack = [program]; stack.length; ) {
+    const node = stack.pop();
+    if (node.type === "ImportExpression" && node.source.type === "Literal" && typeof node.source.value === "string" && !node.source.raw.includes("\\")) {
+      const name = parseHelperSpecifier(node.source.value);
+      if (HELPER_POLICY.includes(name)) helpers[node.source.value] = name;
+    }
+    for (const value of Object.values(node)) {
+      for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === "string") stack.push(child);
+    }
+  }
+  return helpers;
+}
+
 /** Every entry under dir: symbolic links (to a file or a directory) are collected apart and never descended. */
 function listFiles(dir, prefix = "", links = []) {
   const files = [];
@@ -166,7 +191,7 @@ const lstatOrUndefined = (path) => {
  * without blocking, then checked again on the open descriptor, so a swap between the lstat and the read is
  * caught too. No O_NOFOLLOW: read as before. With `size`, a regular file of another size is not read at all.
  */
-function readPlainFile(path, size) {
+export function readPlainFile(path, size) {
   const stat = lstatOrUndefined(path);
   if (!stat) return { problem: "is missing" };
   if (stat.isSymbolicLink()) return { problem: "is a symlink" };
@@ -205,8 +230,10 @@ export function storedLargeFile(corpusDir, file) {
  * uncommitted file is absent from its notebook folder, and its bytes in .cache/files/<sha256>, when present, match.
  * An uncommitted file absent from the store is listed in `missing` ("data-missing"); it is a problem only with
  * requireLarge (CI, which fetches first). Missing data is never a pass: the caller reports it.
+ * includeModules returns the manifest and the exact hashed module buffers for the start gate to scan and publish.
  */
-export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
+export function verifyCorpus(corpusDir, { requireLarge = false, includeModules = false, readModule = readPlainFile } = {}) {
+  const modules = new Map();
   const problems = [];
   const missing = [];
   const manifestPath = join(corpusDir, "manifest.json");
@@ -239,7 +266,8 @@ export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
     // Quoted and cut to 80 characters so a hostile manifest cannot forge or flood report lines. Not
     // quoteRemote: integrity.mjs must not import ingest.mjs (imports.test.ts forbids the cycle).
     if (!isNotebookName(entry.name)) {
-      problems.push(`${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
+      problems.push(includeModules ? "<invalid notebook name> line 1: <invalid notebook name>"
+        : `${typeof entry.name === "string" ? JSON.stringify(entry.name.slice(0, 80)) : "a non-string name"}: not a notebook name`);
       continue;
     }
     // No symlink under a notebook folder is ever followed: a committed link to a file outside the corpus
@@ -259,15 +287,16 @@ export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
     }
     // The bytes at path, or undefined after reporting why not: missing, a symlink (dangling included), or not
     // a regular readable file.
-    const read = (path, label) => {
-      const got = readPlainFile(path);
+    const read = (path, label, reader = readPlainFile) => {
+      const got = reader(path);
       if (got.problem) problems.push(`${entry.name}: ${label} ${got.problem}`);
       return got.bytes;
     };
     const doc = read(join(folder, "document.json"), "document.json");
     if (doc && sha256(doc) !== entry.documentSha256) problems.push(`${entry.name}: document.json does not match its sha256`);
     const expected = new Set(["document.json", "module.js"]);
-    const mod = read(join(folder, "module.js"), "module.js");
+    const mod = read(join(folder, "module.js"), "module.js", readModule);
+    if (mod && includeModules) modules.set(entry.name, mod);
     if (mod && sha256(mod) !== entry.moduleSha256) problems.push(`${entry.name}: module.js does not match its sha256`);
     const filesDir = resolve(folder, "files");
     // lstat does not follow the last component only: through a symlinked files/ it would read outside. The
@@ -329,7 +358,7 @@ export function verifyCorpus(corpusDir, { requireLarge = false } = {}) {
       problems.push(`notebooks/${JSON.stringify(item.name.slice(0, 80))} is not in the manifest`);
     }
   }
-  return { ok: problems.length === 0, problems, missing };
+  return { ok: problems.length === 0, problems, missing, ...(includeModules ? { manifest, modules } : {}) };
 
   /**
    * A file the manifest marks uncommitted: over the per-file limit, absent from its notebook folder (folderPath is

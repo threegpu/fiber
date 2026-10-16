@@ -31,9 +31,55 @@ describe("verdictFor", () => {
     expect(verdictFor("a", "")).toEqual({ status: "no-status", errors: [] });
   });
 
-  it("ignores another notebook's status line, and uses the last line for this one", () => {
+  it("ignores another notebook's status line", () => {
     expect(verdictFor("a", ran("b"))).toMatchObject({ status: "no-status" });
-    expect(verdictFor("a", ran("a", { rect: 1, path: 0, circle: 0, text: 1 }) + ran("a", { rect: 9, path: 0, circle: 0, text: 9 }))).toMatchObject({ counts: { rect: 9 } });
+    expect(verdictFor("a", ran("b") + ran("a"))).toEqual({ status: "rendered", counts: { rect: 1, path: 0, circle: 0, text: 2 } });
+  });
+});
+
+// The notebook shares the page's realm and can log forged records. A recorded failure must never be erased.
+describe("verdictFor: competing records", () => {
+  const record = (fields: object) => ` LOG  D3NOTEBOOK ${JSON.stringify({ slug: "a", platform: "ios", ...fields })}\n`;
+  const stubFailure = record({ ok: false, error: "helper stub used: notebook a imported @x/y", helperStubs: ["@x/y"] });
+  const forged = record({ ok: true, counts: { rect: 1, path: 0, circle: 0, text: 2 }, helperStubs: [] });
+
+  it("(a) a stub failure followed by a forged success stays a failure, stubs kept", () => {
+    const v = verdictFor("a", stubFailure + forged);
+    expect(v.status).toBe("run-error");
+    expect(v.error).toBe("helper stub used: notebook a imported @x/y");
+    expect(v.helperStubs).toEqual(["@x/y"]);
+  });
+
+  it("(b) a success followed by a failure is a failure", () => {
+    expect(verdictFor("a", ran("a") + record({ ok: false, error: "boom" }))).toMatchObject({ status: "run-error", error: "boom" });
+  });
+
+  it("(c) two identical success records are competing records: a diagnostic and a failure", () => {
+    const v = verdictFor("a", ran("a") + ran("a"));
+    expect(v.status).toBe("run-error");
+    expect(v.diagnostics).toEqual(["competing records: 2 D3NOTEBOOK records for a"]);
+    expect(v.error).toBe("competing records: 2 D3NOTEBOOK records for a");
+  });
+
+  it("(d) one success record alone still renders", () => {
+    expect(verdictFor("a", forged)).toEqual({ status: "rendered", counts: { rect: 1, path: 0, circle: 0, text: 2 }, helperStubs: [] });
+  });
+
+  it("(e) helperStubs is the union across records", () => {
+    const v = verdictFor("a", record({ ok: false, error: "x", helperStubs: ["@x/y", "@p/q"] }) + record({ ok: false, error: "y", helperStubs: ["@p/q", "@m/n"] }));
+    expect(v.status).toBe("run-error");
+    expect([...v.helperStubs].sort()).toEqual(["@m/n", "@p/q", "@x/y"]);
+  });
+
+  it("an empty error string is still a failure (an honest new Error(\"\") rejection)", () => {
+    expect(verdictFor("a", record({ ok: false, error: "" }))).toMatchObject({ status: "run-error", error: "notebook reported failure" });
+    expect(verdictFor("a", record({ ok: false, error: "", helperStubs: ["@x/y"] }))).toMatchObject({ status: "run-error", error: "notebook reported failure", helperStubs: ["@x/y"] });
+    // A present error field fails even beside ok:true.
+    expect(verdictFor("a", record({ ok: true, error: "", counts: {} }))).toMatchObject({ status: "run-error", error: "notebook reported failure" });
+  });
+
+  it("an ok record that names a stub is a failure", () => {
+    expect(verdictFor("a", record({ ok: true, counts: {}, helperStubs: ["@x/y"] }))).toMatchObject({ status: "run-error", error: "helper stub used: @x/y", helperStubs: ["@x/y"] });
   });
 
   it("keeps warnings, deduplicated, without turning them into failures", () => {

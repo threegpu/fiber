@@ -271,6 +271,18 @@ importers:
       d3-transition:
         specifier: ^3.0.1
         version: 3.0.1(d3-selection@3.0.0)
+      metro:
+        specifier: 0.84.4
+        version: 0.84.4
+      metro-cache:
+        specifier: 0.84.4
+        version: 0.84.4
+      metro-config:
+        specifier: 0.84.4
+        version: 0.84.4
+      metro-runtime:
+        specifier: 0.84.4
+        version: 0.84.4
       puppeteer-core:
         specifier: ^25.12.0
         version: 25.12.0
@@ -280,6 +292,9 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+      vite:
+        specifier: 8.2.1
+        version: 8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(terser@5.50.0)(tsx@4.23.15)(yaml@2.9.0)
       vitest:
         specifier: ^4.1.10
         version: 4.1.10(@types/node@26.2.0)(vite@8.2.1(@types/node@26.2.0)(esbuild@0.28.2)(terser@5.50.0)(tsx@4.23.15)(yaml@2.9.0))

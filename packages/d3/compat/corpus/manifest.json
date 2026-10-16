@@ -287,6 +287,71 @@
       ]
     },
     {
+      "name": "@d3/brushable-scatterplot-matrix",
+      "id": "4710d9b97a7416b3",
+      "version": 315,
+      "title": "Brushable scatterplot matrix",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/brushable-scatterplot-matrix",
+      "updateTime": "2023-08-01T13:51:16.494Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "40ad058a7b0c86b013531dca513925b857da0811d0f002d498c909bf219a6c57",
+      "moduleUrl": "https://api.observablehq.com/@d3/brushable-scatterplot-matrix@315.js?v=4",
+      "moduleSha256": "fd9e89145158d826cb519efcacffba89ba113c20a65ca2c7bed92398fd2947e6",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=4710d9b97a7416b3@315": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "iris.csv",
+          "bytes": 3712,
+          "sha256": "efd937bea2dde26e0b9f214b81cd43911051029dd9e0a77aa8704bf74c122302",
+          "url": "https://static.observableusercontent.com/files/8b027d7a50c443314086cfcaa1d77f057c9f2a23ace5ac641b516d97847db125cb331423dc5a00d0b5c8b1992c19aa7330cd01e7fad0b5d8bc93753910b96963",
+          "committed": true
+        },
+        {
+          "name": "penguins.csv",
+          "bytes": 13506,
+          "sha256": "dfee817d1c1422363886dfd1897b3bed1a54ff9a3a6b223b5b7900a88e55a24d",
+          "url": "https://static.observableusercontent.com/files/715db1223e067f00500780077febc6cebbdd90c151d3d78317c802732252052ab0e367039872ab9c77d6ef99e5f55a0724b35ddc898a1c99cb14c31a379af80a",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/bubble-chart/2",
+      "id": "1a82a535436ff4b3",
+      "version": 265,
+      "title": "Bubble chart",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/bubble-chart/2",
+      "updateTime": "2024-09-23T09:30:04.663Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 5,
+      "documentSha256": "283a65c0caf62a514964c666e7312c6eb028e1985c005ca3362deb35932c9f6a",
+      "moduleUrl": "https://api.observablehq.com/@d3/bubble-chart/2@265.js?v=4",
+      "moduleSha256": "2448bcae8b77fbe3817ee93e48d6ffd7cd388e2a7d7323c13bbbfa9c9f9d15c6",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=1a82a535436ff4b3@265": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "flare.csv",
+          "bytes": 7989,
+          "sha256": "d5548bd9351d676478325097ab35789526d645d91c9fef25622030407d0fcc3a",
+          "url": "https://static.observableusercontent.com/files/aee5d40e70ea9830c96efe6da03ad32187ff7223ad1b7b84e38c32127ccf6661b576fe0005b42657703e7bfaaefabc74550268cc35f64122a652fc471110c832",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/bubble-map/2",
       "id": "29574d60427b184d",
       "version": 499,
@@ -314,6 +379,35 @@
           "sha256": "1c4c3989b504d79fb18862403433a4e40aef453a04564b4dec4ed0373206b33a",
           "url": "https://static.observableusercontent.com/files/beb56a2d9534662123fa352ffff2db8472e481776fcc1608ee4adbd532ea9ccf2f1decc004d57adc76735478ee68c0fd18931ba01fc859ee4901deb1bee2ed1b",
           "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/calendar/2",
+      "id": "8994272dc06e0549",
+      "version": 1169,
+      "title": "Calendar",
+      "license": "isc",
+      "copyright": "Copyright 2018–2021 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/calendar/2",
+      "updateTime": "2025-01-20T08:37:58.205Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "3e9112edfad9c2903f7c82e1c5b57cddba1fe3a258c8ab9ca009cb8c1336f0fd",
+      "moduleUrl": "https://api.observablehq.com/@d3/calendar/2@1169.js?v=4",
+      "moduleSha256": "95cac2155efbeda5b91eb87e4cd689b48acbf34e805fa49329ed9470f585bc57",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=8994272dc06e0549@1169": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "^DJI.csv",
+          "bytes": 432177,
+          "sha256": "a370d6a83b33c2f6c953566a2149230da9b7e9674bfd782a45a6bab7687cbc5c",
+          "url": "https://static.observableusercontent.com/files/8287806ec9d634d4a91ae1e881ca6fc09f35aa9ba4a634e457d58f2077e629eb4b6a320c0348f5de71e679758e9c7ca3ba4bff9b6f1419128c5ff7651525ab80",
+          "committed": false
         }
       ]
     },
@@ -438,6 +532,42 @@
       "files": []
     },
     {
+      "name": "@d3/choropleth/2",
+      "id": "c09dd3297176e302",
+      "version": 733,
+      "title": "Choropleth",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/choropleth/2",
+      "updateTime": "2023-10-24T09:27:42.689Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 8,
+      "documentSha256": "5eab6c51a72d8f1bf74b74a6aff2bd30fa073af40e4071572d5f3317729823a8",
+      "moduleUrl": "https://api.observablehq.com/@d3/choropleth/2@733.js?v=4",
+      "moduleSha256": "c3170a78785c14520af4e6b5e0a0b976e99ee53527b6bbaa1447134773b83458",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=c09dd3297176e302@733": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "counties-albers-10m.json",
+          "bytes": 795407,
+          "sha256": "b82e08fb63aac373d976e0203e5b0d446c321c5e3fca0d7c772ae5900149a2fe",
+          "url": "https://static.observableusercontent.com/files/6b1776f5a0a0e76e6428805c0074a8f262e3f34b1b50944da27903e014b409958dc29b03a1c9cc331949d6a2a404c19dfd0d9d36d9c32274e6ffbc07c11350ee",
+          "committed": false
+        },
+        {
+          "name": "unemployment-x.csv",
+          "bytes": 109820,
+          "sha256": "a67788d4614784bdfab37e150506cdc4c8f4367301221da7203a145ed706c035",
+          "url": "https://static.observableusercontent.com/files/8a6057f29caa4e010854bfc31984511e074ff9042ec2a99f30924984821414fbaeb75e59654e9303db359dfa0c1052534691dac86017c4c2f992d23b874f9b6e",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/cluster/2",
       "id": "3c654a47d1d10010",
       "version": 229,
@@ -484,6 +614,27 @@
           "committed": true
         }
       ]
+    },
+    {
+      "name": "@d3/contours",
+      "id": "9d7cc1d26bcca7c7",
+      "version": 358,
+      "title": "Contours",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/contours",
+      "updateTime": "2023-08-01T14:16:37.283Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 17,
+      "documentSha256": "cd3be783be2c6a1774043d5a25dcc3561be73e349900b730607e67b17ad8b164",
+      "moduleUrl": "https://api.observablehq.com/@d3/contours@358.js?v=4",
+      "moduleSha256": "05031ca17cbf4d842fe720127d2fcefc448cf2aee087939d7d4d0763944563e7",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=9d7cc1d26bcca7c7@358": "@d3/color-legend"
+      },
+      "files": []
     },
     {
       "name": "@d3/d3-packenclose",
@@ -622,6 +773,35 @@
       ]
     },
     {
+      "name": "@d3/diverging-stacked-bar-chart/2",
+      "id": "33ac0a9806fa0ecd",
+      "version": 427,
+      "title": "Diverging stacked bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2020-2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/diverging-stacked-bar-chart/2",
+      "updateTime": "2024-09-23T09:40:48.538Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 6,
+      "documentSha256": "4ceb9a8d6efcfa46138da0ce06bb02900e8c8a8ceb449b9127e97e6780876496",
+      "moduleUrl": "https://api.observablehq.com/@d3/diverging-stacked-bar-chart/2@427.js?v=4",
+      "moduleSha256": "69ef04281443cac167e1ba23e4649774d223c18375fd5a8cdfc873984e0a2d57",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=33ac0a9806fa0ecd@427": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "politifact.csv",
+          "bytes": 1226,
+          "sha256": "3ffd8e28ec7afbfab7b7179d1102717849e2c4594faee4f3e34b5ffeafddcce8",
+          "url": "https://static.observableusercontent.com/files/00677154fd47f6e479b42c7e5e95120a918d07c06cb2eee835a24e01a52d65c03afba70fbbe4c760f1bc41efec40d793f7b374c8b9bc86df5c1da482e33f0f78",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/donut-chart/2",
       "id": "cfd975ba56294bd5",
       "version": 445,
@@ -641,6 +821,35 @@
           "bytes": 273,
           "sha256": "979779dd29ec0b33b999a27bea08ce4164582d12a43a3137d8ddf28faa227945",
           "url": "https://static.observableusercontent.com/files/bee673b386dd058ab8d2cf353acbedc6aa01ebd1e6f63e2a9ab1b4273c7e6efd1eeea526345e4be7f0012d5db3ec743ef39ad9e6a043c196670bf9658cb02e79",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/dot-plot/2",
+      "id": "d81db1e9f5af5a9f",
+      "version": 840,
+      "title": "Dot plot",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/dot-plot/2",
+      "updateTime": "2024-09-23T09:46:08.147Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 9,
+      "documentSha256": "6186b025bcdbdbf72171b62048c9d205c4d1fa0d1d6e1995df903e13379497b1",
+      "moduleUrl": "https://api.observablehq.com/@d3/dot-plot/2@840.js?v=4",
+      "moduleSha256": "0cde3340979ed1b36b1cfa04a642dbffdd6483258bb0d25fa614c7d84e908b81",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=d81db1e9f5af5a9f@840": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "us-population-state-age.csv",
+          "bytes": 3516,
+          "sha256": "faac57ee6d432f7291ed2c55856c56edf33d0111c0d9b30d941fc10d551c1ca0",
+          "url": "https://static.observableusercontent.com/files/cacf3b872e296fd3cf25b9b8762dc0c3aa1863857ecba3f23e8da269c584a4cea9db2b5d390b103c7b386586a1104ce33e17eee81b5cc04ee86929f1ee599bfe",
           "committed": true
         }
       ]
@@ -694,6 +903,35 @@
       ]
     },
     {
+      "name": "@d3/gradient-encoding",
+      "id": "b35f10cb3d996888",
+      "version": 324,
+      "title": "Gradient encoding",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/gradient-encoding",
+      "updateTime": "2024-09-23T09:38:29.153Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "e6d342a30c6e6b4a8c23abc7b21bee1fd4bfdc912c0af31899b7f3e78ee2363e",
+      "moduleUrl": "https://api.observablehq.com/@d3/gradient-encoding@324.js?v=4",
+      "moduleSha256": "d617531d80a13b13387685d2e97da4a0fb83d6cc14cde49d8d7930dd77ecd7b0",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=b35f10cb3d996888@324": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "temperature.csv",
+          "bytes": 5873,
+          "sha256": "87203fcc23bd1b258aedc68ca1456d200fdfee55f659ea9810ce232688869da2",
+          "url": "https://static.observableusercontent.com/files/9a14470ba5e0af46cf088ab46c9668850837be8d09b914f2a50977cc2a8d110a695b1337825641fa0d75242d88f803b75805eee2ef2e7878fc74a1cb1ce4b606",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/graticule-labels-stereographic",
       "id": "9067ae08f51d55f2",
       "version": 294,
@@ -714,6 +952,35 @@
           "sha256": "619477ff690c086885e45cb91707d783805561bd75ae8e437b7d4694b0204e0f",
           "url": "https://static.observableusercontent.com/files/efcaaf9f0b260e09b6afeaee6dbc1b91ad45f3328561cd67eb16a1754096c1095f70d284acdc4b004910e89265b60eba2706334e0dc84ded38fd9209083d4cef",
           "committed": false
+        }
+      ]
+    },
+    {
+      "name": "@d3/grouped-bar-chart/2",
+      "id": "d0b2c4b181688705",
+      "version": 777,
+      "title": "Grouped bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/grouped-bar-chart/2",
+      "updateTime": "2024-09-23T09:46:19.401Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "5542b0889c925b281ff9d770f7a34d11212f89fafe9268a336dd02da03f77d95",
+      "moduleUrl": "https://api.observablehq.com/@d3/grouped-bar-chart/2@777.js?v=4",
+      "moduleSha256": "645f87b09ad599ec8f9b755cf719103a445c54f8cca2679bd3792c031f0ee7c1",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=d0b2c4b181688705@777": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "us-population-state-age.csv",
+          "bytes": 3516,
+          "sha256": "faac57ee6d432f7291ed2c55856c56edf33d0111c0d9b30d941fc10d551c1ca0",
+          "url": "https://static.observableusercontent.com/files/cacf3b872e296fd3cf25b9b8762dc0c3aa1863857ecba3f23e8da269c584a4cea9db2b5d390b103c7b386586a1104ce33e17eee81b5cc04ee86929f1ee599bfe",
+          "committed": true
         }
       ]
     },
@@ -1146,6 +1413,35 @@
       ]
     },
     {
+      "name": "@d3/mobile-patent-suits",
+      "id": "70f8856cb0e05d56",
+      "version": 254,
+      "title": "Mobile patent suits",
+      "license": "isc",
+      "copyright": "Copyright 2012–2023 Mike Bostock",
+      "url": "https://observablehq.com/@d3/mobile-patent-suits",
+      "updateTime": "2023-08-01T14:22:09.120Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "28a3605857c2dd979703c23d7ab80cd2fe809de94c9b4342a80687ce16a81b00",
+      "moduleUrl": "https://api.observablehq.com/@d3/mobile-patent-suits@254.js?v=4",
+      "moduleSha256": "59b07ed182cc37bbea0d34c970d2c08416ad846a2a9a0533ba799690754c3433",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=70f8856cb0e05d56@254": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "suits.csv",
+          "bytes": 583,
+          "sha256": "b97b23cbfe1079f27cfc408426b91bf1f4d5edfe2532715df79e7ad425564234",
+          "url": "https://static.observableusercontent.com/files/63c4d2f34c05d62a116fc16daf04215d82790c6bd036ce5783f7d002c5d83f704798ae8d61da50e2cc4cb81af8f629e4b14cc82abeeffd789a0cd425072cf2e6",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/moving-average",
       "id": "dd37a4c605d90472",
       "version": 246,
@@ -1249,6 +1545,78 @@
       ]
     },
     {
+      "name": "@d3/non-contiguous-cartogram",
+      "id": "9273aa0adbfd9ae3",
+      "version": 503,
+      "title": "Non-contiguous cartogram",
+      "license": "isc",
+      "copyright": "Copyright 2012–2023 Mike Bostock",
+      "url": "https://observablehq.com/@d3/non-contiguous-cartogram",
+      "updateTime": "2024-02-26T13:34:24.280Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 8,
+      "documentSha256": "f3e0e62181f1185be362c83231ecaa5326d2b355a52a7f443515fe5e6c98478b",
+      "moduleUrl": "https://api.observablehq.com/@d3/non-contiguous-cartogram@503.js?v=4",
+      "moduleSha256": "ca87ad58154830dfa6e488008571c9f13a41d1602bc2a0304dd1e8e2ad70ef9a",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=9273aa0adbfd9ae3@503": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "obesity-2008-2018.csv",
+          "bytes": 764,
+          "sha256": "7043b34d646ef61185acfc7e4a4dbdbed6fe0186b1997f78c43cf2e62d68b1bd",
+          "url": "https://static.observableusercontent.com/files/c9b72b506c57dbcca8ff470f4f631ca463aa4abf0b78907743b1913c1c86926ba6f16d87afd830b1677d00a0f4a238d7dab43fc4dcf6e9fce064a389c39d5012",
+          "committed": true
+        },
+        {
+          "name": "obesity-2018.csv",
+          "bytes": 789,
+          "sha256": "a68814b1f770f7c13adf1bdeae8d9c75891b6c22107288c3e22742312f589ed2",
+          "url": "https://static.observableusercontent.com/files/b0f9b36756cd1af09ff23b592efe7588e948d0121d83d9877f29cfa5ab85c3c3863fb1505419e7fec7bca57f6945c22ecbe5590b454df43411e622ee01eed430",
+          "committed": true
+        },
+        {
+          "name": "states-albers-10m.json",
+          "bytes": 82031,
+          "sha256": "6e7bb086a3c791490361968a3094f377f7726c5d0c4900fec03cc42db2305a3d",
+          "url": "https://static.observableusercontent.com/files/75faaaca1f1a4f415145b9db520349a3a0b93a53c1071346a30e6824586a7c251f45367d9262ed148b7a2b5c2694aa7703f3ac88051abc65066fd0074fdf9c9e",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/normalized-stacked-area-chart/2",
+      "id": "26a2d6fd7c8496c0",
+      "version": 571,
+      "title": "Normalized stacked area chart",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/normalized-stacked-area-chart/2",
+      "updateTime": "2024-09-23T09:42:00.585Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 5,
+      "documentSha256": "12fbc43ca9312950215977459b85004746c889d488854ac7ba6d23cd88686827",
+      "moduleUrl": "https://api.observablehq.com/@d3/normalized-stacked-area-chart/2@571.js?v=4",
+      "moduleSha256": "85cccd377a93348537fce823b6e6f6996a89a0fb311cf2a9dc675f3f74e0e1da",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=26a2d6fd7c8496c0@571": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "unemployment.csv",
+          "bytes": 53919,
+          "sha256": "4cfc13b6ebe0f8c231b52895cee5f67670e5a1bad86460a8982716c3d86d835f",
+          "url": "https://static.observableusercontent.com/files/76f13741128340cc88798c0a0b7fa5a2df8370f57554000774ab8ee9ae785ffa2903010cad670d4939af3e9c17e5e18e7e05ed2b38b848ac2fc1a0066aa0005f",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/pack/2",
       "id": "f7744fdf7f833a2c",
       "version": 235,
@@ -1292,6 +1660,35 @@
           "bytes": 22707,
           "sha256": "7f55855b19fc399fffd176cab932d6d0362385be7821b17c7cb64bf15dbe1d01",
           "url": "https://static.observableusercontent.com/files/de259092d525c13bd10926eaf7add45b15f2771a8b39bc541a5bba1e0206add4880eb1d876be8df469328a85243b7d813a91feb8cc4966de582dc02e5f8609b7",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/parallel-coordinates",
+      "id": "27257746414b83a1",
+      "version": 208,
+      "title": "Parallel coordinates",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/parallel-coordinates",
+      "updateTime": "2023-08-01T14:29:09.779Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 8,
+      "documentSha256": "8a42bed6debf079da11ddb878bbf2336298b4fdb801fe22456edc8149e599775",
+      "moduleUrl": "https://api.observablehq.com/@d3/parallel-coordinates@208.js?v=4",
+      "moduleSha256": "381c50b8746825f44ea06ca13de7ad41b13aada6c5d8ad49b40265a026b439fa",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=27257746414b83a1@208": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "cars.csv",
+          "bytes": 17438,
+          "sha256": "eaad8395d37ee0f591ea143e8ce4f87d0909fb1daba085834b27c1da841f56af",
+          "url": "https://static.observableusercontent.com/files/4cb40b94ee98c9296d28913c84e041a1bba5e6821131116b506dcbbfa383592985d94310ad25deb564b61d14ed20fd17c014ed38ab465d0a717dd81e4ea5759e",
           "committed": true
         }
       ]
@@ -1505,6 +1902,35 @@
       "files": []
     },
     {
+      "name": "@d3/revenue-by-music-format-1973-2018",
+      "id": "7babbae81635eb14",
+      "version": 642,
+      "title": "Revenue by music format, 1973–2018",
+      "license": "isc",
+      "copyright": "Copyright 2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/revenue-by-music-format-1973-2018",
+      "updateTime": "2023-08-23T14:20:31.478Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 8,
+      "documentSha256": "4034d34925d396e0dc5773b42e5bbed552ebb65f81101da134223ad22b3eeecb",
+      "moduleUrl": "https://api.observablehq.com/@d3/revenue-by-music-format-1973-2018@642.js?v=4",
+      "moduleSha256": "1820e1b7c0bedde7305344305372852752c367005fb7332689f2bdfca0e9c2e3",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=7babbae81635eb14@642": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "music.csv",
+          "bytes": 37228,
+          "sha256": "3cda3540b490c80acd3800017ea4aaa30ebf60ebca9bc476cbe58faf51b9204a",
+          "url": "https://static.observableusercontent.com/files/bc1d6e93fd1c8625c67a7afb0406aa0e6d956c0719b8b6f0b0348dc86f9f8f1423e1e157dcda317c9d13622598699a0b3feca27b361f934033ce302f88230607",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/ridgeline-plot",
       "id": "16322ee964add9a2",
       "version": 340,
@@ -1600,6 +2026,35 @@
       ]
     },
     {
+      "name": "@d3/sea-ice-extent-1978-2017",
+      "id": "84fade8844242081",
+      "version": 403,
+      "title": "Sea ice extent, 1978–2017",
+      "license": "isc",
+      "copyright": "Copyright 2012–2020 Mike Bostock",
+      "url": "https://observablehq.com/@d3/sea-ice-extent-1978-2017",
+      "updateTime": "2023-08-22T14:07:05.715Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 10,
+      "documentSha256": "8f4cdc1e7532b4b19c728a2ab5bed6bfde42d1a9dcb29a964b0be9f4a8b7b799",
+      "moduleUrl": "https://api.observablehq.com/@d3/sea-ice-extent-1978-2017@403.js?v=4",
+      "moduleSha256": "06a3663db5bb49938f228d7922f9d97adbf3556064e4b8ec54df30d80e8b1df2",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=84fade8844242081@403": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "sea-ice-extent.csv",
+          "bytes": 219421,
+          "sha256": "f28b83b33c22754c0a147a219bafe0725b167f954ca70cb7cd24aaef89d3f49c",
+          "url": "https://static.observableusercontent.com/files/77a42f2d532639ba6832a43fe0d496e96c934d98f02b3da1b2d5bc9f876d58fa4e732d78eea2ee8064b38692631df68fada47b4d2f8be5713f4d2add8e88e600",
+          "committed": false
+        }
+      ]
+    },
+    {
       "name": "@d3/slope-chart/3",
       "id": "4969319cf4b9cd24",
       "version": 243,
@@ -1671,6 +2126,151 @@
       ]
     },
     {
+      "name": "@d3/splom/2",
+      "id": "8c0e2f3d99233f55",
+      "version": 321,
+      "title": "Scatterplot matrix",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/splom/2",
+      "updateTime": "2023-08-01T14:32:46.064Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 5,
+      "documentSha256": "091b68c1912f8df1e7d6ad09ee7518cbc94ac0ac6cad50ef57f45e8c26f05dff",
+      "moduleUrl": "https://api.observablehq.com/@d3/splom/2@321.js?v=4",
+      "moduleSha256": "59432dccd91f381f5f2b274d9c08d415bdd223585aee1ae10a448d952e111f7c",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=8c0e2f3d99233f55@321": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "penguins.csv",
+          "bytes": 13506,
+          "sha256": "dfee817d1c1422363886dfd1897b3bed1a54ff9a3a6b223b5b7900a88e55a24d",
+          "url": "https://static.observableusercontent.com/files/715db1223e067f00500780077febc6cebbdd90c151d3d78317c802732252052ab0e367039872ab9c77d6ef99e5f55a0724b35ddc898a1c99cb14c31a379af80a",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/stacked-area-chart/2",
+      "id": "61a0f4aa5ef1a661",
+      "version": 584,
+      "title": "Stacked area chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/stacked-area-chart/2",
+      "updateTime": "2024-09-23T09:44:54.181Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "e5b5569e1a669cae9cd7765aec6e6d43fa6c191f41fa451b67a516fcdf7f6bf5",
+      "moduleUrl": "https://api.observablehq.com/@d3/stacked-area-chart/2@584.js?v=4",
+      "moduleSha256": "2544e886a293782de45b1fc034b20cb97594b0e5923759992bec5a9394b06fea",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=61a0f4aa5ef1a661@584": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "unemployment.csv",
+          "bytes": 53919,
+          "sha256": "4cfc13b6ebe0f8c231b52895cee5f67670e5a1bad86460a8982716c3d86d835f",
+          "url": "https://static.observableusercontent.com/files/76f13741128340cc88798c0a0b7fa5a2df8370f57554000774ab8ee9ae785ffa2903010cad670d4939af3e9c17e5e18e7e05ed2b38b848ac2fc1a0066aa0005f",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/stacked-bar-chart/2",
+      "id": "6043409fcfc0bfef",
+      "version": 718,
+      "title": "Stacked bar chart",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/stacked-bar-chart/2",
+      "updateTime": "2024-02-28T07:55:50.401Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "426d9e3b0f9498c98a5a8c612e9a60fafcb0c5992df5dfe7a032954232d77081",
+      "moduleUrl": "https://api.observablehq.com/@d3/stacked-bar-chart/2@718.js?v=4",
+      "moduleSha256": "91b9035009db8dd18741fe677639574b0999f465dda423378d4047b03c0b355a",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=6043409fcfc0bfef@718": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "us-population-state-age.csv",
+          "bytes": 3516,
+          "sha256": "faac57ee6d432f7291ed2c55856c56edf33d0111c0d9b30d941fc10d551c1ca0",
+          "url": "https://static.observableusercontent.com/files/cacf3b872e296fd3cf25b9b8762dc0c3aa1863857ecba3f23e8da269c584a4cea9db2b5d390b103c7b386586a1104ce33e17eee81b5cc04ee86929f1ee599bfe",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/stacked-horizontal-bar-chart/2",
+      "id": "d259645c21da6532",
+      "version": 630,
+      "title": "Stacked bar chart, horizontal",
+      "license": "isc",
+      "copyright": "Copyright 2018–2020 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/stacked-horizontal-bar-chart/2",
+      "updateTime": "2024-09-23T09:46:45.190Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "d3d4cbae31b8c59ecc8e1ee7c293619ddc7cfb8334f5a4b2c26c3128f0cb7f46",
+      "moduleUrl": "https://api.observablehq.com/@d3/stacked-horizontal-bar-chart/2@630.js?v=4",
+      "moduleSha256": "8c8a36c039485e372071961de8122235bb5dd9162a92a674d1d7ae3dba22f5da",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=d259645c21da6532@630": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "us-population-state-age.csv",
+          "bytes": 3516,
+          "sha256": "faac57ee6d432f7291ed2c55856c56edf33d0111c0d9b30d941fc10d551c1ca0",
+          "url": "https://static.observableusercontent.com/files/cacf3b872e296fd3cf25b9b8762dc0c3aa1863857ecba3f23e8da269c584a4cea9db2b5d390b103c7b386586a1104ce33e17eee81b5cc04ee86929f1ee599bfe",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/stacked-normalized-horizontal-bar/2",
+      "id": "6bb359c47729d191",
+      "version": 659,
+      "title": "Stacked bar chart, normalized",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/stacked-normalized-horizontal-bar/2",
+      "updateTime": "2024-09-23T09:46:30.645Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "d7b6140d04a4d64bd8f7e66f75318b811ffb62fdf34a2de324d35526677d89d8",
+      "moduleUrl": "https://api.observablehq.com/@d3/stacked-normalized-horizontal-bar/2@659.js?v=4",
+      "moduleSha256": "94ce8087f8612f2d535f75c32e2adfa67785416df5c6cc8432c15541c48fbb0f",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=6bb359c47729d191@659": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "us-population-state-age.csv",
+          "bytes": 3516,
+          "sha256": "faac57ee6d432f7291ed2c55856c56edf33d0111c0d9b30d941fc10d551c1ca0",
+          "url": "https://static.observableusercontent.com/files/cacf3b872e296fd3cf25b9b8762dc0c3aa1863857ecba3f23e8da269c584a4cea9db2b5d390b103c7b386586a1104ce33e17eee81b5cc04ee86929f1ee599bfe",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/stacked-to-grouped-bars",
       "id": "208ac4d6c3f58ab1",
       "version": 281,
@@ -1725,6 +2325,35 @@
       "moduleUrl": "https://api.observablehq.com/@d3/streamgraph-transitions@167.js?v=4",
       "moduleSha256": "bc061064e20b25b2e144bc1cc61a20e9d84687b145444992f6cfe3410b9b5002",
       "files": []
+    },
+    {
+      "name": "@d3/streamgraph/2",
+      "id": "0529cbec8d1f78b6",
+      "version": 676,
+      "title": "Streamgraph",
+      "license": "isc",
+      "copyright": "Copyright 2018–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/streamgraph/2",
+      "updateTime": "2024-09-23T09:43:27.155Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 7,
+      "documentSha256": "78bb1fec53942771dc32b64c8166c74d2828b0da66de44ec4ea5c31db003eacb",
+      "moduleUrl": "https://api.observablehq.com/@d3/streamgraph/2@676.js?v=4",
+      "moduleSha256": "c714cca0e2d8135df4f3c9770efa8318bde5f6bdac52da5b3314b83476cd6b87",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=0529cbec8d1f78b6@676": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "unemployment.csv",
+          "bytes": 53919,
+          "sha256": "4cfc13b6ebe0f8c231b52895cee5f67670e5a1bad86460a8982716c3d86d835f",
+          "url": "https://static.observableusercontent.com/files/76f13741128340cc88798c0a0b7fa5a2df8370f57554000774ab8ee9ae785ffa2903010cad670d4939af3e9c17e5e18e7e05ed2b38b848ac2fc1a0066aa0005f",
+          "committed": true
+        }
+      ]
     },
     {
       "name": "@d3/styled-axes",
@@ -1815,6 +2444,71 @@
       ]
     },
     {
+      "name": "@d3/treemap/2",
+      "id": "a8f8a611b13518f5",
+      "version": 229,
+      "title": "Treemap",
+      "license": "isc",
+      "copyright": "Copyright 2017–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/treemap/2",
+      "updateTime": "2024-09-23T09:31:01.538Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 6,
+      "documentSha256": "60f29354e4658bb401eb76143c3ec6336d95963ef7a6cb5868d8e22f1e2738cb",
+      "moduleUrl": "https://api.observablehq.com/@d3/treemap/2@229.js?v=4",
+      "moduleSha256": "ffc0d84352ea6a5eada3290443a476c8592524e5abe648097037193394e6968c",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=a8f8a611b13518f5@229": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "flare.json",
+          "bytes": 11634,
+          "sha256": "bd7fac7da13d2c56f074abfd34abcdabdeffec92865434573740c053c2a55afc",
+          "url": "https://static.observableusercontent.com/files/320319adbe9bc55f48decd5ac50240eb20a281129a3bf74dddec2e06cc751f75332ed152518f30160e9764e5aaf3343df10987252d7a41c1e912681dd7d1530d",
+          "committed": true
+        }
+      ]
+    },
+    {
+      "name": "@d3/us-state-choropleth/2",
+      "id": "bcd6f3622b676363",
+      "version": 341,
+      "title": "U.S. state choropleth",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/us-state-choropleth/2",
+      "updateTime": "2023-08-01T14:40:17.199Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 11,
+      "documentSha256": "2c968038e0ba864136df200981621a7c722551497c2cca27884d3343cacb9ba6",
+      "moduleUrl": "https://api.observablehq.com/@d3/us-state-choropleth/2@341.js?v=4",
+      "moduleSha256": "fe82d32bf2a56abf1d77b183a97283fcdc1ba6a70fc4006ab22ddc45e39c7912",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=bcd6f3622b676363@341": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "counties-albers-10m.json",
+          "bytes": 795407,
+          "sha256": "b82e08fb63aac373d976e0203e5b0d446c321c5e3fca0d7c772ae5900149a2fe",
+          "url": "https://static.observableusercontent.com/files/1ec3edc43ba66c0db419744c479d1b5118bb405587189f3ad739a10853f6f933d86824e809f4b4ad18053ab33fb5dc7c5f3d6bc601654c8ea976afd5b321f517",
+          "committed": false
+        },
+        {
+          "name": "unemployment201907.csv",
+          "bytes": 853,
+          "sha256": "ce94986fe56c49717c32990d775782e342647b540ea19a0ed44d59e3ca1a4f5c",
+          "url": "https://static.observableusercontent.com/files/cb5ff1d35f294eda2a2b76c78e4edafe5e2ceab0d3d01cfa812aef51b24723c12b1b2193e4efbe65e6297121616b18402dc806cdd8552bef6c680cb6b6b61055",
+          "committed": true
+        }
+      ]
+    },
+    {
       "name": "@d3/vector-field",
       "id": "1757018c6e7836bc",
       "version": 285,
@@ -1877,6 +2571,42 @@
       "moduleUrl": "https://api.observablehq.com/@d3/voronoi-labels@143.js?v=4",
       "moduleSha256": "c3f1c07c344ed38379cb20ec9bafd051ef9c7c2862420a34cce9a38fa838afc8",
       "files": []
+    },
+    {
+      "name": "@d3/world-choropleth/2",
+      "id": "efb515a6067e5f18",
+      "version": 503,
+      "title": "World choropleth",
+      "license": "isc",
+      "copyright": "Copyright 2019–2023 Observable, Inc.",
+      "url": "https://observablehq.com/@d3/world-choropleth/2",
+      "updateTime": "2023-08-01T14:40:23.809Z",
+      "imports": [
+        "@d3/color-legend"
+      ],
+      "nodeCount": 13,
+      "documentSha256": "d6d25bf23edc0571d6dd36b17c852e9384b38a1ce7550548f2ea10e33c4be70e",
+      "moduleUrl": "https://api.observablehq.com/@d3/world-choropleth/2@503.js?v=4",
+      "moduleSha256": "5f2c3e83260e7bd6f1ca1bbcac595561fc439f8717354c339c9ea736264b1c6c",
+      "helpers": {
+        "/@d3/color-legend.js?v=4&resolutions=efb515a6067e5f18@503": "@d3/color-legend"
+      },
+      "files": [
+        {
+          "name": "countries-50m.json",
+          "bytes": 756420,
+          "sha256": "04342cdc1e3016bcd7db1630de95684d67b79fe3c8c460321e87aef469502394",
+          "url": "https://static.observableusercontent.com/files/105124169f32536c2c86c7d6a237673814f21444a667f2cb8c4e2b3f7b3cfae56fac5346a6ac7fd5cc02b63fcda1b08ac4e86a7c86896e5eeb37b51ccceb8f69",
+          "committed": false
+        },
+        {
+          "name": "hale.csv",
+          "bytes": 3243,
+          "sha256": "70356aab8404399d8251874a036c2b6bf7a7d6fbd8221391f9e1c52b1b74b627",
+          "url": "https://static.observableusercontent.com/files/b51e0b67725c9f4f6fad0318d640337b3451be7f9c7b8cee66e2cce64369444637402f13e2ce8a83ab013df9ece12f285d1cfd81c28faaaf7dad30f5eadda875",
+          "committed": true
+        }
+      ]
     },
     {
       "name": "@d3/zoom-to-bounding-box",
@@ -2056,39 +2786,11 @@
       ]
     },
     {
-      "name": "@d3/brushable-scatterplot-matrix",
-      "reason": "module.js: import( at line 175",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
       "name": "@d3/bubble-chart-component",
-      "reason": "module.js: import( at line 137; import( at line 138",
+      "reason": "module.js: import( at line 137",
       "imports": [
         "@d3/color-legend",
         "@d3/example-components"
-      ]
-    },
-    {
-      "name": "@d3/bubble-chart/2",
-      "reason": "module.js: import( at line 93",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/calendar/2",
-      "reason": "module.js: import( at line 148",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/choropleth/2",
-      "reason": "module.js: import( at line 92",
-      "imports": [
-        "@d3/color-legend"
       ]
     },
     {
@@ -2108,43 +2810,8 @@
       "reason": "module.js: document at line 245; document at line 278; document at line 291"
     },
     {
-      "name": "@d3/contours",
-      "reason": "module.js: import( at line 151",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/diverging-stacked-bar-chart/2",
-      "reason": "module.js: import( at line 149",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/dot-plot/2",
-      "reason": "module.js: import( at line 164",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
       "name": "@d3/geotiff-contours-ii",
       "reason": "module.js: \"require(\\\"geotiff@2.0.7\\\")\" at line 118; require(<not a string literal>) at line 122"
-    },
-    {
-      "name": "@d3/gradient-encoding",
-      "reason": "module.js: import( at line 102",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/grouped-bar-chart/2",
-      "reason": "module.js: import( at line 118",
-      "imports": [
-        "@d3/color-legend"
-      ]
     },
     {
       "name": "@d3/hexbin",
@@ -2156,21 +2823,7 @@
     },
     {
       "name": "@d3/hexbin-map",
-      "reason": "module.js: require(<not a string literal>) at line 91; import( at line 114",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/mobile-patent-suits",
-      "reason": "module.js: import( at line 137",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/non-contiguous-cartogram",
-      "reason": "module.js: import( at line 108",
+      "reason": "module.js: require(<not a string literal>) at line 91",
       "imports": [
         "@d3/color-legend"
       ]
@@ -2178,13 +2831,6 @@
     {
       "name": "@d3/normal-quantile-plot",
       "reason": "module.js: \"require(\\\"simple-statistics@7\\\")\" at line 124"
-    },
-    {
-      "name": "@d3/normalized-stacked-area-chart/2",
-      "reason": "module.js: import( at line 98",
-      "imports": [
-        "@d3/color-legend"
-      ]
     },
     {
       "name": "@d3/orthographic-to-equirectangular",
@@ -2195,13 +2841,6 @@
       "reason": "module.js: import( at line 141",
       "imports": [
         "@d3/example-components"
-      ]
-    },
-    {
-      "name": "@d3/parallel-coordinates",
-      "reason": "module.js: import( at line 105",
-      "imports": [
-        "@d3/color-legend"
       ]
     },
     {
@@ -2228,22 +2867,8 @@
       "reason": "module.js: require(<not a string literal>) at line 59"
     },
     {
-      "name": "@d3/revenue-by-music-format-1973-2018",
-      "reason": "module.js: import( at line 140",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
       "name": "@d3/sankey/2",
       "reason": "module.js: require(<not a string literal>) at line 135"
-    },
-    {
-      "name": "@d3/sea-ice-extent-1978-2017",
-      "reason": "module.js: import( at line 149",
-      "imports": [
-        "@d3/color-legend"
-      ]
     },
     {
       "name": "@d3/seamless-zoomable-map-tiles",
@@ -2265,48 +2890,6 @@
       "reason": "module.js: \"require(\\\"d3-geo@1\\\")\" at line 60"
     },
     {
-      "name": "@d3/splom/2",
-      "reason": "module.js: import( at line 119",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/stacked-area-chart/2",
-      "reason": "module.js: import( at line 112",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/stacked-bar-chart/2",
-      "reason": "module.js: import( at line 109",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/stacked-horizontal-bar-chart/2",
-      "reason": "module.js: import( at line 110",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/stacked-normalized-horizontal-bar/2",
-      "reason": "module.js: import( at line 119",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
-      "name": "@d3/streamgraph/2",
-      "reason": "module.js: import( at line 114",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
       "name": "@d3/sunburst/2",
       "reason": "module.js: document at line 72; document at line 74"
     },
@@ -2325,26 +2908,12 @@
       ]
     },
     {
-      "name": "@d3/treemap/2",
-      "reason": "module.js: import( at line 98",
-      "imports": [
-        "@d3/color-legend"
-      ]
-    },
-    {
       "name": "@d3/u-s-population-by-state-1790-1990",
       "reason": "module.js: document at line 41"
     },
     {
       "name": "@d3/us-airports-voronoi",
       "reason": "module.js: require(<not a string literal>) at line 75"
-    },
-    {
-      "name": "@d3/us-state-choropleth/2",
-      "reason": "module.js: import( at line 108",
-      "imports": [
-        "@d3/color-legend"
-      ]
     },
     {
       "name": "@d3/variable-color-line",
@@ -2381,13 +2950,6 @@
       "reason": "module.js: require(<not a string literal>) at line 81; import( at line 86",
       "imports": [
         "@d3/versor-dragging"
-      ]
-    },
-    {
-      "name": "@d3/world-choropleth/2",
-      "reason": "module.js: import( at line 149",
-      "imports": [
-        "@d3/color-legend"
       ]
     },
     {

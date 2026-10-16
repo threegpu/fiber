@@ -10,10 +10,12 @@ import { GpuDocument, GpuElement } from "../../src/gpu-document";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { NOTEBOOKS } from "./bundle.generated.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { generateBundle, renderBundle } from "./bundle.mjs";
+import { generateBundle, renderBundle as renderVerifiedBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { runNotebook } from "./loader.mjs";
 
+const generation = "0123456789abcdef-0123456789abcdef";
+const renderBundle = (entries: any[], read: any, module = () => "") => renderVerifiedBundle(entries, read, module, generation);
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, "manifest.json"), "utf8"));
 
@@ -33,7 +35,7 @@ describe("renderBundle", () => {
 
   it("statically imports each module and embeds attachment text, escaped", () => {
     const text = renderBundle([entry], read);
-    expect(text).toContain('from "./notebooks/d3__a__2/module.js"');
+    expect(text).toContain(`from "./verified/${generation}/d3__a__2/module.js"`);
     expect(text).toContain(JSON.stringify('a,b\n"1",é\n'));
     expect(text).toMatch(/GENERATED/);
   });
@@ -57,8 +59,8 @@ describe("renderBundle", () => {
     };
     const dir = mkdtempSync(join(tmpdir(), "corpus-binary-"));
     try {
-      mkdirSync(join(dir, "notebooks", "d3__a__2"), { recursive: true });
-      writeFileSync(join(dir, "notebooks", "d3__a__2", "module.js"), "export default function define() {}\n");
+      mkdirSync(join(dir, "verified", generation, "d3__a__2"), { recursive: true });
+      writeFileSync(join(dir, "verified", generation, "d3__a__2", "module.js"), "export default function define() {}\n");
       const e = { name: "@d3/a/2", files: Object.keys(files).map((name) => ({ name })) };
       writeFileSync(join(dir, "bundle.generated.mjs"), renderBundle([e], (_: string, file: string) => files[file]));
       const script = "const { NOTEBOOKS } = await import(process.argv[1]); console.log(JSON.stringify(Object.fromEntries([...NOTEBOOKS.d3__a__2.files].map(([k, v]) => [k, Array.from(v)]))));";
@@ -79,6 +81,12 @@ describe("renderBundle", () => {
 const inGit = spawnSync("git", ["-C", here, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8" }).status === 0;
 
 describe("the generated bundle", () => {
+  it("guard: this tested revision tracks no verified snapshots; it cannot prevent a later checkout", () => {
+    const tracked = spawnSync("git", ["-C", here, "ls-files", "--", "verified"], { encoding: "utf8" });
+    expect(tracked.status, tracked.stderr).toBe(0);
+    expect(tracked.stdout).toBe("");
+  });
+
   it.skipIf(!inGit)("is git-ignored and not tracked: it holds large files from the local store, so it differs per machine", () => {
     const tracked = spawnSync("git", ["-C", here, "ls-files", "--", "bundle.generated.mjs"], { encoding: "utf8" });
     expect(tracked.stdout).toBe("");
@@ -121,12 +129,14 @@ describe("bundle generation", () => {
   it("rejects a changed module before overwriting the existing bundle", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "corpus-bundle-")));
     try {
-      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "verify.mjs", "manifest.json", "notebooks"]) {
+      for (const file of ["bundle.mjs", "ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "helper-map.mjs", "helper-policy.mjs", "loader.mjs", "helper-stub-count.mjs", "verify.mjs", "manifest.json", "notebooks"]) {
         cpSync(join(here, file), join(dir, file), { recursive: true });
       }
       // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
-      mkdirSync(join(dir, "node_modules"));
-      symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
+      mkdirSync(join(dir, "node_modules/@observablehq"), { recursive: true });
+      const require = createRequire(import.meta.url);
+      symlinkSync(dirname(require.resolve("acorn/package.json")), join(dir, "node_modules/acorn"), "dir");
+      symlinkSync(dirname(dirname(require.resolve("@observablehq/runtime"))), join(dir, "node_modules/@observablehq/runtime"), "dir");
       const generated = join(dir, "bundle.generated.mjs");
       // The copy has no .cache store, so its bundle differs from the real one: make it here, then regenerate.
       const first = spawnSync(process.execPath, [join(dir, "bundle.mjs")], { encoding: "utf8", timeout: CHILD_TIMEOUT_MS });

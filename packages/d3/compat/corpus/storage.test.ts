@@ -366,7 +366,7 @@ describe("ingest.mjs --fetch-large keeps requests.log for the ingest run", () =>
       rmSync(join(dir, ".cache"), { recursive: true });
       // ingest.mjs reads REQUIRE_ALLOWLIST from loader.mjs, which imports the Observable runtime; the copy finds both
       // packages the way the original does.
-      for (const file of ["ingest.mjs", "integrity.mjs", "verify.mjs", "bundle.mjs", "loader.mjs"]) copyFileSync(join(here, file), join(dir, file));
+      for (const file of ["ingest.mjs", "integrity.mjs", "helper-stubs.mjs", "verify.mjs", "bundle.mjs", "loader.mjs", "helper-stub-count.mjs", "helper-map.mjs", "helper-policy.mjs"]) copyFileSync(join(here, file), join(dir, file));
       mkdirSync(join(dir, "node_modules", "@observablehq"), { recursive: true });
       const require = createRequire(import.meta.url);
       symlinkSync(dirname(require.resolve("acorn/package.json")), join(dir, "node_modules", "acorn"), "dir");
@@ -401,7 +401,7 @@ describe("verify.mjs", () => {
   async function runnable() {
     const c = await corpus({ "a.csv": text(10), "over.csv": OVER_CAP });
     rmSync(join(c.dir, ".cache"), { recursive: true });
-    for (const file of ["integrity.mjs", "verify.mjs"]) copyFileSync(join(here, file), join(c.dir, file));
+    for (const file of ["integrity.mjs", "helper-stubs.mjs", "verify.mjs"]) copyFileSync(join(here, file), join(c.dir, file));
     // integrity.mjs parses with acorn; the copy finds the package's acorn the way the original does.
     mkdirSync(join(c.dir, "node_modules"));
     symlinkSync(dirname(createRequire(import.meta.url).resolve("acorn/package.json")), join(c.dir, "node_modules", "acorn"), "dir");
@@ -439,7 +439,7 @@ describe("bundle with a missing large file", () => {
   it("renderBundle leaves the absent file out of files and lists it under missing", () => {
     const entry = { name: "@d3/a/2", files: [{ name: "big.csv", committed: false }, { name: "x.csv", committed: true }] };
     const read = (_: string, file: string) => (file === "x.csv" ? Buffer.from("a,b\n") : undefined);
-    const out = renderBundle([entry], read);
+    const out = renderBundle([entry], read, () => "", "0123456789abcdef-0123456789abcdef");
     expect(out).toContain('missing: ["big.csv"],');
     expect(out).toContain('["x.csv", bytes("a,b\\n")],');
     expect(out).not.toContain('["big.csv", bytes(');

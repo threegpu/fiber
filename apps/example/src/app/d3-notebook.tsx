@@ -6,7 +6,7 @@ import { D3 } from "@react-native-three/d3";
 import { scatterplotFont } from "../lib/d3-scatterplot-font";
 import { exampleSize } from "../lib/d3-twin-fixtures";
 import { fixedSizeCanvas } from "../lib/fixed-size-canvas";
-import { isNotebookFixture, notebookNeedsArrowFont, NOTEBOOK_SLUGS, runNotebookFixture, type NotebookRun } from "../lib/d3-notebook-fixture";
+import { isNotebookFixture, notebookNeedsArrowFont, NOTEBOOK_SLUGS, runNotebookFixture, publishNotebookResult, notebookFailure, type NotebookRun } from "../lib/d3-notebook-fixture";
 
 // An unmodified Observable notebook, vendored under packages/d3/compat/corpus, drawn by <D3> on this platform.
 // /d3-notebook?slug=d3__bar-chart__2   (slugs: see NOTEBOOK_SLUGS)
@@ -38,13 +38,21 @@ export default function D3Notebook() {
                 run = finished;
                 const count = (tag: string) => svg.querySelectorAll(tag).length;
                 const counts = { rect: count("rect"), path: count("path"), circle: count("circle"), text: count("text") };
-                setStatus(`${slug} on ${Platform.OS}: ${counts.rect} rect, ${counts.path} path, ${counts.circle} circle, ${counts.text} text`);
-                // One line per notebook for compat/run/native-notebooks.sh to collect from Metro's log.
-                console.log(`D3NOTEBOOK ${JSON.stringify({ slug, platform: Platform.OS, ok: true, counts })}`);
+                publishNotebookResult(run, ({ error, helperStubs }) => {
+                  setStatus(error ? `failed: ${error}` : `${slug} on ${Platform.OS}: ${counts.rect} rect, ${counts.path} path, ${counts.circle} circle, ${counts.text} text`);
+                  // One line per notebook for compat/run/native-notebooks.sh to collect from Metro's log.
+                  console.log(`D3NOTEBOOK ${JSON.stringify({ slug, platform: Platform.OS, ok: !error, counts, ...(error ? { error } : {}), helperStubs })}`);
+                });
               })
               .catch((error: Error) => {
-                setStatus(`failed: ${error.message}`);
-                console.log(`D3NOTEBOOK ${JSON.stringify({ slug, platform: Platform.OS, ok: false, error: error.message })}`);
+                if (cancelled) return;
+                const failure = notebookFailure(error);
+                publishNotebookResult(run, (result) => {
+                  const message = result.error ?? failure.error;
+                  const helperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
+                  setStatus(`failed: ${message}`);
+                  console.log(`D3NOTEBOOK ${JSON.stringify({ slug, platform: Platform.OS, ok: false, error: message, helperStubs })}`);
+                });
               });
             return () => {
               cancelled = true;

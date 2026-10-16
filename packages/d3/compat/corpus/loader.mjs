@@ -14,6 +14,7 @@
 // observed cell needs are never computed, so documentation cells needing Plot or Inputs never run.
 
 import { Runtime } from "@observablehq/runtime";
+import { registerRuntime, unregisterRuntime, stubInvocations, stubUsage } from "./helper-stub-count.mjs";
 
 export const REQUIRE_ALLOWLIST = ["d3", "d3@7", "d3@7.9.0"];
 
@@ -83,56 +84,74 @@ const deferred = () => {
  *
  * @param {{ define: any, document: { documentElement: any }, d3: any, files: Map<string, Uint8Array>,
  *           root?: any, width?: number, observe?: string[], timeoutMs?: number }} options
- * @returns {Promise<{ values: Map<string, any>, errors: Map<string, any>, dispose: () => void }>}
+ * @returns {Promise<{ values: Map<string, any>, errors: Map<string, any>, dispose: () => void, stubUse: { own: string[], spoofed: number }, readStubUse: () => { own: string[], spoofed: number }, helperStubs: () => string[] }>}
  */
 export async function runNotebook({ define, document, d3, files, root, width = 640, observe = [], timeoutMs = 10_000 }) {
+  const fallbackStart = stubInvocations(undefined);
   const values = new Map();
   const errors = new Map();
   const pending = new Map(observe.map((name) => [name, deferred()]));
-  const bound = bindD3(d3, document, root);
-
-  const require = async (name) => {
-    if (!REQUIRE_ALLOWLIST.includes(name)) throw new Error(`require(${JSON.stringify(name)}) is not on the allowlist (${REQUIRE_ALLOWLIST.join(", ")})`);
-    return bound;
-  };
-  // A builtin whose value is a function is called to produce its value, so functions are wrapped.
-  const runtime = new Runtime({ d3: bound, width, md: () => md, require: () => require }, () => undefined);
-  runtime.fileAttachments = () => (name) => {
-    const bytes = files.get(name);
-    if (!bytes) throw new Error(`Unable to load file: ${name} (not among the vendored attachments)`);
-    return attachment(name, bytes, bound);
-  };
-
-  const observer = (name) =>
-    name !== undefined && pending.has(name)
-      ? {
-          fulfilled(value) {
-            errors.delete(name);
-            values.set(name, value);
-            pending.get(name).resolve();
-          },
-          rejected(error) {
-            values.delete(name);
-            errors.set(name, error);
-            pending.get(name).resolve();
-          },
-        }
-      : undefined;
-
-  runtime.module(define, observer);
-
+  let runtime;
   let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      runtime.dispose();
-      const waiting = [...pending].filter(([name]) => !values.has(name) && !errors.has(name)).map(([name]) => name);
-      reject(new Error(`notebook timed out after ${timeoutMs} ms waiting for: ${waiting.join(", ")}`));
-    }, timeoutMs);
-  });
+  let failure;
+  // The scoring interval runs from run start until the page publishes its result;
+  // the notebook code is not sandboxed, so a call after publication cannot change a published result.
+  const readStubUse = () => ({ own: runtime ? stubUsage(runtime) : [], spoofed: stubInvocations(undefined) - fallbackStart });
+  const helperStubs = () => [...new Set([...(runtime ? stubUsage(runtime) : []), ...stubUsage(undefined).slice(fallbackStart)])];
+  const dispose = () => {
+    try { runtime?.dispose(); } finally { unregisterRuntime(runtime); }
+  };
+  const result = { values, errors, dispose, readStubUse, helperStubs, stubUse: { own: [], spoofed: 0 } };
   try {
+    const bound = bindD3(d3, document, root);
+
+    const require = async (name) => {
+      if (!REQUIRE_ALLOWLIST.includes(name)) throw new Error(`require(${JSON.stringify(name)}) is not on the allowlist (${REQUIRE_ALLOWLIST.join(", ")})`);
+      return bound;
+    };
+    // A builtin whose value is a function is called to produce its value, so functions are wrapped.
+    runtime = new Runtime({ d3: bound, width, md: () => md, require: () => require }, () => undefined);
+    registerRuntime(runtime);
+    runtime.fileAttachments = () => (name) => {
+      const bytes = files.get(name);
+      if (!bytes) throw new Error(`Unable to load file: ${name} (not among the vendored attachments)`);
+      return attachment(name, bytes, bound);
+    };
+
+    const observer = (name) =>
+      name !== undefined && pending.has(name)
+        ? {
+            fulfilled(value) {
+              errors.delete(name);
+              values.set(name, value);
+              pending.get(name).resolve();
+            },
+            rejected(error) {
+              values.delete(name);
+              errors.set(name, error);
+              pending.get(name).resolve();
+            },
+          }
+        : undefined;
+
+    runtime.module(define, observer);
+
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const waiting = [...pending].filter(([name]) => !values.has(name) && !errors.has(name)).map(([name]) => name);
+        reject(new Error(`notebook timed out after ${timeoutMs} ms waiting for: ${waiting.join(", ")}`));
+      }, timeoutMs);
+    });
     await Promise.race([Promise.all([...pending.values()].map((d) => d.promise)), timeout]);
+    return result;
+  } catch (error) {
+    failure = error instanceof Error ? error : new Error(String(error));
+    throw failure;
   } finally {
     clearTimeout(timer);
+    try { dispose(); } finally {
+      result.stubUse = readStubUse();
+      if (failure) Object.assign(failure, { stubUse: result.stubUse, helperStubs: helperStubs() });
+    }
   }
-  return { values, errors, dispose: () => runtime.dispose() };
 }

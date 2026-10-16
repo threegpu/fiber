@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
   folderFor,
+  helperCandidates,
   importedNotebooks,
   isCommitted,
   isNotebookName,
@@ -270,7 +271,12 @@ export async function ingestNotebook(name, fetcher) {
   if (compiled.status !== 200) return { rejected: `compiled module ${moduleUrl}: HTTP ${compiled.status}` };
   const moduleText = compiled.body.toString("utf8");
   // Scanned before any attachment is fetched.
-  const found = scanModule(moduleText, REQUIRE_ALLOWLIST);
+  let found = scanModule(moduleText, REQUIRE_ALLOWLIST);
+  let helpers = {};
+  if (found.length) {
+    helpers = helperCandidates(moduleText);
+    found = scanModule(moduleText, REQUIRE_ALLOWLIST, helpers);
+  }
   if (found.length) {
     const listed = found.slice(0, MAX_SCAN_HITS).map((f) => `${scanToken(f.token)} at line ${f.line}`);
     if (found.length > MAX_SCAN_HITS) listed.push(`and ${found.length - MAX_SCAN_HITS} more`);
@@ -308,6 +314,7 @@ export async function ingestNotebook(name, fetcher) {
       documentSha256: sha256(documentText),
       moduleUrl,
       moduleSha256: sha256(moduleText),
+      ...(Object.keys(helpers).length ? { helpers } : {}),
       files,
     },
   };
