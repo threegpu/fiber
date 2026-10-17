@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_SKIPPED, missingStaticRoutes, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
 
@@ -64,4 +64,37 @@ try {
   console.log("PASS  missing menu is named");
 } finally {
   rmSync(dist, { recursive: true, force: true });
+}
+
+
+const hydrationCases = [
+  ...[418, 419, 422, 423].map((code) => [`Minified React error #${code}; see React docs`, true]),
+  ["Hydration failed because the server rendered HTML did not match the client", true],
+  ["Warning: Text content did not match. Server: a Client: b", true],
+  ["console: unrelated scene error", false],
+  ["Minified React error #4180; unrelated code", false],
+];
+for (const [message, expected] of hydrationCases) {
+  assert.equal(hydrationProblem([message]), expected ? message : undefined, message);
+  if (expected) {
+    assert.equal(verdict({ route: "/water", rect: box(1280, 736), problems: [message] }), "fail", "a sized canvas cannot hide hydration failure");
+    assert.equal(verdict({ route: "/water", problems: [...gpu, message] }), "fail", "hydration failure overrides an environment skip");
+    assert.equal(verdict({ route: "/", problems: [message] }), "fail", "menu hydration failure also fails");
+  }
+  console.log(`PASS  hydration classification: ${message}`);
+}
+assert.equal(hydrationProblem([]), undefined, "empty problems have no hydration error");
+assert.equal(verdict({ route: "/", problems: [] }), "ok", "the menu does not need a canvas");
+assert.equal(verdict({ route: "/", error: "navigation failed" }), "fail", "menu navigation errors fail");
+console.log("PASS  empty hydration problems and menu verdicts");
+
+const appDir = mkdtempSync(join(tmpdir(), "web-smoke-lazy-"));
+try {
+  writeFileSync(join(appDir, "gated.tsx"), 'const Scene = lazy(() => import("scene")); export default sceneRoute(() => import("scene"));');
+  writeFileSync(join(appDir, "bare.tsx"), 'const Scene = React.lazy(() => import("scene"));');
+  writeFileSync(join(appDir, "plain.tsx"), 'export default function Plain() { return null; }');
+  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx"], "only lazy routes without the shared gate are listed");
+  console.log("PASS  lazy routes must use sceneRoute");
+} finally {
+  rmSync(appDir, { recursive: true, force: true });
 }
