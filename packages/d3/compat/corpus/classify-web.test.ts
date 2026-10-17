@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error standalone ESM script
 import { buildCoverage, classify, webStatus } from "./coverage.mjs";
 
+const FEATURE_CHARSET = /^[A-Za-z0-9:_.+-]+$/;
+
 const read = (name: string) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
 const web = read("./results/twin-web.json");
 type Row = { slug: string; error?: string; failures: string[] };
@@ -162,7 +164,7 @@ describe("classify real web failures", () => {
       const result = classify(message);
       if (result) {
         expect(result.feature.length, message).toBeGreaterThan(0);
-        expect(result.feature, message).not.toMatch(/[^A-Za-z0-9:_.+-]/);
+        expect(result.feature, message).toMatch(FEATURE_CHARSET);
       }
     }
     expect(web.rows).toHaveLength(111);
@@ -170,4 +172,18 @@ describe("classify real web failures", () => {
       if (webStatus(row) !== "pass") expect(messages(row).some(m => classify(m) !== null), row.slug).toBe(true);
     }
   });
+});
+
+// Notebook text must not make scoring stall or create a feature outside the corpus vocabulary.
+describe("classify hostile repeated prefixes", () => {
+  it.each([
+    ["querySelectorAll", "GpuElement.querySelectorAll(".repeat(20_000)],
+    ["SVG style attribute", "SVG style attribute ".repeat(25_000)],
+    ["font glyph", 'font lacks glyph "'.repeat(Math.ceil(500_000 / 'font lacks glyph "'.length)).slice(0, 500_000)],
+  ])("classifies %s repeated prefixes in under 100 ms", (_rule, message) => {
+    const start = performance.now();
+    classify(message);
+    const elapsed = performance.now() - start;
+    expect(elapsed, `took ${elapsed.toFixed(3)} ms for ${message.length} bytes`).toBeLessThan(100);
+  }, 60_000);
 });
