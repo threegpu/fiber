@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, type CSSProperties } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Platform, Text } from "react-native";
+import { ClientOnly } from "../components/client-only";
 import { useFrame } from "@react-three/fiber";
 import { Canvas, useTexture } from "@react-native-three/fiber";
 import { D3 } from "@react-native-three/d3";
@@ -203,6 +204,10 @@ declare global {
 }
 
 export default function D3TwinRoute() {
+  return <ClientOnly fallback={null}><D3TwinContent /></ClientOnly>;
+}
+
+function D3TwinContent() {
   const { fixture: fixtureParameter, target: targetParameter, layer: layerParameter } = useLocalSearchParams<{
     fixture?: string | string[];
     target?: string | string[];
