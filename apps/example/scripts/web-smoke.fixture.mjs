@@ -30,12 +30,22 @@ const cases = [
   ["a size on the small-buffer line is skipped", { route: "/water", problems: gpuOfSize(65536) }, "skip"],
   ["HUD over the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 1140, 72), panel: box(260, 736, 1020, 64) }, "fail"],
   ["HUD clear of the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 8, 600), panel: box(260, 736, 1020, 64) }, "ok"],
+  ["C1 known small buffer plus an unrelated page error fails", { route: "/water", problems: [...gpu, "pageerror: x is not a function"] }, "fail"],
+  ["C2 two known small buffers are skipped", { route: "/water", problems: [...gpu, ...gpuOfSize(512)] }, "skip"],
+  ["C3 a known small buffer plus a large buffer fails", { route: "/water", problems: [...gpu, ...gpuOfSize(70000)] }, "fail"],
 ];
 
+let verdictFailures = 0;
 for (const [name, row, want] of cases) {
-  assert.equal(verdict(row), want, name);
-  console.log(`PASS  ${name}`);
+  try {
+    assert.equal(verdict(row), want, name);
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    verdictFailures++;
+    console.error(`FAIL  ${name}`, error);
+  }
 }
+assert.equal(verdictFailures, 0, "all web smoke verdict cases must pass");
 
 const skipRow = (route) => ({ route, problems: gpu });
 assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED }, (_, i) => skipRow(`/r${i}`))), false, "skips up to the budget are allowed");

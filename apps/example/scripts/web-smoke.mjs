@@ -175,8 +175,11 @@ const SMALL_BUFFER_BYTES = 65_536;
 export const MAX_SKIPPED = 3;
 const rendererFailed = (row) => {
   if (row.rect || row.error) return false;
-  const found = ENVIRONMENT_LIMIT.exec((row.problems ?? []).join("\n"));
-  return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
+  const problems = row.problems ?? [];
+  return problems.length > 0 && problems.every((problem) => {
+    const found = ENVIRONMENT_LIMIT.exec(problem);
+    return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
+  });
 };
 export const verdict = (row) => (
   hydrationProblem(row.problems ?? []) ? "fail"
