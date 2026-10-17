@@ -51,7 +51,8 @@ export function classify(message) {
   // Remove only the runner's known prefixes; do not match a valid suffix of an invalid identifier.
   const detail = m.replace(/^notebook:\S+ (?:svg|gpu) reference font: /, "")
     .replace(/^notebook @[^:\r\n]+, cell [^:\r\n]+: /, "").replace(/^page error: /, "");
-  // Comparing the complete match also rejects the trailing newline that JavaScript's $ permits.
+  // Without the m flag, $ already rejects a trailing newline.
+  // Comparing the complete match with id is an extra guard.
   const identifier = (id) => /^[A-Za-z_$][\w$]{0,39}$/.exec(id)?.[0] === id;
   if (detail === "this.addEventListener is not a function") return { feature: "dom:addEventListener", severity: "blocks", evidence: m };
   if ((hit = /^Cannot read properties of undefined \(reading '([\s\S]*)'\)$/.exec(detail)) && identifier(hit[1])) return { feature: `notebook:undefined-member:${hit[1]}`, severity: "blocks", evidence: m };
