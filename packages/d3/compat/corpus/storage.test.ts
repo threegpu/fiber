@@ -262,6 +262,66 @@ describe("ingestCorpus reruns stay verifiable", () => {
   }, 30_000);
 });
 
+describe("ingestCorpus final verification", () => {
+  const quiet = () => {};
+  const a = "@d3/a";
+  const b = "@d3/b";
+
+  it("P1 throws for a missing kept module after writing the processed notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      await ingestCorpus(dir, [a, b], observable({ [a]: {}, [b]: {} }, { minIntervalMs: 1 }).fetcher, quiet);
+      rmSync(join(dir, "notebooks", "d3__a", "module.js"));
+      writeFileSync(join(dir, "NOTICE.md"), "stale notice");
+      const bytes = Buffer.from("new B attachment\n");
+      const error = await ingestCorpus(dir, [b], observable({ [b]: { "new.csv": bytes } }, { minIntervalMs: 1 }).fetcher, quiet)
+        .then(() => undefined, (cause: Error) => cause);
+      expect(readFileSync(join(dir, "notebooks", "d3__b", "files", "new.csv"))).toEqual(bytes);
+      expect(readManifest(dir).notebooks.find((entry: { name: string }) => entry.name === b).files)
+        .toContainEqual(expect.objectContaining({ name: "new.csv", sha256: sha(bytes) }));
+      expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).not.toBe("stale notice");
+      expect(error).toBeInstanceOf(Error);
+      expect(error!.message).toMatch(/^ingest finished writing but the corpus does not verify: /);
+      expect(error!.message).toContain(`${a}: module.js is missing`);
+      expect(error!.message).toMatch(/\. Restore with git or fix these and rerun\.$/);
+      expect(error!.message).not.toMatch(/[\r\n]/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("P2 throws for an unlisted attachment after writing an unchanged notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      const fetcher = () => observable({ [a]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const folder = join(dir, "notebooks", "d3__a");
+      const manifest = readFileSync(join(dir, "manifest.json"));
+      const notice = readFileSync(join(dir, "NOTICE.md"));
+      writeFileSync(join(folder, "files", "orphan.csv"), "orphan\n");
+      writeFileSync(join(folder, "module.js"), "damaged module");
+      writeFileSync(join(dir, "NOTICE.md"), "stale notice");
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      expect(readFileSync(join(folder, "module.js"), "utf8")).toBe(MODULE);
+      expect(readFileSync(join(dir, "manifest.json"))).toEqual(manifest);
+      expect(readFileSync(join(dir, "NOTICE.md"))).toEqual(notice);
+      expect(readFileSync(join(folder, "files", "orphan.csv"), "utf8")).toBe("orphan\n");
+      expect(error).toBeInstanceOf(Error);
+      expect(error!.message).toMatch(/^ingest finished writing but the corpus does not verify: /);
+      expect(error!.message).toContain(`${a}: files/orphan.csv is not in the manifest`);
+      expect(error!.message).toMatch(/\. Restore with git or fix these and rerun\.$/);
+      expect(error!.message).not.toMatch(/[\r\n]/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("P3 resolves an ordinary first ingest", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      await expect(ingestCorpus(dir, [a], observable({ [a]: {} }, { minIntervalMs: 1 }).fetcher, quiet))
+        .resolves.toEqual(expect.objectContaining({ entries: [expect.objectContaining({ name: a })], rejected: [] }));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
 describe("ingest cleanup attack guards", () => {
   const name = "@d3/a/2";
   const quiet = () => {};

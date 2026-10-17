@@ -25,6 +25,7 @@ import {
   scanModule,
   sha256,
   storedLargeFile,
+  verifyCorpus,
 } from "./integrity.mjs";
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
@@ -527,14 +528,16 @@ export function removeStaleCorpusEntries(corpusDir, previous, processed, accepte
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /**
- * Ingest the given names: fetch all, check the committed total, then write the notebooks, manifest.json and NOTICE.md.
- * When committing the attachments would bring the total to MAX_COMMITTED_TOTAL_BYTES or more, this throws before
- * writing anything, naming the notebook that crossed it and the sizes. Nothing is dropped to make room.
+ * Fetch the given names, check the committed total, plan cleanup, then write notebooks, manifest.json and NOTICE.md.
+ * A run replaces only processed names; other entries and their folders are kept and count toward the committed total.
+ * Only paths listed by the previous manifest are removed. Nothing is dropped to make room under the byte limit.
  *
- * The merge rule: a run replaces only the names it processed. For each of them, its new result (vendored or rejected)
- * replaces whatever the manifest said. Every other manifest entry, vendored or rejected, is kept as it was, and so is
- * its folder; kept entries count toward the committed total. So a --limit partial run, or a run without --listing after
- * a gallery run, never drops a notebook it did not look at. A processed notebook that is rejected loses its previous folder; stale attachments of accepted notebooks are removed.
+ * Anything the plan phase can refuse (hostile paths, symlinked notebook/files folders, missing kept folders,
+ * unreadable paths) throws before any write or deletion: the corpus is untouched.
+ * After the plan, writes and removals are not transactional: an I/O failure (for example EACCES) while removing
+ * can leave some removals done; the rerun is safe because already-removed paths are skipped.
+ * A run that finishes has passed verifyCorpus; if verifyCorpus fails after the writes, the run throws
+ * (loud, not rolled back).
  */
 export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {
   const previous = previousManifest(corpusDir);
@@ -570,6 +573,12 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
   rejected.sort(byName);
   writeFileAtomic(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
+  const verification = verifyCorpus(corpusDir);
+  if (!verification.ok) {
+    const problems = verification.problems.slice(0, 3).map((problem) => problem.replace(/[\r\n]/g, " ").slice(0, 400)).join("; ");
+    const more = verification.problems.length > 3 ? ` and ${verification.problems.length - 3} more` : "";
+    throw new Error(`ingest finished writing but the corpus does not verify: ${problems}${more}. Restore with git or fix these and rerun.`);
+  }
   return { entries, rejected };
 }
 
