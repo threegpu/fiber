@@ -70,6 +70,21 @@ describe("buildCoverage on synthetic inputs", () => {
   const a = doc.rows[0];
   const b = doc.rows[1];
 
+  it("keeps native diagnostics in the platform column", () => {
+    const diagnostics = ["competing records: 2 D3NOTEBOOK records for d3__a__2"];
+    const verdict = { status: "run-error", error: diagnostics[0], diagnostics };
+    const coverage = buildCoverage({ manifest, native: { ios: { notebooks: { d3__a__2: verdict } } } });
+    const row = coverage.rows.find((r: { slug: string }) => r.slug === "d3__a__2");
+    expect(row).toBeDefined();
+    expect(row.ios.status).toBe("run-error");
+    expect(row.ios.diagnostics).toEqual(diagnostics);
+  });
+
+  it("omits the diagnostics key when the native verdict has none", () => {
+    expect(a.ios.status).toBe("rendered");
+    expect(a.ios).not.toHaveProperty("diagnostics");
+  });
+
   it("one row per notebook, in name order", () => expect(doc.rows.map((r: { example: string }) => r.example)).toEqual(["@d3/a/2", "@d3/b/2"]));
   it("a platform that was not run says 'not run', never pass", () => {
     expect(b.android).toBe("not run");

@@ -114,7 +114,7 @@ export function buildCoverage({ manifest, web, native = {}, defects = {}, analys
           col[p] = "not run";
           continue;
         }
-        col[p] = drop({ status: v.status, counts: v.counts, error: v.error, helperStubs: v.helperStubs, warnings: v.warnings, defects: v.status === "rendered" && (defects[p] ?? []).length ? defects[p].map((d) => d.id) : undefined });
+        col[p] = drop({ status: v.status, counts: v.counts, error: v.error, helperStubs: v.helperStubs, warnings: v.warnings, diagnostics: v.diagnostics, defects: v.status === "rendered" && (defects[p] ?? []).length ? defects[p].map((d) => d.id) : undefined });
         helpers(p, v);
         for (const message of [v.error, ...(v.warnings ?? [])].filter(Boolean)) note(p, message);
       }
