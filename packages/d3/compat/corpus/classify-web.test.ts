@@ -274,3 +274,51 @@ describe("selector scan guards", () => {
     expect(elapsed, `took ${elapsed.toFixed(3)} ms for ${message.length} bytes`).toBeLessThan(100);
   }, 60_000);
 });
+
+describe("bounded font glyph capture", () => {
+  it("F1 names the first glyph when another quoted code point follows", () => {
+    const message = 'font lacks glyph "x" (U+1)" (U+2)';
+    expect(classify(message)).toEqual({ feature: "font:glyph-U+0001", severity: "blocks", evidence: message });
+  });
+
+  it("F2 agrees with the old lazy rule on 500 seeded short strings", () => {
+    const oldRule = /font lacks glyph "(.+?)" \(U\+([0-9A-Fa-f]+)\)/;
+    // Read the production rule so both captures, not only the classified feature, are compared.
+    const source = readFileSync(new URL("./coverage.mjs", import.meta.url), "utf8");
+    const ruleSource = source.match(/\/(font lacks glyph [^\r\n]+)\/\.exec\(m\)/);
+    expect(ruleSource).not.toBeNull();
+    const rule = new RegExp(ruleSource![1]);
+    let seed = 0x16a2b3c4;
+    const random = () => {
+      let t = seed += 0x6d2b79f5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+    const pieces = ['font lacks glyph "', 'x', '"', ' (U+', '1', ')', '2', ' ', 'あ'];
+    let matches = 0;
+    let misses = 0;
+    for (let i = 0; i < 500; i++) {
+      const length = Math.floor(random() * 61);
+      let message = "";
+      while (message.length < length) message += pieces[Math.floor(random() * pieces.length)];
+      message = message.slice(0, length);
+      // Mix free text with complete messages so the seeded sample includes real captures.
+      if (i % 3 === 1) message = `font lacks glyph "${message.slice(0, 8)}" (U+1)`;
+      if (i % 3 === 2) message = `font lacks glyph "${message.slice(0, 16)}" (U+2)`;
+      const expected = oldRule.exec(message);
+      const actual = rule.exec(message);
+      if (!expected || expected[1].length <= 8) {
+        expect(Boolean(actual), JSON.stringify(message)).toBe(Boolean(expected));
+        if (expected) {
+          expect(actual?.slice(1), JSON.stringify(message)).toEqual(expected.slice(1));
+          matches++;
+        } else misses++;
+      } else {
+        expect(actual === null || actual[1] === expected[1], JSON.stringify(message)).toBe(true);
+      }
+    }
+    expect(matches).toBeGreaterThan(0);
+    expect(misses).toBeGreaterThan(0);
+  });
+});

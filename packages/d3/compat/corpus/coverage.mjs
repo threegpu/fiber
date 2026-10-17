@@ -53,7 +53,7 @@ export function classify(message) {
   if (/SVG path children are not supported/.test(m)) return { feature: "svg:path-children", severity: "blocks", evidence: m };
   if (/SVG text children are not supported/.test(m)) return { feature: "svg:text-children", severity: "blocks", evidence: m };
   // The producer emits one code point; a longer hostile group falls to unknown, which is still blocks.
-  if ((hit = /font lacks glyph "(.{1,8})" \(U\+([0-9A-Fa-f]+)\)/.exec(m))) return { feature: `font:glyph-U+${hit[2].toUpperCase().padStart(4, "0")}`, severity: "blocks", evidence: m };
+  if ((hit = /font lacks glyph "(.{1,8}?)" \(U\+([0-9A-Fa-f]+)\)/.exec(m))) return { feature: `font:glyph-U+${hit[2].toUpperCase().padStart(4, "0")}`, severity: "blocks", evidence: m };
   if (/is blank on the GPU where the SVG has ink|ink ratio [\d.]+ is outside \[0\.4, 2\.2\]/.test(m)) return { feature: "text:thin-glyph-ink-at-small-size", severity: "degrades", evidence: m };
   if (/chart ink ratio/.test(m)) return { feature: "text:chart-ink-ratio", severity: "degrades", evidence: m };
   if (/ink edge differs/.test(m)) return { feature: "text:position", severity: "degrades", evidence: m };
