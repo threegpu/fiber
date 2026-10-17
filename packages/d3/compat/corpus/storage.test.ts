@@ -429,6 +429,49 @@ describe("storeLargeFile", () => {
   });
 });
 
+describe("ingestCorpus manifest writes", () => {
+  it("refuses a symlink planted at the manifest temporary name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-manifest-link-"));
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    try {
+      const name = "@d3/a/2";
+      const fetcher = () => observable({ [name]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [name], fetcher(), () => {});
+      const manifest = join(dir, "manifest.json");
+      const before = readFileSync(manifest);
+      const target = join(outside, "sentinel");
+      writeFileSync(target, "untouched");
+      const partial = `${manifest}.partial-${process.pid}`;
+      symlinkSync(target, partial);
+      await expect(ingestCorpus(dir, [name], fetcher(), () => {})).rejects.toThrow(/EEXIST/);
+      expect(readFileSync(manifest)).toEqual(before);
+      expect(readFileSync(target, "utf8")).toBe("untouched");
+      expect(lstatSync(partial).isSymbolicLink()).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("keeps the previous manifest and leaves no temporary file after a half-write", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-manifest-write-"));
+    const name = "@d3/a/2";
+    const notebooks = { [name]: { "one.csv": Buffer.from("one\n") } };
+    const quiet = () => {};
+    try {
+      await ingestCorpus(dir, [name], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      const manifest = join(dir, "manifest.json");
+      const before = readFileSync(manifest);
+      const listing = Object.keys(snapshotFiles(dir)).sort();
+      const rootListing = readdirSync(dir).sort();
+      const second = observable(notebooks, { minIntervalMs: 1, tamper: (url, body) =>
+        url.includes("/document/") ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), title: "changed title" })) : body });
+      await failManifestWrite(dir, () => ingestCorpus(dir, [name], second.fetcher, quiet));
+      expect.soft(readFileSync(manifest).equals(before), "manifest bytes changed after half-write").toBe(true);
+      expect(readdirSync(dir).sort()).toEqual(rootListing);
+      expect(Object.keys(snapshotFiles(dir)).sort()).toEqual(listing);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
 describe("verifyCorpus and the storage rule", () => {
   it("reports a committed file over the per-file limit", async () => {
     const { dir, folder } = await corpus({ "a.csv": text(10) });

@@ -352,6 +352,24 @@ export function storeLargeFile(corpusDir, file, body, label = file.name) {
   return path;
 }
 
+function writeFileAtomic(path, text) {
+  const partial = `${path}.partial-${process.pid}`;
+  let created = false;
+  try {
+    const fd = openSync(partial, "wx");
+    created = true;
+    try {
+      writeFileSync(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(partial, path);
+  } catch (error) {
+    if (created) rmSync(partial, { force: true });
+    throw error;
+  }
+}
+
 /**
  * Write one ingested notebook. A committed attachment goes to notebooks/<folder>/files/; an uncommitted one goes to
  * the store and is removed from the folder if an older ingest left it there. A body over the per-file limit is
@@ -519,7 +537,7 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
   removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log);
   const entries = [...kept, ...accepted.map((out) => out.entry)].sort(byName);
   rejected.sort(byName);
-  writeFileSync(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
+  writeFileAtomic(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
   return { entries, rejected };
 }
