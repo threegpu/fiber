@@ -449,6 +449,7 @@ function entryProblem(notebooks, rejectedNames) {
 /**
  * Plan removal of manifest-owned stale paths without writing or deleting anything.
  * Keep case and Unicode aliases: deleting one could delete the replacement on a case-insensitive filesystem.
+ * The fold conservatively approximates filesystem matching and keeps ambiguous aliases.
  * On a case-sensitive filesystem, a retained alias can be an unlisted orphan; final verification reports it.
  */
 export function planStaleRemovals(corpusDir, previous, processed, accepted, rejected) {
@@ -498,7 +499,7 @@ export function planStaleRemovals(corpusDir, previous, processed, accepted, reje
     const filesStat = inspect(filesDir, entry.name);
     if (!filesStat) continue;
     if (!filesStat.isDirectory()) throw fail(entry.name, `${label}/files is not a real directory`);
-    const fold = (name) => name.normalize("NFC").toLowerCase();
+    const fold = (name) => name.normalize("NFC").toUpperCase().toLowerCase();
     const nextFiles = new Map(next.files.map((file) => [fold(file.name), file]));
     for (const file of entry.files ?? []) {
       if (!isCorpusFileName(file?.name)) continue;

@@ -299,6 +299,23 @@ describe("ingestCorpus attachment aliases", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
+  it("G5 preserves final sigma aliases while still removing gone.csv", () => {
+    const { dir, files, previous, accepted } = fixture(["ς.csv", "gone.csv"], ["σ.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.map((action: { path: string }) => action.path)).toEqual([join(files, "gone.csv")]);
+      expect(plan.some((action: { renameTo?: string }) => action.renameTo)).toBe(false);
+      expect(readFileSync(join(files, "ς.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("G6 preserves sharp-s aliases without widening the rename branch", () => {
+    const { dir, previous, accepted } = fixture(["straße.csv"], ["STRASSE.csv"]);
+    try {
+      expect(ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, [])).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it.skipIf(!caseInsensitive)("G3 re-ingests a case-only attachment rename on this case-insensitive filesystem", async () => {
     const dir = mkdtempSync(join(tmpdir(), "corpus-alias-ingest-"));
     try {
