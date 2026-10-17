@@ -262,6 +262,68 @@ describe("ingestCorpus reruns stay verifiable", () => {
   }, 30_000);
 });
 
+describe("ingestCorpus attachment aliases", () => {
+  const name = "@d3/a/2";
+  const quiet = () => {};
+  const caseInsensitive = (() => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-case-probe-"));
+    try {
+      writeFileSync(join(dir, "Probe"), "probe");
+      return existsSync(join(dir, "probe"));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  })();
+
+  function fixture(previousNames: string[], nextNames: string[]) {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-alias-plan-"));
+    const files = join(dir, "notebooks", "d3__a__2", "files");
+    mkdirSync(files, { recursive: true });
+    for (const file of previousNames) writeFileSync(join(files, file), "old bytes");
+    const previous = { notebooks: [{ name, files: previousNames.map(name => ({ name })) }] };
+    const accepted = [{ entry: { name, files: nextNames.map(name => ({ name })) } }];
+    return { dir, files, previous, accepted };
+  }
+
+  it("G1 plans removal of gone.csv but preserves the data.csv case alias", () => {
+    const { dir, files, previous, accepted } = fixture(["data.csv", "gone.csv"], ["DATA.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.filter((action: { renameTo?: string }) => !action.renameTo).map((removal: { path: string }) => removal.path)).toEqual([join(files, "gone.csv")]);
+      expect(readFileSync(join(files, "data.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("G2 preserves a Unicode normalization alias in the removal plan", () => {
+    const { dir, previous, accepted } = fixture(["caf\u00e9.csv"], ["cafe\u0301.csv"]);
+    try {
+      expect(ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, [])).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it.skipIf(!caseInsensitive)("G3 re-ingests a case-only attachment rename on this case-insensitive filesystem", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-alias-ingest-"));
+    try {
+      await ingestCorpus(dir, [name], observable({ [name]: { "data.csv": Buffer.from("old bytes") } }, { minIntervalMs: 1 }).fetcher, quiet);
+      const bytes = Buffer.from("new attachment bytes");
+      await expect(ingestCorpus(dir, [name], observable({ [name]: { "DATA.csv": bytes } }, { minIntervalMs: 1 }).fetcher, quiet))
+        .resolves.toEqual(expect.objectContaining({ entries: [expect.objectContaining({ name })], rejected: [] }));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(readFileSync(join(dir, "notebooks", "d3__a__2", "files", "DATA.csv"))).toEqual(bytes);
+      expect(readdirSync(join(dir, "notebooks", "d3__a__2", "files"))).toEqual(["DATA.csv"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("G4 still removes two.csv when the next entry lists only one.csv", () => {
+    const { dir, files, previous, accepted } = fixture(["one.csv", "two.csv"], ["one.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.map((removal: { path: string }) => removal.path)).toEqual([join(files, "two.csv")]);
+      ingest.applyRemovals(plan, quiet);
+      expect(existsSync(join(files, "two.csv"))).toBe(false);
+      expect(readFileSync(join(files, "one.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe("ingestCorpus final verification", () => {
   const quiet = () => {};
   const a = "@d3/a";

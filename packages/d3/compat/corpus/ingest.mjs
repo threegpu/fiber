@@ -451,7 +451,11 @@ function entryProblem(notebooks, rejectedNames) {
   return undefined;
 }
 
-/** Plan removal of manifest-owned stale paths without writing or deleting anything. */
+/**
+ * Plan removal of manifest-owned stale paths without writing or deleting anything.
+ * Keep case and Unicode aliases: deleting one could delete the replacement on a case-insensitive filesystem.
+ * On a case-sensitive filesystem, a retained alias can be an unlisted orphan; final verification reports it.
+ */
 export function planStaleRemovals(corpusDir, previous, processed, accepted, rejected) {
   const plan = [];
   const fail = (name, why) => new Error(`${quoteRemote(name)}: ${why}; Nothing was written.`);
@@ -499,9 +503,25 @@ export function planStaleRemovals(corpusDir, previous, processed, accepted, reje
     const filesStat = inspect(filesDir, entry.name);
     if (!filesStat) continue;
     if (!filesStat.isDirectory()) throw fail(entry.name, `${label}/files is not a real directory`);
-    const nextFiles = new Set(next.files.map((file) => file.name));
+    const fold = (name) => name.normalize("NFC").toLowerCase();
+    const nextFiles = new Map(next.files.map((file) => [fold(file.name), file]));
     for (const file of entry.files ?? []) {
-      if (nextFiles.has(file?.name) || !isCorpusFileName(file?.name)) continue;
+      if (!isCorpusFileName(file?.name)) continue;
+      const replacement = nextFiles.get(fold(file.name));
+      if (replacement) {
+        // A case-only write keeps the old directory spelling on APFS. Rename only the same regular file;
+        // separate files on a case-sensitive filesystem remain untouched for final verification to report.
+        if (file.name !== replacement.name && file.name.toLowerCase() === replacement.name.toLowerCase() && isCommitted(replacement)) {
+          const path = resolve(filesDir, file.name);
+          const renameTo = resolve(filesDir, replacement.name);
+          const before = inspect(path, entry.name);
+          const after = inspect(renameTo, entry.name);
+          if (before?.isFile() && after?.isFile() && before.dev === after.dev && before.ino === after.ino) {
+            plan.push({ path, renameTo, message: `renamed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)} to ${quoteRemote(replacement.name)}` });
+          }
+        }
+        continue;
+      }
       const path = resolve(filesDir, file.name);
       if (!path.startsWith(filesDir + sep)) continue;
       const stat = inspect(path, entry.name);
@@ -515,7 +535,8 @@ export function planStaleRemovals(corpusDir, previous, processed, accepted, reje
 
 export function applyRemovals(plan, log = console.log) {
   for (const removal of plan) {
-    rmSync(removal.path, removal.recursive ? { recursive: true, force: true } : { force: true });
+    if (removal.renameTo) renameSync(removal.path, removal.renameTo);
+    else rmSync(removal.path, removal.recursive ? { recursive: true, force: true } : { force: true });
     log(removal.message);
   }
 }
