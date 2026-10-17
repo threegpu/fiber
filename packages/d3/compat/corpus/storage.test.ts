@@ -255,7 +255,7 @@ describe("ingestCorpus reruns stay verifiable", () => {
       await ingestCorpus(dir, [name], fetcher(), quiet);
       expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
       const before = snapshotFiles(dir);
-      await ingestCorpus(dir, [name], fetcher(), quiet).then(() => undefined, () => undefined);
+      await ingestCorpus(dir, [name], fetcher(), quiet);
       expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
       expect(snapshotFiles(dir)).toEqual(before);
     } finally { rmSync(dir, { recursive: true, force: true }); }
