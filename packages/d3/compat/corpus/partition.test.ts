@@ -210,8 +210,11 @@ describe("partition: conservative boundaries", () => {
   it("append callbacks propagate known HTML content", () => {
     expect(scan('const s = d3.create("svg"); s.append(() => d3.create("div").node()); return s.node();').label).toBe("static-html-candidate");
   });
-  it("HTML property mutation propagates to the returned root", () => {
-    expect(scan('const s = d3.create("svg"); s.node().innerHTML = "<foreignObject/>"; return s.node();').label).toBe("static-html-candidate");
+  it("HTML property mutation retains its flag and fails closed", () => {
+    const a = scan('const s = d3.create("svg"); s.node().innerHTML = "<foreignObject/>"; return s.node();');
+    expect(a.flags).toContain("html");
+    expect(a.uncertain).toContain("unresolved-mutation");
+    expect(a.label).toBe("unknown");
   });
   it("selection getters are values, not SVG returns", () => {
     expect(scan('return d3.create("svg").attr("width");').label).toBe("unknown");

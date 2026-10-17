@@ -30,14 +30,18 @@
       },
       "moduleSha256": "da7a2fc9f61a75ed1e78c6feb6f79afdaf1c1ee716140bc82d78967964c7fd56",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 6,
         "evidenceCount": 5
       }
@@ -158,10 +162,11 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 32,
-        "evidenceCount": 19
+        "evidenceCount": 17
       }
     },
     {
@@ -181,13 +186,16 @@
       },
       "moduleSha256": "1647566877a8278ad25790051cd34998d517d107b1f0e0637e4259e7f466ec97",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -428,13 +436,16 @@
       },
       "moduleSha256": "3ff11496af5ca5126afd09db161135fa67051b993303253fee697467d87c3667",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -481,14 +492,18 @@
       },
       "moduleSha256": "fd9e89145158d826cb519efcacffba89ba113c20a65ca2c7bed92398fd2947e6",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 4,
         "evidenceCount": 5
       }
@@ -518,7 +533,9 @@
         "blockers": [],
         "uncertain": [
           "unmodelled-hierarchy",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 3,
         "evidenceCount": 4
@@ -576,13 +593,16 @@
       },
       "moduleSha256": "95cac2155efbeda5b91eb87e4cd689b48acbf34e805fa49329ed9470f585bc57",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -747,13 +767,15 @@
       },
       "moduleSha256": "51f29221e1b1912edeb00e8d2c2ba4ed14a3efeaa348aa7be7e138c2527ed489",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -775,12 +797,15 @@
       },
       "moduleSha256": "3f46dcd50aee8ae33fdc555e3f7d7b5431a4702131d8ac6aaccfe16a1b092e98",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
         "closureSize": 3,
         "evidenceCount": 2
       }
@@ -1127,13 +1152,17 @@
       },
       "moduleSha256": "69ef04281443cac167e1ba23e4649774d223c18375fd5a8cdfc873984e0a2d57",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -1236,13 +1265,16 @@
       },
       "moduleSha256": "0cde3340979ed1b36b1cfa04a642dbffdd6483258bb0d25fa614c7d84e908b81",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -1302,7 +1334,8 @@
         "blockers": [],
         "uncertain": [
           "unmodelled-hierarchy",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 4,
         "evidenceCount": 8
@@ -1337,7 +1370,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 3,
         "evidenceCount": 5
@@ -1385,13 +1420,16 @@
       },
       "moduleSha256": "645f87b09ad599ec8f9b755cf719103a445c54f8cca2679bd3792c031f0ee7c1",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -1483,7 +1521,8 @@
         "uncertain": [
           "unmodelled-hierarchy",
           "unmodelled-recursion",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 9,
         "evidenceCount": 5
@@ -1513,6 +1552,7 @@
         ],
         "blockers": [],
         "uncertain": [
+          "coercion-hook",
           "unmodelled-class",
           "unmodelled-hierarchy",
           "unmodelled-recursion",
@@ -2071,7 +2111,8 @@
         "blockers": [],
         "uncertain": [
           "unmodelled-hierarchy",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 4
@@ -2110,7 +2151,11 @@
             "provider": "URL"
           }
         ],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 5,
         "evidenceCount": 10
       }
@@ -2191,7 +2236,8 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 5,
         "evidenceCount": 9
@@ -2251,13 +2297,16 @@
       },
       "moduleSha256": "576a5162c9976d4775ae6d6295b6203222c0b2d31100a8e43a4a5c702a518562",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2291,7 +2340,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 4,
         "evidenceCount": 6
@@ -2314,13 +2365,16 @@
       },
       "moduleSha256": "85cccd377a93348537fce823b6e6f6996a89a0fb311cf2a9dc675f3f74e0e1da",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2420,7 +2474,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 6,
         "evidenceCount": 9
@@ -2594,13 +2650,15 @@
       },
       "moduleSha256": "e089dcc39ad8ca54c42e6fbe9cb30c283e159ccad6063913566f76a7028523df",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2622,13 +2680,15 @@
       },
       "moduleSha256": "e1e2551260ec3d4efd1169b45d12746c986d007084909d9529fa86761e33e363",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2699,7 +2759,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 7,
         "evidenceCount": 13
@@ -2722,13 +2784,16 @@
       },
       "moduleSha256": "1820e1b7c0bedde7305344305372852752c367005fb7332689f2bdfca0e9c2e3",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 5,
         "evidenceCount": 4
       }
@@ -2800,10 +2865,11 @@
         ],
         "uncertain": [
           "unresolved-call",
-          "unresolved-mutation"
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 8,
-        "evidenceCount": 13
+        "evidenceCount": 11
       }
     },
     {
@@ -2823,13 +2889,16 @@
       },
       "moduleSha256": "7b4caa616c0f24a6fbc0dc902bd8f99b873f9719195937ac138ace4995fbd22e",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2951,10 +3020,12 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 7,
-        "evidenceCount": 11
+        "evidenceCount": 10
       }
     },
     {
@@ -3065,13 +3136,16 @@
       },
       "moduleSha256": "59432dccd91f381f5f2b274d9c08d415bdd223585aee1ae10a448d952e111f7c",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3093,13 +3167,16 @@
       },
       "moduleSha256": "2544e886a293782de45b1fc034b20cb97594b0e5923759992bec5a9394b06fea",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3121,13 +3198,16 @@
       },
       "moduleSha256": "91b9035009db8dd18741fe677639574b0999f465dda423378d4047b03c0b355a",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3149,13 +3229,16 @@
       },
       "moduleSha256": "8c8a36c039485e372071961de8122235bb5dd9162a92a674d1d7ae3dba22f5da",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3177,13 +3260,16 @@
       },
       "moduleSha256": "94ce8087f8612f2d535f75c32e2adfa67785416df5c6cc8432c15541c48fbb0f",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3205,12 +3291,15 @@
       },
       "moduleSha256": "a96610b03041404209fc97ca71472788afba25938155b0040bc6a05f40d010e4",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 6,
         "evidenceCount": 2
       }
@@ -3298,13 +3387,16 @@
       },
       "moduleSha256": "c714cca0e2d8135df4f3c9770efa8318bde5f6bdac52da5b3314b83476cd6b87",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unresolved-mutation",
+          "unresolved-output"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3398,7 +3490,9 @@
         "uncertain": [
           "unmodelled-hierarchy",
           "unmodelled-recursion",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 18,
         "evidenceCount": 5
@@ -3476,7 +3570,8 @@
         "uncertain": [
           "unmodelled-hierarchy",
           "unresolved-call",
-          "unresolved-mutation"
+          "unresolved-mutation",
+          "unresolved-output"
         ],
         "closureSize": 5,
         "evidenceCount": 9
@@ -3801,7 +3896,8 @@
         "blockers": [],
         "uncertain": [
           "unmodelled-hierarchy",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 9
@@ -3833,7 +3929,8 @@
         "blockers": [],
         "uncertain": [
           "unmodelled-hierarchy",
-          "unresolved-call"
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 9
@@ -3883,12 +3980,12 @@
       "no-chart": 7,
       "needs-helper": 3,
       "needs-unavailable": 34,
-      "unknown": 17,
-      "interactive": 7,
+      "unknown": 40,
+      "interactive": 5,
       "canvas": 0,
       "plot": 0,
       "static-html-candidate": 0,
-      "static-svg-candidate": 43
+      "static-svg-candidate": 22
     },
     "flagCounts": {
       "plot": 1,
@@ -3900,10 +3997,10 @@
       "resources": 90
     },
     "candidateRunSlots": {
-      "svg": 129,
+      "svg": 66,
       "html": 0
     },
-    "analyserFingerprint": "130653f62e34064f2d1f459c310e2033cd23eab9f334e2eb1017ae01799b738a",
+    "analyserFingerprint": "73dcd96c6af55e7f0f18fa1770e511fd94dce6c888d35b07fc82ef8155e558ab",
     "profileFingerprint": "ffd32ba321ea544c7fc4162837ec36999a198ee07b50afcae8ce053a8d2dacd7"
   }
 }

@@ -24,7 +24,7 @@ function union(values) {
   const flat = [...new Set(values.flatMap(alternatives))];
   return flat.length === 1 ? flat[0] : flat.length ? { kind: "union", values: flat } : UNKNOWN;
 }
-const JS_GLOBALS = new Set(["Math", "Array", "Object", "Number", "String", "Boolean", "BigInt", "Symbol", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "Promise", "JSON", "Error", "TypeError", "RangeError", "Intl", "ArrayBuffer", "DataView", "Uint8Array", "Uint8ClampedArray", "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "Float32Array", "Float64Array", "parseInt", "parseFloat", "isNaN", "isFinite", "Infinity", "NaN", "undefined", "console", "decodeURIComponent", "encodeURIComponent"]);
+const JS_GLOBALS = new Set(["Math", "Array", "Object", "Number", "String", "Boolean", "BigInt", "Symbol", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "Promise", "JSON", "Reflect", "Error", "TypeError", "RangeError", "Intl", "ArrayBuffer", "DataView", "Uint8Array", "Uint8ClampedArray", "Uint16Array", "Uint32Array", "Int8Array", "Int16Array", "Int32Array", "Float32Array", "Float64Array", "parseInt", "parseFloat", "isNaN", "isFinite", "Infinity", "NaN", "undefined", "console", "decodeURIComponent", "encodeURIComponent"]);
 const SCHEDULERS = new Set(["setTimeout", "setInterval", "requestAnimationFrame"]);
 const D3_INTERACTIVE = new Set(["drag", "zoom", "brush", "brushX", "brushY", "transition", "timer", "timeout", "interval", "forceSimulation"]);
 const SELECTION_KEEP = new Set(["attr", "style", "property", "classed", "text", "html", "datum", "data", "on", "call", "each", "order", "sort", "raise", "lower", "filter", "merge", "transition", "duration", "delay", "ease", "selection", "interrupt", "remove", "dispatch", "attrTween", "styleTween", "textTween", "tween"]);
@@ -105,15 +105,33 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     const binding = registrationScope.find(node.name);
     return resolveFunction(binding?.value?.node ?? binding?.lazy?.node.init, seen);
   }
+  function registrationValue(node, seen = new Set()) {
+    if (node?.type === "ParenthesizedExpression") return registrationValue(node.expression, seen);
+    if (node?.type !== "Identifier") return node;
+    if (seen.has(node.name)) return undefined;
+    seen.add(node.name);
+    const binding = registrationScope.find(node.name);
+    return registrationValue(binding?.value?.node ?? binding?.lazy?.node.init, seen);
+  }
+  function validObserver(variable) {
+    if (variable.arguments.length > 1) return false;
+    const observer = variable.arguments[0];
+    if (!observer) return true;
+    if (observer.type !== "CallExpression" || observer.callee.name !== definition.params[1]?.name || observer.arguments.length > 1) return false;
+    return observer.arguments.every(arg => str(registrationValue(arg)) !== undefined);
+  }
   function register(node) {
     if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return false;
     const method = prop(node.callee);
     let object = node.callee.object;
-    if (object.type === "CallExpression" && prop(object.callee) === "variable") object = object.callee.object;
+    if (object.type === "CallExpression" && prop(object.callee) === "variable") {
+      if (!validObserver(object)) graphDoubt("unresolved-registration");
+      object = object.callee.object;
+    }
     const target = modules.get(object.name);
     if (!target) return false;
     if (!["define", "builtin", "import"].includes(method)) { graphDoubt("unresolved-registration"); return true; }
-    const args = [...node.arguments];
+    const args = node.arguments.map(arg => registrationValue(arg));
     if (method === "import") {
       const imported = str(args[0]), local = args.length === 3 ? str(args[1]) : imported;
       if (!imported || !local) { graphDoubt("unresolved-registration"); return true; }
@@ -136,6 +154,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       graphDoubt("unresolved-registration"); return true;
     }
     const fn = resolveFunction(args[0]);
+    if (!FUNCTION.has(fn?.type) && fn?.type !== "Literal") graphDoubt("unresolved-registration");
     const key = name ?? `anonymous:${node.start}`;
     add(target.definitions, key, { node, fn, deps, owner: object.name, name: key });
     return true;
@@ -211,6 +230,11 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         else doubt("unresolved-cell-function");
       }
     }
+    // Observable consumes a generator result at every cell boundary, including dependencies.
+    value = union(alternatives(value).flatMap(v => {
+      if (v.kind !== "iterator") return [v];
+      flag("interactive", cell.node); return v.items;
+    }));
     activeCells.delete(name);
     cellValues.set(name, value);
     context = saved;
@@ -241,7 +265,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         }
         return lazy.target.find(binding.name)?.value ?? UNKNOWN;
       }
-      if (binding.value?.kind === "unmodelled-class") { doubt("unmodelled-class", binding.value.node); return UNKNOWN; }
+      if (binding.value?.kind === "unmodelled-class") return refuseClass(binding.value.node, scope);
       return binding.value;
     }
     if (JS_GLOBALS.has(node.name)) return { kind: "global", name: node.name };
@@ -250,6 +274,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     return provider(node.name, node, false);
   }
   function member(value, key, node) {
+    if (value.invalidated || value.root?.invalidated) return UNKNOWN;
     if (value.kind === "union") return union(value.values.map(v => member(v, key, node)));
     if (key === undefined && value.kind === "array") return union(value.items);
     if (key === undefined && ["data", "builtin"].includes(value.kind)) return DATA;
@@ -262,6 +287,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       if (["preventDefault", "stopPropagation", "stopImmediatePropagation"].includes(key)) return {kind: "member", object: value, key};
       return DATA;
     }
+    if (["__defineGetter__", "__defineSetter__"].includes(key)) return {kind: "member", object: value, key};
     if (value.kind === "object") return value.fields.get(key) ?? UNKNOWN;
     if (value.kind === "data" && !DATA_METHODS.has(key)) return DATA;
     if (value.kind === "array" && key === "length") return DATA;
@@ -366,9 +392,14 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     }
     if (callee.kind === "member") {
       const { object, key } = callee;
+      if ((object.kind === "global" && ["Object", "Reflect"].includes(object.name) && ["defineProperty", "defineProperties"].includes(key)) || ["__defineGetter__", "__defineSetter__"].includes(key)) {
+        doubt("accessor", node); invalidate(args[0] ?? object); return UNKNOWN;
+      }
       if (object.kind === "event") return DATA;
       if (object.kind === "provider") {
         if (object.name === "d3") {
+          const item = elementOf(args[0] ?? DATA);
+          args.forEach(v => inspectCallback(v, [item, DATA, args[0] ?? DATA]));
           if (D3_INTERACTIVE.has(key)) flag("interactive", node);
           if (key === "hierarchy") { doubt("unmodelled-hierarchy", node); return UNKNOWN; }
           if (key === "create") return visual(args[0]?.value, true, node);
@@ -378,8 +409,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
             return { kind: "d3-api" };
           }
           if (["csv", "tsv", "json", "text", "xml", "html", "image"].includes(key)) { flag("resources", node); doubt("unresolved-resource", node); }
-          const item = elementOf(args[0] ?? DATA);
-          args.forEach(v => inspectCallback(v, [item, DATA, args[0] ?? DATA]));
           if (key === "map") return {kind: "array", items: [args[1] ? inspectCallback(args[1], [item, DATA]) : item]};
           if (key === "range") return {kind: "array", items: [DATA]};
           if (["shuffle", "sort", "filter", "reverse"].includes(key)) return args[0] ?? DATA;
@@ -462,7 +491,9 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         if (object.kind === "d3-api") { checkCallableData(args, node); return object; }
         doubt("unresolved-call", node); return UNKNOWN;
       }
-      if (object.kind === "global" && object.name === "Object" && key === "assign") return args[0] ?? UNKNOWN;
+      if (object.kind === "global" && ["Object", "Reflect"].includes(object.name) && ["assign", "setPrototypeOf"].includes(key)) {
+        doubt("unresolved-mutation", node); invalidate(args[0]); return UNKNOWN;
+      }
       if (["array", "builtin", "data"].includes(object.kind) && key === "fill") return {kind: "array", items: [args[0] ?? literal(undefined)]};
       if (object.kind === "global" && object.name === "Array" && key === "from") return {kind: "array", items: [args[1]?.kind === "function" ? inspectCallback(args[1], [elementOf(args[0] ?? DATA), DATA]) : elementOf(args[0] ?? DATA)]};
       const callbackResult = union(args.map(v => inspectCallback(v, [elementOf(object), DATA])));
@@ -486,6 +517,25 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     doubt("unresolved-call", node);
     return UNKNOWN;
   }
+  // Unsupported mutations invalidate aliases too; no later method can borrow its old provenance.
+  function invalidate(value) {
+    for (const v of alternatives(value)) {
+      if (v === UNKNOWN || v === DATA) continue;
+      v.invalidated = true;
+      if (v.root) v.root.invalidated = true;
+    }
+  }
+  function propertyHazards(property, scope) {
+    if (["get", "set"].includes(property.kind)) doubt("accessor", property);
+    const key = property.computed ? evaluate(property.key, scope) : literal(property.key?.name ?? property.key?.value);
+    if (["toString", "valueOf", "toJSON"].includes(key.value) || (key.kind === "member" && key.object.kind === "global" && key.object.name === "Symbol" && key.key === "toPrimitive")) doubt("coercion-hook", property);
+    return key.value;
+  }
+  function refuseClass(node, scope) {
+    doubt("unmodelled-class", node);
+    for (const property of node.body.body) if (property.key) propertyHazards(property, scope);
+    return UNKNOWN;
+  }
   function evaluate(node, scope) {
     if (!node) return literal(undefined);
     if (FUNCTION.has(node.type)) return { kind: "function", node, scope };
@@ -494,7 +544,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       case "Identifier": return identifier(node, scope);
       case "Literal": return literal(node.value);
       case "ThisExpression": return scope.thisValue;
-      case "ClassExpression": doubt("unmodelled-class", node); return UNKNOWN;
+      case "ClassExpression": return refuseClass(node, scope);
       case "MemberExpression": {
         const value = evaluate(node.object, scope);
         const key = node.computed ? evaluate(node.property, scope) : literal(node.property.name);
@@ -513,7 +563,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         const fields = new Map();
         for (const p of node.properties) {
           if (p.type === "SpreadElement") { evaluate(p.argument, scope); continue; }
-          const key = p.computed ? evaluate(p.key, scope).value : p.key.name ?? p.key.value;
+          const key = propertyHazards(p, scope);
           fields.set(key, evaluate(p.value, scope));
         }
         return { kind: "object", fields };
@@ -534,18 +584,16 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         } else if (node.left.type === "MemberExpression") {
           const object = evaluate(node.left.object, scope), key = prop(node.left);
           if (["innerHTML", "outerHTML"].includes(key) && object.root) { flag("html", node); object.root.html = true; }
-          else if (object.kind === "object" && key !== undefined) object.fields.set(key, object.fields.has(key) ? union([object.fields.get(key), value]) : value);
-          else if (["selection", "element", "provider", "global", "d3-api"].includes(object.kind)) {
-            if (alternatives(value).some(v => ["function", "unknown", "provider", "scheduler"].includes(v.kind))) { inspectCallback(value); doubt("unresolved-mutation", node); }
-            else if (key === undefined && ["selection", "element", "provider", "global"].includes(object.kind)) doubt("unresolved-access", node);
-          }
+          if (["selection", "element", "provider", "global", "d3-api"].includes(object.kind) || containsCallable(object) || key === "prototype" || prop(node.left.object) === "prototype") {
+            doubt("unresolved-mutation", node); invalidate(object);
+          } else if (object.kind === "object" && key !== undefined) object.fields.set(key, object.fields.has(key) ? union([object.fields.get(key), value]) : value);
         }
         else bind(node.left, value, scope);
         return value;
       }
       case "TaggedTemplateExpression": {
         const tag = evaluate(node.tag, scope);
-        node.quasi.expressions.forEach(n => evaluate(n, scope));
+        const substitutions = node.quasi.expressions.map(n => evaluate(n, scope));
         if (tag.kind === "provider" && ["html", "svg"].includes(tag.name)) {
           flag(tag.name, node);
           if (tag.name === "html") return visual("div", false, node);
@@ -556,8 +604,10 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
             return result;
           }
           doubt("unresolved-construction", node);
+          return UNKNOWN;
         }
-        return UNKNOWN;
+        if (tag.kind === "member" && tag.object.kind === "global" && tag.object.name === "String" && tag.key === "raw") return DATA;
+        return invoke(tag, [{kind: "array", items: [DATA]}, ...substitutions], node);
       }
       case "TemplateLiteral": node.expressions.forEach(n => evaluate(n, scope)); return node.expressions.length ? DATA : literal(node.quasis[0].value.cooked);
       case "UnaryExpression": case "UpdateExpression": evaluate(node.argument, scope); return DATA;
@@ -611,7 +661,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           }
           return false;
         case "ClassDeclaration":
-          doubt("unmodelled-class", node);
+          refuseClass(node, env);
           return false;
         case "FunctionDeclaration": case "EmptyStatement": return false;
         case "IfStatement": {
