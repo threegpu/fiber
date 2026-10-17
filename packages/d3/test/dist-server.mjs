@@ -1,19 +1,32 @@
-// Serve apps/example/dist (from `expo export -p web`) on an OS-assigned port, with SPA fallback.
+// Serve an example export on a loopback, OS-assigned port.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dist = fileURLToPath(new URL("../../../apps/example/dist/", import.meta.url));
 const types = { ".js": "application/javascript", ".png": "image/png", ".json": "application/json", ".html": "text/html", ".ttf": "font/ttf", ".css": "text/css" };
 
-export async function startDistServer() {
+export function resolveDistFile(root, urlPath) {
+  root = resolve(root);
+  const fallback = join(root, "index.html");
+  let path;
+  try { path = decodeURIComponent(urlPath); } catch { return fallback; }
+  if (path.includes("\0")) return fallback;
+  const file = resolve(root, `./${path}`);
+  if (!file.startsWith(root + sep)) return fallback;
+  return [file, `${file}.html`, join(file, "index.html")]
+    .find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? fallback;
+}
+
+export async function startDistServer(root = dist) {
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    let data, type;
-    try { data = await readFile(join(dist, path)); type = types[extname(path)] ?? "application/octet-stream"; }
-    catch { data = await readFile(join(dist, "index.html")); type = "text/html"; }
-    response.setHeader("Content-Type", type); response.end(data);
+    const file = resolveDistFile(root, path);
+    const data = await readFile(file);
+    response.setHeader("Content-Type", types[extname(file)] ?? "application/octet-stream");
+    response.end(data);
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((done) => server.close(done)) };

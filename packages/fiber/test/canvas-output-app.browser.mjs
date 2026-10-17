@@ -2,6 +2,7 @@
 // Supply fresh exports before and after C1. Freeze the scene clock for identical
 // camera/mesh positions; compare the whole canvas with no pixel tolerance.
 import { createServer } from "node:http";
+import { resolveDistFile } from "../../d3/test/dist-server.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import serveStatic from "serve-static";
@@ -27,7 +28,7 @@ for (const root of exports) {
   const server = createServer((request, response) =>
     staticFiles(request, response, () => {
       response.setHeader("Content-Type", "text/html");
-      response.end(readFileSync(`${root}/index.html`));
+      response.end(readFileSync(resolveDistFile(root, new URL(request.url, "http://localhost").pathname)));
     }),
   );
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

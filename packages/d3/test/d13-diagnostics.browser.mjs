@@ -1,26 +1,14 @@
+import { startDistServer } from "./dist-server.mjs";
 // Diagnostic only. Preserves the canonical draws and the frozen comparison.
-import { createServer } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const artifacts = process.argv.find((argument) => argument.startsWith("--artifacts="))?.slice(12) ?? "/private/tmp/d13-diagnostics";
 await mkdir(artifacts, { recursive: true });
-const dist = join(repo, "apps/example/dist");
-const types = { ".js": "application/javascript", ".png": "image/png", ".json": "application/json", ".html": "text/html" };
-const server = createServer(async (request, response) => {
-  const path = new URL(request.url, "http://localhost").pathname;
-  try {
-    let data;
-    try { data = await readFile(join(dist, path)); } catch { data = await readFile(join(dist, "index.html")); }
-    response.setHeader("Content-Type", types[extname(path)] ?? "text/html"); response.end(data);
-  } catch (error) { response.statusCode = 500; response.end(String(error)); }
-});
-await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const url = `http://127.0.0.1:${server.address().port}`;
+const server = await startDistServer();
+const url = server.url;
 const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--enable-unsafe-webgpu"] });
 const timeout = setTimeout(() => { browser.close(); server.close(); }, 120000);
 try {
@@ -77,4 +65,4 @@ try {
     results.push(result); console.log(JSON.stringify(result));
   }
   await writeFile(join(artifacts, "result.json"), JSON.stringify(results, null, 2));
-} finally { clearTimeout(timeout); await browser.close(); await new Promise((done) => server.close(done)); }
+} finally { clearTimeout(timeout); await browser.close(); await server.close(); }
