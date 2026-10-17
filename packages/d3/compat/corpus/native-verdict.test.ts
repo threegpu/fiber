@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -34,6 +36,40 @@ describe("verdictFor", () => {
   it("ignores another notebook's status line", () => {
     expect(verdictFor("a", ran("b"))).toMatchObject({ status: "no-status" });
     expect(verdictFor("a", ran("b") + ran("a"))).toEqual({ status: "rendered", counts: { rect: 1, path: 0, circle: 0, text: 2 } });
+  });
+});
+
+describe("verdictFor: malformed records", () => {
+  const malformed = " LOG  D3NOTEBOOK {x}\n";
+
+  it("fails closed without throwing on a malformed record", () => {
+    let verdict: ReturnType<typeof verdictFor>;
+    expect(() => { verdict = verdictFor("a", malformed); }).not.toThrow();
+    expect(verdict!.status).toBe("run-error");
+    expect(verdict!.error).toMatch(/malformed/i);
+  });
+
+  it("a valid record cannot erase a malformed record for the same notebook", () => {
+    const verdict = verdictFor("a", malformed + ran("a"));
+    expect(verdict.status).toBe("run-error");
+    expect(verdict.error).toMatch(/malformed/i);
+  });
+
+  it("the CLI keeps scoring other notebooks after a malformed record", () => {
+    const dir = mkdtempSync(join(tmpdir(), "d3-native-verdict-"));
+    try {
+      writeFileSync(join(dir, "a.log"), malformed);
+      writeFileSync(join(dir, "b.log"), ran("b"));
+      const out = join(dir, "out.json");
+      const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
+      expect(child.error).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      const doc = JSON.parse(readFileSync(out, "utf8"));
+      expect(doc.notebooks.a.status).toBe("run-error");
+      expect(doc.notebooks.b.status).toBe("rendered");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

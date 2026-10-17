@@ -25,14 +25,23 @@ function recordFailure(record) {
 
 export function verdictFor(slug, logText) {
   const text = logText.replace(ANSI, "");
-  const records = [...text.matchAll(/D3NOTEBOOK (\{.*\})/g)].map((m) => JSON.parse(m[1])).filter((r) => r.slug === slug);
+  let malformed = 0;
+  const records = [...text.matchAll(/D3NOTEBOOK (\{.*\})/g)].flatMap((m) => {
+    try {
+      return [JSON.parse(m[1])];
+    } catch {
+      malformed++;
+      return [];
+    }
+  }).filter((r) => r.slug === slug);
   // Metro prefixes lines with a space: " ERROR  [Error: message]"
   const errors = [...text.matchAll(/^\s*ERROR\s+\[?(?:Error: )?(.*?)\]?\s*$/gm)].map((m) => m[1]).filter(Boolean);
   const warnings = [...new Set([...text.matchAll(/^\s*WARN\s+(.*?)\s*$/gm)].map((m) => m[1]))];
   const diagnostics = records.length > 1 ? [`competing records: ${records.length} D3NOTEBOOK records for ${slug}`] : [];
   const failure = records.map(recordFailure).find(Boolean) ?? diagnostics[0];
   let verdict;
-  if (!records.length) verdict = { status: "no-status", errors };
+  if (malformed) verdict = { status: "run-error", error: "malformed D3NOTEBOOK record" };
+  else if (!records.length) verdict = { status: "no-status", errors };
   else if (failure) verdict = { status: "run-error", error: failure };
   else if (errors.length) verdict = { status: "render-error", error: errors[0], counts: records[0].counts };
   else verdict = { status: "rendered", counts: records[0].counts };
