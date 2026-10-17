@@ -31,6 +31,79 @@ const SELECTION_KEEP = new Set(["attr", "style", "property", "classed", "text", 
 const DATA_METHODS = new Set(["map", "flatMap", "filter", "reduce", "reduceRight", "forEach", "find", "findIndex", "some", "every", "slice", "splice", "sort", "reverse", "concat", "flat", "fill", "push", "pop", "shift", "unshift", "join", "includes", "indexOf", "lastIndexOf", "at", "get", "set", "has", "add", "delete", "clear", "keys", "values", "entries", "split", "substring", "substr", "charAt", "charCodeAt", "replace", "replaceAll", "match", "test", "trim", "padStart", "padEnd", "startsWith", "endsWith", "toString", "toFixed", "toPrecision", "toLocaleString", "toLowerCase", "toUpperCase", "getTime", "getFullYear", "getUTCFullYear", "getMonth", "getUTCMonth", "getDate", "getUTCDate", "getDay", "getUTCDay", "getHours", "getUTCHours", "getMinutes", "getUTCMinutes", "getSeconds", "getUTCSeconds", "getMilliseconds", "getUTCMilliseconds", "toISOString", "toUTCString", "then", "catch", "finally"]);
 const HTML_TAGS = new Set(["div", "span", "p", "table", "figure", "form", "input", "button", "select", "label", "section", "article", "a", "pre", "ul", "ol", "li"]);
 
+// Member checks and mutation collisions share these tables. Added metadata is stored separately.
+const TRACED_MEMBER = Object.freeze({
+  call: "call",
+  canvas: "canvas",
+  clone: "clone",
+  context: "context",
+  context2d: "context2d",
+  create: "create",
+  data: "data",
+  datum: "datum",
+  end: "end",
+  getContext: "getContext",
+  hierarchy: "hierarchy",
+  html: "html",
+  join: "join",
+  map: "map",
+  node: "node",
+  on: "on",
+  prototype: "prototype",
+  range: "range",
+  select: "select",
+  selectAll: "selectAll",
+  svg: "svg",
+  then: "then",
+  transform: "transform",
+  transition: "transition",
+});
+const VALUE_MEMBER = Object.freeze({
+  concat: "concat",
+  fill: "fill",
+  flatMap: "flatMap",
+  from: "from",
+  length: "length",
+  of: "of",
+  parse: "parse",
+  raw: "raw",
+  toPrimitive: "toPrimitive",
+});
+const MEMBER = {...TRACED_MEMBER, ...VALUE_MEMBER};
+const TRACED_MEMBER_GROUPS = Object.freeze({
+  eventControl: ["preventDefault", "stopPropagation", "stopImmediatePropagation"],
+  accessors: ["__defineGetter__", "__defineSetter__"],
+  resources: ["csv", "tsv", "json", "text", "xml", "html", "image"],
+  d3Order: ["shuffle", "sort", "filter", "reverse"],
+  d3Groups: ["groups", "group", "rollups", "rollup"],
+  canvas: ["context2d", "canvas"],
+  constructors: ["createElement", "createElementNS"],
+  scroll: ["scrollBy", "scrollTo"],
+  elementRead: ["getAttribute", "getAttributeNS", "hasAttribute", "getBBox", "getBoundingClientRect"],
+  insert: ["append", "insert", "join"],
+  selectionRead: ["empty", "size", "nodes"],
+  tweens: ["tween", "attrTween", "styleTween", "textTween"],
+  selectionGetters: ["attr", "style", "property", "classed", "on"],
+  contentGetters: ["text", "html", "datum"],
+  subselection: ["select", "selectAll", "enter", "exit"],
+  htmlProperties: ["innerHTML", "outerHTML"],
+  coercion: ["toString", "valueOf", "toJSON"],
+  unsupportedDOM: ["appendChild", "setAttribute", "addEventListener", "dispatchEvent"],
+  prototype: ["prototype", "__proto__"],
+});
+const VALUE_MEMBER_GROUPS = Object.freeze({
+  propertyDefinitions: ["defineProperty", "defineProperties"],
+  objectMutation: ["assign", "setPrototypeOf"],
+  intl: ["format", "formatToParts", "formatRange", "formatRangeToParts", "resolvedOptions", "compare"],
+  dataOrder: ["reverse", "filter", "slice", "sort"],
+  dataElement: ["at", "pop", "shift"],
+});
+const MEMBER_GROUPS = {...TRACED_MEMBER_GROUPS, ...VALUE_MEMBER_GROUPS};
+const MODELLED_MEMBERS = new Set([...SELECTION_KEEP, ...D3_INTERACTIVE,
+  ...Object.values(TRACED_MEMBER), ...Object.values(TRACED_MEMBER_GROUPS).flat()]);
+const VALUE_MEMBERS = new Set([...DATA_METHODS, ...Object.values(VALUE_MEMBER),
+  ...Object.values(VALUE_MEMBER_GROUPS).flat(), ...MEMBER_GROUPS.coercion, ...MEMBER_GROUPS.prototype]);
+
 class Scope {
   constructor(parent) { this.parent = parent; this.bindings = new Map(); this.functionRoot = parent?.functionRoot ?? this; this.thisValue = parent?.thisValue ?? UNKNOWN; }
   find(name) { return this.bindings.get(name) ?? this.parent?.find(name); }
@@ -283,19 +356,21 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       return UNKNOWN;
     }
     if (value.kind === "event") {
-      if (key === "transform") return {kind: "d3-api"};
-      if (["preventDefault", "stopPropagation", "stopImmediatePropagation"].includes(key)) return {kind: "member", object: value, key};
+      if (key === MEMBER.transform) return {kind: "d3-api"};
+      if (MEMBER_GROUPS.eventControl.includes(key)) return {kind: "member", object: value, key};
       return DATA;
     }
-    if (["__defineGetter__", "__defineSetter__"].includes(key)) return {kind: "member", object: value, key};
+    if (MEMBER_GROUPS.accessors.includes(key)) return {kind: "member", object: value, key};
+    const assigned = value.kind === "element" ? value.root?.assigned : value.assigned;
+    if (assigned?.has(key)) return assigned.get(key);
     if (value.kind === "object") return value.fields.get(key) ?? UNKNOWN;
     if (value.kind === "data" && !DATA_METHODS.has(key)) return DATA;
-    if (value.kind === "array" && key === "length") return DATA;
+    if (value.kind === "array" && key === MEMBER.length) return DATA;
     if (value.kind === "array" && Number.isInteger(+key)) return value.items[+key] ?? UNKNOWN;
     if (value.kind === "provider" && value.name === "d3" && D3_INTERACTIVE.has(key)) flag("interactive", node);
-    if (value.kind === "provider" && value.name === "DOM" && key === "context2d") flag("canvas", node);
+    if (value.kind === "provider" && value.name === "DOM" && key === MEMBER.context2d) flag("canvas", node);
     if (value.kind === "attachment" && !profile.fileAttachmentMethods.includes(key)) block("needs-unavailable", { provider: "FileAttachment", operation: key }, node);
-    if (value.kind === "element" && key === "canvas" && value.root.type === "canvas") return value;
+    if (value.kind === "element" && key === MEMBER.canvas && value.root.type === "canvas") return value;
     if (value.kind === "member" && d3Member(value)) return {kind: "d3-api"};
     if (value.kind === "member" && builtinMember(value)) return {kind: "member", object: {kind: "builtin"}, key};
     if (["provider", "selection", "element", "attachment", "global", "d3-api"].includes(value.kind)) return { kind: "member", object: value, key };
@@ -392,7 +467,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     }
     if (callee.kind === "member") {
       const { object, key } = callee;
-      if ((object.kind === "global" && ["Object", "Reflect"].includes(object.name) && ["defineProperty", "defineProperties"].includes(key)) || ["__defineGetter__", "__defineSetter__"].includes(key)) {
+      if ((object.kind === "global" && ["Object", "Reflect"].includes(object.name) && MEMBER_GROUPS.propertyDefinitions.includes(key)) || MEMBER_GROUPS.accessors.includes(key)) {
         doubt("accessor", node); invalidate(args[0] ?? object); return UNKNOWN;
       }
       if (object.kind === "event") return DATA;
@@ -401,36 +476,37 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           const item = elementOf(args[0] ?? DATA);
           args.forEach(v => inspectCallback(v, [item, DATA, args[0] ?? DATA]));
           if (D3_INTERACTIVE.has(key)) flag("interactive", node);
-          if (key === "hierarchy") { doubt("unmodelled-hierarchy", node); return UNKNOWN; }
-          if (key === "create") return visual(args[0]?.value, true, node);
-          if (key === "select" || key === "selectAll") {
+          if (key === MEMBER.hierarchy) { doubt("unmodelled-hierarchy", node); return UNKNOWN; }
+          if (key === MEMBER.create) return visual(args[0]?.value, true, node);
+          if (key === MEMBER.select || key === MEMBER.selectAll) {
             const selected = args[0];
             if (selected?.kind === "element") return { ...selected, kind: "selection" };
             return { kind: "d3-api" };
           }
-          if (["csv", "tsv", "json", "text", "xml", "html", "image"].includes(key)) { flag("resources", node); doubt("unresolved-resource", node); }
-          if (key === "map") return {kind: "array", items: [args[1] ? inspectCallback(args[1], [item, DATA]) : item]};
-          if (key === "range") return {kind: "array", items: [DATA]};
-          if (["shuffle", "sort", "filter", "reverse"].includes(key)) return args[0] ?? DATA;
-          if (["groups", "group", "rollups", "rollup"].includes(key)) return {kind: "array", items: [{kind: "array", items: [DATA, args[0] ?? DATA]}]};
+          if (MEMBER_GROUPS.resources.includes(key)) { flag("resources", node); doubt("unresolved-resource", node); }
+          if (key === MEMBER.map) return {kind: "array", items: [args[1] ? inspectCallback(args[1], [item, DATA]) : item]};
+          if (key === MEMBER.range) return {kind: "array", items: [DATA]};
+          if (MEMBER_GROUPS.d3Order.includes(key)) return args[0] ?? DATA;
+          if (MEMBER_GROUPS.d3Groups.includes(key)) return {kind: "array", items: [{kind: "array", items: [DATA, args[0] ?? DATA]}]};
           checkCallableData(args, node);
           return { kind: "d3-api" };
         }
-        if (["invalidation", "visibility"].includes(object.name) && key === "then") { args.forEach(v => deferCallback(v)); return {kind: "builtin"}; }
+        if (["invalidation", "visibility"].includes(object.name) && key === MEMBER.then) { args.forEach(v => deferCallback(v)); return {kind: "builtin"}; }
         if (object.name === "Plot") { flag("plot", node); return { kind: "plot" }; }
-        if (object.name === "DOM" && ["context2d", "canvas"].includes(key)) return visual("canvas", false, node);
-        if (object.name === "DOM" && key === "svg") return visual("svg", false, node);
-        if (object.name === "document" && ["createElement", "createElementNS"].includes(key)) return visual(args.at(-1)?.value, false, node);
+        if (object.name === "DOM" && MEMBER_GROUPS.canvas.includes(key)) return visual("canvas", false, node);
+        if (object.name === "DOM" && key === MEMBER.svg) return visual("svg", false, node);
+        if (object.name === "document" && MEMBER_GROUPS.constructors.includes(key)) return visual(args.at(-1)?.value, false, node);
       }
       if (object.kind === "attachment") { args.forEach(v => inspectCallback(v)); return DATA; }
       if (["selection", "element", "d3-api"].includes(object.kind)) {
         const datum = object.datum ?? (object.kind === "d3-api" ? {kind: "d3-api"} : UNKNOWN);
         const element = object.root ? {...object, kind: "element"} : UNKNOWN;
-        if (key === "context" && object.kind === "d3-api") {
+        if (MEMBER_GROUPS.unsupportedDOM.includes(key)) { doubt("unresolved-call", node); return UNKNOWN; }
+        if (key === MEMBER.context && object.kind === "d3-api") {
           for (const value of args) for (const method of value.fields?.values() ?? []) if (method.kind === "function") callFunction(method, [DATA, DATA, DATA, DATA, DATA, DATA], false, value);
           return object;
         }
-        if (object.kind === "element" && ["scrollBy", "scrollTo"].includes(key)) {
+        if (object.kind === "element" && MEMBER_GROUPS.scroll.includes(key)) {
           if (args[0]?.kind === "object") {
             const behavior = args[0].fields.get("behavior");
             if (behavior?.kind === "literal" && behavior.value === "smooth") flag("interactive", node);
@@ -438,40 +514,40 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           }
           return DATA;
         }
-        if (object.kind === "element" && ["getAttribute", "getAttributeNS", "hasAttribute", "getBBox", "getBoundingClientRect"].includes(key)) return DATA;
-        if (key === "data" || key === "datum") {
+        if (object.kind === "element" && MEMBER_GROUPS.elementRead.includes(key)) return DATA;
+        if (key === MEMBER.data || key === MEMBER.datum) {
           if (!args.length) return datum;
           const input = args[0].kind === "function" ? inspectCallback(args[0], [datum, DATA], element) : args[0];
-          object.datum = key === "data" ? elementOf(input) : input;
+          object.datum = key === MEMBER.data ? elementOf(input) : input;
           args.slice(1).forEach(v => inspectCallback(v, [object.datum, DATA], element));
           return object;
         }
-        if (["append", "insert", "join"].includes(key)) {
+        if (MEMBER_GROUPS.insert.includes(key)) {
           if (args[0]?.value === "canvas") flag("canvas", node);
           if (!object.root && args[0]?.kind !== "literal" && args[0]?.kind !== "function") doubt("unresolved-construction", node);
         }
-        if (key === "getContext") { flag("canvas", node); return { kind: "element", root: {type: "canvas", html: false}, rootElement: true }; }
-        if (key === "on" && args.length > 1 && !(args[1].kind === "literal" && args[1].value === null)) {
+        if (key === MEMBER.getContext) { flag("canvas", node); return { kind: "element", root: {type: "canvas", html: false}, rootElement: true }; }
+        if (key === MEMBER.on && args.length > 1 && !(args[1].kind === "literal" && args[1].value === null)) {
           flag("interactive", node); deferCallback(args[1], [{kind: "event"}, datum], element); return object;
         }
-        if (object.kind !== "d3-api" && ["empty", "size", "nodes"].includes(key)) return DATA;
-        if (key === "end") return {kind: "builtin"};
-        if (["tween", "attrTween", "styleTween", "textTween"].includes(key) && args.length > 1) {
+        if (object.kind !== "d3-api" && MEMBER_GROUPS.selectionRead.includes(key)) return DATA;
+        if (key === MEMBER.end) return {kind: "builtin"};
+        if (MEMBER_GROUPS.tweens.includes(key) && args.length > 1) {
           flag("interactive", node);
           const tween = inspectCallback(args[1], [datum, DATA], element);
           inspectCallback(tween, [DATA], element);
           return object;
         }
-        if (key === "transition") flag("interactive", node);
-        if (key === "html" && args.length) { flag("html", node); if (object.root) object.root.html = true; }
-        if (key === "node") return object.root ? { ...object, kind: "element" } : UNKNOWN;
-        if (key === "clone" && object.root) return { ...object, root: object.rootElement ? { ...object.root } : object.root };
-        if (key === "join" && object.root && args[0]?.kind === "function") {
+        if (key === MEMBER.transition) flag("interactive", node);
+        if (key === MEMBER.html && args.length) { flag("html", node); if (object.root) object.root.html = true; }
+        if (key === MEMBER.node) return object.root ? { ...object, kind: "element" } : UNKNOWN;
+        if (key === MEMBER.clone && object.root) return { ...object, root: object.rootElement ? { ...object.root } : object.root };
+        if (key === MEMBER.join && object.root && args[0]?.kind === "function") {
           const outputs = args.map(v => inspectCallback(v, [object]));
           if (outputs.slice(0, 2).some(v => alternatives(v).some(r => r.kind !== "selection"))) doubt("unresolved-construction", node);
           return {...object, rootElement: false};
         }
-        if (["append", "insert", "join"].includes(key) && object.root) {
+        if (MEMBER_GROUPS.insert.includes(key) && object.root) {
           const tag = args[0]?.value;
           if (tag === "foreignObject" || (typeof tag === "string" && (HTML_TAGS.has(tag) || tag.startsWith("xhtml:")))) { flag("html", node); object.root.html = true; }
           if (args[0]?.kind === "function") {
@@ -482,30 +558,37 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           args.slice(1).forEach(v => inspectCallback(v, [object]));
           return { ...object, rootElement: false };
         }
-        if (key === "call") { if (args[0]) inspectCallback(args[0], [object, ...args.slice(1)]); }
+        if (key === MEMBER.call) { if (args[0]) inspectCallback(args[0], [object, ...args.slice(1)]); }
         else args.forEach(v => inspectCallback(v, [datum, DATA], element));
-        if (["attr", "style", "property", "classed", "on"].includes(key) && args.length < 2) return UNKNOWN;
-        if (["text", "html", "datum"].includes(key) && args.length === 0) return UNKNOWN;
+        if (MEMBER_GROUPS.selectionGetters.includes(key) && args.length < 2) return UNKNOWN;
+        if (MEMBER_GROUPS.contentGetters.includes(key) && args.length === 0) return UNKNOWN;
         if (SELECTION_KEEP.has(key)) return object;
-        if (["select", "selectAll", "enter", "exit"].includes(key)) return { ...object, rootElement: false };
+        if (MEMBER_GROUPS.subselection.includes(key)) return { ...object, rootElement: false };
         if (object.kind === "d3-api") { checkCallableData(args, node); return object; }
         doubt("unresolved-call", node); return UNKNOWN;
       }
-      if (object.kind === "global" && ["Object", "Reflect"].includes(object.name) && ["assign", "setPrototypeOf"].includes(key)) {
+      if (object.kind === "global" && ["Object", "Reflect"].includes(object.name) && MEMBER_GROUPS.objectMutation.includes(key)) {
+        if (key === "assign" && object.name === "Object") {
+          for (const source of args.slice(1)) {
+            if (source.kind !== "object" || source.unknownKeys) mutate(args[0] ?? UNKNOWN, undefined, UNKNOWN, node);
+            if (source.kind === "object") for (const [key, value] of source.fields) mutate(args[0] ?? UNKNOWN, key, value, node);
+          }
+          return args[0] ?? UNKNOWN;
+        }
         doubt("unresolved-mutation", node); invalidate(args[0]); return UNKNOWN;
       }
-      if (["array", "builtin", "data"].includes(object.kind) && key === "fill") return {kind: "array", items: [args[0] ?? literal(undefined)]};
-      if (object.kind === "global" && object.name === "Array" && key === "from") return {kind: "array", items: [args[1]?.kind === "function" ? inspectCallback(args[1], [elementOf(args[0] ?? DATA), DATA]) : elementOf(args[0] ?? DATA)]};
+      if (["array", "builtin", "data"].includes(object.kind) && key === MEMBER.fill) return {kind: "array", items: [args[0] ?? literal(undefined)]};
+      if (object.kind === "global" && object.name === "Array" && key === MEMBER.from) return {kind: "array", items: [args[1]?.kind === "function" ? inspectCallback(args[1], [elementOf(args[0] ?? DATA), DATA]) : elementOf(args[0] ?? DATA)]};
       const callbackResult = union(args.map(v => inspectCallback(v, [elementOf(object), DATA])));
       if (d3Member(callee)) { checkCallableData(args, node); return {kind: "d3-api"}; }
-      if (object.kind === "global" && object.name === "JSON" && key === "parse") return UNKNOWN;
-      if (object.kind === "global" && object.name === "Array" && key === "of") return {kind: "array", items: args};
-      if (object.kind === "global" || (builtinMember(callee) && ["format", "formatToParts", "formatRange", "formatRangeToParts", "resolvedOptions", "compare"].includes(key))) return {kind: "builtin"};
+      if (object.kind === "global" && object.name === "JSON" && key === MEMBER.parse) return UNKNOWN;
+      if (object.kind === "global" && object.name === "Array" && key === MEMBER.of) return {kind: "array", items: args};
+      if (object.kind === "global" || (builtinMember(callee) && MEMBER_GROUPS.intl.includes(key))) return {kind: "builtin"};
       if (["data", "literal", "array", "builtin"].includes(object.kind) && DATA_METHODS.has(key)) {
-        if (key === "concat") return {kind: "array", items: [elementOf(object), ...args.map(v => v.kind === "array" ? elementOf(v) : v)]};
-        if (["reverse", "filter", "slice", "sort"].includes(key)) return object;
-        if (["at", "pop", "shift"].includes(key)) return elementOf(object);
-        if (key === "map" || key === "flatMap") return {kind: "array", items: [callbackResult]};
+        if (key === MEMBER.concat) return {kind: "array", items: [elementOf(object), ...args.map(v => v.kind === "array" ? elementOf(v) : v)]};
+        if (MEMBER_GROUPS.dataOrder.includes(key)) return object;
+        if (MEMBER_GROUPS.dataElement.includes(key)) return elementOf(object);
+        if (key === MEMBER.map || key === MEMBER.flatMap) return {kind: "array", items: [callbackResult]};
         return DATA;
       }
       doubt("unresolved-call", node);
@@ -516,6 +599,20 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     if (callee.kind === "global") return {kind: "builtin", name: callee.name};
     doubt("unresolved-call", node);
     return UNKNOWN;
+  }
+  function mutate(target, key, value, node) {
+    for (const object of alternatives(target)) {
+      const traced = ["selection", "element", "provider", "d3-api", "array", "builtin", "data"].includes(object.kind);
+      const collision = (["array", "builtin", "data"].includes(object.kind) ? VALUE_MEMBERS : MODELLED_MEMBERS).has(key);
+      if (key === undefined || (traced ? collision : object.kind !== "object" || containsCallable(object))) {
+        doubt("unresolved-mutation", node); invalidate(object); continue;
+      }
+      if (traced && object !== DATA) {
+        const owner = object.kind === "element" ? object.root : object;
+        const fields = owner.assigned ??= new Map();
+        fields.set(key, fields.has(key) ? union([fields.get(key), value]) : value);
+      } else if (object.kind === "object") object.fields.set(key, value);
+    }
   }
   // Unsupported mutations invalidate aliases too; no later method can borrow its old provenance.
   function invalidate(value) {
@@ -528,7 +625,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   function propertyHazards(property, scope) {
     if (["get", "set"].includes(property.kind)) doubt("accessor", property);
     const key = property.computed ? evaluate(property.key, scope) : literal(property.key?.name ?? property.key?.value);
-    if (["toString", "valueOf", "toJSON"].includes(key.value) || (key.kind === "member" && key.object.kind === "global" && key.object.name === "Symbol" && key.key === "toPrimitive")) doubt("coercion-hook", property);
+    if (MEMBER_GROUPS.coercion.includes(key.value) || (key.kind === "member" && key.object.kind === "global" && key.object.name === "Symbol" && key.key === MEMBER.toPrimitive)) doubt("coercion-hook", property);
     return key.value;
   }
   function refuseClass(node, scope) {
@@ -560,13 +657,14 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         return invoke(callee, node.arguments.map(n => evaluate(n.type === "SpreadElement" ? n.argument : n, scope)), node, receiver);
       }
       case "ObjectExpression": {
-        const fields = new Map();
+        const fields = new Map(); let unknownKeys = false;
         for (const p of node.properties) {
-          if (p.type === "SpreadElement") { evaluate(p.argument, scope); continue; }
+          if (p.type === "SpreadElement") { evaluate(p.argument, scope); unknownKeys = true; continue; }
           const key = propertyHazards(p, scope);
+          if (key === undefined) unknownKeys = true;
           fields.set(key, evaluate(p.value, scope));
         }
-        return { kind: "object", fields };
+        return { kind: "object", fields, unknownKeys };
       }
       case "ArrayExpression": return { kind: "array", items: node.elements.flatMap(n => {
         const value = evaluate(n?.type === "SpreadElement" ? n.argument : n, scope);
@@ -583,10 +681,9 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           else doubt("unresolved-assignment", node);
         } else if (node.left.type === "MemberExpression") {
           const object = evaluate(node.left.object, scope), key = prop(node.left);
-          if (["innerHTML", "outerHTML"].includes(key) && object.root) { flag("html", node); object.root.html = true; }
-          if (["selection", "element", "provider", "global", "d3-api"].includes(object.kind) || containsCallable(object) || key === "prototype" || prop(node.left.object) === "prototype") {
-            doubt("unresolved-mutation", node); invalidate(object);
-          } else if (object.kind === "object" && key !== undefined) object.fields.set(key, object.fields.has(key) ? union([object.fields.get(key), value]) : value);
+          if (MEMBER_GROUPS.htmlProperties.includes(key) && object.root) { flag("html", node); object.root.html = true; }
+          if (prop(node.left.object) === "prototype") { doubt("unresolved-mutation", node); invalidate(object); }
+          else if (["selection", "element", "provider", "global", "d3-api", "object"].includes(object.kind) || containsCallable(object) || key === MEMBER.prototype) mutate(object, key, value, node);
         }
         else bind(node.left, value, scope);
         return value;
@@ -606,7 +703,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           doubt("unresolved-construction", node);
           return UNKNOWN;
         }
-        if (tag.kind === "member" && tag.object.kind === "global" && tag.object.name === "String" && tag.key === "raw") return DATA;
+        if (tag.kind === "member" && tag.object.kind === "global" && tag.object.name === "String" && tag.key === MEMBER.raw) return DATA;
         return invoke(tag, [{kind: "array", items: [DATA]}, ...substitutions], node);
       }
       case "TemplateLiteral": node.expressions.forEach(n => evaluate(n, scope)); return node.expressions.length ? DATA : literal(node.quasis[0].value.cooked);

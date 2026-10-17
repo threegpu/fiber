@@ -37,7 +37,7 @@ describe("partition review regressions", () => {
     'const s=d3.create("svg");Object.setPrototypeOf(s,{attr:()=>setTimeout(()=>{},0)});s.attr("width",1);',
     'const s=d3.create("svg");s.attr=()=>setTimeout(()=>{},0);s.attr("width",1);',
     'const s=d3.create("svg");s.attr=1;',
-    'const s=d3.create("svg");s.node().update=()=>setTimeout(()=>{},0);',
+    'const s=d3.create("svg");s.node().getContext=()=>setTimeout(()=>{},0);',
     'const o={run(){}};o.run=()=>setTimeout(()=>{},0);o.run();',
     'function X(){} X.prototype.run=()=>setTimeout(()=>{},0);',
   ])("mutation drops assumed behaviour: %s", body => {
