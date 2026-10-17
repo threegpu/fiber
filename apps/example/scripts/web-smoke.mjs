@@ -52,12 +52,9 @@ export function lazyRoutesWithoutGate(appDir) {
   return readdirSync(appDir).filter((file) => {
     if (!file.endsWith(".tsx")) return false;
     const source = readFileSync(join(appDir, file), "utf8");
-    // skipTrivia removes comments without mistaking strings or JSX for comments.
-    const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.JSX, source);
-    for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
-      if (/\blazy\b/.test(scanner.getTokenText())) return true;
-    }
-    return false;
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const hasLazy = (node) => (ts.isIdentifier(node) && node.text === "lazy") || ts.forEachChild(node, hasLazy);
+    return !!hasLazy(tree);
   }).sort();
 }
 

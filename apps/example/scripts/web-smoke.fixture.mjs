@@ -96,7 +96,11 @@ try {
   writeFileSync(join(appDir, "mixed.tsx"), 'export default sceneRoute(() => import("scene")); const Other = React.lazy(() => import("other"));');
   writeFileSync(join(appDir, "renamed.tsx"), 'import { lazy as L } from "react"; const Other = L(() => import("other"));');
   writeFileSync(join(appDir, "comments.tsx"), '// lazy(() => import("scene"))\n/* lazy */ export default function Plain() { return null; }');
-  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx", "mixed.tsx", "renamed.tsx"], "all routes mentioning lazy outside comments are listed");
+  writeFileSync(join(appDir, "template-tail.tsx"), 'const label = `${1}//`; const Scene = React.lazy(() => import("./scene"));');
+  assert.ok(lazyRoutesWithoutGate(appDir).includes("template-tail.tsx"), "template tails cannot hide a lazy identifier");
+  console.log("PASS  template tails cannot hide a lazy identifier");
+  writeFileSync(join(appDir, "string.tsx"), 'const label = "lazy"; export default function Plain() { return null; }');
+  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx", "mixed.tsx", "renamed.tsx", "template-tail.tsx"], "only routes mentioning the lazy identifier are listed");
   console.log("PASS  lazy routes must use sceneRoute");
 } finally {
   rmSync(appDir, { recursive: true, force: true });
