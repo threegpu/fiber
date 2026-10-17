@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import { verdictFor } from "./native-verdict.mjs";
 
@@ -103,20 +103,85 @@ describe("verdictFor: unreadable records", () => {
   });
 });
 
+describe("verdictFor: record size limit", () => {
+  const oversized = { status: "run-error", error: "oversized D3NOTEBOOK record (over 65536 characters)" };
+  const huge = () => JSON.stringify({ slug: "a", ok: true, counts: { rect: "a".repeat(1_000_000) } });
+  const line = (text: string) => ` LOG  D3NOTEBOOK ${text}\n`;
+
+  it("R1 rejects a million-character counts string before JSON.parse and keeps a compact failure", () => {
+    const log = line(huge());
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const verdict = verdictFor("a", log);
+      expect(parse.mock.calls.length).toBe(0);
+      expect(JSON.stringify(verdict).length).toBeLessThan(1_000);
+      expect(verdict).toEqual(oversized);
+    } finally { parse.mockRestore(); }
+  });
+
+  it("R2 allows exactly 65536 record characters and rejects 65537", () => {
+    const counts = { rect: 1, path: 0, circle: 0, text: 2 };
+    const base = { slug: "a", ok: true, counts, pad: "" };
+    const pad = "a".repeat(65_536 - JSON.stringify(base).length);
+    const exact = JSON.stringify({ ...base, pad });
+    const over = JSON.stringify({ ...base, pad: pad + "a" });
+    expect(exact.length).toBe(65_536);
+    expect(over.length).toBe(65_537);
+    expect(verdictFor("a", line(exact))).toEqual({ status: "rendered", counts });
+    expect(verdictFor("a", line(over))).toEqual(oversized);
+  });
+
+  it("R4 the CLI isolates an oversized string from an honest notebook", () => {
+    const dir = mkdtempSync(join(tmpdir(), "d3-native-record-size-"));
+    try {
+      writeFileSync(join(dir, "a.log"), line(huge()));
+      writeFileSync(join(dir, "b.log"), ran("b"));
+      const out = join(dir, "out.json");
+      const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
+      expect(child.error).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      expect(existsSync(out)).toBe(true);
+      const bytes = readFileSync(out);
+      expect(bytes.length).toBeLessThan(100_000);
+      const doc = JSON.parse(bytes.toString("utf8"));
+      expect(doc.notebooks.a).toEqual(oversized);
+      expect(doc.notebooks.b.status).toBe("rendered");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("R5 keeps an honest 20000-character notebook error", () => {
+    const error = "e".repeat(20_000);
+    expect(verdictFor("a", line(JSON.stringify({ slug: "a", ok: false, error })))).toEqual({ status: "run-error", error });
+  });
+
+  it("malformed records take precedence over oversized records in either order", () => {
+    for (const log of [line(huge()) + line("{x}"), line("{x}") + line(huge())]) {
+      expect(verdictFor("a", log)).toEqual({ status: "run-error", error: "malformed D3NOTEBOOK record" });
+    }
+  });
+});
+
 describe("verdictFor: record budgets", () => {
   const unusable = { status: "run-error", error: "unusable D3NOTEBOOK record (too deep or too large)" };
+  const oversized = { status: "run-error", error: "oversized D3NOTEBOOK record (over 65536 characters)" };
   const nested = (depth: number, leaf = "0") => '{"x":'.repeat(depth) + leaf + "}".repeat(depth);
   const record = (counts: string) => ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"counts":${counts}}\n`;
   const amplification = () => record(nested(2_000, JSON.stringify(Array(100_000).fill(0))));
 
-  it("E1 rejects indentation amplification quickly with a compact verdict", () => {
+  it("E1/R3 rejects oversized indentation amplification in under 100 ms", () => {
     const log = amplification();
     const start = performance.now();
     const verdict = verdictFor("a", log);
     const elapsed = performance.now() - start;
-    expect(elapsed).toBeLessThan(1_000);
+    expect(elapsed).toBeLessThan(100);
     expect(JSON.stringify(verdict).length).toBeLessThan(1_000);
-    expect(verdict).toEqual(unusable);
+    expect(verdict).toEqual(oversized);
+  });
+
+  it("small deeply nested counts still reach the structural budget", () => {
+    const log = record(nested(2_000, "[0,0,0,0,0]"));
+    expect(log.length).toBeLessThan(65_536);
+    expect(verdictFor("a", log)).toEqual(unusable);
   });
 
   it("E2 keeps depth 8 counts and rejects depth 9", () => {
@@ -145,7 +210,7 @@ describe("verdictFor: record budgets", () => {
     const verdict = verdictFor("a", log);
     expect(performance.now() - start).toBeLessThan(1_000);
     expect(JSON.stringify(verdict).length).toBeLessThan(1_000);
-    expect(verdict).toEqual(unusable);
+    expect(verdict).toEqual(oversized);
   });
 
   it("E4 keeps 5000 unique warnings on an honest rendered record", () => {
@@ -168,7 +233,7 @@ describe("verdictFor: record budgets", () => {
       const bytes = readFileSync(out);
       expect(bytes.length).toBeLessThan(100_000);
       const doc = JSON.parse(bytes.toString("utf8"));
-      expect(doc.notebooks.a).toEqual(unusable);
+      expect(doc.notebooks.a).toEqual(oversized);
       expect(doc.notebooks.b.status).toBe("rendered");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -188,7 +253,7 @@ describe("verdictFor: deeply nested records", () => {
     let verdict: ReturnType<typeof verdictFor>;
     expect(() => { verdict = verdictFor("a", log); }).not.toThrow();
     expect(() => JSON.stringify(verdict!, null, 2)).not.toThrow();
-    expect(verdict!).toEqual({ status: "run-error", error: "unusable D3NOTEBOOK record (too deep or too large)" });
+    expect(verdict!).toEqual({ status: "run-error", error: "oversized D3NOTEBOOK record (over 65536 characters)" });
     expect(verdict!.status).not.toBe("rendered");
   });
 

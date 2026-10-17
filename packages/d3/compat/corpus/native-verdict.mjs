@@ -9,6 +9,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+const MAX_RECORD_CHARS = 65_536;
+
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 // Scoring records come from page code running in the same realm as the notebook. A notebook is not sandboxed and
@@ -44,7 +46,12 @@ function withinBudget(value, { depth, nodes }) {
 export function verdictFor(slug, logText) {
   const text = logText.replace(ANSI, "");
   let malformed = 0;
+  let oversized = 0;
   const records = [...text.matchAll(/D3NOTEBOOK (\{.*\})/g)].flatMap((m) => {
+    if (m[1].length > MAX_RECORD_CHARS) {
+      oversized++;
+      return [];
+    }
     try {
       return [JSON.parse(m[1])];
     } catch {
@@ -79,6 +86,7 @@ export function verdictFor(slug, logText) {
   }).find(Boolean) ?? diagnostics[0];
   let verdict;
   if (malformed) verdict = { status: "run-error", error: "malformed D3NOTEBOOK record" };
+  else if (oversized) verdict = { status: "run-error", error: `oversized D3NOTEBOOK record (over ${MAX_RECORD_CHARS} characters)` };
   else if (!records.length) verdict = { status: "no-status", errors };
   else if (failure) verdict = { status: "run-error", error: failure };
   else if (errors.length) verdict = { status: "render-error", error: errors[0], counts: records[0].counts };
