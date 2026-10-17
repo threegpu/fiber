@@ -221,7 +221,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       await context.close().catch(() => {});
       rows.push({ route, ...measured });
       const row = rows.at(-1);
-      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
+      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; ${row.problems.length} page problem(s): ${row.problems.slice(0, 8).map((problem) => problem.slice(0, 200)).join(" | ")}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {
