@@ -22,11 +22,16 @@ export function resolveDistFile(root, urlPath) {
 
 export async function startDistServer(root = dist) {
   const server = createServer(async (request, response) => {
-    const path = new URL(request.url, "http://localhost").pathname;
-    const file = resolveDistFile(root, path);
-    const data = await readFile(file);
-    response.setHeader("Content-Type", types[extname(file)] ?? "application/octet-stream");
-    response.end(data);
+    try {
+      const path = new URL(request.url, "http://localhost").pathname;
+      const file = resolveDistFile(root, path);
+      const data = await readFile(file);
+      response.setHeader("Content-Type", types[extname(file)] ?? "application/octet-stream");
+      response.end(data);
+    } catch (error) {
+      response.statusCode = 500;
+      response.end(String(error));
+    }
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((done) => server.close(done)) };

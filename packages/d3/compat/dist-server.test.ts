@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { resolveDistFile } from "../test/dist-server.mjs";
+import { resolveDistFile, startDistServer } from "../test/dist-server.mjs";
 
 let parent: string;
 let root: string;
@@ -48,5 +49,36 @@ describe("resolveDistFile", () => {
   });
   it.each(["/water\0", "/water%00", "/%zz"])("falls back on malformed path %j", (path) => {
     expect(resolveDistFile(root, path)).toBe(join(root, "index.html"));
+  });
+});
+
+describe("startDistServer", () => {
+  it.each([
+    ["/missing", "ENOENT"],
+    ["//", "TypeError: Invalid URL"],
+  ])("returns 500 for %s and still serves the next request", async (path, errorMessage) => {
+    rmSync(join(root, "index.html"));
+    const server = await startDistServer(root);
+    const request = (path: string) => new Promise<{ status: number | undefined; body: string }>((done, reject) => {
+      const url = new URL(server.url);
+      // Pass the raw path to HTTP: URL resolution would normalize the malformed // request.
+      const req = get({ hostname: url.hostname, port: url.port, path, agent: false }, (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => { body += chunk; });
+        response.on("end", () => done({ status: response.statusCode, body }));
+        response.on("error", reject);
+      });
+      req.setTimeout(2000, () => req.destroy(new Error(`HTTP request timed out: ${path}`)));
+      req.on("error", reject);
+    });
+    try {
+      const failed = await request(path);
+      expect(failed.status).toBe(500);
+      expect(failed.body).toContain(errorMessage);
+      expect(await request("/entry.js")).toEqual({ status: 200, body: "script" });
+    } finally {
+      await server.close();
+    }
   });
 });
