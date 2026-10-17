@@ -4,6 +4,79 @@
   "height": 300,
   "rows": [
     {
+      "slug": "d3__arc-diagram",
+      "helperStubs": [],
+      "error": "notebook:d3__arc-diagram gpu reference font: notebook @d3/arc-diagram, cell chart: GpuElement.querySelectorAll(*) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__arc-diagram gpu reference font: notebook @d3/arc-diagram, cell chart: GpuElement.querySelectorAll(*) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__area-chart-missing-data__2",
+      "helperStubs": [],
+      "error": "notebook:d3__area-chart-missing-data__2 svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__area-chart-missing-data__2 svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__area-chart__2",
+      "labels": 34,
+      "gpuLabels": 34,
+      "masks": 34,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 30,
+      "maxEdge": 8,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.597784405624201,
+      "labelInkRatioMax": 1.4233226837060702,
+      "chartInkRatio": 1.0326562160334296,
+      "maxMaskPx": 217,
+      "maskTotalFraction": 0.021116666666666666,
+      "failures": [
+        "masks cover 2.11% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__band-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bar-chart-race",
+      "helperStubs": [],
+      "error": "notebook:d3__bar-chart-race svg reference font: notebook @d3/bar-chart-race, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__bar-chart-race svg reference font: notebook @d3/bar-chart-race, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bar-chart-transitions__2",
+      "helperStubs": [],
+      "error": "page error: SVG mix-blend-mode is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG mix-blend-mode is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
       "slug": "d3__bar-chart__2",
       "labels": 40,
       "gpuLabels": 40,
@@ -29,10 +102,668 @@
         "label \"7\" ink ratio 0.343 is outside [0.4, 2.2]"
       ],
       "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__beeswarm__2",
+      "helperStubs": [],
+      "error": "notebook:d3__beeswarm__2 svg reference font: notebook @d3/beeswarm/2, cell chart: values is not iterable",
+      "failures": [
+        "capture failed: notebook:d3__beeswarm__2 svg reference font: notebook @d3/beeswarm/2, cell chart: values is not iterable"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bivariate-choropleth",
+      "helperStubs": [],
+      "error": "notebook:d3__bivariate-choropleth svg reference font: notebook @d3/bivariate-choropleth, cell chart: Cannot read properties of undefined (reading 'select')",
+      "failures": [
+        "capture failed: notebook:d3__bivariate-choropleth svg reference font: notebook @d3/bivariate-choropleth, cell chart: Cannot read properties of undefined (reading 'select')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bollinger-bands__2",
+      "helperStubs": [],
+      "error": "notebook:d3__bollinger-bands__2 svg reference font: notebook @d3/bollinger-bands/2, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__bollinger-bands__2 svg reference font: notebook @d3/bollinger-bands/2, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__box-plot__2",
+      "helperStubs": [],
+      "error": "page error: Invalid SVG path data at 14 in @react-native-three/d3\nfail (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable:289612:13)",
+      "failures": [
+        "capture failed: page error: Invalid SVG path data at 14 in @react-native-three/d3\nfail (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable:289612:13)"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__brushable-scatterplot",
+      "helperStubs": [],
+      "error": "notebook:d3__brushable-scatterplot svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__brushable-scatterplot svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__brushable-scatterplot-matrix",
+      "helperStubs": [],
+      "error": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bubble-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__bubble-map__2",
+      "helperStubs": [],
+      "error": "notebook:d3__bubble-map__2 svg reference font: notebook @d3/bubble-map/2, cell chart: Cannot read properties of undefined (reading 'feature')",
+      "failures": [
+        "capture failed: notebook:d3__bubble-map__2 svg reference font: notebook @d3/bubble-map/2, cell chart: Cannot read properties of undefined (reading 'feature')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__calendar__2",
+      "labels": 369,
+      "gpuLabels": 369,
+      "masks": 369,
+      "nonTextDiffPx": 15,
+      "geometryDiffPx": 16,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": 0,
+      "labelInkRatioMax": 13.658536585365857,
+      "chartInkRatio": 1.9138970500823695,
+      "maxMaskPx": 20,
+      "maskTotalFraction": 0.0343,
+      "failures": [
+        "geometry layer differs in 16 px (must be 0)",
+        "non-text pixels differ in 15 px (must be 0)",
+        "label \"M\" ink ratio 3.676 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 13.659 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 2.628 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.730 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 4.330 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 2.713 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"2019\" ink ratio 3.008 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 0.148 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.167 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 3.206 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 3.053 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.051 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.792 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 2.422 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 0.220 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 5.013 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.188 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.253 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 3.466 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.194 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 2.699 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 0.367 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 2.355 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.526 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.693 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 10.170 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 2.956 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 2.638 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.916 is outside [0.4, 2.2]",
+        "label \"2016\" ink ratio 6.061 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 2.328 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 3.180 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.701 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 5.079 is outside [0.4, 2.2]",
+        "label \"Jun\" ink ratio 3.455 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 2.275 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 4.092 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 6.646 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.716 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 2.245 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 5.768 is outside [0.4, 2.2]",
+        "label \"2015\" ink ratio 3.314 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 2.568 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 2.702 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.496 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.356 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 2.523 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.948 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.942 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 8.106 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.102 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 2.802 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 2.202 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 2.690 is outside [0.4, 2.2]",
+        "label \"2013\" ink ratio 0.194 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 3.725 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 13.659 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 2.628 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.730 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 4.330 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 2.713 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.559 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 2.960 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 0.394 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.568 is outside [0.4, 2.2]",
+        "label \"2012\" ink ratio 5.079 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.167 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 3.206 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 2.399 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.759 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.762 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 3.321 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 0.006 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 2.890 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 4.677 is outside [0.4, 2.2]",
+        "label \"2011\" ink ratio 0.399 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.188 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.253 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 3.466 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.277 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 2.510 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.526 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.693 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 10.170 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.223 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 2.956 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.916 is outside [0.4, 2.2]",
+        "label \"2009\" ink ratio 5.176 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 2.328 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 3.180 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.701 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 5.079 is outside [0.4, 2.2]",
+        "label \"Jun\" ink ratio 3.603 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 2.275 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 4.092 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 6.646 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.716 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 5.768 is outside [0.4, 2.2]",
+        "label \"2008\" ink ratio 3.448 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 2.568 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 2.702 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.496 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.356 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 2.523 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.948 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.555 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 8.106 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 2.294 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 2.802 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 2.202 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 2.690 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 3.676 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 13.659 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 2.628 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.730 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 4.330 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 2.709 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.759 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 2.960 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 3.043 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 4.155 is outside [0.4, 2.2]",
+        "label \"2005\" ink ratio 3.752 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.167 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 3.206 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 2.399 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.759 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.792 is outside [0.4, 2.2]",
+        "label \"Jul\" ink ratio 3.321 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 0.006 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 2.890 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 4.677 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.188 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.253 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 3.466 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.194 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.277 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 2.510 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.526 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 2.693 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 10.170 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.223 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 2.956 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.742 is outside [0.4, 2.2]",
+        "label \"2002\" ink ratio 7.052 is outside [0.4, 2.2]",
+        "label \"M\" ink ratio 2.781 is outside [0.4, 2.2]",
+        "label \"Jan\" ink ratio 2.328 is outside [0.4, 2.2]",
+        "label \"Feb\" ink ratio 3.180 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 4.882 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 5.079 is outside [0.4, 2.2]",
+        "label \"Jun\" ink ratio 3.603 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 4.092 is outside [0.4, 2.2]",
+        "label \"Sep\" ink ratio 6.713 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.716 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 4.355 is outside [0.4, 2.2]",
+        "label \"2001\" ink ratio 2.669 is outside [0.4, 2.2]",
+        "label \"T\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"W\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 2.568 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.816 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 3.356 is outside [0.4, 2.2]",
+        "label \"Oct\" ink ratio 2.963 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.555 is outside [0.4, 2.2]",
+        "label \"F\" ink ratio 8.106 is outside [0.4, 2.2]",
+        "label \"Mar\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"Apr\" ink ratio 3.102 is outside [0.4, 2.2]",
+        "label \"May\" ink ratio 2.802 is outside [0.4, 2.2]",
+        "label \"Aug\" ink ratio 2.235 is outside [0.4, 2.2]",
+        "label \"Nov\" ink ratio 2.319 is outside [0.4, 2.2]",
+        "label \"Dec\" ink ratio 3.026 is outside [0.4, 2.2]",
+        "empty SVG text capture: no measurable label ink",
+        "chart ink ratio 1.914 is outside [0.85, 1.18]",
+        "masks cover 3.43% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__cancer-survival-rates__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__candlestick-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__candlestick-chart__2 svg reference font: notebook @d3/candlestick-chart/2, cell chart: Cannot read properties of undefined (reading 'slice')",
+      "failures": [
+        "capture failed: notebook:d3__candlestick-chart__2 svg reference font: notebook @d3/candlestick-chart/2, cell chart: Cannot read properties of undefined (reading 'slice')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__cascaded-treemap",
+      "helperStubs": [],
+      "error": "notebook:d3__cascaded-treemap svg reference font: notebook @d3/cascaded-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__cascaded-treemap svg reference font: notebook @d3/cascaded-treemap, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__change-line-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__change-line-chart__2 svg reference font: notebook @d3/change-line-chart/2, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__change-line-chart__2 svg reference font: notebook @d3/change-line-chart/2, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__chord-dependency-diagram__2",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__chord-diagram",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__choropleth__2",
+      "helperStubs": [
+        "@d3/color-legend"
+      ],
+      "error": "notebook:d3__choropleth__2 svg reference font: notebook @d3/choropleth/2: helper not vendored: @d3/color-legend",
+      "failures": [
+        "capture failed: notebook:d3__choropleth__2 svg reference font: notebook @d3/choropleth/2: helper not vendored: @d3/color-legend"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__cluster__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__connected-scatterplot__2",
+      "helperStubs": [],
+      "error": "notebook:d3__connected-scatterplot__2 svg reference font: notebook @d3/connected-scatterplot/2, cell chart: Cannot read properties of undefined (reading 'button')",
+      "failures": [
+        "capture failed: notebook:d3__connected-scatterplot__2 svg reference font: notebook @d3/connected-scatterplot/2, cell chart: Cannot read properties of undefined (reading 'button')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__contours",
+      "labels": 33,
+      "gpuLabels": 33,
+      "masks": 33,
+      "nonTextDiffPx": 2630,
+      "geometryDiffPx": 2630,
+      "textResidualPx": 0,
+      "measuredLabels": 17,
+      "maxEdge": 18,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.7185957213384531,
+      "labelInkRatioMax": 1.8588537211291702,
+      "chartInkRatio": 1.6521995225842458,
+      "maxMaskPx": 138,
+      "maskTotalFraction": 0.03645,
+      "failures": [
+        "geometry layer differs in 2630 px (must be 0)",
+        "non-text pixels differ in 2630 px (must be 0)",
+        "label \"−1.8\" ink edge differs by 16 px (limit 12)",
+        "label \"−1.0\" ink edge differs by 18 px (limit 12)",
+        "label \"−0.8\" ink edge differs by 14 px (limit 12)",
+        "label \"−0.4\" ink edge differs by 14 px (limit 12)",
+        "label \"−0.2\" ink edge differs by 15 px (limit 12)",
+        "label \"0.2\" ink edge differs by 15 px (limit 12)",
+        "label \"0.4\" ink edge differs by 14 px (limit 12)",
+        "label \"0.6\" ink edge differs by 15 px (limit 12)",
+        "label \"1.8\" ink edge differs by 15 px (limit 12)",
+        "chart ink ratio 1.652 is outside [0.85, 1.18]",
+        "masks cover 3.65% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__d3-packenclose",
+      "helperStubs": [],
+      "error": "notebook:d3__d3-packenclose svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__d3-packenclose svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__density-contours",
+      "helperStubs": [],
+      "error": "notebook:d3__density-contours gpu reference font: notebook @d3/density-contours, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__density-contours gpu reference font: notebook @d3/density-contours, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__difference-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__difference-chart__2 gpu reference font: notebook @d3/difference-chart/2, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__difference-chart__2 gpu reference font: notebook @d3/difference-chart/2, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__directed-chord-diagram__2",
+      "helperStubs": [],
+      "error": "notebook:d3__directed-chord-diagram__2 svg reference font: notebook @d3/directed-chord-diagram/2, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__directed-chord-diagram__2 svg reference font: notebook @d3/directed-chord-diagram/2, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__disjoint-force-directed-graph__2",
+      "helperStubs": [],
+      "error": "notebook:d3__disjoint-force-directed-graph__2 gpu reference font: notebook @d3/disjoint-force-directed-graph/2, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__disjoint-force-directed-graph__2 gpu reference font: notebook @d3/disjoint-force-directed-graph/2, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__diverging-bar-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__diverging-bar-chart__2 svg reference font: notebook @d3/diverging-bar-chart/2, cell chart: Cannot read properties of undefined (reading 'radio')",
+      "failures": [
+        "capture failed: notebook:d3__diverging-bar-chart__2 svg reference font: notebook @d3/diverging-bar-chart/2, cell chart: Cannot read properties of undefined (reading 'radio')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__diverging-stacked-bar-chart__2",
+      "helperStubs": [],
+      "error": "page error: D3 font lacks glyph \"←\" (U+2190)\ncreateTextResource (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable:289407:73)",
+      "failures": [
+        "capture failed: page error: D3 font lacks glyph \"←\" (U+2190)\ncreateTextResource (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable:289407:73)"
+      ],
+      "warnings": [],
       "pass": false
     },
     {
       "slug": "d3__donut-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG text children are not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__dot-plot__2",
+      "labels": 64,
+      "gpuLabels": 64,
+      "masks": 64,
+      "nonTextDiffPx": 1,
+      "geometryDiffPx": 1,
+      "textResidualPx": 0,
+      "measuredLabels": 29,
+      "maxEdge": 7,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.49062754686226556,
+      "labelInkRatioMax": 3.6336996336996332,
+      "chartInkRatio": 2.088158986448222,
+      "maxMaskPx": 132,
+      "maskTotalFraction": 0.027641666666666665,
+      "failures": [
+        "geometry layer differs in 1 px (must be 0)",
+        "non-text pixels differ in 1 px (must be 0)",
+        "label \"AL\" ink ratio 2.415 is outside [0.4, 2.2]",
+        "label \"AZ\" ink ratio 2.382 is outside [0.4, 2.2]",
+        "label \"AR\" ink ratio 2.661 is outside [0.4, 2.2]",
+        "label \"CO\" ink ratio 2.238 is outside [0.4, 2.2]",
+        "label \"CT\" ink ratio 2.701 is outside [0.4, 2.2]",
+        "label \"DC\" ink ratio 2.302 is outside [0.4, 2.2]",
+        "label \"GA\" ink ratio 2.396 is outside [0.4, 2.2]",
+        "label \"HI\" ink ratio 2.974 is outside [0.4, 2.2]",
+        "label \"ID\" ink ratio 2.401 is outside [0.4, 2.2]",
+        "label \"IL\" ink ratio 3.083 is outside [0.4, 2.2]",
+        "label \"IN\" ink ratio 3.344 is outside [0.4, 2.2]",
+        "label \"IA\" ink ratio 3.244 is outside [0.4, 2.2]",
+        "label \"KS\" ink ratio 3.017 is outside [0.4, 2.2]",
+        "label \"LA\" ink ratio 3.634 is outside [0.4, 2.2]",
+        "label \"MD\" ink ratio 2.236 is outside [0.4, 2.2]",
+        "label \"MI\" ink ratio 2.253 is outside [0.4, 2.2]",
+        "label \"MN\" ink ratio 2.393 is outside [0.4, 2.2]",
+        "label \"MO\" ink ratio 2.780 is outside [0.4, 2.2]",
+        "label \"MT\" ink ratio 2.259 is outside [0.4, 2.2]",
+        "label \"NE\" ink ratio 2.651 is outside [0.4, 2.2]",
+        "label \"NV\" ink ratio 2.442 is outside [0.4, 2.2]",
+        "label \"NH\" ink ratio 2.253 is outside [0.4, 2.2]",
+        "label \"NJ\" ink ratio 2.414 is outside [0.4, 2.2]",
+        "label \"NM\" ink ratio 2.307 is outside [0.4, 2.2]",
+        "label \"NY\" ink ratio 2.892 is outside [0.4, 2.2]",
+        "label \"NC\" ink ratio 2.277 is outside [0.4, 2.2]",
+        "label \"ND\" ink ratio 2.679 is outside [0.4, 2.2]",
+        "label \"OH\" ink ratio 2.544 is outside [0.4, 2.2]",
+        "label \"OK\" ink ratio 2.852 is outside [0.4, 2.2]",
+        "label \"OR\" ink ratio 2.287 is outside [0.4, 2.2]",
+        "label \"PA\" ink ratio 2.652 is outside [0.4, 2.2]",
+        "label \"SC\" ink ratio 2.487 is outside [0.4, 2.2]",
+        "label \"TX\" ink ratio 2.301 is outside [0.4, 2.2]",
+        "label \"UT\" ink ratio 2.657 is outside [0.4, 2.2]",
+        "label \"VT\" ink ratio 2.985 is outside [0.4, 2.2]",
+        "label \"WA\" ink ratio 2.269 is outside [0.4, 2.2]",
+        "label \"WI\" ink ratio 3.355 is outside [0.4, 2.2]",
+        "label \"WY\" ink ratio 2.506 is outside [0.4, 2.2]",
+        "chart ink ratio 2.088 is outside [0.85, 1.18]",
+        "masks cover 2.76% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__force-directed-graph__2",
+      "helperStubs": [],
+      "error": "notebook:d3__force-directed-graph__2 gpu reference font: notebook @d3/force-directed-graph/2, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__force-directed-graph__2 gpu reference font: notebook @d3/force-directed-graph/2, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__force-directed-tree",
+      "helperStubs": [],
+      "error": "notebook:d3__force-directed-tree gpu reference font: notebook @d3/force-directed-tree, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__force-directed-tree gpu reference font: notebook @d3/force-directed-tree, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__gradient-encoding",
+      "helperStubs": [],
+      "error": "notebook:d3__gradient-encoding svg reference font: notebook @d3/gradient-encoding, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__gradient-encoding svg reference font: notebook @d3/gradient-encoding, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__graticule-labels-stereographic",
+      "helperStubs": [],
+      "error": "notebook:d3__graticule-labels-stereographic svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__graticule-labels-stereographic svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__grouped-bar-chart__2",
+      "labels": 19,
+      "gpuLabels": 19,
+      "masks": 19,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 18,
+      "maxEdge": 6,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.45750216825672146,
+      "labelInkRatioMax": 1.1034985422740529,
+      "chartInkRatio": 0.7438769933926176,
+      "maxMaskPx": 77,
+      "maskTotalFraction": 0.010441666666666667,
+      "failures": [
+        "chart ink ratio 0.744 is outside [0.85, 1.18]"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__hertzsprung-russell-diagram",
+      "helperStubs": [],
+      "error": "page error: SVG text children are not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__hierarchical-bar-chart",
+      "helperStubs": [],
+      "error": "notebook:d3__hierarchical-bar-chart gpu reference font: notebook @d3/hierarchical-bar-chart, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__hierarchical-bar-chart gpu reference font: notebook @d3/hierarchical-bar-chart, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__hierarchical-edge-bundling",
+      "helperStubs": [],
+      "error": "notebook:d3__hierarchical-edge-bundling gpu reference font: notebook @d3/hierarchical-edge-bundling, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__hierarchical-edge-bundling gpu reference font: notebook @d3/hierarchical-edge-bundling, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__hierarchical-edge-bundling__2",
+      "helperStubs": [],
       "error": "page error: SVG text children are not supported in @react-native-three/d3",
       "failures": [
         "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
@@ -61,6 +792,123 @@
         "largest label mask is 324 px (calibration cap 300)"
       ],
       "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__horizon-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__horizon-chart__2 svg reference font: notebook @d3/horizon-chart/2, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__horizon-chart__2 svg reference font: notebook @d3/horizon-chart/2, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__horizontal-bar-chart__2",
+      "labels": 65,
+      "gpuLabels": 65,
+      "masks": 65,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 26,
+      "maxEdge": 9,
+      "blankLabels": [
+        "T",
+        "L",
+        "K"
+      ],
+      "labelInkRatioMin": 0.3373015873015874,
+      "labelInkRatioMax": 2.5560391730141454,
+      "chartInkRatio": 1.1639011473962932,
+      "maxMaskPx": 140,
+      "maskTotalFraction": 0.037408333333333335,
+      "failures": [
+        "label \"0.1%\" ink ratio 2.556 is outside [0.4, 2.2]",
+        "label \"0.1%\" ink ratio 2.257 is outside [0.4, 2.2]",
+        "label \"T\" is blank on the GPU where the SVG has ink",
+        "label \"T\" ink ratio 0.337 is outside [0.4, 2.2]",
+        "label \"L\" is blank on the GPU where the SVG has ink",
+        "label \"K\" is blank on the GPU where the SVG has ink",
+        "masks cover 3.74% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__icicle__2",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__indented-tree",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__index-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__index-chart__2 svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__index-chart__2 svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__inequality-in-american-cities",
+      "helperStubs": [],
+      "error": "notebook:d3__inequality-in-american-cities svg reference font: notebook @d3/inequality-in-american-cities, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__inequality-in-american-cities svg reference font: notebook @d3/inequality-in-american-cities, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__kernel-density-estimation",
+      "helperStubs": [],
+      "error": "notebook:d3__kernel-density-estimation svg reference font: notebook @d3/kernel-density-estimation, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__kernel-density-estimation svg reference font: notebook @d3/kernel-density-estimation, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__line-chart-missing-data__2",
+      "labels": 34,
+      "gpuLabels": 34,
+      "masks": 34,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 30,
+      "maxEdge": 8,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.597784405624201,
+      "labelInkRatioMax": 1.4233226837060702,
+      "chartInkRatio": 1.0326562160334296,
+      "maxMaskPx": 217,
+      "maskTotalFraction": 0.021116666666666666,
+      "failures": [
+        "masks cover 2.11% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
       "pass": false
     },
     {
@@ -83,6 +931,343 @@
         "masks cover 2.11% of the canvas (calibration cap 2%)"
       ],
       "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__line-with-tooltip__2",
+      "helperStubs": [],
+      "error": "notebook:d3__line-with-tooltip__2 svg reference font: notebook @d3/line-with-tooltip/2, cell chart: values is not iterable",
+      "failures": [
+        "capture failed: notebook:d3__line-with-tooltip__2 svg reference font: notebook @d3/line-with-tooltip/2, cell chart: values is not iterable"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__mareys-trains",
+      "helperStubs": [],
+      "error": "notebook:d3__mareys-trains svg reference font: notebook @d3/mareys-trains, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__mareys-trains svg reference font: notebook @d3/mareys-trains, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__marimekko-chart",
+      "labels": 40,
+      "gpuLabels": 40,
+      "masks": 40,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 20,
+      "maxEdge": 31,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.476113097172571,
+      "labelInkRatioMax": 5.615686274509803,
+      "chartInkRatio": 1.968563267737922,
+      "maxMaskPx": 380,
+      "maskTotalFraction": 0.05715833333333333,
+      "failures": [
+        "label \"3,840\" ink ratio 4.807 is outside [0.4, 2.2]",
+        "label \"Berry buyers\" ink edge differs by 13 px (limit 12)",
+        "label \"1,920\" ink edge differs by 13 px (limit 12)",
+        "label \"Carrots-n-more\" ink edge differs by 31 px (limit 12)",
+        "label \"960\" ink ratio 4.274 is outside [0.4, 2.2]",
+        "label \"Delicious-n-new\" ink edge differs by 16 px (limit 12)",
+        "label \"400\" ink ratio 5.538 is outside [0.4, 2.2]",
+        "label \"Almond lovers\" ink edge differs by 19 px (limit 12)",
+        "label \"1,600\" ink ratio 5.468 is outside [0.4, 2.2]",
+        "label \"Berry buyers\" ink edge differs by 15 px (limit 12)",
+        "label \"1,440\" ink ratio 2.746 is outside [0.4, 2.2]",
+        "label \"Carrots-n-more\" ink edge differs by 13 px (limit 12)",
+        "label \"Carrots-n-more\" ink ratio 2.385 is outside [0.4, 2.2]",
+        "label \"960\" ink ratio 2.436 is outside [0.4, 2.2]",
+        "label \"Delicious-n-new\" ink edge differs by 25 px (limit 12)",
+        "label \"400\" ink ratio 5.616 is outside [0.4, 2.2]",
+        "label \"640\" ink ratio 5.174 is outside [0.4, 2.2]",
+        "label \"Berry buyers\" ink edge differs by 16 px (limit 12)",
+        "label \"960\" ink ratio 3.127 is outside [0.4, 2.2]",
+        "label \"Carrots-n-more\" ink edge differs by 31 px (limit 12)",
+        "label \"640\" ink ratio 4.944 is outside [0.4, 2.2]",
+        "label \"Delicious-n-new\" ink edge differs by 16 px (limit 12)",
+        "label \"400\" ink ratio 2.510 is outside [0.4, 2.2]",
+        "label \"Almond lovers\" ink edge differs by 16 px (limit 12)",
+        "label \"320\" ink ratio 4.860 is outside [0.4, 2.2]",
+        "label \"Berry buyers\" ink ratio 2.584 is outside [0.4, 2.2]",
+        "label \"480\" ink ratio 2.766 is outside [0.4, 2.2]",
+        "label \"Carrots-n-more\" ink edge differs by 24 px (limit 12)",
+        "label \"Carrots-n-more\" ink ratio 2.345 is outside [0.4, 2.2]",
+        "label \"640\" ink ratio 2.633 is outside [0.4, 2.2]",
+        "label \"Delicious-n-new\" ink edge differs by 25 px (limit 12)",
+        "label \"Delicious-n-new\" ink ratio 2.697 is outside [0.4, 2.2]",
+        "label \"400\" ink ratio 2.808 is outside [0.4, 2.2]",
+        "chart ink ratio 1.969 is outside [0.85, 1.18]",
+        "largest label mask is 380 px (calibration cap 300)",
+        "masks cover 5.72% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__mobile-patent-suits",
+      "helperStubs": [],
+      "error": "notebook:d3__mobile-patent-suits svg reference font: notebook @d3/mobile-patent-suits, cell chart: Failed to construct 'URL': Invalid URL",
+      "failures": [
+        "capture failed: notebook:d3__mobile-patent-suits svg reference font: notebook @d3/mobile-patent-suits, cell chart: Failed to construct 'URL': Invalid URL"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__moving-average",
+      "helperStubs": [],
+      "error": "notebook:d3__moving-average svg reference font: notebook @d3/moving-average, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__moving-average svg reference font: notebook @d3/moving-average, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__multi-line-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__multi-line-chart__2 svg reference font: notebook @d3/multi-line-chart/2, cell chart: Cannot read properties of undefined (reading 'toggle')",
+      "failures": [
+        "capture failed: notebook:d3__multi-line-chart__2 svg reference font: notebook @d3/multi-line-chart/2, cell chart: Cannot read properties of undefined (reading 'toggle')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__nested-treemap",
+      "helperStubs": [],
+      "error": "notebook:d3__nested-treemap svg reference font: notebook @d3/nested-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__nested-treemap svg reference font: notebook @d3/nested-treemap, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__new-zealand-tourists-1921-2018",
+      "labels": 21,
+      "gpuLabels": 21,
+      "masks": 21,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 15,
+      "maxEdge": 13,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.6962962962962963,
+      "labelInkRatioMax": 1.166347534705602,
+      "chartInkRatio": 0.9501628464327414,
+      "maxMaskPx": 273,
+      "maskTotalFraction": 0.01790833333333333,
+      "failures": [
+        "label \"200,000\" ink edge differs by 13 px (limit 12)",
+        "label \"400,000\" ink edge differs by 13 px (limit 12)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__non-contiguous-cartogram",
+      "helperStubs": [],
+      "error": "notebook:d3__non-contiguous-cartogram svg reference font: notebook @d3/non-contiguous-cartogram, cell chart: Cannot read properties of undefined (reading 'mesh')",
+      "failures": [
+        "capture failed: notebook:d3__non-contiguous-cartogram svg reference font: notebook @d3/non-contiguous-cartogram, cell chart: Cannot read properties of undefined (reading 'mesh')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__normalized-stacked-area-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__pack__2",
+      "helperStubs": [],
+      "error": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__pannable-chart",
+      "helperStubs": [],
+      "error": "notebook:d3__pannable-chart gpu reference font: notebook @d3/pannable-chart, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__pannable-chart gpu reference font: notebook @d3/pannable-chart, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__parallel-coordinates",
+      "helperStubs": [],
+      "error": "notebook:d3__parallel-coordinates svg reference font: notebook @d3/parallel-coordinates, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__parallel-coordinates svg reference font: notebook @d3/parallel-coordinates, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__pie-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG text children are not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text children are not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__psr-b1919-21",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__q-q-plot",
+      "helperStubs": [],
+      "error": "notebook:d3__q-q-plot gpu reference font: notebook @d3/q-q-plot, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__q-q-plot gpu reference font: notebook @d3/q-q-plot, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__radial-area-chart__2",
+      "helperStubs": [],
+      "error": "notebook:d3__radial-area-chart__2 svg reference font: notebook @d3/radial-area-chart/2, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__radial-area-chart__2 svg reference font: notebook @d3/radial-area-chart/2, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__radial-cluster__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__radial-stacked-bar-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__radial-stacked-bar-chart__3",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__radial-tree__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__realtime-horizon-chart",
+      "helperStubs": [],
+      "error": "notebook:d3__realtime-horizon-chart svg reference font: notebook @d3/realtime-horizon-chart, cell chart: Cannot read properties of undefined (reading 'range')",
+      "failures": [
+        "capture failed: notebook:d3__realtime-horizon-chart svg reference font: notebook @d3/realtime-horizon-chart, cell chart: Cannot read properties of undefined (reading 'range')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__revenue-by-music-format-1973-2018",
+      "helperStubs": [],
+      "error": "notebook:d3__revenue-by-music-format-1973-2018 gpu reference font: notebook @d3/revenue-by-music-format-1973-2018, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__revenue-by-music-format-1973-2018 gpu reference font: notebook @d3/revenue-by-music-format-1973-2018, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__ridgeline-plot",
+      "helperStubs": [],
+      "error": "Waiting failed: 120000ms exceeded",
+      "failures": [
+        "capture failed: Waiting failed: 120000ms exceeded"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__scatterplot-tour",
+      "helperStubs": [],
+      "error": "notebook:d3__scatterplot-tour svg reference font: notebook @d3/scatterplot-tour, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__scatterplot-tour svg reference font: notebook @d3/scatterplot-tour, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__scatterplot-with-shapes",
+      "labels": 24,
+      "gpuLabels": 24,
+      "masks": 24,
+      "nonTextDiffPx": 10,
+      "geometryDiffPx": 10,
+      "textResidualPx": 0,
+      "measuredLabels": 20,
+      "maxEdge": 12,
+      "blankLabels": [],
+      "labelInkRatioMin": 0.5942028985507247,
+      "labelInkRatioMax": 1.375673595073133,
+      "chartInkRatio": 0.9199965682174038,
+      "maxMaskPx": 280,
+      "maskTotalFraction": 0.013533333333333333,
+      "failures": [
+        "geometry layer differs in 10 px (must be 0)",
+        "non-text pixels differ in 10 px (must be 0)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
       "pass": false
     },
     {
@@ -103,6 +1288,472 @@
       "maskTotalFraction": 0.06441666666666666,
       "failures": [
         "masks cover 6.44% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__sea-ice-extent-1978-2017",
+      "helperStubs": [],
+      "error": "notebook:d3__sea-ice-extent-1978-2017 svg reference font: notebook @d3/sea-ice-extent-1978-2017, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__sea-ice-extent-1978-2017 svg reference font: notebook @d3/sea-ice-extent-1978-2017, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__slope-chart__3",
+      "labels": 32,
+      "gpuLabels": 32,
+      "masks": 32,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 32,
+      "maxEdge": 28,
+      "blankLabels": [],
+      "labelInkRatioMin": 1.4438681318681315,
+      "labelInkRatioMax": 2.5066611157368865,
+      "chartInkRatio": 2.0562134060533594,
+      "maxMaskPx": 432,
+      "maskTotalFraction": 0.08240833333333333,
+      "failures": [
+        "label \"1979\" ink ratio 2.330 is outside [0.4, 2.2]",
+        "label \"Sweden 46.9\" ink edge differs by 14 px (limit 12)",
+        "label \"Sweden 46.9\" ink ratio 2.211 is outside [0.4, 2.2]",
+        "label \"Netherlands 44.0\" ink edge differs by 19 px (limit 12)",
+        "label \"Britain 40.7\" ink edge differs by 13 px (limit 12)",
+        "label \"France 39.0\" ink edge differs by 17 px (limit 12)",
+        "label \"Germany 37.5\" ink edge differs by 19 px (limit 12)",
+        "label \"Germany 37.5\" ink ratio 2.451 is outside [0.4, 2.2]",
+        "label \"Belgium 35.2\" ink edge differs by 15 px (limit 12)",
+        "label \"Canada 35.2\" ink edge differs by 15 px (limit 12)",
+        "label \"Finland 34.9\" ink edge differs by 22 px (limit 12)",
+        "label \"Finland 34.9\" ink ratio 2.309 is outside [0.4, 2.2]",
+        "label \"United States 30.3\" ink edge differs by 28 px (limit 12)",
+        "label \"Switzerland 26.5\" ink edge differs by 19 px (limit 12)",
+        "label \"Spain 22.5\" ink edge differs by 14 px (limit 12)",
+        "label \"Spain 22.5\" ink ratio 2.507 is outside [0.4, 2.2]",
+        "label \"Japan 20.7\" ink edge differs by 15 px (limit 12)",
+        "label \"57.4 Sweden\" ink edge differs by 14 px (limit 12)",
+        "label \"55.8 Netherlands\" ink edge differs by 20 px (limit 12)",
+        "label \"55.8 Netherlands\" ink ratio 2.473 is outside [0.4, 2.2]",
+        "label \"52.2 Norway\" ink edge differs by 15 px (limit 12)",
+        "label \"52.2 Norway\" ink ratio 2.504 is outside [0.4, 2.2]",
+        "label \"39.0 Britain\" ink edge differs by 17 px (limit 12)",
+        "label \"43.4 France\" ink edge differs by 14 px (limit 12)",
+        "label \"42.9 Germany\" ink edge differs by 16 px (limit 12)",
+        "label \"43.2 Belgium\" ink edge differs by 15 px (limit 12)",
+        "label \"35.8 Canada\" ink edge differs by 17 px (limit 12)",
+        "label \"38.2 Finland\" ink edge differs by 19 px (limit 12)",
+        "label \"32.5 United States\" ink edge differs by 21 px (limit 12)",
+        "label \"30.6 Greece\" ink edge differs by 14 px (limit 12)",
+        "label \"30.6 Greece\" ink ratio 2.387 is outside [0.4, 2.2]",
+        "label \"33.2 Switzerland\" ink edge differs by 18 px (limit 12)",
+        "label \"27.1 Spain\" ink edge differs by 15 px (limit 12)",
+        "label \"26.6 Japan\" ink edge differs by 15 px (limit 12)",
+        "chart ink ratio 2.056 is outside [0.85, 1.18]",
+        "largest label mask is 432 px (calibration cap 300)",
+        "masks cover 8.24% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__smooth-zooming",
+      "labels": 0,
+      "gpuLabels": 0,
+      "masks": 0,
+      "nonTextDiffPx": 379,
+      "geometryDiffPx": 410,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": null,
+      "labelInkRatioMax": null,
+      "chartInkRatio": null,
+      "maxMaskPx": 0,
+      "maskTotalFraction": 0,
+      "failures": [
+        "geometry layer differs in 410 px (must be 0)",
+        "non-text pixels differ in 379 px (must be 0)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__spike-map__2",
+      "helperStubs": [],
+      "error": "notebook:d3__spike-map__2 svg reference font: notebook @d3/spike-map/2, cell chart: Cannot read properties of undefined (reading 'feature')",
+      "failures": [
+        "capture failed: notebook:d3__spike-map__2 svg reference font: notebook @d3/spike-map/2, cell chart: Cannot read properties of undefined (reading 'feature')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__splom__2",
+      "helperStubs": [],
+      "error": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__stacked-area-chart__2",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__stacked-bar-chart__2",
+      "labels": 60,
+      "gpuLabels": 60,
+      "masks": 60,
+      "nonTextDiffPx": 7,
+      "geometryDiffPx": 7,
+      "textResidualPx": 0,
+      "measuredLabels": 54,
+      "maxEdge": 5,
+      "blankLabels": [
+        "IL"
+      ],
+      "labelInkRatioMin": 0.3185763888888889,
+      "labelInkRatioMax": 1.4505494505494503,
+      "chartInkRatio": 0.7311446229913473,
+      "maxMaskPx": 70,
+      "maskTotalFraction": 0.024675,
+      "failures": [
+        "geometry layer differs in 7 px (must be 0)",
+        "non-text pixels differ in 7 px (must be 0)",
+        "label \"IL\" is blank on the GPU where the SVG has ink",
+        "label \"NC\" ink ratio 0.391 is outside [0.4, 2.2]",
+        "label \"ID\" ink ratio 0.319 is outside [0.4, 2.2]",
+        "chart ink ratio 0.731 is outside [0.85, 1.18]",
+        "masks cover 2.47% of the canvas (calibration cap 2%)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__stacked-horizontal-bar-chart__2",
+      "labels": 60,
+      "gpuLabels": 60,
+      "masks": 60,
+      "nonTextDiffPx": 13,
+      "geometryDiffPx": 13,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": 0,
+      "labelInkRatioMax": 2.2868632707774794,
+      "chartInkRatio": 0.9265161923454364,
+      "maxMaskPx": 24,
+      "maskTotalFraction": 0.008766666666666667,
+      "failures": [
+        "geometry layer differs in 13 px (must be 0)",
+        "non-text pixels differ in 13 px (must be 0)",
+        "label \"FL\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"MI\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"NJ\" ink ratio 2.287 is outside [0.4, 2.2]",
+        "label \"TN\" ink ratio 0.136 is outside [0.4, 2.2]",
+        "label \"MO\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"WI\" ink ratio 0.225 is outside [0.4, 2.2]",
+        "label \"MN\" ink ratio 0.176 is outside [0.4, 2.2]",
+        "label \"AL\" ink ratio 0.279 is outside [0.4, 2.2]",
+        "label \"ID\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"HI\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"NH\" ink ratio 0.061 is outside [0.4, 2.2]",
+        "empty SVG text capture: no measurable label ink"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__stacked-normalized-horizontal-bar__2",
+      "labels": 63,
+      "gpuLabels": 63,
+      "masks": 63,
+      "nonTextDiffPx": 8,
+      "geometryDiffPx": 8,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": 0,
+      "labelInkRatioMax": 2.647058823529412,
+      "chartInkRatio": 0.9004315893087002,
+      "maxMaskPx": 28,
+      "maskTotalFraction": 0.0093,
+      "failures": [
+        "geometry layer differs in 8 px (must be 0)",
+        "non-text pixels differ in 8 px (must be 0)",
+        "label \"ID\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"GA\" ink ratio 0.107 is outside [0.4, 2.2]",
+        "label \"LA\" ink ratio 0.193 is outside [0.4, 2.2]",
+        "label \"IN\" ink ratio 0.058 is outside [0.4, 2.2]",
+        "label \"MN\" ink ratio 0.000 is outside [0.4, 2.2]",
+        "label \"NV\" ink ratio 0.326 is outside [0.4, 2.2]",
+        "label \"IA\" ink ratio 0.107 is outside [0.4, 2.2]",
+        "label \"MO\" ink ratio 0.351 is outside [0.4, 2.2]",
+        "label \"IL\" ink ratio 2.647 is outside [0.4, 2.2]",
+        "label \"TN\" ink ratio 0.086 is outside [0.4, 2.2]",
+        "label \"HI\" ink ratio 0.316 is outside [0.4, 2.2]",
+        "label \"WI\" ink ratio 0.308 is outside [0.4, 2.2]",
+        "label \"MA\" ink ratio 0.222 is outside [0.4, 2.2]",
+        "empty SVG text capture: no measurable label ink"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__stacked-to-grouped-bars",
+      "labels": 0,
+      "gpuLabels": 0,
+      "masks": 0,
+      "nonTextDiffPx": 0,
+      "geometryDiffPx": 0,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": null,
+      "labelInkRatioMax": null,
+      "chartInkRatio": null,
+      "maxMaskPx": 0,
+      "maskTotalFraction": 0,
+      "failures": [],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": true
+    },
+    {
+      "slug": "d3__star-map",
+      "helperStubs": [],
+      "error": "notebook:d3__star-map svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__star-map svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__streamgraph-transitions",
+      "helperStubs": [],
+      "error": "notebook:d3__streamgraph-transitions svg reference font: notebook @d3/streamgraph-transitions, cell chart: html is not a function",
+      "failures": [
+        "capture failed: notebook:d3__streamgraph-transitions svg reference font: notebook @d3/streamgraph-transitions, cell chart: html is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__streamgraph__2",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__styled-axes",
+      "helperStubs": [],
+      "error": "notebook:d3__styled-axes gpu reference font: notebook @d3/styled-axes, cell chart: GpuElement.querySelectorAll(.tick:not(:first-of-type) line) is not implemented in @react-native-three/d3",
+      "failures": [
+        "capture failed: notebook:d3__styled-axes gpu reference font: notebook @d3/styled-axes, cell chart: GpuElement.querySelectorAll(.tick:not(:first-of-type) line) is not implemented in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__threshold-encoding",
+      "helperStubs": [],
+      "error": "notebook:d3__threshold-encoding svg reference font: notebook @d3/threshold-encoding, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__threshold-encoding svg reference font: notebook @d3/threshold-encoding, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__tree-of-life",
+      "helperStubs": [],
+      "error": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
+      "failures": [
+        "capture failed: page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface."
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__tree__2",
+      "helperStubs": [],
+      "error": "page error: SVG text stroke is not supported in @react-native-three/d3",
+      "failures": [
+        "capture failed: page error: SVG text stroke is not supported in @react-native-three/d3"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__treemap__2",
+      "helperStubs": [],
+      "error": "notebook:d3__treemap__2 svg reference font: notebook @d3/treemap/2, cell chart: Cannot read properties of undefined (reading 'select')",
+      "failures": [
+        "capture failed: notebook:d3__treemap__2 svg reference font: notebook @d3/treemap/2, cell chart: Cannot read properties of undefined (reading 'select')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__us-state-choropleth__2",
+      "helperStubs": [
+        "@d3/color-legend"
+      ],
+      "error": "notebook:d3__us-state-choropleth__2 svg reference font: notebook @d3/us-state-choropleth/2: helper not vendored: @d3/color-legend",
+      "failures": [
+        "capture failed: notebook:d3__us-state-choropleth__2 svg reference font: notebook @d3/us-state-choropleth/2: helper not vendored: @d3/color-legend"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__vector-field",
+      "helperStubs": [],
+      "error": "notebook:d3__vector-field svg reference font: notebook timed out after 30000 ms waiting for: chart",
+      "failures": [
+        "capture failed: notebook:d3__vector-field svg reference font: notebook timed out after 30000 ms waiting for: chart"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__volcano-contours__2",
+      "labels": 0,
+      "gpuLabels": 0,
+      "masks": 0,
+      "nonTextDiffPx": 313,
+      "geometryDiffPx": 313,
+      "textResidualPx": 0,
+      "measuredLabels": 0,
+      "maxEdge": 0,
+      "blankLabels": [],
+      "labelInkRatioMin": null,
+      "labelInkRatioMax": null,
+      "chartInkRatio": null,
+      "maxMaskPx": 0,
+      "maskTotalFraction": 0,
+      "failures": [
+        "geometry layer differs in 313 px (must be 0)",
+        "non-text pixels differ in 313 px (must be 0)"
+      ],
+      "warnings": [],
+      "helperStubs": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__voronoi-labels",
+      "helperStubs": [],
+      "error": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
+      "failures": [
+        "capture failed: page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__world-choropleth__2",
+      "helperStubs": [],
+      "error": "notebook:d3__world-choropleth__2 svg reference font: notebook @d3/world-choropleth/2, cell chart: Cannot read properties of undefined (reading 'mesh')",
+      "failures": [
+        "capture failed: notebook:d3__world-choropleth__2 svg reference font: notebook @d3/world-choropleth/2, cell chart: Cannot read properties of undefined (reading 'mesh')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoom-to-bounding-box",
+      "helperStubs": [],
+      "error": "notebook:d3__zoom-to-bounding-box svg reference font: notebook @d3/zoom-to-bounding-box, cell chart: Cannot read properties of undefined (reading 'feature')",
+      "failures": [
+        "capture failed: notebook:d3__zoom-to-bounding-box svg reference font: notebook @d3/zoom-to-bounding-box, cell chart: Cannot read properties of undefined (reading 'feature')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-area-chart",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-area-chart svg reference font: notebook @d3/zoomable-area-chart, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-area-chart svg reference font: notebook @d3/zoomable-area-chart, cell chart: Cannot read properties of undefined (reading 'uid')"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-bar-chart",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-bar-chart gpu reference font: notebook @d3/zoomable-bar-chart, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-bar-chart gpu reference font: notebook @d3/zoomable-bar-chart, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-circle-packing",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-circle-packing gpu reference font: notebook @d3/zoomable-circle-packing, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-circle-packing gpu reference font: notebook @d3/zoomable-circle-packing, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-icicle",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-icicle gpu reference font: notebook @d3/zoomable-icicle, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-icicle gpu reference font: notebook @d3/zoomable-icicle, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-sunburst",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-sunburst gpu reference font: notebook @d3/zoomable-sunburst, cell chart: this.addEventListener is not a function",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-sunburst gpu reference font: notebook @d3/zoomable-sunburst, cell chart: this.addEventListener is not a function"
+      ],
+      "warnings": [],
+      "pass": false
+    },
+    {
+      "slug": "d3__zoomable-treemap",
+      "helperStubs": [],
+      "error": "notebook:d3__zoomable-treemap svg reference font: notebook @d3/zoomable-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
+      "failures": [
+        "capture failed: notebook:d3__zoomable-treemap svg reference font: notebook @d3/zoomable-treemap, cell chart: Cannot read properties of undefined (reading 'uid')"
       ],
       "warnings": [],
       "pass": false
