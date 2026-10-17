@@ -12,6 +12,10 @@ import { isNotebookFixture, notebookNeedsArrowFont, NOTEBOOK_SLUGS, runNotebookF
 // An unmodified Observable notebook, vendored under packages/d3/compat/corpus, drawn by <D3> on this platform.
 // /d3-notebook?slug=d3__bar-chart__2   (slugs: see NOTEBOOK_SLUGS)
 export default function D3Notebook() {
+  return <ClientOnly fallback={null}><D3NotebookContent /></ClientOnly>;
+}
+
+function D3NotebookContent() {
   const { slug: param } = useLocalSearchParams<{ slug?: string }>();
   const slug = (Array.isArray(param) ? param[0] : param) ?? "d3__bar-chart__2";
   const fixture = `notebook:${slug}`;
