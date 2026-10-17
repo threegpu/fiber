@@ -5,6 +5,11 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import { buildCoverage, classify, webStatus } from "./coverage.mjs";
 
+// @ts-expect-error standalone analysis script
+import { readCorpusAnalyses, fingerprintAnalyser } from "./partition.mjs";
+// @ts-expect-error standalone registry
+import { profileFingerprint } from "./runner-profile.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => JSON.parse(readFileSync(join(here, p), "utf8"));
 
@@ -109,11 +114,38 @@ describe("the committed coverage.json", () => {
   it("equals what the committed inputs build (never hand-edited)", () => {
     const rebuilt = buildCoverage({
       manifest,
+      analyses: readCorpusAnalyses(manifest, here),
+      analyserFingerprint: fingerprintAnalyser(),
+      profileFingerprint,
       web: read("results/twin-web.json"),
       native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
       defects: read("known-defects.json"),
     });
     expect(coverage).toEqual(JSON.parse(JSON.stringify(rebuilt)));
+  });
+
+  it("rejects committed coverage when helper source bytes differ", () => {
+    const inputs = {
+      manifest, analyses: readCorpusAnalyses(manifest, here), profileFingerprint,
+      web: read("results/twin-web.json"),
+      native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
+      defects: read("known-defects.json"),
+    };
+    const baseline = buildCoverage({ ...inputs, analyserFingerprint: fingerprintAnalyser() });
+    expect(JSON.parse(JSON.stringify(baseline))).toEqual(coverage);
+    const helperBytes = Buffer.concat([readFileSync(join(here, "helper-stubs.mjs")), Buffer.from("\n// changed helper source\n")]);
+    const changed = buildCoverage({ ...inputs, analyserFingerprint: fingerprintAnalyser({ localModuleBytes: { "helper-stubs.mjs": helperBytes } }) });
+    // The notebook labels and run evidence stay fixed; source provenance alone must reject the snapshot.
+    expect(changed.rows).toEqual(baseline.rows);
+    expect(changed.totals).toEqual(baseline.totals);
+    expect(JSON.parse(JSON.stringify(changed))).not.toEqual(coverage);
+  });
+
+  it("persists the candidate scope and not-a-pass meaning", () => {
+    const expected = "candidate = the observed chart's first render is plain SVG (dependency closure of the chart cell only; stored update methods are unobserved); it is eligible for a scoring attempt and is not a pass";
+    expect(coverage.partition.scope).toBe(expected);
+    const rebuilt = buildCoverage({ manifest, analyses: readCorpusAnalyses(manifest, here) });
+    expect(rebuilt.partition.scope).toBe(expected);
   });
 
   it("known defects cite evidence and a plan item", () => {
