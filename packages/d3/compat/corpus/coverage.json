@@ -27,6 +27,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "da7a2fc9f61a75ed1e78c6feb6f79afdaf1c1ee716140bc82d78967964c7fd56",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 6,
+        "evidenceCount": 5
       }
     },
     {
@@ -43,6 +56,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "0e1a5006f6a847ee572b14bbfb2661abbcdd115d8f9100a5d93021795d4e86f2",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -59,6 +81,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "72f1e5120707719bacad03f09729bd48c10655d94a72967bdec07ad70c917fe3",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -75,6 +109,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "5adc2e65b56067d96b394346137c8439788cfa20c58883c28cff876cc44b8fcc",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -91,6 +137,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "d6e681319f02bf2acfa82ba46d52c32ea5ac5f04bf24bd795290785ef2705cc6",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 32,
+        "evidenceCount": 19
       }
     },
     {
@@ -107,6 +178,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "1647566877a8278ad25790051cd34998d517d107b1f0e0637e4259e7f466ec97",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -181,6 +264,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "d53ee552b9f94063a8667038ae236cfe3bff3e214699c439cd60a1f2a1857d76",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -197,6 +292,24 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "e9030dc909f84881187d13622ba716b6d2013cf70d8b76691ff6fcde41c077f1",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "cars"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 2,
+        "evidenceCount": 3
       }
     },
     {
@@ -213,6 +326,44 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "f7a779174f9ee7dcb3c273acff067c9777e42876081db58feeadeb697fb05e25",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "svg"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-construction"
+        ],
+        "closureSize": 11,
+        "evidenceCount": 15
       }
     },
     {
@@ -229,6 +380,35 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "964f8a0fbbf4cedc94d4f811f94bdcd5da30740445c8820487e66ca88f762869",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "aapl"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-access",
+          "unresolved-call"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 11
       }
     },
     {
@@ -245,6 +425,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3ff11496af5ca5126afd09db161135fa67051b993303253fee697467d87c3667",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -261,6 +453,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "c8acd861abbb1382a6b5a9ab5ff9320f8778969e15f5851cc919cfc739a73a7a",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -277,6 +478,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "fd9e89145158d826cb519efcacffba89ba113c20a65ca2c7bed92398fd2947e6",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 4,
+        "evidenceCount": 5
       }
     },
     {
@@ -293,6 +507,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "2448bcae8b77fbe3817ee93e48d6ffd7cd388e2a7d7323c13bbbfa9c9f9d15c6",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -309,6 +535,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "53610a67a791d4f1dac38acdbca08da57e838b414896cb22e9e1db950f4f0ede",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 7,
+        "evidenceCount": 8
       }
     },
     {
@@ -325,6 +570,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "95cac2155efbeda5b91eb87e4cd689b48acbf34e805fa49329ed9470f585bc57",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -341,6 +598,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "dbb1afd91b5c22ab0990ae0e90928b15dc1b32d279b940b224469baae5c27d7e",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 4,
+        "evidenceCount": 4
       }
     },
     {
@@ -357,6 +626,24 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "70e472c885236c6b08cc77019e6eec0f4d2e4728d119bca8a87108c825b252db",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "aapl"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 2,
+        "evidenceCount": 3
       }
     },
     {
@@ -373,6 +660,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "6c6c1e6ac682be6606014af72d5e0b9065f74301246f11d9a0e28a83a06c1c40",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -389,6 +695,34 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "84d40486c8c538f29dad7a84a9916153ae92c88e99a2599b13138a618246dadd",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "aapl"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 8
       }
     },
     {
@@ -405,6 +739,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "51f29221e1b1912edeb00e8d2c2ba4ed14a3efeaa348aa7be7e138c2527ed489",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -421,6 +767,17 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3f46dcd50aee8ae33fdc555e3f7d7b5431a4702131d8ac6aaccfe16a1b092e98",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 2
       }
     },
     {
@@ -437,6 +794,30 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "c3170a78785c14520af4e6b5e0a0b976e99ee53527b6bbaa1447134773b83458",
+      "partition": {
+        "label": "needs-helper",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-helper",
+            "helper": "@d3/color-legend"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-construction"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 7
       }
     },
     {
@@ -453,6 +834,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ea96bb773d6c56e83d136ec100240a9405d452c9a7181b079ccc8fc72db8bdcc",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -469,6 +862,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "4768a2be49a036fa678d0ef84cd46f6e336aa3917a33a5709d48d2e50d8d35c8",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 11
       }
     },
     {
@@ -485,6 +903,17 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "05031ca17cbf4d842fe720127d2fcefc448cf2aee087939d7d4d0763944563e7",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 12,
+        "evidenceCount": 2
       }
     },
     {
@@ -501,6 +930,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "7062829747f2b713836cd315171cae780bbce4bbad551f8300a3cb6555ebd89d",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -517,6 +955,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "d07181904ef31282c0914061cc8f1a3aa5627ce6f1ee7ed3ae2a9b2c3d6b8775",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -533,6 +983,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "fb8fe30948d431a9b149df1a6cdc729610b1a872e56b26c5cd52be9273ffd5e8",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -549,6 +1011,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "e4745761628a861cd4ef42604183cc6bb1d2119a1405420eca44591a2b8cee2a",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -565,6 +1046,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "2610c109f6c3477bdbb03cb1565b971c224348dae3ec937b59bff775dfc71378",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 8
       }
     },
     {
@@ -581,6 +1075,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "6bfebfa91331bf61421d7316af1581908d907b210123259580c62feff8ae5a4b",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 5,
+        "evidenceCount": 8
       }
     },
     {
@@ -597,6 +1116,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "69ef04281443cac167e1ba23e4649774d223c18375fd5a8cdfc873984e0a2d57",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -666,6 +1197,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "bf7d9e355ea82c3f8d97cbd3d73f51495e636302bcae7d063472be196909724e",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -682,6 +1225,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "0cde3340979ed1b36b1cfa04a642dbffdd6483258bb0d25fa614c7d84e908b81",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -698,6 +1253,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "34b9087e9c1729bb7c9b82f97d11ffdef88275173d13eca15e5329b519a60dc7",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 7
       }
     },
     {
@@ -714,6 +1282,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a0b0c207a720b1170699470c2278af7bf3bd876d221068a25eae54601397c585",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 4,
+        "evidenceCount": 8
       }
     },
     {
@@ -730,6 +1311,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "d617531d80a13b13387685d2e97da4a0fb83d6cc14cde49d8d7930dd77ecd7b0",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -746,6 +1346,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "00e17820c57103c1f9f3017fe21293f0e812d9020f087d4ec4a7aadf539a0991",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -762,6 +1371,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "645f87b09ad599ec8f9b755cf719103a445c54f8cca2679bd3792c031f0ee7c1",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -778,6 +1399,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "4b552b43a041c39683282b2d86016acda1f3cc48b2662a4e27f403c4da13fd6a",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 5,
+        "evidenceCount": 4
       }
     },
     {
@@ -794,6 +1427,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "1b39d7be82a3aa8efdd9abde12a6fb660ffbaa5ac1715c4c726db16cddf2b717",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 21,
+        "evidenceCount": 23
       }
     },
     {
@@ -810,6 +1456,21 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a057097f1b79b4ad98c909911470ba3c8846ea1f983c2f24f33f5dc61f9db39e",
+      "partition": {
+        "label": "unknown",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 9,
+        "evidenceCount": 5
       }
     },
     {
@@ -826,6 +1487,20 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "7ab25338c2c481caa7c9fbe32b6e6dbb7e046270bcde363c7ef3e13bb2c33aa1",
+      "partition": {
+        "label": "unknown",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 10,
+        "evidenceCount": 4
       }
     },
     {
@@ -906,6 +1581,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3108862ecece198c3cb7ed93d14ff37cae42823a399f11f8fc0f7f3b11dc1f8a",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -922,6 +1609,39 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "9c4b2f171dd59ac23e642410da3bbb45d66bf9019f6b523defdcfe2e73d47d4f",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "location"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "URL"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 8,
+        "evidenceCount": 15
       }
     },
     {
@@ -938,6 +1658,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "2978b08be2da624a0f08967de55a99a61af825b3f6a332d0fea0a277db908e59",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -954,6 +1686,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "198219fef5d5873569f9c6ae3a9f38ba18f26d7c3617530c0eb618228eeb2cb3",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -970,6 +1714,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "314fa8f89cbcc72220ef76b4d4424dc7073e77dbc2037e86fffcc8cde40ff03b",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -986,6 +1742,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "bcba5c3083f4ced2c0b5ae1ffe5cf632df7ab8ad1e0a199414d940c3586a8e7b",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -1002,6 +1767,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "bcc21e9e3cd7311204ef9359216e5c79a31f9b1233bb83dec449e31804a75a75",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 5
       }
     },
     {
@@ -1018,6 +1802,35 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "8aa73e6c85be874612030647f0ed6ee7722e02aedc15ec3b21b3d5a2a69700ef",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "plot",
+          "resources"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Plot"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 9,
+        "evidenceCount": 13
       }
     },
     {
@@ -1034,6 +1847,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "5030aafebf87468a2867482a75c2a4ae6076dda7e652de1fa133e6c59a8dd34d",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 4,
+        "evidenceCount": 4
       }
     },
     {
@@ -1104,6 +1929,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "2e64f5983f769782016c6bd633fd882860070230279303127f15c69ebe3c2684",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1120,6 +1957,26 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a7aa0db46925926a65b78c18923b59f155aee80209305ecb47998d8b2071577c",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "interactive",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "aapl"
+          }
+        ],
+        "uncertain": [
+          "unresolved-access",
+          "unresolved-call"
+        ],
+        "closureSize": 1,
+        "evidenceCount": 4
       }
     },
     {
@@ -1136,6 +1993,32 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a15eb6f716574d71d63e38302505e0a207ee3f8b8075a2a9473ceb7a3775fcb4",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
+        "closureSize": 21,
+        "evidenceCount": 15
       }
     },
     {
@@ -1152,6 +2035,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "e19e2405827cf4b66dee760518a5f5d82bd51b5331cc3e383b0b30c675226443",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1168,6 +2063,28 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "59b07ed182cc37bbea0d34c970d2c08416ad846a2a9a0533ba799690754c3433",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "location"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "URL"
+          }
+        ],
+        "uncertain": [],
+        "closureSize": 5,
+        "evidenceCount": 10
       }
     },
     {
@@ -1184,6 +2101,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3f745c6fbd08d98d0084e2f0b69edee29a909df589aa89439eb644901a4ef461",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 8
       }
     },
     {
@@ -1200,6 +2142,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "dec2d7e64886c8e31a29e08fb7608367545ec7c0f8c12a19481438645850453b",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 5,
+        "evidenceCount": 9
       }
     },
     {
@@ -1216,6 +2183,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "73dc162e5c3caa4e7dea85243657637c96f77c77bd5708ea3f8cf2a0592c7b58",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -1232,6 +2218,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "576a5162c9976d4775ae6d6295b6203222c0b2d31100a8e43a4a5c702a518562",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1248,6 +2246,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ca87ad58154830dfa6e488008571c9f13a41d1602bc2a0304dd1e8e2ad70ef9a",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 4,
+        "evidenceCount": 6
       }
     },
     {
@@ -1264,6 +2281,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "85cccd377a93348537fce823b6e6f6996a89a0fb311cf2a9dc675f3f74e0e1da",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1280,6 +2309,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "1342b9e316f006b3b5447434a4c376295a4364620980370365d82704662394c9",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1296,6 +2337,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "732724e3cfa5560192a022b9d808c614b1e7af60b6b3559ceea97e838eb839bc",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "html",
+          "interactive",
+          "resources"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 6
       }
     },
     {
@@ -1312,6 +2366,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "381c50b8746825f44ea06ca13de7ad41b13aada6c5d8ad49b40265a026b439fa",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 6,
+        "evidenceCount": 9
       }
     },
     {
@@ -1328,6 +2407,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "4933635e441bacf95ce3e5c7182ecb77195a5d5c6ac80e688990fc53e576a22d",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1344,6 +2435,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "171a71d86e6a8fa752a90ba4b91718f6d9c76610e24a8c526372dbcc7bcdad26",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1360,6 +2463,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3b0d63649032afd380719ccef950b6960852acf4a51663e4178eda64199f3f53",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 10,
+        "evidenceCount": 4
       }
     },
     {
@@ -1376,6 +2491,26 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ca1bb06f54ec1cb2c53d99064d9bb191e99aaac068b27e835d327c35f4df6bdf",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -1392,6 +2527,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "9c2eca045c2ae160811a3210bee86fcaa53852c171e451253b9e50486d933803",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1408,6 +2555,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "e089dcc39ad8ca54c42e6fbe9cb30c283e159ccad6063913566f76a7028523df",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1424,6 +2583,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "e1e2551260ec3d4efd1169b45d12746c986d007084909d9529fa86761e33e363",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1440,6 +2611,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ff7b41307784e400797eeb0b2dc2437c752447bb45b00fa1c6b6d915af0ed97c",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1456,6 +2639,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ab998363ec85e0bb11affba9216f8c2a9eaf578804562477c55d11dfe0a5f457",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "canvas",
+          "html",
+          "inputs",
+          "interactive"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 7,
+        "evidenceCount": 13
       }
     },
     {
@@ -1472,6 +2680,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "1820e1b7c0bedde7305344305372852752c367005fb7332689f2bdfca0e9c2e3",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 5,
+        "evidenceCount": 4
       }
     },
     {
@@ -1488,6 +2708,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "75408b9759f4046ec592ced583affad1111fab55c076f0e8ff58f0ec697babc1",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1504,6 +2736,35 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "3864562d60000197f57e0202846e8353e10a37671bd70b6026553f175685377f",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "clearInterval"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "CustomEvent"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
+        "closureSize": 8,
+        "evidenceCount": 13
       }
     },
     {
@@ -1520,6 +2781,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "7b4caa616c0f24a6fbc0dc902bd8f99b873f9719195937ac138ace4995fbd22e",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1590,6 +2863,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "fb3f3e59efe6b1839d05eb42318455ff3797b00efae6ed99b6306683d51fd272",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1606,6 +2891,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "06a3663db5bb49938f228d7922f9d97adbf3556064e4b8ec54df30d80e8b1df2",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 7,
+        "evidenceCount": 11
       }
     },
     {
@@ -1622,6 +2932,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "7c580ea8f78e5e97fd84faee01d22f0ef748db9e0cd92ad20dcec8b65d122877",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 4,
+        "evidenceCount": 4
       }
     },
     {
@@ -1638,6 +2960,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "017fe8a1819d23b656dd41eea4c34a24b301932a249d16d05176e963cb46998e",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 6,
+        "evidenceCount": 3
       }
     },
     {
@@ -1654,6 +2988,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "8f6f81063b2a582a84fa2920a05881f01d65ac7b35cb55137dcdb39d1ba58a16",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 8,
+        "evidenceCount": 8
       }
     },
     {
@@ -1670,6 +3023,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "59432dccd91f381f5f2b274d9c08d415bdd223585aee1ae10a448d952e111f7c",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1686,6 +3051,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "2544e886a293782de45b1fc034b20cb97594b0e5923759992bec5a9394b06fea",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1702,6 +3079,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "91b9035009db8dd18741fe677639574b0999f465dda423378d4047b03c0b355a",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1718,6 +3107,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "8c8a36c039485e372071961de8122235bb5dd9162a92a674d1d7ae3dba22f5da",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1734,6 +3135,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "94ce8087f8612f2d535f75c32e2adfa67785416df5c6cc8432c15541c48fbb0f",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1750,6 +3163,17 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a96610b03041404209fc97ca71472788afba25938155b0040bc6a05f40d010e4",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 6,
+        "evidenceCount": 2
       }
     },
     {
@@ -1766,6 +3190,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "937fa1f3d699a584b297567034a6f35c261eb75c07931b260293cab0810bc29d",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -1782,6 +3215,31 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "bc061064e20b25b2e144bc1cc61a20e9d84687b145444992f6cfe3410b9b5002",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "html",
+          "interactive",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "html"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-mutation"
+        ],
+        "closureSize": 7,
+        "evidenceCount": 9
       }
     },
     {
@@ -1798,6 +3256,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "c714cca0e2d8135df4f3c9770efa8318bde5f6bdac52da5b3314b83476cd6b87",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1814,6 +3284,17 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "a24c5fa7f22f874641344abd8fbddb89a30f7dafe95721f4b146e4bed86df842",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 1,
+        "evidenceCount": 2
       }
     },
     {
@@ -1830,6 +3311,25 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "16a9b52d980075d133e5184e1f7739c337eb9f67be1bb0bb61a0e0ea6ad5e075",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -1846,6 +3346,21 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "34ce37d7430ee719594b0c2ce9686a173d87b3aea2b29c903bc21334edeab075",
+      "partition": {
+        "label": "unknown",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 18,
+        "evidenceCount": 5
       }
     },
     {
@@ -1862,6 +3377,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "15129e4973429e24dafbf4bf8d25b47446c5268eb465008be536a24382e3842b",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1878,6 +3405,35 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "ffc0d84352ea6a5eada3290443a476c8592524e5abe648097037193394e6968c",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "inputs",
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Generators"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "Inputs"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 5,
+        "evidenceCount": 9
       }
     },
     {
@@ -1894,6 +3450,30 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "fe82d32bf2a56abf1d77b183a97283fcdc1ba6a70fc4006ab22ddc45e39c7912",
+      "partition": {
+        "label": "needs-helper",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-helper",
+            "helper": "@d3/color-legend"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-construction"
+        ],
+        "closureSize": 7,
+        "evidenceCount": 7
       }
     },
     {
@@ -1910,6 +3490,15 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "be493913167932021f3bd516f26369c26739d0933b31537d6882989eab2ee7d3",
+      "partition": {
+        "label": "no-chart",
+        "flags": [],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 0,
+        "evidenceCount": 1
       }
     },
     {
@@ -1926,6 +3515,18 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "9502ef2972b450d18e88a2980e79cf3368e8b06d4fe39a89205b27885b929da3",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 4
       }
     },
     {
@@ -1942,6 +3543,17 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "c3f1c07c344ed38379cb20ec9bafd051ef9c7c2862420a34cce9a38fa838afc8",
+      "partition": {
+        "label": "static-svg-candidate",
+        "flags": [
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 7,
+        "evidenceCount": 2
       }
     },
     {
@@ -1958,6 +3570,30 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "5f2c3e83260e7bd6f1ca1bbcac595561fc439f8717354c339c9ea736264b1c6c",
+      "partition": {
+        "label": "needs-helper",
+        "flags": [
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-helper",
+            "helper": "@d3/color-legend"
+          },
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call",
+          "unresolved-construction"
+        ],
+        "closureSize": 9,
+        "evidenceCount": 8
       }
     },
     {
@@ -1974,6 +3610,26 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "18ac337b181eef5caf310f7c894a4e81da72bd8f6fc441f3a1767406a44abc11",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "topojson"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 13
       }
     },
     {
@@ -1990,6 +3646,26 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "61aa418517ce51fda09f0b0d8abe7045eba0954ae9990cd9834d0fffd1c4ef0a",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 7
       }
     },
     {
@@ -2006,6 +3682,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "b39266efd9ea8dd1ddaf8af5a2662152e74c049403e7a54eaa63dc70991feac0",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 5
       }
     },
     {
@@ -2022,6 +3711,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "94d849d3fb9a5216af0888beeec966997adca396bf6a58456f7cf531b5ddc18a",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 8
       }
     },
     {
@@ -2038,6 +3740,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "fb3b1e262b4f8eb5b3e8e129cab409543b95b863dd3e778447822c3d7f3faed0",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 9
       }
     },
     {
@@ -2054,6 +3769,19 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "876e122d6a0c3da6d2cfecc427d803f8a61f5acb2b40ca402e135de62b21b0f7",
+      "partition": {
+        "label": "interactive",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [],
+        "uncertain": [],
+        "closureSize": 3,
+        "evidenceCount": 9
       }
     },
     {
@@ -2070,7 +3798,55 @@
         "correct": 0,
         "correctOf": 1,
         "of": 3
+      },
+      "moduleSha256": "7239b650314cf6964a4db6c62abd2968142198365375291e6ac4d3421c198742",
+      "partition": {
+        "label": "needs-unavailable",
+        "flags": [
+          "interactive",
+          "resources",
+          "svg"
+        ],
+        "blockers": [
+          {
+            "kind": "needs-unavailable",
+            "provider": "DOM"
+          }
+        ],
+        "uncertain": [
+          "unresolved-call"
+        ],
+        "closureSize": 3,
+        "evidenceCount": 12
       }
     }
-  ]
+  ],
+  "partition": {
+    "counts": {
+      "no-chart": 7,
+      "needs-helper": 3,
+      "needs-unavailable": 34,
+      "unknown": 3,
+      "interactive": 12,
+      "canvas": 0,
+      "plot": 0,
+      "static-html-candidate": 0,
+      "static-svg-candidate": 52
+    },
+    "flagCounts": {
+      "plot": 1,
+      "inputs": 11,
+      "html": 8,
+      "svg": 101,
+      "canvas": 1,
+      "interactive": 36,
+      "resources": 90
+    },
+    "candidateRunSlots": {
+      "svg": 156,
+      "html": 0
+    },
+    "analyserFingerprint": "5a5f6a41bc87ef5f6894ce27f43fc99462c7bf2cf5c6ad816ca54853a785c0c9",
+    "profileFingerprint": "ffd32ba321ea544c7fc4162837ec36999a198ee07b50afcae8ce053a8d2dacd7"
+  }
 }

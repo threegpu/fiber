@@ -7,6 +7,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HELPER_POLICY } from "./helper-stubs.mjs";
+import { readCorpusAnalyses, fingerprintAnalyser, summarisePartitions } from "./partition.mjs";
+import { profileFingerprint as runnerProfileFingerprint } from "./runner-profile.mjs";
 
 const PLATFORMS = ["web", "ios", "android"];
 // Only web is scored against pixels. A native "rendered" means the notebook ran and the log had no ERROR,
@@ -44,7 +46,7 @@ export function webStatus(row) {
 
 const drop = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
+export function buildCoverage({ manifest, web, native = {}, defects = {}, analyses = {}, analyserFingerprint, profileFingerprint }) {
   const slugOf = (name) => name.replace(/^@/, "").replace(/\//g, "__");
   const rows = [...manifest.notebooks]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -97,18 +99,40 @@ export function buildCoverage({ manifest, web, native = {}, defects = {} }) {
       return { example: n.name, slug, version: n.version, license: n.license, ...col, missing, ...(dataErrors.length ? { dataErrors } : {}), score: { renders, correct, correctOf: PIXEL_GATED.length, of: PLATFORMS.length } };
     });
   const sum = (key) => rows.reduce((total, r) => total + r.score[key], 0);
-  return {
+  const coverage = {
     totals: { examples: rows.length, platformsPerExample: PLATFORMS.length, renders: sum("renders"), correct: sum("correct"), correctOf: sum("correctOf"), of: rows.length * PLATFORMS.length },
     knownDefects: defects,
     rows,
   };
+  // Verdicts, scores and totals are final before this read-only join. Partition never selects rows.
+  const joined = {};
+  const notebookByName = new Map(manifest.notebooks.map(n => [n.name, n]));
+  coverage.rows = rows.map(row => {
+    const analysis = analyses instanceof Map ? analyses.get(row.example) : analyses[row.example];
+    if (!analysis) return row;
+    joined[row.example] = analysis;
+    return {
+      ...row,
+      moduleSha256: notebookByName.get(row.example).moduleSha256,
+      partition: {
+        label: analysis.label, flags: analysis.flags, blockers: analysis.blockers, uncertain: analysis.uncertain,
+        closureSize: analysis.closure.length, evidenceCount: analysis.evidence.length,
+      },
+    };
+  });
+  if (Object.keys(joined).length) coverage.partition = summarisePartitions(joined, { analyserFingerprint, profileFingerprint });
+  return coverage;
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const here = dirname(fileURLToPath(import.meta.url));
   const read = (p) => JSON.parse(readFileSync(join(here, p), "utf8"));
+  const manifest = read("manifest.json");
   const coverage = buildCoverage({
-    manifest: read("manifest.json"),
+    manifest,
+    analyses: readCorpusAnalyses(manifest, here),
+    analyserFingerprint: fingerprintAnalyser(),
+    profileFingerprint: runnerProfileFingerprint,
     web: read("results/twin-web.json"),
     native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
     defects: read("known-defects.json"),

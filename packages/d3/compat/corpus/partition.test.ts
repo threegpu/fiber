@@ -247,3 +247,10 @@ it("partition cannot prove absence when a module escapes into a dynamic registra
   expect(a.label).toBe("unknown");
   expect(a.graphComplete).toBe(false);
 });
+
+it("partition follows selection clone chains and scans their callbacks", () => {
+  const a = scan('const s = d3.create("svg"); s.selectAll(".tick line").clone().attr("x2", 100); return s.node();');
+  expect(a.label).toBe("static-svg-candidate");
+  const b = scan('const s = d3.create("svg"); s.selectAll(".tick").clone().on("click", () => {}); return s.node();');
+  expect(b.label).toBe("interactive");
+});

@@ -5,6 +5,11 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM script, not part of the typechecked package
 import { buildCoverage, classify, webStatus } from "./coverage.mjs";
 
+// @ts-expect-error standalone analysis script
+import { readCorpusAnalyses, fingerprintAnalyser } from "./partition.mjs";
+// @ts-expect-error standalone registry
+import { profileFingerprint } from "./runner-profile.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => JSON.parse(readFileSync(join(here, p), "utf8"));
 
@@ -109,6 +114,9 @@ describe("the committed coverage.json", () => {
   it("equals what the committed inputs build (never hand-edited)", () => {
     const rebuilt = buildCoverage({
       manifest,
+      analyses: readCorpusAnalyses(manifest, here),
+      analyserFingerprint: fingerprintAnalyser(),
+      profileFingerprint,
       web: read("results/twin-web.json"),
       native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
       defects: read("known-defects.json"),
