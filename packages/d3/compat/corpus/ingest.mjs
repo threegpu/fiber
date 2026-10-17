@@ -465,8 +465,19 @@ export function planStaleRemovals(corpusDir, previous, processed, accepted, reje
   const notebooksRoot = resolve(corpusDir, "notebooks");
   const owner = previous.notebooks.find((entry) => isNotebookName(entry?.name))?.name ?? accepted[0]?.entry.name ?? "corpus";
   const rootStat = inspect(notebooksRoot, owner);
-  if (!rootStat) return plan;
+  const kept = previous.notebooks.filter((entry) => isNotebookName(entry?.name) && !processed.has(entry.name));
+  const missingFolder = (name) => new Error(`${quoteRemote(name)}: its folder is missing; include it in this run`);
+  if (!rootStat) {
+    if (kept.length) throw missingFolder(kept[0].name);
+    return plan;
+  }
   if (!rootStat.isDirectory()) throw fail(owner, "notebooks is not a real directory");
+  for (const entry of kept) {
+    const label = `notebooks/${folderFor(entry.name)}`;
+    const stat = inspect(resolve(notebooksRoot, folderFor(entry.name)), entry.name);
+    if (!stat) throw missingFolder(entry.name);
+    if (!stat.isDirectory()) throw fail(entry.name, `${label} is not a real directory`);
+  }
   const nextByName = new Map(accepted.map((out) => [out.entry.name, out.entry]));
   const rejectedNames = new Set(rejected.map((entry) => entry.name));
   for (const entry of previous.notebooks) {

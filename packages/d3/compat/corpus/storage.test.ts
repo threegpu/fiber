@@ -420,6 +420,27 @@ describe("ingest cleanup attack guards", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 30_000);
 
+  it("T3 refuses a partial rerun with a missing kept folder, then repairs a full rerun", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-partial-rerun-"));
+    const a = "@d3/a";
+    const b = "@d3/b";
+    try {
+      const notebooks = { [a]: { "one.csv": Buffer.from("one\n") }, [b]: {} };
+      await ingestCorpus(dir, [a, b], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      const rejectedFetcher = () => observable(notebooks, { minIntervalMs: 1, tamper: (url, body) =>
+        url === `https://api.observablehq.com/document/${a}` ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body }).fetcher;
+      await failManifestWrite(dir, () => ingestCorpus(dir, [a], rejectedFetcher(), quiet));
+      expect(existsSync(join(dir, "notebooks", "d3__a"))).toBe(false);
+      expect(readManifest(dir).notebooks.map((entry: { name: string }) => entry.name)).toEqual([a, b]);
+      const before = snapshotFiles(dir);
+      await expect(ingestCorpus(dir, [b], rejectedFetcher(), quiet)).rejects.toThrow('"@d3/a": its folder is missing; include it in this run');
+      expect(snapshotFiles(dir)).toEqual(before);
+      await ingestCorpus(dir, [a, b], rejectedFetcher(), quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(readManifest(dir).rejected).toContainEqual(expect.objectContaining({ name: a }));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
   it("R1 repairs a rejected notebook after removals and an interrupted manifest write", async () => {
     const { dir, folder } = await fixture();
     try {
