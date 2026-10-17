@@ -14,6 +14,7 @@ import {
   helperCandidates,
   importedNotebooks,
   isCommitted,
+  isCorpusFileName,
   isNotebookName,
   isSha256,
   largeFilePath,
@@ -449,51 +450,67 @@ function entryProblem(notebooks, rejectedNames) {
   return undefined;
 }
 
-/** Remove only stale paths owned by the previous manifest. Exported for isolated attack tests. */
-export function removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log = console.log) {
+/** Plan removal of manifest-owned stale paths without writing or deleting anything. */
+export function planStaleRemovals(corpusDir, previous, processed, accepted, rejected) {
+  const plan = [];
+  const fail = (name, why) => new Error(`${quoteRemote(name)}: ${why}; Nothing was written.`);
+  const inspect = (path, name) => {
+    try {
+      return lstatSync(path);
+    } catch (error) {
+      if (error.code === "ENOENT") return undefined;
+      throw fail(name, `lstat failed: ${error.code ?? "UNKNOWN"}`);
+    }
+  };
   const notebooksRoot = resolve(corpusDir, "notebooks");
-  const rootStat = lstatSync(notebooksRoot, { throwIfNoEntry: false });
-  if (!rootStat) return;
-  if (!rootStat.isDirectory()) {
-    log("refused removal: notebooks is not a real directory");
-    return;
-  }
+  const owner = previous.notebooks.find((entry) => isNotebookName(entry?.name))?.name ?? accepted[0]?.entry.name ?? "corpus";
+  const rootStat = inspect(notebooksRoot, owner);
+  if (!rootStat) return plan;
+  if (!rootStat.isDirectory()) throw fail(owner, "notebooks is not a real directory");
   const nextByName = new Map(accepted.map((out) => [out.entry.name, out.entry]));
   const rejectedNames = new Set(rejected.map((entry) => entry.name));
   for (const entry of previous.notebooks) {
     if (!isNotebookName(entry?.name) || !processed.has(entry.name)) continue;
     const next = nextByName.get(entry.name);
     if (!next && !rejectedNames.has(entry.name)) continue;
+    const label = `notebooks/${folderFor(entry.name)}`;
     const folder = resolve(notebooksRoot, folderFor(entry.name));
     if (!folder.startsWith(notebooksRoot + sep)) continue;
-    const folderStat = lstatSync(folder, { throwIfNoEntry: false });
+    const folderStat = inspect(folder, entry.name);
     if (!folderStat) continue;
-    if (!folderStat.isDirectory()) {
-      log(`refused removal ${quoteRemote(entry.name)}: folder is not a real directory`);
-      continue;
-    }
+    if (!folderStat.isDirectory()) throw fail(entry.name, `${label} is not a real directory`);
     if (!next) {
-      rmSync(folder, { recursive: true, force: true });
-      log(`removed notebook ${quoteRemote(entry.name)}`);
+      plan.push({ path: folder, recursive: true, message: `removed notebook ${quoteRemote(entry.name)}` });
       continue;
     }
     const filesDir = resolve(folder, "files");
-    const filesStat = lstatSync(filesDir, { throwIfNoEntry: false });
+    const filesStat = inspect(filesDir, entry.name);
     if (!filesStat) continue;
-    if (!filesStat.isDirectory()) {
-      log(`refused removal ${quoteRemote(entry.name)}: files is not a real directory`);
-      continue;
-    }
+    if (!filesStat.isDirectory()) throw fail(entry.name, `${label}/files is not a real directory`);
     const nextFiles = new Set(next.files.map((file) => file.name));
     for (const file of entry.files ?? []) {
-      if (nextFiles.has(file?.name) || !safeFileName(file?.name)) continue;
+      if (nextFiles.has(file?.name) || !isCorpusFileName(file?.name)) continue;
       const path = resolve(filesDir, file.name);
       if (!path.startsWith(filesDir + sep)) continue;
-      if (!lstatSync(path, { throwIfNoEntry: false })) continue;
-      rmSync(path, { force: true });
-      log(`removed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)}`);
+      const stat = inspect(path, entry.name);
+      if (!stat) continue;
+      if (stat.isDirectory()) throw fail(entry.name, `${label}/files/${quoteRemote(file.name)} is not a file`);
+      plan.push({ path, recursive: false, message: `removed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)}` });
     }
   }
+  return plan;
+}
+
+export function applyRemovals(plan, log = console.log) {
+  for (const removal of plan) {
+    rmSync(removal.path, removal.recursive ? { recursive: true, force: true } : { force: true });
+    log(removal.message);
+  }
+}
+
+/** Kept for the isolated attack tests; ingestCorpus plans before its first write. */
+export function removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log = console.log) {
+  applyRemovals(planStaleRemovals(corpusDir, previous, processed, accepted, rejected), log);
 }
 
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -531,12 +548,13 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
     total += adds;
     accepted.push(out);
   }
+  const removals = planStaleRemovals(corpusDir, previous, processed, accepted, rejected);
   for (const out of accepted) {
     writeNotebook(corpusDir, out);
     const kept = out.entry.files.filter((f) => !isCommitted(f)).length;
     log(`vendored ${out.entry.name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files${kept ? `, ${kept} in .cache/files` : ""})`);
   }
-  removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log);
+  applyRemovals(removals, log);
   const entries = [...kept, ...accepted.map((out) => out.entry)].sort(byName);
   rejected.sort(byName);
   writeFileAtomic(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);

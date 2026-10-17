@@ -52,6 +52,7 @@ export const safeFileName = (name) =>
   typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
 
 export const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
+export const isCorpusFileName = (name) => safeFileName(name) && name.length <= MAX_FILE_NAME;
 
 const DENIED = new Set(["fetch", "XMLHttpRequest", "WebSocket", "eval", "Function", "globalThis", "window", "document", "process"]);
 const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
@@ -313,7 +314,7 @@ export function verifyCorpus(corpusDir, { requireLarge = false, includeModules =
       // allows (which also bounds the report lines below), and (unreachable after safeFileName, kept as a
       // second layer) anything that resolves outside files/. None of these is read.
       const path = join(folder, "files", file.name);
-      if (!safeFileName(file.name) || file.name.length > MAX_FILE_NAME || !resolve(path).startsWith(filesDir + sep)) {
+      if (!isCorpusFileName(file.name) || !resolve(path).startsWith(filesDir + sep)) {
         problems.push(`${entry.name}: files/${JSON.stringify(file.name.slice(0, 80))} is not a plain file name`);
         continue;
       }
