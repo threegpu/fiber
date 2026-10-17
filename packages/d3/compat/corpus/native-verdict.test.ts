@@ -103,7 +103,80 @@ describe("verdictFor: unreadable records", () => {
   });
 });
 
-describe("verdictFor: unserializable records", () => {
+describe("verdictFor: record budgets", () => {
+  const unusable = { status: "run-error", error: "unusable D3NOTEBOOK record (too deep or too large)" };
+  const nested = (depth: number, leaf = "0") => '{"x":'.repeat(depth) + leaf + "}".repeat(depth);
+  const record = (counts: string) => ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"counts":${counts}}\n`;
+  const amplification = () => record(nested(2_000, JSON.stringify(Array(100_000).fill(0))));
+
+  it("E1 rejects indentation amplification quickly with a compact verdict", () => {
+    const log = amplification();
+    const start = performance.now();
+    const verdict = verdictFor("a", log);
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(1_000);
+    expect(JSON.stringify(verdict).length).toBeLessThan(1_000);
+    expect(verdict).toEqual(unusable);
+  });
+
+  it("E2 keeps depth 8 counts and rejects depth 9", () => {
+    const counts = nested(8);
+    expect(verdictFor("a", record(counts))).toEqual({ status: "rendered", counts: JSON.parse(counts) });
+    expect(verdictFor("a", record(nested(9)))).toEqual(unusable);
+  });
+
+  it("counts the array and each primitive against the 1000-node limit", () => {
+    const counts = Array(999).fill(0);
+    expect(verdictFor("a", record(JSON.stringify(counts)))).toEqual({ status: "rendered", counts });
+    expect(verdictFor("a", record(JSON.stringify([...counts, 0])))).toEqual(unusable);
+  });
+
+  it("budgets the helper union across individually small records", () => {
+    const log = [0, 500].map(start => ` LOG  D3NOTEBOOK ${JSON.stringify({
+      slug: "a", ok: true, helperStubs: Array.from({ length: 500 }, (_, i) => `@helper/${start + i}`),
+    })}\n`).join("");
+    expect(verdictFor("a", log)).toEqual(unusable);
+  });
+
+  it("E3 rejects 100000 helper ids quickly without retaining them", () => {
+    const helperStubs = Array.from({ length: 100_000 }, (_, i) => `@helper/${i}`);
+    const log = ` LOG  D3NOTEBOOK ${JSON.stringify({ slug: "a", ok: true, helperStubs })}\n`;
+    const start = performance.now();
+    const verdict = verdictFor("a", log);
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(JSON.stringify(verdict).length).toBeLessThan(1_000);
+    expect(verdict).toEqual(unusable);
+  });
+
+  it("E4 keeps 5000 unique warnings on an honest rendered record", () => {
+    const warnings = Array.from({ length: 5_000 }, (_, i) => `warning ${i}`);
+    const verdict = verdictFor("a", warnings.map(w => ` WARN ${w}\n`).join("") + ran("a"));
+    expect(verdict.status).toBe("rendered");
+    expect(verdict.warnings).toEqual(warnings);
+  });
+
+  it("E5 the CLI isolates amplification to one notebook and writes compact output", () => {
+    const dir = mkdtempSync(join(tmpdir(), "d3-native-budget-"));
+    try {
+      writeFileSync(join(dir, "a.log"), amplification());
+      writeFileSync(join(dir, "b.log"), ran("b"));
+      const out = join(dir, "out.json");
+      const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
+      expect(child.error).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      expect(existsSync(out)).toBe(true);
+      const bytes = readFileSync(out);
+      expect(bytes.length).toBeLessThan(100_000);
+      const doc = JSON.parse(bytes.toString("utf8"));
+      expect(doc.notebooks.a).toEqual(unusable);
+      expect(doc.notebooks.b.status).toBe("rendered");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("verdictFor: deeply nested records", () => {
   const deep = '{"x":'.repeat(20_000) + "0" + "}".repeat(20_000);
   const helperLog = ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"helperStubs":[${deep}]}\n`;
   const countsLog = ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"counts":${deep}}\n`;
@@ -115,7 +188,7 @@ describe("verdictFor: unserializable records", () => {
     let verdict: ReturnType<typeof verdictFor>;
     expect(() => { verdict = verdictFor("a", log); }).not.toThrow();
     expect(() => JSON.stringify(verdict!, null, 2)).not.toThrow();
-    expect(verdict!).toEqual({ status: "run-error", error: "unserializable D3NOTEBOOK record" });
+    expect(verdict!).toEqual({ status: "run-error", error: "unusable D3NOTEBOOK record (too deep or too large)" });
     expect(verdict!.status).not.toBe("rendered");
   });
 
