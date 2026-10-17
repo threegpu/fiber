@@ -32,6 +32,32 @@ export function classify(message) {
   if (/could not pair text labels/.test(m)) return { feature: "text:label-count-mismatch", severity: "blocks", evidence: m };
   if (/SVG style attribute .* is not parsed/.test(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
   if (/masks cover|largest label mask/.test(m)) return { feature: "text:mask-size-over-calibration", severity: "warns", evidence: m };
+
+  // Notebook/browser text can imitate any of these messages. That is acceptable: these rules only
+  // name failures, never grant a pass. Feature names use fixed vocabulary or a complete checked id.
+  if (/SVG text stroke is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:text-stroke", severity: "blocks", evidence: m };
+  if (/SVG filled paths with intersecting contours are not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:path-intersecting-contours", severity: "blocks", evidence: m };
+  if (/SVG title is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:title", severity: "blocks", evidence: m };
+  if (/SVG style is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:style-element", severity: "blocks", evidence: m };
+  if (/SVG mix-blend-mode is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:mix-blend-mode", severity: "blocks", evidence: m };
+  if (/Invalid SVG path data at \d+ in @react-native-three\/d3\b/.test(m)) return { feature: "svg:path-data-invalid", severity: "blocks", evidence: m };
+  if ((hit = /GpuElement\.querySelectorAll\(([^\r\n]*)\) is not implemented in @react-native-three\/d3\b/.exec(m))) {
+    const kind = /:last-of-type|:first-of-type|:not\(/.test(hit[1]) ? "pseudo-class" : hit[1] === "*" ? "universal" : "other";
+    return { feature: `selector:querySelectorAll:${kind}`, severity: "blocks", evidence: m };
+  }
+  if (/empty SVG text capture: no measurable label ink/.test(m)) return { feature: "text:empty-capture", severity: "blocks", evidence: m };
+  if (/(?:^|: )(?:notebook timed out after \d{1,7} ms waiting for: chart|Waiting failed: \d{1,7} ?ms exceeded)$/.test(m)) return { feature: "run:timeout", severity: "blocks", evidence: m };
+
+  // Remove only the runner's known prefixes; do not match a valid suffix of an invalid identifier.
+  const detail = m.replace(/^notebook:\S+ (?:svg|gpu) reference font: /, "")
+    .replace(/^notebook @[^:\r\n]+, cell [^:\r\n]+: /, "").replace(/^page error: /, "");
+  // Comparing the complete match also rejects the trailing newline that JavaScript's $ permits.
+  const identifier = (id) => /^[A-Za-z_$][\w$]{0,39}$/.exec(id)?.[0] === id;
+  if (detail === "this.addEventListener is not a function") return { feature: "dom:addEventListener", severity: "blocks", evidence: m };
+  if ((hit = /^Cannot read properties of undefined \(reading '([\s\S]*)'\)$/.exec(detail)) && identifier(hit[1])) return { feature: `notebook:undefined-member:${hit[1]}`, severity: "blocks", evidence: m };
+  if ((hit = /^([\s\S]*) is not a function$/.exec(detail)) && identifier(hit[1])) return { feature: `notebook:not-a-function:${hit[1]}`, severity: "blocks", evidence: m };
+  if (detail === "values is not iterable") return { feature: "notebook:not-iterable", severity: "blocks", evidence: m };
+  if (detail === "Failed to construct 'URL': Invalid URL") return { feature: "notebook:invalid-url", severity: "blocks", evidence: m };
   return { feature: "unknown", severity: "blocks", evidence: m };
 }
 

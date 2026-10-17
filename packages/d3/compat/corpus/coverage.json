@@ -31,7 +31,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:universal",
           "severity": "blocks",
           "evidence": "notebook:d3__arc-diagram gpu reference font: notebook @d3/arc-diagram, cell chart: GpuElement.querySelectorAll(*) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -78,7 +78,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__area-chart-missing-data__2 svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -172,7 +172,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -218,7 +218,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__bar-chart-race svg reference font: notebook @d3/bar-chart-race, cell chart: html is not a function",
           "platforms": [
@@ -277,7 +277,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:mix-blend-mode",
           "severity": "blocks",
           "evidence": "page error: SVG mix-blend-mode is not supported in @react-native-three/d3",
           "platforms": [
@@ -410,7 +410,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-iterable",
           "severity": "blocks",
           "evidence": "notebook:d3__beeswarm__2 svg reference font: notebook @d3/beeswarm/2, cell chart: values is not iterable",
           "platforms": [
@@ -462,7 +462,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:select",
           "severity": "blocks",
           "evidence": "notebook:d3__bivariate-choropleth svg reference font: notebook @d3/bivariate-choropleth, cell chart: Cannot read properties of undefined (reading 'select')",
           "platforms": [
@@ -534,7 +534,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__bollinger-bands__2 svg reference font: notebook @d3/bollinger-bands/2, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -597,7 +597,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-data-invalid",
           "severity": "blocks",
           "evidence": "page error: Invalid SVG path data at 14 in @react-native-three/d3\nfail (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-stable:289612:13)",
           "platforms": [
@@ -646,7 +646,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__brushable-scatterplot svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -689,7 +689,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:style-element",
           "severity": "blocks",
           "evidence": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -736,7 +736,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -785,7 +785,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:feature",
           "severity": "blocks",
           "evidence": "notebook:d3__bubble-map__2 svg reference font: notebook @d3/bubble-map/2, cell chart: Cannot read properties of undefined (reading 'feature')",
           "platforms": [
@@ -1041,7 +1041,7 @@
           "count": 2
         },
         {
-          "feature": "unknown",
+          "feature": "text:empty-capture",
           "severity": "blocks",
           "evidence": "empty SVG text capture: no measurable label ink",
           "platforms": [
@@ -1114,7 +1114,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -1160,7 +1160,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:slice",
           "severity": "blocks",
           "evidence": "notebook:d3__candlestick-chart__2 svg reference font: notebook @d3/candlestick-chart/2, cell chart: Cannot read properties of undefined (reading 'slice')",
           "platforms": [
@@ -1212,7 +1212,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__cascaded-treemap svg reference font: notebook @d3/cascaded-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -1266,7 +1266,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__change-line-chart__2 svg reference font: notebook @d3/change-line-chart/2, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -1328,7 +1328,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -1374,7 +1374,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -1488,7 +1488,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -1537,7 +1537,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:button",
           "severity": "blocks",
           "evidence": "notebook:d3__connected-scatterplot__2 svg reference font: notebook @d3/connected-scatterplot/2, cell chart: Cannot read properties of undefined (reading 'button')",
           "platforms": [
@@ -1685,7 +1685,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__d3-packenclose svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -1728,7 +1728,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__density-contours gpu reference font: notebook @d3/density-contours, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -1774,7 +1774,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__difference-chart__2 gpu reference font: notebook @d3/difference-chart/2, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -1820,7 +1820,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__directed-chord-diagram__2 svg reference font: notebook @d3/directed-chord-diagram/2, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -1873,7 +1873,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__disjoint-force-directed-graph__2 gpu reference font: notebook @d3/disjoint-force-directed-graph/2, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -1920,7 +1920,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:radio",
           "severity": "blocks",
           "evidence": "notebook:d3__diverging-bar-chart__2 svg reference font: notebook @d3/diverging-bar-chart/2, cell chart: Cannot read properties of undefined (reading 'radio')",
           "platforms": [
@@ -2226,7 +2226,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__force-directed-graph__2 gpu reference font: notebook @d3/force-directed-graph/2, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -2273,7 +2273,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__force-directed-tree gpu reference font: notebook @d3/force-directed-tree, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -2323,7 +2323,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__gradient-encoding svg reference font: notebook @d3/gradient-encoding, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -2376,7 +2376,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__graticule-labels-stereographic svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -2516,7 +2516,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__hierarchical-bar-chart gpu reference font: notebook @d3/hierarchical-bar-chart, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -2566,7 +2566,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__hierarchical-edge-bundling gpu reference font: notebook @d3/hierarchical-edge-bundling, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -2763,7 +2763,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__horizon-chart__2 svg reference font: notebook @d3/horizon-chart/2, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -2896,7 +2896,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -2945,7 +2945,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -2994,7 +2994,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__index-chart__2 svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -3037,7 +3037,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__inequality-in-american-cities svg reference font: notebook @d3/inequality-in-american-cities, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -3090,7 +3090,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__kernel-density-estimation svg reference font: notebook @d3/kernel-density-estimation, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -3287,7 +3287,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-iterable",
           "severity": "blocks",
           "evidence": "notebook:d3__line-with-tooltip__2 svg reference font: notebook @d3/line-with-tooltip/2, cell chart: values is not iterable",
           "platforms": [
@@ -3341,7 +3341,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__mareys-trains svg reference font: notebook @d3/mareys-trains, cell chart: html is not a function",
           "platforms": [
@@ -3516,7 +3516,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:invalid-url",
           "severity": "blocks",
           "evidence": "notebook:d3__mobile-patent-suits svg reference font: notebook @d3/mobile-patent-suits, cell chart: Failed to construct 'URL': Invalid URL",
           "platforms": [
@@ -3572,7 +3572,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__moving-average svg reference font: notebook @d3/moving-average, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -3631,7 +3631,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:toggle",
           "severity": "blocks",
           "evidence": "notebook:d3__multi-line-chart__2 svg reference font: notebook @d3/multi-line-chart/2, cell chart: Cannot read properties of undefined (reading 'toggle')",
           "platforms": [
@@ -3690,7 +3690,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__nested-treemap svg reference font: notebook @d3/nested-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -3796,7 +3796,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:mesh",
           "severity": "blocks",
           "evidence": "notebook:d3__non-contiguous-cartogram svg reference font: notebook @d3/non-contiguous-cartogram, cell chart: Cannot read properties of undefined (reading 'mesh')",
           "platforms": [
@@ -3849,7 +3849,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -3895,7 +3895,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:title",
           "severity": "blocks",
           "evidence": "page error: SVG title is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -3944,7 +3944,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__pannable-chart gpu reference font: notebook @d3/pannable-chart, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -3991,7 +3991,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__parallel-coordinates svg reference font: notebook @d3/parallel-coordinates, cell chart: html is not a function",
           "platforms": [
@@ -4096,7 +4096,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -4142,7 +4142,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__q-q-plot gpu reference font: notebook @d3/q-q-plot, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -4188,7 +4188,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__radial-area-chart__2 svg reference font: notebook @d3/radial-area-chart/2, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -4241,7 +4241,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -4290,7 +4290,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -4336,7 +4336,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -4382,7 +4382,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -4431,7 +4431,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:range",
           "severity": "blocks",
           "evidence": "notebook:d3__realtime-horizon-chart svg reference font: notebook @d3/realtime-horizon-chart, cell chart: Cannot read properties of undefined (reading 'range')",
           "platforms": [
@@ -4490,7 +4490,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__revenue-by-music-format-1973-2018 gpu reference font: notebook @d3/revenue-by-music-format-1973-2018, cell chart: GpuElement.querySelectorAll(.tick:last-of-type text) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -4538,7 +4538,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "Waiting failed: 120000ms exceeded",
           "platforms": [
@@ -4584,7 +4584,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__scatterplot-tour svg reference font: notebook @d3/scatterplot-tour, cell chart: html is not a function",
           "platforms": [
@@ -4781,7 +4781,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__sea-ice-extent-1978-2017 svg reference font: notebook @d3/sea-ice-extent-1978-2017, cell chart: html is not a function",
           "platforms": [
@@ -5006,7 +5006,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:feature",
           "severity": "blocks",
           "evidence": "notebook:d3__spike-map__2 svg reference font: notebook @d3/spike-map/2, cell chart: Cannot read properties of undefined (reading 'feature')",
           "platforms": [
@@ -5059,7 +5059,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:style-element",
           "severity": "blocks",
           "evidence": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -5105,7 +5105,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -5262,7 +5262,7 @@
           "count": 2
         },
         {
-          "feature": "unknown",
+          "feature": "text:empty-capture",
           "severity": "blocks",
           "evidence": "empty SVG text capture: no measurable label ink",
           "platforms": [
@@ -5346,7 +5346,7 @@
           "count": 2
         },
         {
-          "feature": "unknown",
+          "feature": "text:empty-capture",
           "severity": "blocks",
           "evidence": "empty SVG text capture: no measurable label ink",
           "platforms": [
@@ -5439,7 +5439,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__star-map svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -5482,7 +5482,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:not-a-function:html",
           "severity": "blocks",
           "evidence": "notebook:d3__streamgraph-transitions svg reference font: notebook @d3/streamgraph-transitions, cell chart: html is not a function",
           "platforms": [
@@ -5540,7 +5540,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -5586,7 +5586,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "selector:querySelectorAll:pseudo-class",
           "severity": "blocks",
           "evidence": "notebook:d3__styled-axes gpu reference font: notebook @d3/styled-axes, cell chart: GpuElement.querySelectorAll(.tick:not(:first-of-type) line) is not implemented in @react-native-three/d3",
           "platforms": [
@@ -5631,7 +5631,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__threshold-encoding svg reference font: notebook @d3/threshold-encoding, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -5684,7 +5684,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:style-element",
           "severity": "blocks",
           "evidence": "page error: SVG style is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.",
           "platforms": [
@@ -5735,7 +5735,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:text-stroke",
           "severity": "blocks",
           "evidence": "page error: SVG text stroke is not supported in @react-native-three/d3",
           "platforms": [
@@ -5784,7 +5784,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:select",
           "severity": "blocks",
           "evidence": "notebook:d3__treemap__2 svg reference font: notebook @d3/treemap/2, cell chart: Cannot read properties of undefined (reading 'select')",
           "platforms": [
@@ -5917,7 +5917,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "run:timeout",
           "severity": "blocks",
           "evidence": "notebook:d3__vector-field svg reference font: notebook timed out after 30000 ms waiting for: chart",
           "platforms": [
@@ -6012,7 +6012,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "svg:path-intersecting-contours",
           "severity": "blocks",
           "evidence": "page error: SVG filled paths with intersecting contours are not supported in @react-native-three/d3\nassertSimpleContours (http://localhost:9411/node_modules/expo-router/entry.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=src%2Fapp&unstable_transformProfile=hermes-",
           "platforms": [
@@ -6057,7 +6057,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:mesh",
           "severity": "blocks",
           "evidence": "notebook:d3__world-choropleth__2 svg reference font: notebook @d3/world-choropleth/2, cell chart: Cannot read properties of undefined (reading 'mesh')",
           "platforms": [
@@ -6115,7 +6115,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:feature",
           "severity": "blocks",
           "evidence": "notebook:d3__zoom-to-bounding-box svg reference font: notebook @d3/zoom-to-bounding-box, cell chart: Cannot read properties of undefined (reading 'feature')",
           "platforms": [
@@ -6169,7 +6169,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-area-chart svg reference font: notebook @d3/zoomable-area-chart, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
@@ -6223,7 +6223,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-bar-chart gpu reference font: notebook @d3/zoomable-bar-chart, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -6270,7 +6270,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-circle-packing gpu reference font: notebook @d3/zoomable-circle-packing, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -6320,7 +6320,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-icicle gpu reference font: notebook @d3/zoomable-icicle, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -6370,7 +6370,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "dom:addEventListener",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-sunburst gpu reference font: notebook @d3/zoomable-sunburst, cell chart: this.addEventListener is not a function",
           "platforms": [
@@ -6420,7 +6420,7 @@
       "android": "not run",
       "missing": [
         {
-          "feature": "unknown",
+          "feature": "notebook:undefined-member:uid",
           "severity": "blocks",
           "evidence": "notebook:d3__zoomable-treemap svg reference font: notebook @d3/zoomable-treemap, cell chart: Cannot read properties of undefined (reading 'uid')",
           "platforms": [
