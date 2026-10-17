@@ -33,6 +33,9 @@ const cases = [
   ["C1 known small buffer plus an unrelated page error fails", { route: "/water", problems: [...gpu, "pageerror: x is not a function"] }, "fail"],
   ["C2 two known small buffers are skipped", { route: "/water", problems: [...gpu, ...gpuOfSize(512)] }, "skip"],
   ["C3 a known small buffer plus a large buffer fails", { route: "/water", problems: [...gpu, ...gpuOfSize(70000)] }, "fail"],
+  ["D1 unrelated error and known buffer text in one message fails", { route: "/water", problems: ["console: TypeError: x is not a function; createBuffer failed, size (288) is too large for the implementation when mappedAtCreation == true"] }, "fail"],
+  ["D2 the exact real CI buffer message is skipped", { route: "/water", problems: gpu }, "skip"],
+  ["D3 known buffer message with trailing unrelated text fails", { route: "/water", problems: [`${gpu[0]} extra unrelated text`] }, "fail"],
 ];
 
 let verdictFailures = 0;

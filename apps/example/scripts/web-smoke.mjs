@@ -170,7 +170,7 @@ const MIN_COMPARED = 3;
 // (/water most often, /env too). No buffer that small is too large for a real limit, so the exact message with a
 // small size is the environment. A scene bug asks for a big buffer or logs another error and still fails. Such a
 // route is a printed SKIP, never a pass, and a run that skips more than MAX_SKIPPED routes fails.
-const ENVIRONMENT_LIMIT = /createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true/;
+const ENVIRONMENT_LIMIT = /^(?:(?:console|pageerror):\s*)?(?:RangeError:\s*)?(?:Failed to execute 'createBuffer' on 'GPUDevice':\s*)?createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true$/;
 const SMALL_BUFFER_BYTES = 65_536;
 export const MAX_SKIPPED = 3;
 const rendererFailed = (row) => {
