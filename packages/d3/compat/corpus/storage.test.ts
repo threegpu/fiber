@@ -374,6 +374,53 @@ describe("ingestCorpus final verification", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 30_000);
 
+  it("H1 escapes invisible characters from an unlisted filename in the final error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    const orphan = "orphan\u2028\u001b[2J.csv";
+    try {
+      const bytes = Buffer.from("one\n");
+      const fetcher = () => observable({ [a]: { "one.csv": bytes } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const folder = join(dir, "notebooks", "d3__a");
+      writeFileSync(join(folder, "files", orphan), "orphan bytes");
+      writeFileSync(join(folder, "module.js"), "damaged module");
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      // The write completed before the post-condition refused the unlisted file.
+      expect(readFileSync(join(folder, "module.js"), "utf8")).toBe(MODULE);
+      expect(readFileSync(join(folder, "files", "one.csv"))).toEqual(bytes);
+      expect(error).toBeInstanceOf(Error);
+      const message = error!.message;
+      expect(message).toMatch(/^ingest finished writing but the corpus does not verify/);
+      expect(message).toContain("orphan");
+      expect(message).toContain("\\u2028");
+      expect(message).toContain("\\u001b");
+      expect(message).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+      expect(message.length).toBeLessThan(1_500);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("H2 keeps three control-heavy problems under 1500 characters without splitting escapes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      const fetcher = () => observable({ [a]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const invisible = "\u001b\u0085\u2028\u2029\u202e\u{e0001}";
+      for (let i = 0; i < 3; i++) {
+        writeFileSync(join(dir, "notebooks", "d3__a", "files", `orphan${i}${invisible.repeat(15)}.csv`), "orphan bytes");
+      }
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      expect(verifyCorpus(dir).problems).toHaveLength(3);
+      expect(error).toBeInstanceOf(Error);
+      const message = error!.message;
+      expect(message).toMatch(/^ingest finished writing but the corpus does not verify/);
+      for (const hex of ["001b", "0085", "2028", "2029", "202e", "db40", "dc01"]) expect(message).toContain(`\\u${hex}`);
+      for (let i = 0; i < 3; i++) expect(message).toContain(`orphan${i}`);
+      expect(message).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+      expect(message).not.toMatch(/\\u[0-9a-f]{0,3}(?=…|; |\. Restore)/);
+      expect(message.length).toBeLessThan(1_500);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
   it("P3 resolves an ordinary first ingest", async () => {
     const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
     try {

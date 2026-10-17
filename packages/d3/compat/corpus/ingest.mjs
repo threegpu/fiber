@@ -10,6 +10,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
+  escapeInvisible,
   folderFor,
   helperCandidates,
   importedNotebooks,
@@ -79,12 +80,6 @@ export function redirectTarget(from, location, hops) {
 }
 
 const LOG_VALUE_MAX = 200;
-// JSON.stringify escapes C0 controls but leaves these raw: DEL and C1 controls and the line and paragraph
-// separators (some readers break lines on them), and format characters (bidi overrides and marks,
-// zero-width characters, BOM), which can reorder or hide text in a terminal.
-const UNESCAPED = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}\\p{Cf}]`, "gu");
-const escapeUnits = (c) => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join("");
-
 /** JSON of a non-string, or String for undefined; a value too deep for JSON.stringify gets a placeholder. */
 function printable(value) {
   try {
@@ -97,13 +92,13 @@ function printable(value) {
 /**
  * Remote-controlled text for a message or log line: one line, bounded, never throwing. A string is
  * truncated to `max` characters, then JSON-quoted. Any other value is written as printable() gives it,
- * truncated, unquoted. Then every character in UNESCAPED is written as \uXXXX.
+ * truncated, unquoted. Then any remaining invisible character is written as \uXXXX.
  */
 export function quoteRemote(value, max = 80) {
   const isString = typeof value === "string";
   const text = isString ? value : printable(value);
   const shown = isString ? JSON.stringify(text.slice(0, max)) : text.slice(0, max);
-  const quoted = shown.replace(UNESCAPED, escapeUnits);
+  const quoted = escapeInvisible(shown);
   return text.length > max ? `${quoted} (truncated from ${text.length} chars)` : quoted;
 }
 
@@ -596,7 +591,7 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
   writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
   const verification = verifyCorpus(corpusDir);
   if (!verification.ok) {
-    const problems = verification.problems.slice(0, 3).map((problem) => problem.replace(/[\r\n]/g, " ").slice(0, 400)).join("; ");
+    const problems = verification.problems.slice(0, 3).map((problem) => escapeInvisible(problem.slice(0, 400), 400)).join("; ");
     const more = verification.problems.length > 3 ? ` and ${verification.problems.length - 3} more` : "";
     throw new Error(`ingest finished writing but the corpus does not verify: ${problems}${more}. Restore with git or fix these and rerun.`);
   }

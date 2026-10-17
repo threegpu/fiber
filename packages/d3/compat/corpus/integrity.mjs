@@ -48,6 +48,19 @@ export const folderFor = (name) => {
 // A plain attachment file name: no path separator, NUL, "." or "..", and nothing invisible: control
 // characters (C0, DEL, C1), line and paragraph separators, and format characters (bidi, zero-width).
 const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x2029)}]`, "u");
+/** Escape invisible code points as UTF-16 \\uXXXX units; an optional output cap never splits a code point or escape. */
+export function escapeInvisible(text, maxOutput = Infinity) {
+  let escaped = "";
+  for (const character of text) {
+    const shown = INVISIBLE.test(character)
+      ? Array.from({ length: character.length }, (_, i) => `\\u${character.charCodeAt(i).toString(16).padStart(4, "0")}`).join("")
+      : character;
+    if (escaped.length + shown.length > maxOutput) return `${escaped}…`;
+    escaped += shown;
+  }
+  return escaped;
+}
+
 export const safeFileName = (name) =>
   typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
 
