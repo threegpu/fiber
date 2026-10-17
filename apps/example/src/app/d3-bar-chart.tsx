@@ -1,16 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
-import { Stack } from "expo-router";
+import { sceneRoute } from "../components/scene-route";
 
-const BarChartScene = React.lazy(() => import("../components/d3-bar-chart-scene"));
-
-export default function Page() {
-  return (
-    <>
-      <Stack.Screen options={{ headerTransparent: false }} />
-      <Suspense fallback={<ActivityIndicator animating />}>
-        <BarChartScene />
-      </Suspense>
-    </>
-  );
-}
+export default sceneRoute(() => import("../components/d3-bar-chart-scene"), { screenOptions: { headerTransparent: false } });

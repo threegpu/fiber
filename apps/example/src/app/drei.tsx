@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const DreiScene = React.lazy(() => import("../components/drei-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <DreiScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/drei-scene"));

@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const Fiber = React.lazy(() => import("../components/fiber"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <Fiber />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/fiber"));

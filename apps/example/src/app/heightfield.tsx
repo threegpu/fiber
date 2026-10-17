@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const HeightfieldScene = React.lazy(() => import("../components/heightfield-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <HeightfieldScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/heightfield-scene"));

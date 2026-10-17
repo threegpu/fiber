@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const WindScene = React.lazy(() => import("../components/wind-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <WindScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/wind-scene"));

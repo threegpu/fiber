@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const D3ShapeSpikeScene = React.lazy(() => import("../components/d3-shape-spike-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <D3ShapeSpikeScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/d3-shape-spike-scene"));

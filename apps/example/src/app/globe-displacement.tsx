@@ -1,14 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const GlobeDisplacementScene = React.lazy(
-  () => import("../components/globe-displacement-scene"),
-);
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <GlobeDisplacementScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/globe-displacement-scene"));

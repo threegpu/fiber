@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const GPUGrassScene = React.lazy(() => import("../components/gpu-grass-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <GPUGrassScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/gpu-grass-scene"));
