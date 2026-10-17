@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error standalone ESM script
-import { buildCoverage, classify, webStatus } from "./coverage.mjs";
+import { buildCoverage, classify, webStatus, hasStyleAttributeWarning, querySelectorAllMatch } from "./coverage.mjs";
 
 const FEATURE_CHARSET = /^[A-Za-z0-9:_.+-]+$/;
 
@@ -182,8 +182,75 @@ describe("classify hostile repeated prefixes", () => {
     ["font glyph", 'font lacks glyph "'.repeat(Math.ceil(500_000 / 'font lacks glyph "'.length)).slice(0, 500_000)],
   ])("classifies %s repeated prefixes in under 100 ms", (_rule, message) => {
     const start = performance.now();
-    classify(message);
+    unknown(message);
     const elapsed = performance.now() - start;
     expect(elapsed, `took ${elapsed.toFixed(3)} ms for ${message.length} bytes`).toBeLessThan(100);
   }, 60_000);
+});
+
+describe("classify long style and selector messages", () => {
+  it.each([5_000, 100_000])("keeps a %i-character style warning", length => {
+    const message = `[@react-native-three/d3] The SVG style attribute ("${"a".repeat(length)}" on svg) is not parsed. Use .style(name, value) or .attr(name, value) instead.`;
+    expect(classify(message)).toEqual({ feature: "svg:style-attribute", severity: "warns", evidence: message });
+  });
+
+  it.each([
+    [1_000, ":last-of-type", "pseudo-class"],
+    [100_000, ":last-of-type", "pseudo-class"],
+    [1_000, "a", "other"],
+  ] as const)("keeps a %i-character selector beginning with %s", (length, prefix, kind) => {
+    const message = selector(prefix.padEnd(length, "a"));
+    expect(classify(message)).toEqual({ feature: `selector:querySelectorAll:${kind}`, severity: "blocks", evidence: message });
+  });
+});
+
+describe("linear rule scans agree with the original regexes", () => {
+  const oldStyle = /SVG style attribute .* is not parsed/;
+  const oldSelector = /GpuElement\.querySelectorAll\(([^\r\n]*)\) is not implemented in @react-native-three\/d3\b/;
+
+  it("matches the old rules on 3000 seeded short strings and complete messages", () => {
+    let seed = 0x16a2b3c4;
+    const random = () => {
+      let t = seed += 0x6d2b79f5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+    const pieces = ["SVG style attribute ", " is not parsed", "GpuElement.querySelectorAll(",
+      ") is not implemented in @react-native-three/d3", "d3x", ":last-of-type", "*", "\n", "\r", "\u2028", "\u2029", " ", "a", "(", ")"];
+    const compare = (message: string) => {
+      expect(hasStyleAttributeWarning(message), JSON.stringify(message)).toBe(oldStyle.test(message));
+      const expected = oldSelector.exec(message);
+      const actual = querySelectorAllMatch(message);
+      expect(Boolean(actual), JSON.stringify(message)).toBe(Boolean(expected));
+      if (expected) expect(actual?.[1], JSON.stringify(message)).toBe(expected[1]);
+    };
+    const suffix = ") is not implemented in @react-native-three/d3";
+    // A complete selector message exceeds 60 characters; these cases exercise capture greed and boundaries.
+    for (const message of [
+      "", selector("*"), selector("a") + selector(":last-of-type"),
+      selector("a") + "x", selector("a") + "_", selector("a") + "9", selector("a") + "é",
+      selector("a") + " " + suffix + "x", selector("a") + "\n" + selector("b"),
+      ...["\n", "\r", "\u2028", "\u2029"].flatMap(end => [
+        `SVG style attribute a${end} is not parsed`,
+        selector(`a${end}b`), `ignored${end}${selector("*")}`,
+      ]),
+    ]) compare(message);
+    let styleMatches = 0;
+    let selectorMatches = 0;
+    for (let i = 0; i < 3_000; i++) {
+      const length = Math.floor(random() * 61);
+      let message = "";
+      while (message.length < length) message += pieces[Math.floor(random() * pieces.length)];
+      message = message.slice(0, length);
+      compare(message);
+      if (oldStyle.test(message)) styleMatches++;
+      for (const complete of [selector(message), selector(message) + " " + suffix, `SVG style attribute ${message} is not parsed`]) {
+        compare(complete);
+        if (oldSelector.test(complete)) selectorMatches++;
+      }
+    }
+    expect(styleMatches).toBeGreaterThan(0);
+    expect(selectorMatches).toBeGreaterThan(0);
+  });
 });

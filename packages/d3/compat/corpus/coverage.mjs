@@ -16,6 +16,34 @@ const PLATFORMS = ["web", "ios", "android"];
 const PIXEL_GATED = ["web"];
 const SEVERITY = ["warns", "degrades", "blocks"];
 
+export function hasStyleAttributeWarning(message) {
+  const prefix = "SVG style attribute ";
+  const suffix = " is not parsed";
+  for (const line of message.split(/[\r\n\u2028\u2029]/)) {
+    const start = line.indexOf(prefix);
+    if (start >= 0 && line.indexOf(suffix, start + prefix.length) >= 0) return true;
+  }
+  return false;
+}
+
+export function querySelectorAllMatch(message) {
+  const prefix = "GpuElement.querySelectorAll(";
+  const suffix = ") is not implemented in @react-native-three/d3";
+  for (const line of message.split(/[\r\n]/)) {
+    const start = line.indexOf(prefix);
+    if (start < 0) continue;
+    const groupStart = start + prefix.length;
+    let suffixIndex = line.lastIndexOf(suffix);
+    while (suffixIndex >= groupStart) {
+      if (!/\w/.test(line[suffixIndex + suffix.length] ?? "")) {
+        return [line.slice(start, suffixIndex + suffix.length), line.slice(groupStart, suffixIndex)];
+      }
+      suffixIndex = line.lastIndexOf(suffix, suffixIndex - 1);
+    }
+  }
+  return null;
+}
+
 /** A failure or warning message -> the missing feature it names, or null if it is only informational. */
 export function classify(message) {
   const m = String(message);
@@ -24,13 +52,14 @@ export function classify(message) {
   let hit;
   if (/SVG path children are not supported/.test(m)) return { feature: "svg:path-children", severity: "blocks", evidence: m };
   if (/SVG text children are not supported/.test(m)) return { feature: "svg:text-children", severity: "blocks", evidence: m };
+  // The producer emits one code point; a longer hostile group falls to unknown, which is still blocks.
   if ((hit = /font lacks glyph "(.{1,8})" \(U\+([0-9A-Fa-f]+)\)/.exec(m))) return { feature: `font:glyph-U+${hit[2].toUpperCase().padStart(4, "0")}`, severity: "blocks", evidence: m };
   if (/is blank on the GPU where the SVG has ink|ink ratio [\d.]+ is outside \[0\.4, 2\.2\]/.test(m)) return { feature: "text:thin-glyph-ink-at-small-size", severity: "degrades", evidence: m };
   if (/chart ink ratio/.test(m)) return { feature: "text:chart-ink-ratio", severity: "degrades", evidence: m };
   if (/ink edge differs/.test(m)) return { feature: "text:position", severity: "degrades", evidence: m };
   if (/non-text pixels differ|geometry layer differs|text pixels escaped/.test(m)) return { feature: "geometry:pixel-difference", severity: "blocks", evidence: m };
   if (/could not pair text labels/.test(m)) return { feature: "text:label-count-mismatch", severity: "blocks", evidence: m };
-  if (/SVG style attribute .{0,500} is not parsed/.test(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
+  if (hasStyleAttributeWarning(m)) return { feature: "svg:style-attribute", severity: "warns", evidence: m };
   if (/masks cover|largest label mask/.test(m)) return { feature: "text:mask-size-over-calibration", severity: "warns", evidence: m };
 
   // Notebook/browser text can imitate any of these messages. That is acceptable: these rules only
@@ -41,7 +70,7 @@ export function classify(message) {
   if (/SVG style is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:style-element", severity: "blocks", evidence: m };
   if (/SVG mix-blend-mode is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:mix-blend-mode", severity: "blocks", evidence: m };
   if (/Invalid SVG path data at \d+ in @react-native-three\/d3\b/.test(m)) return { feature: "svg:path-data-invalid", severity: "blocks", evidence: m };
-  if ((hit = /GpuElement\.querySelectorAll\(([^\r\n]{0,200})\) is not implemented in @react-native-three\/d3\b/.exec(m))) {
+  if ((hit = querySelectorAllMatch(m))) {
     const kind = /:last-of-type|:first-of-type|:not\(/.test(hit[1]) ? "pseudo-class" : hit[1] === "*" ? "universal" : "other";
     return { feature: `selector:querySelectorAll:${kind}`, severity: "blocks", evidence: m };
   }
