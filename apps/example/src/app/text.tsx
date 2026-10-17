@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const TextScene = React.lazy(() => import("../components/text-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <TextScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/text-scene"));

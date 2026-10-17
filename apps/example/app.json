@@ -5,7 +5,7 @@
     "scheme": "fiberexample",
     "userInterfaceStyle": "automatic",
     "orientation": "default",
-    "web": { "output": "single" },
+    "web": { "output": "static" },
     "plugins": [
       "expo-router",
       "expo-splash-screen",

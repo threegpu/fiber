@@ -1,3 +1,4 @@
+import { resolveDistFile } from "./dist-server.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -35,7 +36,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;
   try {
     let data;
-    try { data = await readFile(join(dist, path)); } catch { data = await readFile(join(dist, "index.html")); }
+    data = await readFile(resolveDistFile(dist, path));
     if (mutation && path.endsWith(".js")) {
       const source = data.toString();
       // Mutation of the explicit font's unique Noto entry in the real Metro bundle.

@@ -1,12 +1,3 @@
-import React, { Suspense } from "react";
-import { ActivityIndicator } from "react-native";
+import { sceneRoute } from "../components/scene-route";
 
-const MotionScene = React.lazy(() => import("../components/motion-scene"));
-
-export default function Page() {
-  return (
-    <Suspense fallback={<ActivityIndicator animating />}>
-      <MotionScene />
-    </Suspense>
-  );
-}
+export default sceneRoute(() => import("../components/motion-scene"));

@@ -1,3 +1,4 @@
+import { resolveDistFile } from "./dist-server.mjs";
 // Diagnostic: preserves canonical examples and frozen D4 comparison constants.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -19,7 +20,7 @@ const server = createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;
   try {
     let data;
-    try { data = await readFile(join(dist, path)); } catch { data = await readFile(join(dist, "index.html")); }
+    data = await readFile(resolveDistFile(dist, path));
     if (mutation && path.endsWith(".js")) {
       const source = data.toString();
       // Remove uniform meet/slice scale, retaining viewport and viewBox origin.

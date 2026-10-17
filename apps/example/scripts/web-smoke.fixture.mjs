@@ -1,7 +1,10 @@
 // Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
 // WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
 import assert from "node:assert/strict";
-import { MAX_SKIPPED, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
 
@@ -37,3 +40,96 @@ assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED }, (_, i) => sk
 console.log("PASS  skips up to the budget are allowed");
 assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED + 1 }, (_, i) => skipRow(`/r${i}`))), true, "one skip over the budget fails the run");
 console.log("PASS  one skip over the budget fails the run");
+
+
+const dist = mkdtempSync(join(tmpdir(), "web-smoke-static-"));
+try {
+  writeFileSync(join(dist, "index.html"), "menu");
+  writeFileSync(join(dist, "water.html"), "water");
+  mkdirSync(join(dist, "nested"));
+  writeFileSync(join(dist, "nested", "index.html"), "nested");
+  assert.deepEqual(missingStaticRoutes(dist, ["/water", "/nested"]), [], "flat and directory routes are present");
+  console.log("PASS  all static routes present");
+  assert.deepEqual(missingStaticRoutes(dist, ["/water", "/sky"]), ["/sky"], "name the missing route");
+  console.log("PASS  missing static route is named");
+  mkdirSync(join(dist, "directory.html"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/directory"]), ["/directory"], "an HTML directory is not a page");
+  console.log("PASS  HTML directories are not static pages");
+  mkdirSync(join(dist, "safe"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/safe/../water", "/../water", "/safe/../../water", "/%2e%2e/water"]),
+    ["/safe/../water", "/../water", "/safe/../../water", "/%2e%2e/water"], "path traversal is not a route");
+  console.log("PASS  traversal-looking routes are missing");
+  rmSync(join(dist, "index.html"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/water"]), ["index.html"], "the menu also needs static HTML");
+  console.log("PASS  missing menu is named");
+} finally {
+  rmSync(dist, { recursive: true, force: true });
+}
+
+
+const hydrationCases = [
+  ...[418, 419, 422, 423].map((code) => [`Minified React error #${code}; see React docs`, true]),
+  ["Hydration failed because the server rendered HTML did not match the client", true],
+  ["Warning: Text content did not match. Server: a Client: b", true],
+  ["console: unrelated scene error", false],
+  ["Minified React error #4180; unrelated code", false],
+];
+for (const [message, expected] of hydrationCases) {
+  assert.equal(hydrationProblem([message]), expected ? message : undefined, message);
+  if (expected) {
+    assert.equal(verdict({ route: "/water", rect: box(1280, 736), problems: [message] }), "fail", "a sized canvas cannot hide hydration failure");
+    assert.equal(verdict({ route: "/water", problems: [...gpu, message] }), "fail", "hydration failure overrides an environment skip");
+    assert.equal(verdict({ route: "/", problems: [message] }), "fail", "menu hydration failure also fails");
+  }
+  console.log(`PASS  hydration classification: ${message}`);
+}
+assert.equal(hydrationProblem([]), undefined, "empty problems have no hydration error");
+assert.equal(verdict({ route: "/", problems: [] }), "ok", "the menu does not need a canvas");
+assert.equal(verdict({ route: "/", error: "navigation failed" }), "fail", "menu navigation errors fail");
+console.log("PASS  empty hydration problems and menu verdicts");
+
+const appDir = mkdtempSync(join(tmpdir(), "web-smoke-lazy-"));
+try {
+  writeFileSync(join(appDir, "gated.tsx"), 'export default sceneRoute(() => import("scene"));');
+  writeFileSync(join(appDir, "bare.tsx"), 'const Scene = React.lazy(() => import("scene"));');
+  writeFileSync(join(appDir, "plain.tsx"), 'export default function Plain() { return null; }');
+  writeFileSync(join(appDir, "mixed.tsx"), 'export default sceneRoute(() => import("scene")); const Other = React.lazy(() => import("other"));');
+  writeFileSync(join(appDir, "renamed.tsx"), 'import { lazy as L } from "react"; const Other = L(() => import("other"));');
+  writeFileSync(join(appDir, "comments.tsx"), '// lazy(() => import("scene"))\n/* lazy */ export default function Plain() { return null; }');
+  writeFileSync(join(appDir, "template-tail.tsx"), 'const label = `${1}//`; const Scene = React.lazy(() => import("./scene"));');
+  assert.ok(lazyRoutesWithoutGate(appDir).includes("template-tail.tsx"), "template tails cannot hide a lazy identifier");
+  console.log("PASS  template tails cannot hide a lazy identifier");
+  writeFileSync(join(appDir, "string.tsx"), 'const label = "lazy"; export default function Plain() { return null; }');
+  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx", "mixed.tsx", "renamed.tsx", "template-tail.tsx"], "only routes mentioning the lazy identifier are listed");
+  console.log("PASS  lazy routes must use sceneRoute");
+} finally {
+  rmSync(appDir, { recursive: true, force: true });
+}
+
+
+const serverRoot = mkdtempSync(join(tmpdir(), "web-smoke-server-"));
+const sibling = `${serverRoot}-evil`;
+let server;
+try {
+  writeFileSync(join(serverRoot, "index.html"), "menu");
+  writeFileSync(join(serverRoot, "water.html"), "water");
+  mkdirSync(join(serverRoot, "nested"));
+  writeFileSync(join(serverRoot, "nested", "index.html"), "nested");
+  mkdirSync(sibling);
+  writeFileSync(join(sibling, "index.html"), "outside");
+  server = await serve(serverRoot);
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  for (const [route, expected] of [["/", "menu"], ["/water", "water"], ["/water.html", "water"], ["/nested", "nested"], ["/nested/", "nested"]]) {
+    const response = await fetch(`${origin}${route}`);
+    assert.equal(response.headers.get("content-type"), "text/html", route);
+    assert.equal(await response.text(), expected, route);
+    console.log(`PASS  static server maps ${route}`);
+  }
+  const response = await fetch(`${origin}/..%2f${basename(sibling)}/index.html`);
+  assert.equal(await response.text(), "menu", "a sibling with the same prefix must not escape the root");
+  console.log("PASS  static server keeps the root + sep traversal guard");
+} finally {
+  if (server) await new Promise((done, reject) => server.close((error) => error ? reject(error) : done()));
+  rmSync(serverRoot, { recursive: true, force: true });
+  rmSync(sibling, { recursive: true, force: true });
+}

@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import ts from "typescript";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/app");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".wasm": "application/wasm" };
@@ -36,17 +37,46 @@ const NO_CANVAS = {
   "d3-compat": "the probe runner: text results, no canvas",
 };
 
-/** Every route file in src/app, as a URL path. */
-export function routes(dir = APP_DIR) {
+/** Route URL paths, excluding the menu and layout; canvas routes only by default. */
+export function routes(dir = APP_DIR, includeNoCanvas = false) {
   return readdirSync(dir)
     .filter((file) => file.endsWith(".tsx"))
     .map((file) => file.slice(0, -4))
-    .filter((name) => !(name in NO_CANVAS))
+    .filter((name) => name !== "index" && name !== "_layout" && (includeNoCanvas || !(name in NO_CANVAS)))
     .sort()
     .map((name) => `/${name}`);
 }
 
-/** Static server for a single-page export: a path that is not a file gets index.html. */
+/** Lazy route files which bypass the shared client-only scene gate. */
+export function lazyRoutesWithoutGate(appDir) {
+  return readdirSync(appDir).filter((file) => {
+    if (!file.endsWith(".tsx")) return false;
+    const source = readFileSync(join(appDir, file), "utf8");
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const hasLazy = (node) => (ts.isIdentifier(node) && node.text === "lazy") || ts.forEachChild(node, hasLazy);
+    return !!hasLazy(tree);
+  }).sort();
+}
+
+/** The first React hydration error, if the page reported one. */
+export function hydrationProblem(problems) {
+  return problems.find((problem) => /Minified React error #(?:418|419|422|423)\b|Hydration failed|did not match/i.test(problem));
+}
+
+/** Pages absent from a static export, including the scene menu. */
+export function missingStaticRoutes(dist, routeList) {
+  const root = resolve(dist);
+  const isFile = (file) => existsSync(file) && statSync(file).isFile();
+  const missing = isFile(join(root, "index.html")) ? [] : ["index.html"];
+  return missing.concat(routeList.filter((route) => {
+    // Accept URL path segments, never a path which normalizes to another route.
+    if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(route)) return true;
+    const file = resolve(root, `.${route}`);
+    return !file.startsWith(root + sep) || !(isFile(`${file}.html`) || isFile(join(file, "index.html")));
+  }));
+}
+
+/** Serve static route HTML, retaining the menu fallback for unmatched paths. */
 export function serve(dist) {
   const root = resolve(dist);
   const server = createServer((req, res) => {
@@ -59,7 +89,9 @@ export function serve(dist) {
     }
     let file = resolve(root, `.${path}`);
     // `root + sep`: a sibling such as <root>-evil must not pass a plain prefix test.
-    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(root, "index.html");
+    if (!file.startsWith(root + sep)) file = join(root, "index.html");
+    else file = [file, `${file}.html`, join(file, "index.html")]
+      .find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? join(root, "index.html");
     res.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
     res.end(readFileSync(file));
   });
@@ -74,14 +106,14 @@ const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.b
  * appeared), and, when the route has a control panel, the HUD and panel rects (hud undefined if it never
  * appeared within 15 s).
  */
-async function measureRoute(page, url) {
+async function measureRoute(page, url, expectsCanvas = true) {
   const problems = [];
   const onError = (error) => problems.push(`pageerror: ${String(error.message ?? error).split("\n")[0]}`);
   const onConsole = (message) => message.type() === "error" && problems.push(`console: ${message.text().split("\n")[0]}`);
   page.on("pageerror", onError);
   page.on("console", onConsole);
   try {
-    const measured = await measureOpenRoute(page, url, problems);
+    const measured = await measureOpenRoute(page, url, problems, expectsCanvas);
     return { ...measured, problems };
   } finally {
     page.off("pageerror", onError);
@@ -89,8 +121,14 @@ async function measureRoute(page, url) {
   }
 }
 
-async function measureOpenRoute(page, url, problems) {
+async function measureOpenRoute(page, url, problems, expectsCanvas) {
   await page.goto(url, { waitUntil: "load" });
+  if (!expectsCanvas) {
+    await page.waitForSelector('a[href="/water"]');
+    await page.waitForNetworkIdle({ idleTime: 500 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    return {};
+  }
   try {
     await page.waitForSelector("canvas", { timeout: 40_000 });
   } catch {
@@ -140,7 +178,11 @@ const rendererFailed = (row) => {
   const found = ENVIRONMENT_LIMIT.exec((row.problems ?? []).join("\n"));
   return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
 };
-export const verdict = (row) => (rendererFailed(row) ? "skip" : noCanvas(row) || overlaps(row) ? "fail" : "ok");
+export const verdict = (row) => (
+  hydrationProblem(row.problems ?? []) ? "fail"
+    : rendererFailed(row) ? "skip"
+    : (row.route === "/" ? row.error : noCanvas(row)) || overlaps(row) ? "fail" : "ok"
+);
 export const skipBudgetExceeded = (rows) => rows.filter((row) => verdict(row) === "skip").length > MAX_SKIPPED;
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
@@ -151,6 +193,10 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     execSync(`npx --no-install expo export -p web --output-dir ${dist} --clear`, { cwd: resolve(APP_DIR, "../.."), stdio: "inherit" });
   }
   assert.ok(existsSync(join(dist, "index.html")), `no index.html in ${dist}: pass an \`expo export -p web\` directory`);
+  const ungated = lazyRoutesWithoutGate(APP_DIR);
+  assert.deepEqual(ungated, [], `lazy routes without sceneRoute:\n${ungated.join("\n")}`);
+  const missing = missingStaticRoutes(dist, routes(APP_DIR, true));
+  assert.deepEqual(missing, [], `missing static routes in ${dist}:\n${missing.join("\n")}`);
   const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
   assert.ok(executablePath, "web smoke needs Chrome: set CHROME_PATH");
 
@@ -159,7 +205,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
   const rows = [];
   try {
-    for (const route of routes()) {
+    for (const route of ["/", ...routes()]) {
       // One browser context per route, closed after it: a software-WebGPU runner that carried every route's
       // GPU memory in one page began failing createBuffer on a 288-byte buffer partway through.
       const context = await browser.createBrowserContext();
@@ -167,12 +213,12 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
       const measured = await (async () => {
         const page = await context.newPage();
         await page.setViewport({ width: 1280, height: 800 });
-        return measureRoute(page, `${base}${route}`);
+        return measureRoute(page, `${base}${route}`, route !== "/");
       })().catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }));
       await context.close().catch(() => {});
       rows.push({ route, ...measured });
       const row = rows.at(-1);
-      const note = [noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : ""].filter(Boolean).join(", ");
+      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {
@@ -182,7 +228,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const compared = rows.filter((row) => sized(row.hud) && sized(row.panel)).length;
   const bad = failures(rows);
   if (bad.length) {
-    console.error(`\nweb smoke: FAILED — ${bad.length} of ${rows.length} routes draw no sized canvas or have a HUD over the control panel:\n${bad.map((row) => `  ${row.route}`).join("\n")}`);
+    console.error(`\nweb smoke: FAILED — ${bad.length} of ${rows.length} routes fail hydration, draw no sized canvas or have a HUD over the control panel:\n${bad.map((row) => `  ${row.route}`).join("\n")}`);
     process.exit(1);
   }
   const withPanel = rows.filter((row) => row.panel).length;
@@ -196,5 +242,5 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   if (skipped.length) console.log(`\nweb smoke: SKIPPED ${skipped.length} route(s) whose renderer failed here, layout not checked: ${skipped.map((row) => row.route).join(", ")}`);
-  console.log(`\nweb smoke: OK — ${rows.length - skipped.length} of ${rows.length} routes with a non-zero canvas; HUD clear of the panel on ${compared} of ${withPanel} panel routes`);
+  console.log(`\nweb smoke: OK — ${rows.length - 1 - skipped.length} of ${rows.length - 1} canvas routes; menu hydration clean; HUD clear of the panel on ${compared} of ${withPanel} panel routes`);
 }
