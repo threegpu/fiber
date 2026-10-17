@@ -73,7 +73,7 @@ export function missingStaticRoutes(dist, routeList) {
   }));
 }
 
-/** Static server for a single-page export: a path that is not a file gets index.html. */
+/** Serve static route HTML, retaining the menu fallback for unmatched paths. */
 export function serve(dist) {
   const root = resolve(dist);
   const server = createServer((req, res) => {
@@ -86,7 +86,9 @@ export function serve(dist) {
     }
     let file = resolve(root, `.${path}`);
     // `root + sep`: a sibling such as <root>-evil must not pass a plain prefix test.
-    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) file = join(root, "index.html");
+    if (!file.startsWith(root + sep)) file = join(root, "index.html");
+    else file = [file, `${file}.html`, join(file, "index.html")]
+      .find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? join(root, "index.html");
     res.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
     res.end(readFileSync(file));
   });

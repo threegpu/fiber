@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+import { basename, join } from "node:path";
+import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
 
@@ -97,4 +97,32 @@ try {
   console.log("PASS  lazy routes must use sceneRoute");
 } finally {
   rmSync(appDir, { recursive: true, force: true });
+}
+
+
+const serverRoot = mkdtempSync(join(tmpdir(), "web-smoke-server-"));
+const sibling = `${serverRoot}-evil`;
+let server;
+try {
+  writeFileSync(join(serverRoot, "index.html"), "menu");
+  writeFileSync(join(serverRoot, "water.html"), "water");
+  mkdirSync(join(serverRoot, "nested"));
+  writeFileSync(join(serverRoot, "nested", "index.html"), "nested");
+  mkdirSync(sibling);
+  writeFileSync(join(sibling, "index.html"), "outside");
+  server = await serve(serverRoot);
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  for (const [route, expected] of [["/", "menu"], ["/water", "water"], ["/water.html", "water"], ["/nested", "nested"], ["/nested/", "nested"]]) {
+    const response = await fetch(`${origin}${route}`);
+    assert.equal(response.headers.get("content-type"), "text/html", route);
+    assert.equal(await response.text(), expected, route);
+    console.log(`PASS  static server maps ${route}`);
+  }
+  const response = await fetch(`${origin}/..%2f${basename(sibling)}/index.html`);
+  assert.equal(await response.text(), "menu", "a sibling with the same prefix must not escape the root");
+  console.log("PASS  static server keeps the root + sep traversal guard");
+} finally {
+  if (server) await new Promise((done, reject) => server.close((error) => error ? reject(error) : done()));
+  rmSync(serverRoot, { recursive: true, force: true });
+  rmSync(sibling, { recursive: true, force: true });
 }
