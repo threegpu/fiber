@@ -510,13 +510,16 @@
       },
       "moduleSha256": "2448bcae8b77fbe3817ee93e48d6ffd7cd388e2a7d7323c13bbbfa9c9f9d15c6",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -675,7 +678,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unmodelled-hierarchy",
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 5
@@ -837,13 +842,16 @@
       },
       "moduleSha256": "ea96bb773d6c56e83d136ec100240a9405d452c9a7181b079ccc8fc72db8bdcc",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -1285,14 +1293,17 @@
       },
       "moduleSha256": "a0b0c207a720b1170699470c2278af7bf3bd876d221068a25eae54601397c585",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 4,
         "evidenceCount": 8
       }
@@ -1430,14 +1441,17 @@
       },
       "moduleSha256": "1b39d7be82a3aa8efdd9abde12a6fb660ffbaa5ac1715c4c726db16cddf2b717",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 21,
         "evidenceCount": 23
       }
@@ -1467,6 +1481,8 @@
         ],
         "blockers": [],
         "uncertain": [
+          "unmodelled-hierarchy",
+          "unmodelled-recursion",
           "unresolved-call"
         ],
         "closureSize": 9,
@@ -1497,6 +1513,9 @@
         ],
         "blockers": [],
         "uncertain": [
+          "unmodelled-class",
+          "unmodelled-hierarchy",
+          "unmodelled-recursion",
           "unresolved-call"
         ],
         "closureSize": 10,
@@ -1689,13 +1708,16 @@
       },
       "moduleSha256": "198219fef5d5873569f9c6ae3a9f38ba18f26d7c3617530c0eb618228eeb2cb3",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -1717,13 +1739,16 @@
       },
       "moduleSha256": "314fa8f89cbcc72220ef76b4d4424dc7073e77dbc2037e86fffcc8cde40ff03b",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2038,13 +2063,16 @@
       },
       "moduleSha256": "e19e2405827cf4b66dee760518a5f5d82bd51b5331cc3e383b0b30c675226443",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2198,7 +2226,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unmodelled-hierarchy",
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 5
@@ -2312,13 +2342,16 @@
       },
       "moduleSha256": "1342b9e316f006b3b5447434a4c376295a4364620980370365d82704662394c9",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2530,13 +2563,16 @@
       },
       "moduleSha256": "9c2eca045c2ae160811a3210bee86fcaa53852c171e451253b9e50486d933803",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -2614,13 +2650,16 @@
       },
       "moduleSha256": "ff7b41307784e400797eeb0b2dc2437c752447bb45b00fa1c6b6d915af0ed97c",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3357,6 +3396,8 @@
         ],
         "blockers": [],
         "uncertain": [
+          "unmodelled-hierarchy",
+          "unmodelled-recursion",
           "unresolved-call"
         ],
         "closureSize": 18,
@@ -3380,13 +3421,16 @@
       },
       "moduleSha256": "15129e4973429e24dafbf4bf8d25b47446c5268eb465008be536a24382e3842b",
       "partition": {
-        "label": "static-svg-candidate",
+        "label": "unknown",
         "flags": [
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 4
       }
@@ -3430,7 +3474,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unmodelled-hierarchy",
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 5,
         "evidenceCount": 9
@@ -3714,14 +3760,17 @@
       },
       "moduleSha256": "94d849d3fb9a5216af0888beeec966997adca396bf6a58456f7cf531b5ddc18a",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 8
       }
@@ -3743,14 +3792,17 @@
       },
       "moduleSha256": "fb3b1e262b4f8eb5b3e8e129cab409543b95b863dd3e778447822c3d7f3faed0",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 9
       }
@@ -3772,14 +3824,17 @@
       },
       "moduleSha256": "876e122d6a0c3da6d2cfecc427d803f8a61f5acb2b40ca402e135de62b21b0f7",
       "partition": {
-        "label": "interactive",
+        "label": "unknown",
         "flags": [
           "interactive",
           "resources",
           "svg"
         ],
         "blockers": [],
-        "uncertain": [],
+        "uncertain": [
+          "unmodelled-hierarchy",
+          "unresolved-call"
+        ],
         "closureSize": 3,
         "evidenceCount": 9
       }
@@ -3814,7 +3869,9 @@
           }
         ],
         "uncertain": [
-          "unresolved-call"
+          "unmodelled-hierarchy",
+          "unresolved-call",
+          "unresolved-mutation"
         ],
         "closureSize": 3,
         "evidenceCount": 12
@@ -3826,12 +3883,12 @@
       "no-chart": 7,
       "needs-helper": 3,
       "needs-unavailable": 34,
-      "unknown": 3,
-      "interactive": 12,
+      "unknown": 17,
+      "interactive": 7,
       "canvas": 0,
       "plot": 0,
       "static-html-candidate": 0,
-      "static-svg-candidate": 52
+      "static-svg-candidate": 43
     },
     "flagCounts": {
       "plot": 1,
@@ -3843,10 +3900,10 @@
       "resources": 90
     },
     "candidateRunSlots": {
-      "svg": 156,
+      "svg": 129,
       "html": 0
     },
-    "analyserFingerprint": "5a5f6a41bc87ef5f6894ce27f43fc99462c7bf2cf5c6ad816ca54853a785c0c9",
+    "analyserFingerprint": "130653f62e34064f2d1f459c310e2033cd23eab9f334e2eb1017ae01799b738a",
     "profileFingerprint": "ffd32ba321ea544c7fc4162837ec36999a198ee07b50afcae8ce053a8d2dacd7"
   }
 }

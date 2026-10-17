@@ -1,4 +1,5 @@
 // Static analysis only. Notebook source is data: never evaluate it or load its imports.
+// Scope: the first observed chart result and its dependency closure; merely stored update methods are unobserved.
 // A candidate is eligible for a scoring attempt, not evidence of execution or correctness.
 import { parse, version as acornVersion } from "acorn";
 import { createHash } from "node:crypto";
@@ -41,7 +42,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   const flags = new Set(), uncertain = new Set(), blockers = [], evidence = [], returnTraces = [], imports = [];
   const closure = new Set(), externalNames = new Set(), activeCells = new Set(), cellValues = new Map();
   const activeFunctions = new Set();
-  const functionResults = new Map(), deferredSeen = new Set(), pendingCallbacks = [], chartReturns = [];
+  const deferredSeen = new Set(), pendingCallbacks = [], chartReturns = [];
   const rootIds = new WeakMap(); let nextRootId = 0;
   const uncertaintyEvidence = [];
   let context = { cell: "chart", path: ["chart"] }, graphComplete = true;
@@ -74,7 +75,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         const binding = { node: d, scope, target, busy: false, done: false };
         for (const name of patternNames(d.id)) target.bindings.set(name, { lazy: binding, name });
       }
-      if (n?.type === "ClassDeclaration") scope.set(n.id.name, {kind: "class", node: n, scope});
+      if (n?.type === "ClassDeclaration") scope.set(n.id.name, {kind: "unmodelled-class", node: n});
     }
   }
   const lexical = new Scope();
@@ -240,6 +241,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         }
         return lazy.target.find(binding.name)?.value ?? UNKNOWN;
       }
+      if (binding.value?.kind === "unmodelled-class") { doubt("unmodelled-class", binding.value.node); return UNKNOWN; }
       return binding.value;
     }
     if (JS_GLOBALS.has(node.name)) return { kind: "global", name: node.name };
@@ -254,13 +256,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     if (key === undefined) {
       if (["provider", "selection", "element", "attachment", "global"].includes(value.kind)) doubt("unresolved-access", node);
       return UNKNOWN;
-    }
-    if (value.kind === "hierarchy") {
-      if (key === "data") return value.data;
-      if (value.fields.has(key)) return value.fields.get(key);
-      if (key === "parent") return value;
-      if (key === "children") return {kind: "array", items: value.children ?? [value]};
-      if (["x", "y", "x0", "x1", "y0", "y1", "r", "value", "height", "depth"].includes(key)) return DATA;
     }
     if (value.kind === "event") {
       if (key === "transform") return {kind: "d3-api"};
@@ -304,7 +299,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   function containsCallable(value, seen = new Set()) {
     if (seen.has(value)) return false;
     seen.add(value);
-    if (["function", "class", "scheduler"].includes(value.kind)) return true;
+    if (["function", "scheduler"].includes(value.kind)) return true;
     if (value.kind === "array") return value.items.some(v => containsCallable(v, seen));
     if (value.kind === "object") return [...value.fields.values()].some(v => containsCallable(v, seen));
     if (value.kind === "union") return value.values.some(v => containsCallable(v, seen));
@@ -317,7 +312,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     if (value.kind === "array") value.items.forEach(v => inspectCallableData(v, seen));
     if (value.kind === "object") for (const v of value.fields.values()) inspectCallableData(v, seen);
     if (value.kind === "union") value.values.forEach(v => inspectCallableData(v, seen));
-    if (value.kind === "hierarchy") { inspectCallableData(value.data, seen); for (const v of value.fields.values()) inspectCallableData(v, seen); }
   }
   function checkCallableData(args, node) {
     if (args.some(v => ["array", "object"].includes(v.kind) && containsCallable(v))) doubt("unresolved-callable-data", node);
@@ -326,11 +320,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     const results = [];
     for (const v of alternatives(value)) {
       if (v.kind === "function") results.push(callFunction(v, args, false, thisValue));
-      if (v.kind === "class") {
-        const instance = instantiate(v, args);
-        for (const method of instance.fields?.values() ?? []) if (method.kind === "function") callFunction(method, args, false, instance);
-        results.push(instance);
-      }
     }
     return results.length ? union(results) : UNKNOWN;
   }
@@ -340,7 +329,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     if (seen.has(value)) return "cycle";
     seen.add(value);
     if (value.kind === "function") return `function:${value.node.start}`;
-    if (value.kind === "hierarchy") return ["hierarchy", shape(value.data, new Set(seen)), [...value.fields].map(([key, v]) => [key, shape(v, new Set(seen))])];
     if (value.kind === "object") return [...value.fields].map(([key, v]) => [key, shape(v, new Set(seen))]);
     if (value.kind === "array") return value.items.map(v => shape(v, new Set(seen)));
     if (value.kind === "union") return value.values.map(v => shape(v, new Set(seen)));
@@ -355,7 +343,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   }
   function invoke(callee, args, node, thisValue = UNKNOWN) {
     if (callee.kind === "union") return union(callee.values.map(c => invoke(c, args, node, thisValue)));
-    if (callee.kind === "class") return instantiate(callee, args);
     if (callee.kind === "function") {
       const result = callFunction(callee, args, false, thisValue);
       return callee.node.generator ? {kind: "iterator", items: alternatives(result)} : result;
@@ -383,7 +370,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       if (object.kind === "provider") {
         if (object.name === "d3") {
           if (D3_INTERACTIVE.has(key)) flag("interactive", node);
-          if (key === "hierarchy") return hierarchy(args[0] ?? UNKNOWN);
+          if (key === "hierarchy") { doubt("unmodelled-hierarchy", node); return UNKNOWN; }
           if (key === "create") return visual(args[0]?.value, true, node);
           if (key === "select" || key === "selectAll") {
             const selected = args[0];
@@ -405,14 +392,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         if (object.name === "DOM" && ["context2d", "canvas"].includes(key)) return visual("canvas", false, node);
         if (object.name === "DOM" && key === "svg") return visual("svg", false, node);
         if (object.name === "document" && ["createElement", "createElementNS"].includes(key)) return visual(args.at(-1)?.value, false, node);
-      }
-      if (object.kind === "hierarchy") {
-        const nodes = hierarchyNodes(object);
-        args.forEach(v => inspectCallback(v, [key === "sum" ? union(nodes.map(n => n.data)) : union(nodes), DATA]));
-        if (["leaves", "descendants", "ancestors", "path"].includes(key)) return {kind: "array", items: key === "leaves" ? nodes.filter(n => !n.children?.length) : nodes};
-        if (key === "links") return {kind: "array", items: [{kind: "object", fields: new Map([["source", object], ["target", object]])}]};
-        if (["sum", "count", "sort", "each", "eachBefore", "eachAfter", "find", "copy"].includes(key)) return object;
-        doubt("unresolved-call", node); return UNKNOWN;
       }
       if (object.kind === "attachment") { args.forEach(v => inspectCallback(v)); return DATA; }
       if (["selection", "element", "d3-api"].includes(object.kind)) {
@@ -502,36 +481,10 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       return UNKNOWN;
     }
     args.forEach(v => inspectCallback(v, callee.kind === "d3-api" ? [{kind: "d3-api"}, DATA] : []));
-    if (callee.kind === "d3-api") { checkCallableData(args, node); return args[0]?.kind === "hierarchy" ? args[0] : callee; }
+    if (callee.kind === "d3-api") { checkCallableData(args, node); return callee; }
     if (callee.kind === "global") return {kind: "builtin", name: callee.name};
     doubt("unresolved-call", node);
     return UNKNOWN;
-  }
-  function hierarchy(data, seen = new Map()) {
-    if (seen.has(data)) return seen.get(data);
-    const value = {kind: "hierarchy", data, fields: new Map()};
-    seen.set(data, value);
-    const children = data.kind === "object" ? data.fields.get("children") : undefined;
-    if (children) value.children = alternatives(elementOf(children)).map(child => hierarchy(child, seen));
-    return value;
-  }
-  function hierarchyNodes(value, seen = new Set()) {
-    if (seen.has(value)) return [];
-    seen.add(value);
-    return [value, ...(value.children ?? []).flatMap(child => hierarchyNodes(child, seen))];
-  }
-  function instantiate(value, args) {
-    if (value.node.superClass) { evaluate(value.node.superClass, value.scope); doubt("unresolved-class", value.node); return UNKNOWN; }
-    const instance = {kind: "object", fields: new Map()};
-    const scope = new Scope(value.scope);
-    if (value.node.id) scope.set(value.node.id.name, value);
-    for (const method of value.node.body.body) {
-      if (method.type !== "MethodDefinition" || method.computed || method.kind === "get" || method.kind === "set") { doubt("unresolved-class", method); continue; }
-      instance.fields.set(method.key.name ?? method.key.value, {kind: "function", node: method.value, scope});
-    }
-    const constructor = instance.fields.get("constructor");
-    if (constructor) callFunction(constructor, args, false, instance);
-    return instance;
   }
   function evaluate(node, scope) {
     if (!node) return literal(undefined);
@@ -541,7 +494,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
       case "Identifier": return identifier(node, scope);
       case "Literal": return literal(node.value);
       case "ThisExpression": return scope.thisValue;
-      case "ClassExpression": return {kind: "class", node, scope};
+      case "ClassExpression": doubt("unmodelled-class", node); return UNKNOWN;
       case "MemberExpression": {
         const value = evaluate(node.object, scope);
         const key = node.computed ? evaluate(node.property, scope) : literal(node.property.name);
@@ -581,9 +534,9 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
         } else if (node.left.type === "MemberExpression") {
           const object = evaluate(node.left.object, scope), key = prop(node.left);
           if (["innerHTML", "outerHTML"].includes(key) && object.root) { flag("html", node); object.root.html = true; }
-          else if (["object", "hierarchy"].includes(object.kind) && key !== undefined) object.fields.set(key, object.fields.has(key) ? union([object.fields.get(key), value]) : value);
+          else if (object.kind === "object" && key !== undefined) object.fields.set(key, object.fields.has(key) ? union([object.fields.get(key), value]) : value);
           else if (["selection", "element", "provider", "global", "d3-api"].includes(object.kind)) {
-            if (alternatives(value).some(v => ["function", "class", "unknown", "provider", "scheduler"].includes(v.kind))) { inspectCallback(value); doubt("unresolved-mutation", node); }
+            if (alternatives(value).some(v => ["function", "unknown", "provider", "scheduler"].includes(v.kind))) { inspectCallback(value); doubt("unresolved-mutation", node); }
             else if (key === undefined && ["selection", "element", "provider", "global"].includes(object.kind)) doubt("unresolved-access", node);
           }
         }
@@ -617,7 +570,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   function callFunction(fn, args, cellResult, thisValue = UNKNOWN) {
     if (activeFunctions.has(fn.node)) {
       args.forEach(v => inspectCallableData(v));
-      return {kind: "recursive", node: fn.node};
+      doubt("unmodelled-recursion", fn.node); return UNKNOWN;
     }
     activeFunctions.add(fn.node);
     const scope = new Scope(fn.scope);
@@ -658,7 +611,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
           }
           return false;
         case "ClassDeclaration":
-          if (node.superClass) doubt("unresolved-class", node);
+          doubt("unmodelled-class", node);
           return false;
         case "FunctionDeclaration": case "EmptyStatement": return false;
         case "IfStatement": {
@@ -711,7 +664,6 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
     if (cellResult && context.cell === "chart") chartReturns.push(...outputs);
     activeFunctions.delete(fn.node);
     const result = union(outputs.map(r => r.value));
-    functionResults.set(fn.node, union([...(functionResults.has(fn.node) ? [functionResults.get(fn.node)] : []), result]));
     return result;
   }
   function outputKind(value) {
@@ -722,10 +674,7 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
   function resolved(value, seen = new Set()) {
     if (value.kind === "union") return value.values.flatMap(v => resolved(v, new Set(seen)));
     if (value.kind === "iterator") { flag("interactive"); return value.items.flatMap(v => resolved(v, new Set(seen))); }
-    if (value.kind !== "recursive") return [value];
-    if (seen.has(value.node)) return [];
-    seen.add(value.node);
-    return resolved(functionResults.get(value.node) ?? UNKNOWN, seen);
+    return [value];
   }
   const result = visitCell("chart", graph.definitions.get("chart")?.node);
   for (let index = 0; index < pendingCallbacks.length; index++) {
@@ -813,6 +762,7 @@ export function formatPartitionReport(analyses, fingerprints) {
     ...Object.entries(summary.flagCounts).map(([flag, count]) => `  ${flag}: ${count}`),
     `Candidate run slots: svg=${summary.candidateRunSlots.svg} html=${summary.candidateRunSlots.html}`,
     "Candidates are eligible for a planned scoring attempt; they are not execution or correctness evidence.",
+    "Scope: first observed chart result and dependency closure; merely stored update methods are unobserved.",
     "Uncertainty inventory (all partitions)",
     ...[...inventory].sort(([a], [b]) => a.localeCompare(b)).map(([reason, entry]) => `  ${reason}: ${entry.count} (${entry.examples.join(", ")})`),
     `Analyser fingerprint: ${summary.analyserFingerprint}`,

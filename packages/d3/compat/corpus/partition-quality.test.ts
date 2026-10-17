@@ -7,27 +7,13 @@ export default function define(runtime, observer) { const main = runtime.module(
 const scan = (body: string, extra = "") => analyseNotebook(source(body, extra));
 
 describe("partition quality: lexical traversal", () => {
-  it("normal recursion is visited without inventing an Observable cycle", () => {
-    const a = scan('function walk(n) { if (n) walk(n - 1); } walk(width); ' + svg);
-    expect(a.label).toBe("static-svg-candidate");
-    expect(a.uncertain).toEqual([]);
-    const b = scan('function left(n) { if(n) right(n-1); } function right(n) { left(n); d3.zoom(); } left(width); ' + svg);
-    expect(b.label).toBe("interactive");
-    expect(b.uncertain).not.toContain("lexical-cycle");
-    const cycle = analyseNotebook('export default function define(runtime) { const main = runtime.module(); main.define("chart", ["other"], x=>x); main.define("other", ["chart"], x=>x); return main; }');
-    expect(cycle.label).toBe("unknown");
-    expect(cycle.uncertain).toContain("dependency-cycle");
-  });
+  
   it("recursive arguments cannot hide scheduling in a callback", () => {
     const a = scan('function loop(fn) { if (width) loop(() => setTimeout(() => {}, 0)); fn(); } loop(() => {}); ' + svg);
     expect(a.flags).toContain("interactive");
     expect(a.label).not.toContain("candidate");
   });
-  it("recursive return traces require a resolved visual base", () => {
-    expect(scan('function make(n) { if(n) return make(n - 1); return d3.create("svg").node(); } return make(width);').label).toBe("static-svg-candidate");
-    expect(scan('function make(n) { return make(n - 1); } return make(width);').label).toBe("unknown");
-    expect(scan('function make(n) { if(n) return make(n - 1); return d3.create("canvas").node(); } return make(width);').label).toBe("canvas");
-  });
+  
   it("event callbacks see initialized lexical bindings and still carry effects", () => {
     const a = scan('const brush = d3.brush().on("brush", () => brush.move(null)); ' + svg);
     expect(a.label).toBe("interactive");
@@ -40,7 +26,7 @@ describe("partition quality: lexical traversal", () => {
 
 describe("partition quality: known calls and callback provenance", () => {
   it("known d3 values retain capability provenance across nested members and invocations", () => {
-    expect(scan('const root = d3.pack()(d3.hierarchy({})); root.leaves(); d3.utcMonday.count(0, 1); ' + svg).label).toBe("static-svg-candidate");
+    expect(scan('d3.utcMonday.count(0, 1); ' + svg).label).toBe("static-svg-candidate");
     expect(scan('const root = JSON.parse("{}"); root.leaves(); ' + svg).label).toBe("unknown");
     expect(scan('d3[width](); ' + svg).label).toBe("unknown");
     expect(scan('const f = d3.zoom; f(); ' + svg).label).toBe("interactive");
@@ -53,8 +39,8 @@ describe("partition quality: known calls and callback provenance", () => {
     expect(scan('const value = {map: fn => {setTimeout(fn,0);}}; value.map(() => {}); ' + svg).label).toBe("interactive");
     expect(scan('const value = JSON.parse("{}"); value.map(() => {}); ' + svg).label).toBe("unknown");
   });
-  it("selection callbacks receive hierarchy data and the actual element as this", () => {
-    const a = scan('const s = d3.create("svg"); s.selectAll("g").data(d3.hierarchy({}).descendants()).join("g").text(d => d.ancestors().map(n => n.data.name).join("/")); s.attr("x", function() {return this.getAttribute("y");}); return s.node();');
+  it("selection callbacks receive data and the actual element as this", () => {
+    const a = scan('const s = d3.create("svg"); s.attr("x", function() {return this.getAttribute("y");}); return s.node();');
     expect(a.label).toBe("static-svg-candidate");
     const b = scan('const s = d3.create("svg"); s.data([{run: () => setTimeout(() => {}, 0)}]).attr("x", d => d.run()); return s.node();');
     expect(b.flags).toContain("interactive");
@@ -119,19 +105,9 @@ it("partition does not grant pure provenance to a callback smuggled through a da
   expect(b.label).toBe("interactive");
 });
 
-it("partition scans local class constructors and methods without trusting a dynamic superclass", () => {
-  expect(scan('class Path { constructor(){this.points=[];} lineTo(x,y){this.points.push([x,y]);} } const p=new Path(); p.lineTo(1,2); ' + svg).label).toBe("static-svg-candidate");
-  expect(scan('class Path { lineTo(){setTimeout(()=>{},0);} } const p=new Path(); p.lineTo(); ' + svg).label).toBe("interactive");
-  expect(scan('const Base=JSON.parse("{}").Base; class Path extends Base {} new Path(); ' + svg).label).toBe("unknown");
-  expect(scan('const Path=class { draw(){return d3.create("canvas").node();} }; return new Path().draw();').label).toBe("canvas");
-});
 
-it("partition scans methods of custom curve classes passed to d3", () => {
-  const pure='class Curve { lineTo(x,y){Math.max(x,y);} } d3.line().curve(Curve); ';
-  expect(scan(pure + svg).label).toBe("static-svg-candidate");
-  expect(scan('class Curve { lineTo(){d3.create("canvas");} } d3.line().curve(Curve); ' + svg).flags).toContain("canvas");
-  expect(scan('class Curve { lineTo(){JSON.parse("{}").run();} } d3.line().curve(Curve); ' + svg).label).toBe("unknown");
-});
+
+
 
 it("partition traces selection transition methods and promise machinery", () => {
   expect(scan('const s=d3.create("svg"); s.empty(); s.dispatch("input"); return s.node();').label).toBe("static-svg-candidate");
@@ -145,7 +121,6 @@ it("partition traces selection transition methods and promise machinery", () => 
 
 it("partition retains typed nested data in callbacks and builtin results", () => {
   expect(scan('d3.contours()([]).map(({coordinates})=>coordinates.map(rings=>rings.map(points=>points.map(([x,y])=>[x,y])))); ' + svg).label).toBe("static-svg-candidate");
-  expect(scan('d3.hierarchy(["x",new Map()]).descendants().forEach(({data:[name,value]})=>value.get(name)); ' + svg).label).toBe("static-svg-candidate");
   expect(scan('Math.round(1).toString().padStart(2,"0"); const values=Array.from([new Date()]); values[width].getTime(); ' + svg).label).toBe("static-svg-candidate");
   expect(scan('JSON.parse("{}").coordinates.map(rings=>rings.run()); ' + svg).label).toBe("unknown");
   expect(scan('const s=d3.create("svg"); s.data([{rows:[{run:()=>d3.create("canvas")}]}]).attr("x",d=>d.rows.map(v=>v.run())); return s.node();').flags).toContain("canvas");
@@ -182,11 +157,7 @@ it("partition does not lose capability mutations or methods in passed objects", 
   expect(scan('d3.line().context({lineTo(){JSON.parse("{}").run();}}); '+svg).label).toBe("unknown");
 });
 
-it("partition binds a named class expression inside its methods", () => {
-  expect(scan('const Factory=class Local { make(){return new Local();} }; const p=new Factory(); p.make(); '+svg).label).toBe("static-svg-candidate");
-  expect(scan('const Factory=class Local { make(){setTimeout(()=>{},0);return new Local();} }; new Factory().make(); '+svg).label).toBe("interactive");
-  expect(scan('const Factory=class Local { make(){return JSON.parse("{}").run();} }; new Factory().make(); '+svg).label).toBe("unknown");
-});
+
 
 it("partition detects canvas appended to a traced selection or a selected ambient node", () => {
   expect(scan('const s=d3.create("svg"); s.append("g"); return s.node();').label).toBe("static-svg-candidate");
@@ -200,16 +171,11 @@ it("partition cannot launder callable data through d3 results", () => {
   expect(a.label).not.toContain("candidate");
   const b=scan('const rows=d3.map([()=>setTimeout(()=>{},0)], d=>d); rows[0](); '+svg);
   expect(b.label).not.toContain("candidate");
-  const c=scan('const root=d3.hierarchy({value:1}); root.data.value; root.leaves(); '+svg);
-  expect(c.label).toBe("static-svg-candidate");
+
   expect(scan('d3.hierarchy({}).unknownEffect(); '+svg).label).toBe("unknown");
 });
 
-it("partition follows known hierarchy child data without losing callable fields", () => {
-  expect(scan('const root=d3.hierarchy({children:[{id:"a"}]}); root.leaves().map(d=>d.data.id.split(".")); '+svg).label).toBe("static-svg-candidate");
-  expect(scan('const root=d3.hierarchy({children:[{run:()=>setTimeout(()=>{},0)}]}); root.leaves()[0].data.run(); '+svg).flags).toContain("interactive");
-  expect(scan('const root=d3.hierarchy(JSON.parse("{}")); root.data.run(); '+svg).label).toBe("unknown");
-});
+
 
 it("partition refuses unmodelled callable containers instead of blessing their methods", () => {
   expect(scan('const s=d3.scaleOrdinal().domain([{run:()=>setTimeout(()=>{},0)}]); s.domain()[0].run(); '+svg).label).not.toContain("candidate");
@@ -224,11 +190,7 @@ it("partition models array fill without hiding a callable filled value", () => {
   expect(scan('JSON.parse("[]").fill(0); '+svg).label).toBe("unknown");
 });
 
-it("partition revisits deferred handlers when hierarchy data contains a different callback", () => {
-  const body='const s=d3.create("svg"); const handler=(event,d)=>d.data.run(); const first=d3.hierarchy({run:()=>{}}); const second=d3.hierarchy({run:()=>d3.create("canvas")}); s.datum(first).on("click",handler); s.datum(second).on("click",handler); return s.node();';
-  expect(scan(body).flags).toContain("canvas");
-  expect(scan(body.replace('()=>d3.create("canvas")','()=>JSON.parse("{}").run()')).label).toBe("unknown");
-});
+
 
 it("partition recursion cannot hide a changed callable object argument", () => {
   const a=scan('function loop(value){if(width)loop({run:()=>setTimeout(()=>{},0)});value.run();}loop({run:()=>{}}); '+svg);
@@ -255,4 +217,8 @@ it("partition keeps scheduler flags when the dependency is unavailable and renam
   expect(a.label).toBe("needs-unavailable");
   expect(a.flags).toContain("interactive");
   expect(scan('const setTimeout=()=>1; setTimeout(); '+svg).label).toBe("static-svg-candidate");
+});
+
+it("partition refuses removed hierarchy, class and recursive return models", () => {
+  for (const body of ['d3.hierarchy({}); ' + svg, 'class Local {} ' + svg, 'function make(n) { if(n) return make(n-1); return d3.create("svg").node(); } return make(width);']) expect(scan(body).label).toBe("unknown");
 });
