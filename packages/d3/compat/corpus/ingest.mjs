@@ -5,8 +5,8 @@
 // and it vendors only notebooks whose own API record names a permissive license. Nothing here runs at
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
@@ -429,6 +429,53 @@ function entryProblem(notebooks, rejectedNames) {
   return undefined;
 }
 
+/** Remove only stale paths owned by the previous manifest. Exported for isolated attack tests. */
+export function removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log = console.log) {
+  const notebooksRoot = resolve(corpusDir, "notebooks");
+  const rootStat = lstatSync(notebooksRoot, { throwIfNoEntry: false });
+  if (!rootStat) return;
+  if (!rootStat.isDirectory()) {
+    log("refused removal: notebooks is not a real directory");
+    return;
+  }
+  const nextByName = new Map(accepted.map((out) => [out.entry.name, out.entry]));
+  const rejectedNames = new Set(rejected.map((entry) => entry.name));
+  for (const entry of previous.notebooks) {
+    if (!isNotebookName(entry?.name) || !processed.has(entry.name)) continue;
+    const next = nextByName.get(entry.name);
+    if (!next && !rejectedNames.has(entry.name)) continue;
+    const folder = resolve(notebooksRoot, folderFor(entry.name));
+    if (!folder.startsWith(notebooksRoot + sep)) continue;
+    const folderStat = lstatSync(folder, { throwIfNoEntry: false });
+    if (!folderStat) continue;
+    if (!folderStat.isDirectory()) {
+      log(`refused removal ${quoteRemote(entry.name)}: folder is not a real directory`);
+      continue;
+    }
+    if (!next) {
+      rmSync(folder, { recursive: true, force: true });
+      log(`removed notebook ${quoteRemote(entry.name)}`);
+      continue;
+    }
+    const filesDir = resolve(folder, "files");
+    const filesStat = lstatSync(filesDir, { throwIfNoEntry: false });
+    if (!filesStat) continue;
+    if (!filesStat.isDirectory()) {
+      log(`refused removal ${quoteRemote(entry.name)}: files is not a real directory`);
+      continue;
+    }
+    const nextFiles = new Set(next.files.map((file) => file.name));
+    for (const file of entry.files ?? []) {
+      if (nextFiles.has(file?.name) || !safeFileName(file?.name)) continue;
+      const path = resolve(filesDir, file.name);
+      if (!path.startsWith(filesDir + sep)) continue;
+      if (!lstatSync(path, { throwIfNoEntry: false })) continue;
+      rmSync(path, { force: true });
+      log(`removed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)}`);
+    }
+  }
+}
+
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /**
@@ -439,7 +486,7 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
  * The merge rule: a run replaces only the names it processed. For each of them, its new result (vendored or rejected)
  * replaces whatever the manifest said. Every other manifest entry, vendored or rejected, is kept as it was, and so is
  * its folder; kept entries count toward the committed total. So a --limit partial run, or a run without --listing after
- * a gallery run, never drops a notebook it did not look at. Removing a notebook from the corpus is a hand edit.
+ * a gallery run, never drops a notebook it did not look at. A processed notebook that is rejected loses its previous folder; stale attachments of accepted notebooks are removed.
  */
 export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {
   const previous = previousManifest(corpusDir);
@@ -469,6 +516,7 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
     const kept = out.entry.files.filter((f) => !isCommitted(f)).length;
     log(`vendored ${out.entry.name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files${kept ? `, ${kept} in .cache/files` : ""})`);
   }
+  removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log);
   const entries = [...kept, ...accepted.map((out) => out.entry)].sort(byName);
   rejected.sort(byName);
   writeFileSync(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
