@@ -90,10 +90,13 @@ console.log("PASS  empty hydration problems and menu verdicts");
 
 const appDir = mkdtempSync(join(tmpdir(), "web-smoke-lazy-"));
 try {
-  writeFileSync(join(appDir, "gated.tsx"), 'const Scene = lazy(() => import("scene")); export default sceneRoute(() => import("scene"));');
+  writeFileSync(join(appDir, "gated.tsx"), 'export default sceneRoute(() => import("scene"));');
   writeFileSync(join(appDir, "bare.tsx"), 'const Scene = React.lazy(() => import("scene"));');
   writeFileSync(join(appDir, "plain.tsx"), 'export default function Plain() { return null; }');
-  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx"], "only lazy routes without the shared gate are listed");
+  writeFileSync(join(appDir, "mixed.tsx"), 'export default sceneRoute(() => import("scene")); const Other = React.lazy(() => import("other"));');
+  writeFileSync(join(appDir, "renamed.tsx"), 'import { lazy as L } from "react"; const Other = L(() => import("other"));');
+  writeFileSync(join(appDir, "comments.tsx"), '// lazy(() => import("scene"))\n/* lazy */ export default function Plain() { return null; }');
+  assert.deepEqual(lazyRoutesWithoutGate(appDir), ["bare.tsx", "mixed.tsx", "renamed.tsx"], "all routes mentioning lazy outside comments are listed");
   console.log("PASS  lazy routes must use sceneRoute");
 } finally {
   rmSync(appDir, { recursive: true, force: true });

@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
+import ts from "typescript";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/app");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".wasm": "application/wasm" };
@@ -51,7 +52,12 @@ export function lazyRoutesWithoutGate(appDir) {
   return readdirSync(appDir).filter((file) => {
     if (!file.endsWith(".tsx")) return false;
     const source = readFileSync(join(appDir, file), "utf8");
-    return /\blazy\s*\(/.test(source) && !/\bsceneRoute\s*\(/.test(source);
+    // skipTrivia removes comments without mistaking strings or JSX for comments.
+    const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.JSX, source);
+    for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+      if (/\blazy\b/.test(scanner.getTokenText())) return true;
+    }
+    return false;
   }).sort();
 }
 
