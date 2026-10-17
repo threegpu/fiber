@@ -36,14 +36,27 @@ const NO_CANVAS = {
   "d3-compat": "the probe runner: text results, no canvas",
 };
 
-/** Every route file in src/app, as a URL path. */
-export function routes(dir = APP_DIR) {
+/** Route URL paths, excluding the menu and layout; canvas routes only by default. */
+export function routes(dir = APP_DIR, includeNoCanvas = false) {
   return readdirSync(dir)
     .filter((file) => file.endsWith(".tsx"))
     .map((file) => file.slice(0, -4))
-    .filter((name) => !(name in NO_CANVAS))
+    .filter((name) => name !== "index" && name !== "_layout" && (includeNoCanvas || !(name in NO_CANVAS)))
     .sort()
     .map((name) => `/${name}`);
+}
+
+/** Pages absent from a static export, including the scene menu. */
+export function missingStaticRoutes(dist, routeList) {
+  const root = resolve(dist);
+  const isFile = (file) => existsSync(file) && statSync(file).isFile();
+  const missing = isFile(join(root, "index.html")) ? [] : ["index.html"];
+  return missing.concat(routeList.filter((route) => {
+    // Accept URL path segments, never a path which normalizes to another route.
+    if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/.test(route)) return true;
+    const file = resolve(root, `.${route}`);
+    return !file.startsWith(root + sep) || !(isFile(`${file}.html`) || isFile(join(file, "index.html")));
+  }));
 }
 
 /** Static server for a single-page export: a path that is not a file gets index.html. */
@@ -151,6 +164,8 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     execSync(`npx --no-install expo export -p web --output-dir ${dist} --clear`, { cwd: resolve(APP_DIR, "../.."), stdio: "inherit" });
   }
   assert.ok(existsSync(join(dist, "index.html")), `no index.html in ${dist}: pass an \`expo export -p web\` directory`);
+  const missing = missingStaticRoutes(dist, routes(APP_DIR, true));
+  assert.deepEqual(missing, [], `missing static routes in ${dist}:\n${missing.join("\n")}`);
   const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
   assert.ok(executablePath, "web smoke needs Chrome: set CHROME_PATH");
 

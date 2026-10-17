@@ -1,7 +1,10 @@
 // Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
 // WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
 import assert from "node:assert/strict";
-import { MAX_SKIPPED, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MAX_SKIPPED, missingStaticRoutes, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
 
@@ -37,3 +40,28 @@ assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED }, (_, i) => sk
 console.log("PASS  skips up to the budget are allowed");
 assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED + 1 }, (_, i) => skipRow(`/r${i}`))), true, "one skip over the budget fails the run");
 console.log("PASS  one skip over the budget fails the run");
+
+
+const dist = mkdtempSync(join(tmpdir(), "web-smoke-static-"));
+try {
+  writeFileSync(join(dist, "index.html"), "menu");
+  writeFileSync(join(dist, "water.html"), "water");
+  mkdirSync(join(dist, "nested"));
+  writeFileSync(join(dist, "nested", "index.html"), "nested");
+  assert.deepEqual(missingStaticRoutes(dist, ["/water", "/nested"]), [], "flat and directory routes are present");
+  console.log("PASS  all static routes present");
+  assert.deepEqual(missingStaticRoutes(dist, ["/water", "/sky"]), ["/sky"], "name the missing route");
+  console.log("PASS  missing static route is named");
+  mkdirSync(join(dist, "directory.html"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/directory"]), ["/directory"], "an HTML directory is not a page");
+  console.log("PASS  HTML directories are not static pages");
+  mkdirSync(join(dist, "safe"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/safe/../water", "/../water", "/safe/../../water", "/%2e%2e/water"]),
+    ["/safe/../water", "/../water", "/safe/../../water", "/%2e%2e/water"], "path traversal is not a route");
+  console.log("PASS  traversal-looking routes are missing");
+  rmSync(join(dist, "index.html"));
+  assert.deepEqual(missingStaticRoutes(dist, ["/water"]), ["index.html"], "the menu also needs static HTML");
+  console.log("PASS  missing menu is named");
+} finally {
+  rmSync(dist, { recursive: true, force: true });
+}
