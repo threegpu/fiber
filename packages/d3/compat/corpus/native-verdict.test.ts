@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -94,6 +94,41 @@ describe("verdictFor: unreadable records", () => {
       const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
       expect(child.error).toBeUndefined();
       expect(child.status, child.stderr).toBe(0);
+      const doc = JSON.parse(readFileSync(out, "utf8"));
+      expect(doc.notebooks.a.status).toBe("run-error");
+      expect(doc.notebooks.b.status).toBe("rendered");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("verdictFor: unserializable records", () => {
+  const deep = '{"x":'.repeat(20_000) + "0" + "}".repeat(20_000);
+  const helperLog = ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"helperStubs":[${deep}]}\n`;
+  const countsLog = ` LOG  D3NOTEBOOK {"slug":"a","ok":true,"counts":${deep}}\n`;
+
+  it.each([
+    ["helperStubs", helperLog],
+    ["counts", countsLog],
+  ])("returns a serializable failure for deeply nested %s", (_field, log) => {
+    let verdict: ReturnType<typeof verdictFor>;
+    expect(() => { verdict = verdictFor("a", log); }).not.toThrow();
+    expect(() => JSON.stringify(verdict!, null, 2)).not.toThrow();
+    expect(verdict!).toEqual({ status: "run-error", error: "unserializable D3NOTEBOOK record" });
+    expect(verdict!.status).not.toBe("rendered");
+  });
+
+  it("the CLI keeps scoring other notebooks after an unserializable record", () => {
+    const dir = mkdtempSync(join(tmpdir(), "d3-native-verdict-"));
+    try {
+      writeFileSync(join(dir, "a.log"), helperLog);
+      writeFileSync(join(dir, "b.log"), ran("b"));
+      const out = join(dir, "out.json");
+      const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
+      expect(child.error).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      expect(existsSync(out)).toBe(true);
       const doc = JSON.parse(readFileSync(out, "utf8"));
       expect(doc.notebooks.a.status).toBe("run-error");
       expect(doc.notebooks.b.status).toBe("rendered");

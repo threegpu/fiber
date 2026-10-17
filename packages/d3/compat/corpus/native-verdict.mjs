@@ -54,6 +54,11 @@ export function verdictFor(slug, logText) {
   if (records.some((r) => r.helperStubs !== undefined)) verdict.helperStubs = [...new Set(records.flatMap((r) => (Array.isArray(r.helperStubs) ? r.helperStubs : [])))];
   if (diagnostics.length) verdict.diagnostics = diagnostics;
   if (warnings.length) verdict.warnings = warnings;
+  try {
+    JSON.stringify(verdict, null, 2);
+  } catch {
+    return { status: "run-error", error: "unserializable D3NOTEBOOK record" };
+  }
   return verdict;
 }
 
