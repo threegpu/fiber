@@ -254,3 +254,23 @@ describe("linear rule scans agree with the original regexes", () => {
     expect(selectorMatches).toBeGreaterThan(0);
   });
 });
+
+describe("selector scan guards", () => {
+  it("D1 classifies an empty selector group as other", () => {
+    const message = selector("");
+    expect(classify(message)).toEqual({ feature: "selector:querySelectorAll:other", severity: "blocks", evidence: message });
+  });
+
+  it("D2 finds the selector between CRLF lines", () => {
+    const message = `line one\r\n${selector("")}\r\nline three`;
+    expect(classify(message)).toEqual({ feature: "selector:querySelectorAll:other", severity: "blocks", evidence: message });
+  });
+
+  it("D3 rejects 20000 non-viable suffixes in under 100 ms", () => {
+    const message = "GpuElement.querySelectorAll(" + ") is not implemented in @react-native-three/d3x".repeat(20_000);
+    const start = performance.now();
+    unknown(message);
+    const elapsed = performance.now() - start;
+    expect(elapsed, `took ${elapsed.toFixed(3)} ms for ${message.length} bytes`).toBeLessThan(100);
+  }, 60_000);
+});
