@@ -186,7 +186,7 @@ export const verdict = (row) => (
 export const skipBudgetExceeded = (rows) => rows.filter((row) => verdict(row) === "skip").length > MAX_SKIPPED;
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
-if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let dist = process.argv[2];
   if (!dist) {
     dist = mkdtempSync(join(tmpdir(), "fiber-example-smoke-"));

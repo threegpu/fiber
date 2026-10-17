@@ -1,9 +1,11 @@
 // Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
 // WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
@@ -133,3 +135,9 @@ try {
   rmSync(serverRoot, { recursive: true, force: true });
   rmSync(sibling, { recursive: true, force: true });
 }
+
+assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", "import('./scripts/web-smoke.mjs')"], {
+  cwd: fileURLToPath(new URL("../", import.meta.url)),
+  encoding: "utf8",
+}), "", "importing without a script path exits successfully without running the smoke");
+console.log("PASS  node -e imports web smoke without running it");
