@@ -51,7 +51,7 @@ const INVISIBLE = new RegExp(`[\\p{Cc}\\p{Cf}${String.fromCharCode(0x2028, 0x202
 export const safeFileName = (name) =>
   typeof name === "string" && name.length > 0 && !/[\\/\0]/.test(name) && !INVISIBLE.test(name) && name !== "." && name !== "..";
 
-const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
+export const MAX_FILE_NAME = 255; // the usual filesystem limit for one name
 
 const DENIED = new Set(["fetch", "XMLHttpRequest", "WebSocket", "eval", "Function", "globalThis", "window", "document", "process"]);
 const FUNCTIONS = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);

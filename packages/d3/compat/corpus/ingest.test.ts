@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentUrlProblem, checkedAttachmentUrl, createFetcher, diskStore, extractImports, ingestNotebook, isNotebookVersion, isPermissive, logLine, markdownText, quoteRemote, rejectedLine, renderNotice, safeFileName, writeNotebook } from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { folderFor, isNotebookName, scanModule, verifyCorpus } from "./integrity.mjs";
+import { folderFor, isNotebookName, MAX_FILE_NAME, scanModule, verifyCorpus } from "./integrity.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
@@ -986,10 +986,18 @@ describe("remote text in messages", () => {
     clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name: `${value}/`, url: FILE }] })))).rejected, /^attachment name "/);
   });
 
-  // A control, separator or format character, a NUL or a slash fails the plain-name check first, so only
-  // names safeFileName accepts can reach the two later messages; a quote character must still be escaped.
-  const plainNames = [...nasty, ["a quote", String.raw`a"b, c.csv`] as [string, string]].filter(([, v]) => safeFileName(v));
+  // Valid-length plain names reach URL/fetch refusals; long names still exercise quote truncation at the limit.
+  const plainNames = [...nasty, ["a quote", String.raw`a"b, c.csv`] as [string, string]]
+    .filter(([, v]) => safeFileName(v))
+    .map(([label, value]) => value.length > MAX_FILE_NAME ? [`${MAX_FILE_NAME} characters`, value.slice(0, MAX_FILE_NAME)] : [label, value]);
   const TRUNC = String.raw`( \(truncated from \d+ chars\))?`;
+  it.each([FILE, "https://evil.test/f"])("quotes a 5000-character name before checking URL %s", async url => {
+    const fetcher = recording(DOC({ files: [{ id: "f", name: "x".repeat(5000), url }] }));
+    const out = await ingestNotebook("@d3/x", fetcher);
+    clean(out.rejected, new RegExp(`^attachment name ".*"${TRUNC} is longer than ${MAX_FILE_NAME} characters$`));
+    expect(fetcher.calls).toEqual(["https://api.observablehq.com/document/@d3/x", "https://api.observablehq.com/@d3/x@12.js?v=4"]);
+  });
+
   it.each(plainNames)("quotes the attachment name with %s when its URL is refused", async (_label, name) => {
     clean((await ingestNotebook("@d3/x", recording(DOC({ files: [{ id: "f", name, url: "https://evil.test/f" }] })))).rejected, new RegExp(`^attachment ".*"${TRUNC}: host "evil\\.test"`));
   });
@@ -1554,6 +1562,54 @@ describe("renderNotice", () => {
 });
 
 describe("attachment names", () => {
+  const attachmentUrl = "https://static.observableusercontent.com/files/f1";
+  const requestDoc = (name: string) => recording(DOC({ files: [{ id: "f1", name, url: attachmentUrl }] }));
+
+  it("L1 refuses a 256-character name before requesting its attachment", async () => {
+    const name = "a".repeat(252) + ".csv";
+    const fetcher = requestDoc(name);
+    const out = await ingestNotebook("@d3/x", fetcher);
+    expect.soft(fetcher.calls).toEqual([
+      "https://api.observablehq.com/document/@d3/x",
+      "https://api.observablehq.com/@d3/x@12.js?v=4",
+    ]);
+    expect(out.rejected).toMatch(/^attachment name /);
+    expect(out.rejected).not.toMatch(/[\r\n\u2028\u2029]/);
+    expect(out.rejected.length).toBeLessThan(250);
+  }, 30_000);
+
+  it("L2 requests the attachment with a 255-character name", async () => {
+    const name = "a".repeat(251) + ".csv";
+    const fetcher = requestDoc(name);
+    const out = await ingestNotebook("@d3/x", fetcher);
+    expect(out.rejected).toBeUndefined();
+    expect(fetcher.calls).toContain(attachmentUrl);
+    expect(out.entry.files.map((file: { name: string }) => file.name)).toEqual([name]);
+  }, 30_000);
+
+  it.each([254, 255, 256, 257])("L3 agrees with verifyCorpus for %i characters", async length => {
+    const name = "a".repeat(length - 4) + ".csv";
+    const dir = mkdtempSync(join(tmpdir(), "corpus-name-length-"));
+    try {
+      const baseline = await ingestNotebook("@d3/x", recording(DOC({ files: [] })));
+      expect(baseline.entry).toBeDefined();
+      const folder = writeNotebook(dir, baseline);
+      const body = "a,b\n1,2\n";
+      // Over-long names appear only in the manifest, so the filesystem cannot reject the fixture first.
+      if (length <= 255) writeFileSync(join(folder, "files", name), body);
+      const file = { name, bytes: Buffer.byteLength(body), sha256: sha(body), url: attachmentUrl, committed: true };
+      writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [{ ...baseline.entry, files: [file] }] }));
+      const verified = verifyCorpus(dir);
+      const expectedProblems = length > 255 ? [`@d3/x: files/${JSON.stringify(name.slice(0, 80))} is not a plain file name`] : [];
+      expect(verified).toEqual({ ok: length <= 255, problems: expectedProblems, missing: [] });
+      const fetcher = requestDoc(name);
+      const out = await ingestNotebook("@d3/x", fetcher);
+      expect(typeof out.rejected === "string").toBe(!verified.ok);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   const ch = (...codes: number[]) => String.fromCharCode(...codes);
   it.each([
     ["a newline", "a\nb.csv"],

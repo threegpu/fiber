@@ -19,6 +19,7 @@ import {
   largeFilePath,
   MAX_COMMITTED_FILE_BYTES,
   MAX_COMMITTED_TOTAL_BYTES,
+  MAX_FILE_NAME,
   safeFileName,
   scanModule,
   sha256,
@@ -287,6 +288,7 @@ export async function ingestNotebook(name, fetcher) {
   const files = [];
   for (const file of doc.files ?? []) {
     if (!safeFileName(file.name)) return { rejected: `attachment name ${quoteRemote(file.name)} is not a plain file name` };
+    if (file.name.length > MAX_FILE_NAME) return { rejected: `attachment name ${quoteRemote(file.name)} is longer than ${MAX_FILE_NAME} characters` };
     const { href, problem } = checkedAttachmentUrl(file.url);
     if (problem) return { rejected: `attachment ${quoteRemote(file.name)}: ${problem}` };
     const got = await fetcher.get(href);
