@@ -850,13 +850,30 @@ export function analyseNotebook(moduleText, profile = RUNNER_PROFILE) {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** Exact source bytes plus parser version, independent of file timestamps or a git checkout. */
+// The independent import-graph test requires this list to cover every local dependency.
+// Hash the full loader source rather than maintaining a separate extraction of its allowlist.
+export const FINGERPRINT_FILES = Object.freeze([
+  "helper-stub-count.mjs",
+  "helper-stubs.mjs",
+  "loader.mjs",
+  "partition.mjs",
+  "runner-profile.mjs",
+]);
+
+/** Exact transitive local source bytes plus parser version, independent of timestamps or git. */
 export function fingerprintAnalyser({
   analyserBytes = readFileSync(fileURLToPath(import.meta.url)),
   profileBytes = readFileSync(join(HERE, "runner-profile.mjs")),
+  localModuleBytes = {},
   acornVersion: parserVersion = acornVersion,
 } = {}) {
-  return createHash("sha256").update(analyserBytes).update(profileBytes).update(parserVersion).digest("hex");
+  const overrides = { "partition.mjs": analyserBytes, "runner-profile.mjs": profileBytes, ...localModuleBytes };
+  const hash = createHash("sha256");
+  for (const file of FINGERPRINT_FILES) {
+    const bytes = Buffer.from(overrides[file] ?? readFileSync(join(HERE, file)));
+    hash.update(JSON.stringify([file, bytes.length])).update(bytes);
+  }
+  return hash.update(parserVersion).digest("hex");
 }
 
 /** The reader supplies bytes; all hashes are checked before any notebook is analysed. */
@@ -884,6 +901,7 @@ export function summarisePartitions(analyses, { analyserFingerprint, profileFing
     for (const flag of new Set(analysis.flags)) if (FLAGS.includes(flag)) flagCounts[flag]++;
   }
   return {
+    scope: "candidate = the observed chart's first render is plain SVG (dependency closure of the chart cell only; stored update methods are unobserved); it is eligible for a scoring attempt and is not a pass",
     counts, flagCounts,
     candidateRunSlots: { svg: 3 * counts["static-svg-candidate"], html: 3 * counts["static-html-candidate"] },
     analyserFingerprint, profileFingerprint,

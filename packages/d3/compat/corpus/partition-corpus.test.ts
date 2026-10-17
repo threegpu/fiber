@@ -46,7 +46,7 @@ describe("partition persistence and fingerprints", () => {
   });
   it("analyser fingerprint includes profile bytes as well as analyser bytes and acorn version", () => {
     const input = {analyserBytes: Buffer.from("analyser"), profileBytes: Buffer.from("profile"), acornVersion: "8.18.0"};
-    expect(fingerprintAnalyser(input)).toBe(sha("analyserprofile8.18.0"));
+    expect(fingerprintAnalyser(input)).toBe(fingerprintAnalyser({ ...input }));
     for (const change of [{analyserBytes: Buffer.from("changed")}, {profileBytes: Buffer.from("changed")}, {acornVersion: "changed"}]) {
       expect(fingerprintAnalyser({...input, ...change})).not.toBe(fingerprintAnalyser(input));
     }

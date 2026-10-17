@@ -124,6 +124,30 @@ describe("the committed coverage.json", () => {
     expect(coverage).toEqual(JSON.parse(JSON.stringify(rebuilt)));
   });
 
+  it("rejects committed coverage when helper source bytes differ", () => {
+    const inputs = {
+      manifest, analyses: readCorpusAnalyses(manifest, here), profileFingerprint,
+      web: read("results/twin-web.json"),
+      native: { ios: read("results/native-ios.json"), android: read("results/native-android.json") },
+      defects: read("known-defects.json"),
+    };
+    const baseline = buildCoverage({ ...inputs, analyserFingerprint: fingerprintAnalyser() });
+    expect(JSON.parse(JSON.stringify(baseline))).toEqual(coverage);
+    const helperBytes = Buffer.concat([readFileSync(join(here, "helper-stubs.mjs")), Buffer.from("\n// changed helper source\n")]);
+    const changed = buildCoverage({ ...inputs, analyserFingerprint: fingerprintAnalyser({ localModuleBytes: { "helper-stubs.mjs": helperBytes } }) });
+    // The notebook labels and run evidence stay fixed; source provenance alone must reject the snapshot.
+    expect(changed.rows).toEqual(baseline.rows);
+    expect(changed.totals).toEqual(baseline.totals);
+    expect(JSON.parse(JSON.stringify(changed))).not.toEqual(coverage);
+  });
+
+  it("persists the candidate scope and not-a-pass meaning", () => {
+    const expected = "candidate = the observed chart's first render is plain SVG (dependency closure of the chart cell only; stored update methods are unobserved); it is eligible for a scoring attempt and is not a pass";
+    expect(coverage.partition.scope).toBe(expected);
+    const rebuilt = buildCoverage({ manifest, analyses: readCorpusAnalyses(manifest, here) });
+    expect(rebuilt.partition.scope).toBe(expected);
+  });
+
   it("known defects cite evidence and a plan item", () => {
     for (const list of Object.values(read("known-defects.json")) as Array<Array<{ id: string; evidence: string; item: string }>>)
       for (const d of list) expect(d.id && d.evidence && d.item, d.id).toBeTruthy();

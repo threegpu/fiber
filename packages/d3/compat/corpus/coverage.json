@@ -3878,6 +3878,7 @@
     }
   ],
   "partition": {
+    "scope": "candidate = the observed chart's first render is plain SVG (dependency closure of the chart cell only; stored update methods are unobserved); it is eligible for a scoring attempt and is not a pass",
     "counts": {
       "no-chart": 7,
       "needs-helper": 3,
@@ -3902,7 +3903,7 @@
       "svg": 123,
       "html": 0
     },
-    "analyserFingerprint": "233f8e507226a8748836ea47b62972e5099bec7a1973ec43e19ec01df99a3b03",
+    "analyserFingerprint": "6aba99350e276bdb7053d1459f1d2f92c5372028b3cc39b36180378cf4a2011b",
     "profileFingerprint": "ffd32ba321ea544c7fc4162837ec36999a198ee07b50afcae8ce053a8d2dacd7"
   }
 }
