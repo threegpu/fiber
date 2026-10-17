@@ -73,6 +73,36 @@ describe("verdictFor: malformed records", () => {
   });
 });
 
+describe("verdictFor: unreadable records", () => {
+  const record = (fields: object) => ` LOG  D3NOTEBOOK ${JSON.stringify({ slug: "a", platform: "ios", ...fields })}\n`;
+
+  it.each([
+    ["error object", { ok: false, error: { toString: null } }],
+    ["helper stub object", { ok: true, helperStubs: [{ toString: null }] }],
+  ])("fails closed without throwing on an unreadable %s", (_kind, fields) => {
+    let verdict: ReturnType<typeof verdictFor>;
+    expect(() => { verdict = verdictFor("a", record(fields)); }).not.toThrow();
+    expect(verdict!).toMatchObject({ status: "run-error", error: "unreadable D3NOTEBOOK record" });
+  });
+
+  it("the CLI keeps scoring other notebooks after an unreadable record", () => {
+    const dir = mkdtempSync(join(tmpdir(), "d3-native-verdict-"));
+    try {
+      writeFileSync(join(dir, "a.log"), record({ ok: false, error: { toString: null } }));
+      writeFileSync(join(dir, "b.log"), ran("b"));
+      const out = join(dir, "out.json");
+      const child = spawnSync(process.execPath, [join(here, "native-verdict.mjs"), "ios", dir, out, "a", "b"], { encoding: "utf8", timeout: 10_000 });
+      expect(child.error).toBeUndefined();
+      expect(child.status, child.stderr).toBe(0);
+      const doc = JSON.parse(readFileSync(out, "utf8"));
+      expect(doc.notebooks.a.status).toBe("run-error");
+      expect(doc.notebooks.b.status).toBe("rendered");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // The notebook shares the page's realm and can log forged records. A recorded failure must never be erased.
 describe("verdictFor: competing records", () => {
   const record = (fields: object) => ` LOG  D3NOTEBOOK ${JSON.stringify({ slug: "a", platform: "ios", ...fields })}\n`;

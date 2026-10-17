@@ -38,7 +38,13 @@ export function verdictFor(slug, logText) {
   const errors = [...text.matchAll(/^\s*ERROR\s+\[?(?:Error: )?(.*?)\]?\s*$/gm)].map((m) => m[1]).filter(Boolean);
   const warnings = [...new Set([...text.matchAll(/^\s*WARN\s+(.*?)\s*$/gm)].map((m) => m[1]))];
   const diagnostics = records.length > 1 ? [`competing records: ${records.length} D3NOTEBOOK records for ${slug}`] : [];
-  const failure = records.map(recordFailure).find(Boolean) ?? diagnostics[0];
+  const failure = records.map((r) => {
+    try {
+      return recordFailure(r);
+    } catch {
+      return "unreadable D3NOTEBOOK record";
+    }
+  }).find(Boolean) ?? diagnostics[0];
   let verdict;
   if (malformed) verdict = { status: "run-error", error: "malformed D3NOTEBOOK record" };
   else if (!records.length) verdict = { status: "no-status", errors };
