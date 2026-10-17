@@ -94,3 +94,28 @@ describe("partition review regressions", () => {
     expect(scan('d3.create("svg").node().getContext("2d");').flags).toContain("canvas");
   });
 });
+
+// The review's remaining graph and scope controls. Source stays synthetic and self-contained.
+describe("partition review graph and scope controls", () => {
+  it.each([
+    'main.variable((main.define("chart",["d3"],d3=>d3.create("svg").node()),observer())).define("data",[],()=>1);',
+    'const child=runtime.module(other);main.import("chart",child);',
+    'const child=runtime.module((runtime,observer)=>{main.define("chart",[],()=>1);return runtime.module();});',
+    'main.variable(observer.call(null,"chart")).define("chart",["d3"],d3=>d3.create("svg").node());',
+    'main.redefine("chart",[],()=>1);',
+  ])("unmodelled registration refuses completeness: %s", registration => {
+    const a=analyseNotebook(`export default function define(runtime,observer){const main=runtime.module();${registration}return main;}`);
+    expect(a.label).toBe("unknown");
+    expect(a.uncertain.length).toBeGreaterThan(0);
+  });
+  it.each([
+    ['d3,Inputs', '["d3"]', svg, 'static-svg-candidate'],
+    ['d3,Inputs', '["d3"]', 'Inputs();'+svg, 'unknown'],
+    ['d3', '["d3","Inputs"]', svg, 'needs-unavailable'],
+    ['Plot', '["d3"]', 'return Plot.create("svg").node();', 'static-svg-candidate'],
+    ['d3', '["Plot"]', 'return d3.plot();', 'needs-unavailable'],
+  ])("scope uses dependency positions: %s %s", (params, deps, body, label) => {
+    const a=analyseNotebook(`function chart(${params}){${body}} export default function define(runtime,observer){const main=runtime.module();main.define("chart",${deps},chart);return main;}`);
+    expect(a.label).toBe(label);
+  });
+});
