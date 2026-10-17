@@ -14,6 +14,7 @@ const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + wi
 const gpuOfSize = (bytes) => [`console: RangeError: Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (${bytes}) is too large for the implementation when mappedAtCreation == true`];
 const gpu = gpuOfSize(288);
 const otherGpu = ["console: Error: WebGPURenderer: Invalid blending: 99"];
+const teardown = "pageerror: OperationError: Instance dropped in popErrorScope";
 
 const cases = [
   ["sized canvas, nothing else", { route: "/sky", rect: box(1280, 736) }, "ok"],
@@ -36,6 +37,11 @@ const cases = [
   ["D1 unrelated error and known buffer text in one message fails", { route: "/water", problems: ["console: TypeError: x is not a function; createBuffer failed, size (288) is too large for the implementation when mappedAtCreation == true"] }, "fail"],
   ["D2 the exact real CI buffer message is skipped", { route: "/water", problems: gpu }, "skip"],
   ["D3 known buffer message with trailing unrelated text fails", { route: "/water", problems: [`${gpu[0]} extra unrelated text`] }, "fail"],
+  // The three problems the Ubuntu runner printed for /water (CI run 39077736391).
+  ["E1 the real CI triple (teardown line, pageerror and console buffer messages) is skipped", { route: "/water", problems: [teardown, "pageerror: Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (288) is too large for the implementation when mappedAtCreation == true", ...gpu] }, "skip"],
+  ["E2 the teardown line alone is not the environment error and fails", { route: "/water", problems: [teardown] }, "fail"],
+  ["E3 the teardown line, a known buffer message and an unrelated error fails", { route: "/water", problems: [teardown, ...gpu, "pageerror: x is not a function"] }, "fail"],
+  ["E4 the teardown line with extra text fails", { route: "/water", problems: [...gpu, `${teardown}; x is not a function`] }, "fail"],
 ];
 
 let verdictFailures = 0;

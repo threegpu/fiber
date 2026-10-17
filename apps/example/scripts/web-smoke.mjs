@@ -173,13 +173,17 @@ const MIN_COMPARED = 3;
 const ENVIRONMENT_LIMIT = /^(?:(?:console|pageerror):\s*)?(?:RangeError:\s*)?(?:Failed to execute 'createBuffer' on 'GPUDevice':\s*)?createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true$/;
 const SMALL_BUFFER_BYTES = 65_536;
 export const MAX_SKIPPED = 3;
+// The one other line the Ubuntu runner prints next to the known message (CI run 39077736391, /water): a WebGPU
+// teardown consequence of the failed device. It counts only beside a known small-buffer message, never alone.
+const TEARDOWN_COMPANION = "pageerror: OperationError: Instance dropped in popErrorScope";
 const rendererFailed = (row) => {
   if (row.rect || row.error) return false;
   const problems = row.problems ?? [];
-  return problems.length > 0 && problems.every((problem) => {
+  const knownSmallBuffer = (problem) => {
     const found = ENVIRONMENT_LIMIT.exec(problem);
     return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
-  });
+  };
+  return problems.some(knownSmallBuffer) && problems.every((problem) => knownSmallBuffer(problem) || problem === TEARDOWN_COMPANION);
 };
 export const verdict = (row) => (
   hydrationProblem(row.problems ?? []) ? "fail"
