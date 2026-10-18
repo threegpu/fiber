@@ -26,20 +26,27 @@ export function hasStyleAttributeWarning(message) {
   return false;
 }
 
+// The package was renamed; recorded logs keep the old name, so both name the same failure.
+const SELECTOR_SUFFIXES = [") is not implemented in @threegpu/d3", ") is not implemented in @react-native-three/d3"];
+
 export function querySelectorAllMatch(message) {
   const prefix = "GpuElement.querySelectorAll(";
-  const suffix = ") is not implemented in @react-native-three/d3";
   for (const line of message.split(/[\r\n]/)) {
     const start = line.indexOf(prefix);
     if (start < 0) continue;
     const groupStart = start + prefix.length;
-    let suffixIndex = line.lastIndexOf(suffix);
-    while (suffixIndex >= groupStart) {
-      if (!/\w/.test(line[suffixIndex + suffix.length] ?? "")) {
-        return [line.slice(start, suffixIndex + suffix.length), line.slice(groupStart, suffixIndex)];
+    let best = null;
+    for (const suffix of SELECTOR_SUFFIXES) {
+      let suffixIndex = line.lastIndexOf(suffix);
+      while (suffixIndex >= groupStart) {
+        if (!/\w/.test(line[suffixIndex + suffix.length] ?? "")) {
+          if (!best || suffixIndex > best.index) best = { index: suffixIndex, end: suffixIndex + suffix.length };
+          break;
+        }
+        suffixIndex = line.lastIndexOf(suffix, suffixIndex - 1);
       }
-      suffixIndex = line.lastIndexOf(suffix, suffixIndex - 1);
     }
+    if (best) return [line.slice(start, best.end), line.slice(groupStart, best.index)];
   }
   return null;
 }
@@ -64,12 +71,12 @@ export function classify(message) {
 
   // Notebook/browser text can imitate any of these messages. That is acceptable: these rules only
   // name failures, never grant a pass. Feature names use fixed vocabulary or a complete checked id.
-  if (/SVG text stroke is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:text-stroke", severity: "blocks", evidence: m };
-  if (/SVG filled paths with intersecting contours are not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:path-intersecting-contours", severity: "blocks", evidence: m };
-  if (/SVG title is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:title", severity: "blocks", evidence: m };
-  if (/SVG style is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:style-element", severity: "blocks", evidence: m };
-  if (/SVG mix-blend-mode is not supported in @react-native-three\/d3\b/.test(m)) return { feature: "svg:mix-blend-mode", severity: "blocks", evidence: m };
-  if (/Invalid SVG path data at \d+ in @react-native-three\/d3\b/.test(m)) return { feature: "svg:path-data-invalid", severity: "blocks", evidence: m };
+  if (/SVG text stroke is not supported in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:text-stroke", severity: "blocks", evidence: m };
+  if (/SVG filled paths with intersecting contours are not supported in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:path-intersecting-contours", severity: "blocks", evidence: m };
+  if (/SVG title is not supported in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:title", severity: "blocks", evidence: m };
+  if (/SVG style is not supported in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:style-element", severity: "blocks", evidence: m };
+  if (/SVG mix-blend-mode is not supported in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:mix-blend-mode", severity: "blocks", evidence: m };
+  if (/Invalid SVG path data at \d+ in @(?:threegpu|react-native-three)\/d3\b/.test(m)) return { feature: "svg:path-data-invalid", severity: "blocks", evidence: m };
   if ((hit = querySelectorAllMatch(m))) {
     const kind = /:last-of-type|:first-of-type|:not\(/.test(hit[1]) ? "pseudo-class" : hit[1] === "*" ? "universal" : "other";
     return { feature: `selector:querySelectorAll:${kind}`, severity: "blocks", evidence: m };
