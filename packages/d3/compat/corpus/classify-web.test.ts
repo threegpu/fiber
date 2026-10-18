@@ -363,5 +363,8 @@ describe("package rename: @threegpu/d3 errors classify like @react-native-three/
     expect(querySelectorAllMatch(selector("x) is not implemented in @threegpu/d3, (y"))?.[1]).toBe("x) is not implemented in @threegpu/d3, (y");
     expect(querySelectorAllMatch(renamed(selector("x")) + selector("y").slice("GpuElement.querySelectorAll(y".length))?.[1])
       .toBe("x) is not implemented in @threegpu/d3");
+    // And the reverse: the new name last wins over the old one earlier on the line.
+    expect(querySelectorAllMatch(selector("x") + renamed(selector("y")).slice("GpuElement.querySelectorAll(y".length))?.[1])
+      .toBe("x) is not implemented in @react-native-three/d3");
   });
 });
