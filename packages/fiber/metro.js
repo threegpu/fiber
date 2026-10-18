@@ -49,7 +49,9 @@ function withThreeFiber(config) {
     if (moduleName === "three") {
       // The WebGPU build plus the WebGL-era statics (UniformsUtils) that
       // three-stdlib/drei reference at module scope — see three-compat.js.
-      return resolve(context, "@threegpu/fiber/three-compat");
+      // By path, not package name: an app that installs only `threegpu` cannot
+      // see the nested @threegpu/fiber under an isolated (pnpm) install.
+      return resolve(context, require.resolve("./three-compat.js"));
     }
     if (moduleName === "three/webgpu") {
       return resolve(context, "three/webgpu");
