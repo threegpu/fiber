@@ -4,19 +4,25 @@
 // The magician's rule (Ty, 2026-10-18): the illusion only holds seen straight on through an
 // orthographic camera, so at rest nothing may turn the mark in depth. Idle motion stays in the
 // picture plane (float, a slight in-plane spin) and the light moves instead. Only prying it
-// (a drag, X1.4) turns it and shows how it is built.
+// (a drag, hero-pry.ts) turns it, pulls its pieces apart, and shows how it is built; letting go
+// springs it back to the exact front pose.
 //
 // Look settings can be tried from the URL while the look is being tuned, e.g.
 // /hero?glow=0.3&bloom=0.6&spread=0.4&threshold=0.55&tone=none
 import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import type { ViewStyle } from "react-native";
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
 import { Canvas, Effects, useGLTF } from "@threegpu/fiber";
+import { createPry, drag, grab, piecesOf, poseMark, release, step } from "./hero-pry";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
 const STAGE = "#05060b";
+// A touch drag pries the mark, so the page must not take it for a scroll. touchAction is a web style
+// that React Native's ViewStyle does not list.
+const STAGE_STYLE = { backgroundColor: STAGE, touchAction: "none" } as ViewStyle;
 
 const TONE: Record<string, THREE.ToneMapping> = {
   none: THREE.NoToneMapping,
@@ -58,16 +64,44 @@ function Mark({ glow }: { glow: number }) {
     return root;
   }, [scene, glow]);
 
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
+  const pieces = useMemo(() => piecesOf(mark), [mark]);
+  const pry = useMemo(createPry, []);
+  const grabbedAt = useRef({ x: 0, y: 0 });
+  const size = useThree((state) => state.size);
+
+  useFrame(({ clock }, delta) => {
     if (!group.current) return;
-    // Picture-plane motion only: never rotation.x or rotation.y at rest.
-    group.current.position.y = Math.sin(t * 0.6) * 0.06;
-    group.current.rotation.z = Math.sin(t * 0.25) * 0.03;
+    step(pry, delta);
+    poseMark(group.current, pieces, pry, clock.elapsedTime);
   });
 
+  // Only a drag on the mark pries it. Pointer capture keeps the drag going when the pointer
+  // leaves the mark, and mouse and touch arrive the same way.
+  const onDown = (event: ThreeEvent<PointerEvent>) => {
+    event.stopPropagation();
+    (event.target as unknown as { setPointerCapture(id: number): void }).setPointerCapture(event.pointerId);
+    grabbedAt.current = { x: event.pointer.x, y: event.pointer.y };
+    grab(pry);
+  };
+  const onMove = (event: ThreeEvent<PointerEvent>) => {
+    const unit = Math.min(size.width, size.height);
+    drag(
+      pry,
+      ((event.pointer.x - grabbedAt.current.x) * size.width) / 2 / unit,
+      ((event.pointer.y - grabbedAt.current.y) * size.height) / 2 / unit,
+    );
+  };
+  const onUp = () => release(pry);
+
   return (
-    <group ref={group}>
+    <group
+      ref={group}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      onLostPointerCapture={onUp}
+    >
       <primitive object={mark} />
     </group>
   );
@@ -102,7 +136,7 @@ export default function HeroScene() {
       <Canvas
         orthographic
         camera={{ position: [0, 0, 10], near: 0.1, far: 50 }}
-        style={{ backgroundColor: STAGE }}
+        style={STAGE_STYLE}
         onCreated={({ gl }) => {
           gl.toneMapping = look.tone;
         }}
