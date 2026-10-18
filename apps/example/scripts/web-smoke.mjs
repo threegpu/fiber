@@ -170,13 +170,20 @@ const MIN_COMPARED = 3;
 // (/water most often, /env too). No buffer that small is too large for a real limit, so the exact message with a
 // small size is the environment. A scene bug asks for a big buffer or logs another error and still fails. Such a
 // route is a printed SKIP, never a pass, and a run that skips more than MAX_SKIPPED routes fails.
-const ENVIRONMENT_LIMIT = /createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true/;
+const ENVIRONMENT_LIMIT = /^(?:(?:console|pageerror):\s*)?(?:RangeError:\s*)?(?:Failed to execute 'createBuffer' on 'GPUDevice':\s*)?createBuffer failed, size \((\d+)\) is too large for the implementation when mappedAtCreation == true$/;
 const SMALL_BUFFER_BYTES = 65_536;
 export const MAX_SKIPPED = 3;
+// The one other line the Ubuntu runner prints next to the known message (CI run 39077736391, /water): a WebGPU
+// teardown consequence of the failed device. It counts only beside a known small-buffer message, never alone.
+const TEARDOWN_COMPANION = "pageerror: OperationError: Instance dropped in popErrorScope";
 const rendererFailed = (row) => {
   if (row.rect || row.error) return false;
-  const found = ENVIRONMENT_LIMIT.exec((row.problems ?? []).join("\n"));
-  return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
+  const problems = row.problems ?? [];
+  const knownSmallBuffer = (problem) => {
+    const found = ENVIRONMENT_LIMIT.exec(problem);
+    return Boolean(found) && Number(found[1]) <= SMALL_BUFFER_BYTES;
+  };
+  return problems.some(knownSmallBuffer) && problems.every((problem) => knownSmallBuffer(problem) || problem === TEARDOWN_COMPANION);
 };
 export const verdict = (row) => (
   hydrationProblem(row.problems ?? []) ? "fail"
@@ -186,7 +193,7 @@ export const verdict = (row) => (
 export const skipBudgetExceeded = (rows) => rows.filter((row) => verdict(row) === "skip").length > MAX_SKIPPED;
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
 
-if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let dist = process.argv[2];
   if (!dist) {
     dist = mkdtempSync(join(tmpdir(), "fiber-example-smoke-"));
@@ -218,7 +225,7 @@ if (realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
       await context.close().catch(() => {});
       rows.push({ route, ...measured });
       const row = rows.at(-1);
-      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; last page problem: ${row.problems.at(-1).slice(0, 200)}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
+      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; ${row.problems.length} page problem(s): ${row.problems.slice(0, 8).map((problem) => problem.slice(0, 200)).join(" | ")}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {

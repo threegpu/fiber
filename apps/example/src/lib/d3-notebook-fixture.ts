@@ -18,7 +18,7 @@ const books = NOTEBOOKS as Record<string, Notebook>;
 
 export const NOTEBOOK_SLUGS: string[] = Object.keys(books).sort();
 export const slugOf = (fixture: string) => fixture.slice(NOTEBOOK_PREFIX.length);
-export const isNotebookFixture = (fixture: string) => fixture.startsWith(NOTEBOOK_PREFIX) && slugOf(fixture) in books;
+export const isNotebookFixture = (fixture: string) => fixture.startsWith(NOTEBOOK_PREFIX) && Object.prototype.hasOwnProperty.call(books, slugOf(fixture));
 
 /** The default font lacks "\u2192"; a notebook whose code uses it needs the symbols face (bundle.generated.mjs records the glyphs). */
 export const notebookNeedsArrowFont = (fixture: string) => isNotebookFixture(fixture) && books[slugOf(fixture)].glyphs.includes("\u2192");

@@ -67,6 +67,24 @@ try {
   process.exit(1);
 }
 
+// --- generate the ignored corpus bundle before anything imports the notebook fixture ---
+console.log("\n# d3 notebook bundle");
+try {
+  execSync("pnpm --filter @react-native-three/d3 compat:bundle", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the d3 notebook bundle could not be generated");
+  process.exit(1);
+}
+
+// --- notebook fixture slugs must be own keys of the vendored bundle ---
+console.log("\n# d3 notebook fixtures");
+try {
+  execSync(bin("tsx scripts/d3-notebook-fixture.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — notebook fixture slug checks are broken");
+  process.exit(1);
+}
+
 // --- web export: every route resolves and bundles through withThreeFiber ---
 console.log("\n# web export");
 const out = mkdtempSync(join(tmpdir(), "fiber-example-export-"));

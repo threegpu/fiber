@@ -1,9 +1,11 @@
 // Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
 // WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
@@ -12,6 +14,7 @@ const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + wi
 const gpuOfSize = (bytes) => [`console: RangeError: Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (${bytes}) is too large for the implementation when mappedAtCreation == true`];
 const gpu = gpuOfSize(288);
 const otherGpu = ["console: Error: WebGPURenderer: Invalid blending: 99"];
+const teardown = "pageerror: OperationError: Instance dropped in popErrorScope";
 
 const cases = [
   ["sized canvas, nothing else", { route: "/sky", rect: box(1280, 736) }, "ok"],
@@ -28,12 +31,30 @@ const cases = [
   ["a size on the small-buffer line is skipped", { route: "/water", problems: gpuOfSize(65536) }, "skip"],
   ["HUD over the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 1140, 72), panel: box(260, 736, 1020, 64) }, "fail"],
   ["HUD clear of the panel", { route: "/sky", rect: box(1280, 736), hud: box(100, 90, 8, 600), panel: box(260, 736, 1020, 64) }, "ok"],
+  ["C1 known small buffer plus an unrelated page error fails", { route: "/water", problems: [...gpu, "pageerror: x is not a function"] }, "fail"],
+  ["C2 two known small buffers are skipped", { route: "/water", problems: [...gpu, ...gpuOfSize(512)] }, "skip"],
+  ["C3 a known small buffer plus a large buffer fails", { route: "/water", problems: [...gpu, ...gpuOfSize(70000)] }, "fail"],
+  ["D1 unrelated error and known buffer text in one message fails", { route: "/water", problems: ["console: TypeError: x is not a function; createBuffer failed, size (288) is too large for the implementation when mappedAtCreation == true"] }, "fail"],
+  ["D2 the exact real CI buffer message is skipped", { route: "/water", problems: gpu }, "skip"],
+  ["D3 known buffer message with trailing unrelated text fails", { route: "/water", problems: [`${gpu[0]} extra unrelated text`] }, "fail"],
+  // The three problems the Ubuntu runner printed for /water (CI run 39077736391).
+  ["E1 the real CI triple (teardown line, pageerror and console buffer messages) is skipped", { route: "/water", problems: [teardown, "pageerror: Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (288) is too large for the implementation when mappedAtCreation == true", ...gpu] }, "skip"],
+  ["E2 the teardown line alone is not the environment error and fails", { route: "/water", problems: [teardown] }, "fail"],
+  ["E3 the teardown line, a known buffer message and an unrelated error fails", { route: "/water", problems: [teardown, ...gpu, "pageerror: x is not a function"] }, "fail"],
+  ["E4 the teardown line with extra text fails", { route: "/water", problems: [...gpu, `${teardown}; x is not a function`] }, "fail"],
 ];
 
+let verdictFailures = 0;
 for (const [name, row, want] of cases) {
-  assert.equal(verdict(row), want, name);
-  console.log(`PASS  ${name}`);
+  try {
+    assert.equal(verdict(row), want, name);
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    verdictFailures++;
+    console.error(`FAIL  ${name}`, error);
+  }
 }
+assert.equal(verdictFailures, 0, "all web smoke verdict cases must pass");
 
 const skipRow = (route) => ({ route, problems: gpu });
 assert.equal(skipBudgetExceeded(Array.from({ length: MAX_SKIPPED }, (_, i) => skipRow(`/r${i}`))), false, "skips up to the budget are allowed");
@@ -133,3 +154,9 @@ try {
   rmSync(serverRoot, { recursive: true, force: true });
   rmSync(sibling, { recursive: true, force: true });
 }
+
+assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", "import('./scripts/web-smoke.mjs')"], {
+  cwd: fileURLToPath(new URL("../", import.meta.url)),
+  encoding: "utf8",
+}), "", "importing without a script path exits successfully without running the smoke");
+console.log("PASS  node -e imports web smoke without running it");
