@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { captureTwin } from "../../test/twin-viewport.mjs";
+import { foldTwinCapture } from "./twin-records.mjs";
 import { scoreTwin } from "./twin-score.mjs";
 
 const WIDTH = 400;
@@ -46,8 +47,15 @@ try {
     page.setDefaultTimeout(180_000);
     const errors = [];
     const helperStubs = new Set();
+    // The verdict comes from the D3TWIN lines each capture's page load logged, not from window.__d3Twin*,
+    // which page code can reset before it is read. See twin-records.mjs.
+    const recordFailures = [];
+    let lines = [];
     let failFast;
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
+    page.on("console", (m) => {
+      lines.push(m.text());
+      if (m.type() === "error") errors.push(m.text().slice(0, 300));
+    });
     page.on("pageerror", (e) => {
       errors.push(String(e.stack ?? e.message).slice(0, 300));
       failFast?.(new Error(`page error: ${String(e.message).slice(0, 300)}`));
@@ -56,11 +64,15 @@ try {
     const aborted = new Promise((_, reject) => { failFast = reject; });
     aborted.catch(() => {});
     try {
+      // Each capture is its own page load, so each is folded on its own lines: a fresh list per capture.
       const capture = async (target, layer = "all") => {
+        lines = [];
+        const own = lines;
         try { return await Promise.race([captureTwin(page, { fixture, target, layer, url, width: WIDTH, height: HEIGHT }), aborted]); }
         finally {
-          const ids = await page.evaluate(() => window.__d3TwinHelperStubs ?? []).catch(() => []);
-          for (const id of ids) helperStubs.add(id);
+          const fold = foldTwinCapture(own, { fixture, target, layer });
+          for (const id of fold.helperStubs) helperStubs.add(id);
+          if (fold.failure) recordFailures.push(`D3TWIN ${target} ${layer}: ${fold.failure}`);
         }
       };
       const svg = await capture("svg");
@@ -78,6 +90,7 @@ try {
         width: WIDTH,
         height: HEIGHT,
       });
+      score.failures.unshift(...recordFailures);
       if (errors.length) score.warnings.push(`${errors.length} browser console error(s): ${errors[0]}`);
       rows.push({ slug, ...score, helperStubs: [...helperStubs], pass: score.failures.length === 0 && helperStubs.size === 0 });
     } catch (error) {
