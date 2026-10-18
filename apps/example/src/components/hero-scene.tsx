@@ -9,7 +9,7 @@
 //
 // Look settings can be tried from the URL while the look is being tuned, e.g.
 // /hero?glow=0.3&bloom=0.6&spread=0.4&threshold=0.55&tone=none
-import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import type { ViewStyle } from "react-native";
 import * as THREE from "three/webgpu";
@@ -76,22 +76,49 @@ function Mark({ glow }: { glow: number }) {
   });
 
   // Only a drag on the mark pries it. Pointer capture keeps the drag going when the pointer
-  // leaves the mark, and mouse and touch arrive the same way.
+  // leaves the mark, and mouse and touch arrive the same way. R3F swallows pointercancel and
+  // lostpointercapture without calling the object's handlers, so while the mark is held the window
+  // also listens for the end of the gesture; a cancelled touch must not leave the mark open.
+  const letGo = useRef<(() => void) | null>(null);
+  const end = (id: number) => {
+    release(pry, id);
+    letGo.current?.();
+    letGo.current = null;
+  };
+  useEffect(() => () => letGo.current?.(), []);
+
   const onDown = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
-    (event.target as unknown as { setPointerCapture(id: number): void }).setPointerCapture(event.pointerId);
+    const id = event.pointerId;
+    if (!grab(pry, id)) return;
+    (event.target as unknown as { setPointerCapture(id: number): void }).setPointerCapture(id);
     grabbedAt.current = { x: event.pointer.x, y: event.pointer.y };
-    grab(pry);
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      const over = (e: PointerEvent) => {
+        if (e.pointerId === id) end(id);
+      };
+      const lost = () => end(id);
+      window.addEventListener("pointerup", over);
+      window.addEventListener("pointercancel", over);
+      window.addEventListener("blur", lost);
+      letGo.current = () => {
+        window.removeEventListener("pointerup", over);
+        window.removeEventListener("pointercancel", over);
+        window.removeEventListener("blur", lost);
+      };
+    }
   };
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     const unit = Math.min(size.width, size.height);
+    if (unit <= 0) return;
     drag(
       pry,
+      event.pointerId,
       ((event.pointer.x - grabbedAt.current.x) * size.width) / 2 / unit,
       ((event.pointer.y - grabbedAt.current.y) * size.height) / 2 / unit,
     );
   };
-  const onUp = () => release(pry);
+  const onUp = (event: ThreeEvent<PointerEvent>) => end(event.pointerId);
 
   return (
     <group
@@ -99,8 +126,6 @@ function Mark({ glow }: { glow: number }) {
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onUp}
     >
       <primitive object={mark} />
     </group>

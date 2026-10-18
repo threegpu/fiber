@@ -3,8 +3,9 @@
 // exact front pose. Drives the same pose code the hero scene runs every frame (hero-pry.ts).
 //
 // Mutants, each applied for real before this file was believed:
-//   drag(): delete the `if (!p.grabbed) return`          -> "hover" goes red (pointer moves turn the mark)
+//   drag(): delete the `if (p.pointer !== id) return`    -> "hover" goes red (pointer moves turn the mark)
 //   release(): delete `p.pull.to = 0`                    -> "release" goes red (pieces stay apart)
+//   release(): delete `if (p.pointer !== id) return`     -> "one pointer at a time" goes red
 //   step(): delete the snap to exactly 0                 -> "release" goes red (the spring never lands)
 //   poseMark(): `rotation.y = 0.01 + pry.yaw.x`          -> "idle" goes red (the mark drifts in depth)
 // Run: tsx scripts/hero-pry.fixture.ts
@@ -72,7 +73,7 @@ test("hover: the pointer moving over the mark changes nothing", () => {
   const { group, pieces } = markLike();
   const pry = createPry();
   for (let i = 0; i < 300; i++) {
-    drag(pry, Math.sin(i / 7) * 0.4, Math.cos(i / 5) * 0.4); // pointer moves, nothing grabbed
+    drag(pry, 1, Math.sin(i / 7) * 0.4, Math.cos(i / 5) * 0.4); // pointer moves, nothing grabbed
     frame(pry, group, pieces, i * DT);
     atRest(group, pieces);
   }
@@ -82,8 +83,8 @@ test("hover: the pointer moving over the mark changes nothing", () => {
 test("drag right turns it right, drag up tips it back, and pulls its pieces apart", () => {
   const { group, pieces } = markLike();
   const pry = createPry();
-  grab(pry);
-  drag(pry, 0.15, 0.1);
+  grab(pry, 1);
+  drag(pry, 1, 0.15, 0.1);
   for (let i = 0; i < 60; i++) frame(pry, group, pieces, i * DT);
   assert.ok(group.rotation.y > 0.05, `yaw ${group.rotation.y}`);
   assert.ok(group.rotation.x < -0.03, `pitch ${group.rotation.x}`);
@@ -99,16 +100,16 @@ test("a longer pull pulls further, never past the limits", () => {
   const spread = (ox: number) => {
     const { group, pieces } = markLike();
     const pry = createPry();
-    grab(pry);
-    drag(pry, ox, 0);
+    grab(pry, 1);
+    drag(pry, 1, ox, 0);
     for (let i = 0; i < 120; i++) frame(pry, group, pieces, i * DT);
     return pieces[0].object.position.distanceTo(pieces[0].rest);
   };
   assert.ok(spread(0.05) < spread(0.15), "a longer drag did not pull further");
   const { group, pieces } = markLike();
   const pry = createPry();
-  grab(pry);
-  drag(pry, 50, -50);
+  grab(pry, 1);
+  drag(pry, 1, 50, -50);
   for (let i = 0; i < 120; i++) frame(pry, group, pieces, i * DT);
   assert.ok(Math.abs(group.rotation.y) <= MAX_TURN + 1e-6 && Math.abs(group.rotation.x) <= MAX_TURN + 1e-6, "turn is capped");
   assert.ok(pieces[0].object.position.distanceTo(pieces[0].rest) <= SPREAD + 1e-6, "pull is capped");
@@ -117,12 +118,12 @@ test("a longer pull pulls further, never past the limits", () => {
 test("release: it springs back over time and lands on the exact front pose", () => {
   const { group, pieces } = markLike();
   const pry = createPry();
-  grab(pry);
-  drag(pry, 0.3, 0.2);
+  grab(pry, 1);
+  drag(pry, 1, 0.3, 0.2);
   for (let i = 0; i < 90; i++) frame(pry, group, pieces, i * DT);
   const turned = group.rotation.y;
   assert.ok(turned > 0.2);
-  release(pry);
+  release(pry, 1);
   frame(pry, group, pieces, 90 * DT);
   assert.ok(group.rotation.y > 0.1 * turned, "it jumped to the front instead of springing");
   let frames = 1;
@@ -139,32 +140,61 @@ test("release: it springs back over time and lands on the exact front pose", () 
   }
 });
 
-test("a frame hitch while dragging or springing stays finite and bounded", () => {
+test("a frame hitch while dragging or springing stays finite and bounded, and still moves", () => {
   const { group, pieces } = markLike();
   const pry = createPry();
-  grab(pry);
-  drag(pry, 0.4, 0.4);
+  grab(pry, 1);
+  drag(pry, 1, 0.4, 0.4);
   step(pry, 0.5);
   poseMark(group, pieces, pry, 1);
-  assert.ok(Number.isFinite(group.rotation.y) && Math.abs(group.rotation.y) <= MAX_TURN + 1e-6);
-  release(pry);
+  const held = group.rotation.y;
+  assert.ok(held > 0.2 && held <= MAX_TURN + 1e-6, `yaw after a hitch while dragging: ${held}`);
+  release(pry, 1);
   step(pry, 0.5);
   poseMark(group, pieces, pry, 2);
   assert.ok(Number.isFinite(group.rotation.y) && Math.abs(group.rotation.y) <= MAX_TURN + 1e-6);
+  assert.notEqual(group.rotation.y, held, "the spring did not move on a long frame");
+});
+
+test("one pointer at a time: a second finger cannot take, move or release the drag", () => {
+  const { group, pieces } = markLike();
+  const pry = createPry();
+  assert.equal(grab(pry, 1), true);
+  assert.equal(grab(pry, 2), false, "a second pointer took hold");
+  drag(pry, 1, 0.2, 0);
+  drag(pry, 2, -0.3, 0.3); // the second finger moves: no effect
+  release(pry, 2); // the second finger lifts: no effect
+  assert.equal(pry.grabbed, true, "the second finger's release let go of the first");
+  for (let i = 0; i < 60; i++) frame(pry, group, pieces, i * DT);
+  assert.ok(group.rotation.y > 0.2, "the first finger's drag was disturbed");
+  release(pry, 1);
+  assert.equal(pry.grabbed, false);
+  assert.equal(grab(pry, 2), true, "the mark cannot be taken again after a release");
+});
+
+test("a drag with a non-finite offset (a zero-size canvas) is ignored", () => {
+  const { group, pieces } = markLike();
+  const pry = createPry();
+  grab(pry, 1);
+  drag(pry, 1, Number.NaN, 0.1);
+  drag(pry, 1, 0.1, Infinity);
+  for (let i = 0; i < 30; i++) frame(pry, group, pieces, i * DT);
+  assert.ok(Number.isFinite(group.rotation.x) && Number.isFinite(group.rotation.y));
+  assert.equal(group.rotation.y, 0);
 });
 
 test("it can be pried again after it landed, and a release with nothing grabbed is harmless", () => {
   const { group, pieces } = markLike();
   const pry = createPry();
-  release(pry);
+  release(pry, 1);
   frame(pry, group, pieces, 0);
   atRest(group, pieces);
   for (let round = 0; round < 3; round++) {
-    grab(pry);
-    drag(pry, 0.2, 0);
+    grab(pry, 1);
+    drag(pry, 1, 0.2, 0);
     for (let i = 0; i < 40; i++) frame(pry, group, pieces, i * DT);
     assert.ok(group.rotation.y > 0.1, `round ${round} did not turn`);
-    release(pry);
+    release(pry, 1);
     for (let i = 0; i < 300; i++) frame(pry, group, pieces, i * DT);
     atRest(group, pieces);
   }

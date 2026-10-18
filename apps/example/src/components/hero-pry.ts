@@ -25,6 +25,8 @@ interface Axis {
 }
 
 export interface Pry {
+  /** The pointer that holds the mark, or null. One pointer at a time: a second finger is ignored. */
+  pointer: number | null;
   grabbed: boolean;
   yaw: Axis;
   pitch: Axis;
@@ -36,22 +38,30 @@ const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit,
 
 export function createPry(): Pry {
   // The pieces never pass through each other on the way home: pull has no bounce.
-  return { grabbed: false, yaw: axis(0.4), pitch: axis(0.4), pull: axis(1) };
+  return { pointer: null, grabbed: false, yaw: axis(0.4), pitch: axis(0.4), pull: axis(1) };
 }
 
-export const grab = (p: Pry) => {
+/** Pointer `id` took hold of the mark. False when another pointer already holds it. */
+export function grab(p: Pry, id: number): boolean {
+  if (p.pointer !== null) return false;
+  p.pointer = id;
   p.grabbed = true;
-};
+  return true;
+}
 
-/** The pointer moved (ox, oy) from where it grabbed the mark, in shorter-screen-side units, y up. */
-export function drag(p: Pry, ox: number, oy: number) {
-  if (!p.grabbed) return; // hover must not turn the mark
+/** Pointer `id` moved (ox, oy) from where it grabbed the mark, in shorter-screen-side units, y up. */
+export function drag(p: Pry, id: number, ox: number, oy: number) {
+  if (p.pointer !== id) return; // hover, or a second finger, must not turn the mark
+  if (!Number.isFinite(ox) || !Number.isFinite(oy)) return;
   p.yaw.to = clamp(ox * TURN_PER_UNIT, MAX_TURN);
   p.pitch.to = clamp((0 - oy) * TURN_PER_UNIT, MAX_TURN);
   p.pull.to = Math.min(1, Math.hypot(ox, oy) * PULL_PER_UNIT);
 }
 
-export function release(p: Pry) {
+/** Pointer `id` let go (or was cancelled). Any other pointer's release is ignored. */
+export function release(p: Pry, id: number) {
+  if (p.pointer !== id) return;
+  p.pointer = null;
   p.grabbed = false;
   p.yaw.to = 0;
   p.pitch.to = 0;

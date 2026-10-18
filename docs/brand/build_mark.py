@@ -186,7 +186,9 @@ def split_by_line(poly, p, d, t):
 def facet_polygons(name):
     """The facet clipped by the rounded outline, then cut along its gradient's stop lines
     (including where it clamps at 0 and 1). Inside each piece the colour is affine, so
-    per-vertex colour reproduces the SVG gradient exactly with few triangles."""
+    per-vertex colour follows the SVG gradient with few triangles. The shape is exact; the colour is
+    exact at the vertices and along every cut, and between them the GPU blends linear colour where the
+    SVG blends sRGB, a small difference."""
     p, q, stops = GRADIENTS[name]
     d = (q[0]-p[0], q[1]-p[1])
     pieces = []
