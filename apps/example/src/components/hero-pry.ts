@@ -70,8 +70,9 @@ export function release(p: Pry, id: number) {
 
 /**
  * Let go if the pointer that holds the mark no longer holds R3F's capture. A cancelled touch, a lost
- * capture, a window that lost focus: R3F drops the capture and never calls the object's handlers,
- * so the mark would stay held, and refuse every later grab. `holds` asks R3F.
+ * capture: R3F drops the capture and never calls the object's handlers, so the mark would stay
+ * held, and refuse every later grab. `holds` asks R3F. (A window that loses focus is covered only
+ * when the browser then fires lostpointercapture.)
  */
 export function dropIfLost(p: Pry, holds: (id: number) => boolean) {
   if (p.pointer !== null && !holds(p.pointer)) release(p, p.pointer);
