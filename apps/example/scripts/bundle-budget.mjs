@@ -1,6 +1,6 @@
 // Initial means <script src> tags in static HTML, before any route interaction.
 // Run: node scripts/bundle-budget.mjs <dist dir> [route.html ...]
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -36,6 +36,15 @@ export function initialScripts(dist, route = "index.html") {
   return { route, scripts, raw, gzip, corpusScripts };
 }
 
+/** Every script in the export that holds the marker. The corpus must live in one of them, or the guard proves nothing. */
+export function markerScripts(dist) {
+  const root = resolve(dist);
+  return readdirSync(root, { recursive: true })
+    .filter((file) => String(file).endsWith(".js"))
+    .map((file) => String(file))
+    .filter((file) => readFileSync(resolve(root, file)).includes(CORPUS_MARKER));
+}
+
 export function printBudget(rows) {
   console.table(rows.map(({ route, scripts, raw, gzip }) => ({
     route,
@@ -54,6 +63,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const row of rows) {
       if (row.corpusScripts.length) throw new Error(`${row.route}: D3 test corpus in initial scripts: ${row.corpusScripts.join(", ")}`);
     }
+    // Without this, a corpus that lost its marker attachment (or inlined under another name) passes blind.
+    if (!markerScripts(dist).length) throw new Error(`the corpus marker ${CORPUS_MARKER} is in no script in the export, so this guard cannot tell the corpus from anything else`);
     console.log("bundle budget: PASS — no D3 test corpus in initial scripts");
   } catch (error) {
     console.error(`bundle budget: FAIL — ${error.message}`);

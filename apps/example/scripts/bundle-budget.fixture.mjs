@@ -23,18 +23,25 @@ try {
   console.log("PASS  initial corpus script fails and names the script");
 
   writeFileSync(join(dist, "index.html"), '<script src="/chunks/menu.js" defer></script>');
-  rmSync(join(dist, "chunks", "corpus.js"));
   result = run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /index\.html/);
   assert.match(result.stdout, /chunks\/menu\.js/);
-  console.log("PASS  clean initial scripts pass with a route table");
-
-  writeFileSync(join(dist, "chunks", "corpus.js"), corpus);
-  result = run();
-  assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /corpus\.js/);
-  console.log("PASS  corpus in an unloaded chunk stays outside the budget");
+  console.log("PASS  corpus in an unloaded chunk stays outside the budget, and the table lists only initial scripts");
+
+  // A guard that cannot find the marker anywhere would pass with the whole corpus inlined under another name.
+  rmSync(join(dist, "chunks", "corpus.js"));
+  result = run();
+  assert.equal(result.status, 1, "an export with no marker in any script must not pass");
+  assert.match(result.stderr, /marker.*no script in the export/);
+  writeFileSync(join(dist, "index.html"), '<script src="/chunks/menu.js" defer></script>');
+  writeFileSync(join(dist, "chunks", "menu.js"), corpus.replace("miserables.json", "renamed.json"));
+  result = run();
+  assert.equal(result.status, 1, "the corpus inlined under a renamed attachment must not pass");
+  console.log("PASS  an export with no marker anywhere fails instead of passing blind");
+  writeFileSync(join(dist, "chunks", "menu.js"), clean);
+  writeFileSync(join(dist, "chunks", "corpus.js"), corpus);
 
   writeFileSync(join(dist, "chunks", "menu.js"), 'const index = { "d3__arc-diagram": { name: "@d3/arc-diagram", glyphs: [] } };');
   result = run();
