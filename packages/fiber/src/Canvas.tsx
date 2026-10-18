@@ -140,7 +140,7 @@ function CanvasImpl({
         try {
           renderer.dispose();
         } catch (error) {
-          console.error("[@react-native-three/fiber] Canvas renderer cleanup failed", error);
+          console.error("[@threegpu/fiber] Canvas renderer cleanup failed", error);
         }
       },
     }),
@@ -167,7 +167,7 @@ function CanvasImpl({
   const onCanvasRef = React.useCallback((canvasRef: CanvasRef | null) => {
     if (!canvasRef || contextRef.current) return;
     const context = canvasRef.getContext("webgpu");
-    if (!context) throw new Error("[@react-native-three/fiber] No WebGPU context");
+    if (!context) throw new Error("[@threegpu/fiber] No WebGPU context");
     contextRef.current = context;
 
     const canvasShim = new CanvasShim(context.canvas as any);

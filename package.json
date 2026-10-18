@@ -1,5 +1,5 @@
 {
-  "name": "react-native-three",
+  "name": "threegpu-monorepo",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.12.1",

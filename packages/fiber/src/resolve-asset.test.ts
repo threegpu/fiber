@@ -6,9 +6,9 @@ function resolveAssetPure(source: string | number | { uri: string }): string {
   if (typeof source === "string") return source;
   if (typeof source === "object") {
     if (source?.uri) return source.uri;
-    throw new Error("[@react-native-three/fiber] Asset object has no uri.");
+    throw new Error("[@threegpu/fiber] Asset object has no uri.");
   }
-  throw new Error("[@react-native-three/fiber] Metro registry id requires a native runtime.");
+  throw new Error("[@threegpu/fiber] Metro registry id requires a native runtime.");
 }
 
 describe("resolveAsset (pure logic)", () => {

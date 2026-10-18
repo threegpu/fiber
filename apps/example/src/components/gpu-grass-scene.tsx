@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas } from "@threegpu/fiber";
 import {
   GPUGrass,
   GPU_GRASS_DEFAULT_BLADES,
   type GPUGrassHandle,
   type GPUGrassLODCounts,
   type GPUGrassRenderState,
-} from "@react-native-three/fiber/gpu-grass";
-import { createWindBus, type WindBus } from "@react-native-three/fiber/wind";
+} from "@threegpu/fiber/gpu-grass";
+import { createWindBus, type WindBus } from "@threegpu/fiber/wind";
 
 const WIND = createWindBus({
   heading: 35,

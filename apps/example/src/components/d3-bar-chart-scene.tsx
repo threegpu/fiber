@@ -1,5 +1,5 @@
-import { Canvas } from "@react-native-three/fiber";
-import { D3 } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { D3 } from "@threegpu/d3";
 import { useWindowDimensions } from "react-native";
 import { drawBarChart } from "../lib/d3-examples/bar-chart";
 import { fixedSizeCanvas } from "../lib/fixed-size-canvas";

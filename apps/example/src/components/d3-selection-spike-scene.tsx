@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { select } from "d3-selection";
-import { Canvas } from "@react-native-three/fiber";
-import { GpuDocument, type GpuElement } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { GpuDocument, type GpuElement } from "@threegpu/d3";
 import { readGpuCircleInstances } from "../lib/read-gpu-circle-instances";
 
 type CircleDatum = { id: string; x: number; y: number; r: number };

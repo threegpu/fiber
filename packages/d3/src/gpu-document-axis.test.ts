@@ -49,6 +49,6 @@ describe("GpuDocument selectors", () => {
     expect(circle.classList.toggle("hot")).toBe(true);
     expect(circle.classList.toggle("hot", false)).toBe(false);
     expect(circle.classList.contains("hot")).toBe(false);
-    expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @react-native-three\/d3/);
+    expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @threegpu\/d3/);
   });
 });

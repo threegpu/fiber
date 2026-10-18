@@ -1,7 +1,7 @@
 import * as React from "react";
-import * as Fiber from "@react-native-three/fiber";
-import { useCanvasOverlay, type FontSource, type CanvasOverlay } from "@react-native-three/fiber";
-import { configureTextAtlas } from "@react-native-three/fiber/internal/text";
+import * as Fiber from "@threegpu/fiber";
+import { useCanvasOverlay, type FontSource, type CanvasOverlay } from "@threegpu/fiber";
+import { configureTextAtlas } from "@threegpu/fiber/internal/text";
 import { useThree } from "@react-three/fiber";
 import { GpuDocument, type GpuElement } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";

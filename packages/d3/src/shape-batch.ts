@@ -147,7 +147,7 @@ function warnStyleAttribute(element: GpuElement): void {
   if (warnedDocuments.has(element.ownerDocument) || !element.getAttribute("style")?.trim()) return;
   if ((globalThis as { __DEV__?: boolean }).__DEV__ === false) return;
   warnedDocuments.add(element.ownerDocument);
-  console.warn(`[@react-native-three/d3] The SVG style attribute ("${element.getAttribute("style")}" on ${element.tagName}) is not parsed. Use .style(name, value) or .attr(name, value) instead.`);
+  console.warn(`[@threegpu/d3] The SVG style attribute ("${element.getAttribute("style")}" on ${element.tagName}) is not parsed. Use .style(name, value) or .attr(name, value) instead.`);
 }
 
 function appendOperations(target: ShapePass, source: ShapePass, offset: number): void {
@@ -178,16 +178,16 @@ function samePassStructure(first: ShapePass, second: ShapePass): boolean {
 
 function assertSupported(element: GpuElement, isRoot: boolean): void {
   if (!(isRoot ? element.tagName === "svg" : ["g", "circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName))) {
-    throw new Error(`SVG ${element.tagName} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
+    throw new Error(`SVG ${element.tagName} is not supported in @threegpu/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups; see the package README for the supported surface.`);
   }
   // A <title> or <desc> child is a tooltip or description. Marks never walk their children, so it is ignored; text reads its children as label text, so it keeps refusing.
   const tooltipOnly = element.tagName !== "text" && element.children.every((child) => ["title", "desc"].includes(child.tagName));
   if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) && element.children.length > 0 && !tooltipOnly) {
-    throw new Error(`SVG ${element.tagName} children are not supported in @react-native-three/d3`);
+    throw new Error(`SVG ${element.tagName} children are not supported in @threegpu/d3`);
   }
   for (const [name, defaultValue] of [["filter", "none"], ["mask", "none"], ["clip-path", "none"], ["mix-blend-mode", "normal"], ["blend-mode", "normal"], ["stroke-dasharray", "none"], ["stroke-dashoffset", "0"], ["vector-effect", "none"], ["marker-start", "none"], ["marker-mid", "none"], ["marker-end", "none"]]) {
     const value = element.style.getPropertyValue(name) || element.getAttribute(name);
-    if (value && value !== defaultValue) throw new Error(`SVG ${name} is not supported in @react-native-three/d3`);
+    if (value && value !== defaultValue) throw new Error(`SVG ${name} is not supported in @threegpu/d3`);
   }
 }
 
@@ -195,7 +195,7 @@ function localOpacity(element: GpuElement): number {
   const value = element.style.getPropertyValue("opacity") || element.getAttribute("opacity");
   if (value === null || value === "") return 1;
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) throw new Error("opacity must be a finite number in @react-native-three/d3");
+  if (!Number.isFinite(parsed)) throw new Error("opacity must be a finite number in @threegpu/d3");
   return Math.max(0, Math.min(1, parsed));
 }
 
@@ -230,7 +230,7 @@ function readMark(mark: Mark): Record<MarkChannel, number> {
     strokeWidth,
   };
   if (Object.values(values).some((value) => !Number.isFinite(Math.fround(value)))) {
-    throw new Error(`SVG ${element.tagName} channels must be finite in @react-native-three/d3`);
+    throw new Error(`SVG ${element.tagName} channels must be finite in @threegpu/d3`);
   }
   return values;
 }
@@ -285,7 +285,7 @@ function readColor(element: GpuElement, name: "fill" | "stroke", fallback: strin
   if (value === "currentColor") value = computed(element, "color") || "black";
   if (value === "none") return [0, 0, 0, 0];
   const parsed = color(value);
-  if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @react-native-three/d3`);
+  if (!parsed) throw new Error(`${name} ${value} is not a CSS color in @threegpu/d3`);
   const rgb = parsed.rgb().clamp();
   if (rgb.opacity === 0) return [0, 0, 0, 0];
   // SVG paints and source-over use display-encoded sRGB. The Canvas overlay
@@ -297,7 +297,7 @@ function numberStyle(element: GpuElement, name: string, fallback: number): numbe
   const value = computed(element, name);
   if (!value) return fallback;
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) throw new Error(`${name} must be a finite number in @react-native-three/d3`);
+  if (!Number.isFinite(parsed)) throw new Error(`${name} must be a finite number in @threegpu/d3`);
   return parsed;
 }
 
@@ -309,7 +309,7 @@ function numberAttribute(element: GpuElement, name: string, fallback: number): n
   const value = element.getAttribute(name);
   if (value === null) return fallback;
   const parsed = Number(value);
-  if (!Number.isFinite(parsed)) throw new Error(`${element.tagName} ${name} must be a finite number in @react-native-three/d3`);
+  if (!Number.isFinite(parsed)) throw new Error(`${element.tagName} ${name} must be a finite number in @threegpu/d3`);
   return parsed;
 }
 

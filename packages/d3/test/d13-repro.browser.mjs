@@ -16,7 +16,7 @@ const server = await createServer({ configFile: false, root, optimizeDeps: { exc
   { find: "three/webgpu", replacement: resolve(repo, "node_modules/three/build/three.webgpu.js") },
   { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
   { find: /^react-native$/, replacement: resolve(repo, "node_modules/react-native-web/dist/index.js") },
-  { find: /^@react-native-three\/fiber$/, replacement: resolve(root, "text-fiber.ts") },
+  { find: /^@threegpu\/fiber$/, replacement: resolve(root, "text-fiber.ts") },
 ] } });
 await server.listen();
 const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--enable-unsafe-webgpu"] });

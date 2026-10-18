@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
 import * as CANNON from "cannon-es";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, Environment } from "@react-native-three/fiber";
+import { Canvas, Environment } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // M3 (weight) step 1 — prove cannon-es (pure JS, Hermes-safe, no workers)

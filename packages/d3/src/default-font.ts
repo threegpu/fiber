@@ -1,4 +1,4 @@
-import type { FontSource } from "@react-native-three/fiber";
+import type { FontSource } from "@threegpu/fiber";
 
 /** Metro only evaluates these assets when a D3 document contains text. */
 let cached: FontSource | undefined;

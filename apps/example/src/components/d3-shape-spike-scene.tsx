@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three/webgpu";
 import { line, curveNatural } from "d3-shape";
-import { Canvas } from "@react-native-three/fiber";
-import { GpuPathContext, type PathPoint } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { GpuPathContext, type PathPoint } from "@threegpu/d3";
 
 function PathLine({ points }: { points: PathPoint[] }) {
   const { geometry, material } = useMemo(() => ({

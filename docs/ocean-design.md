@@ -15,14 +15,14 @@ Four quality tiers scale from full render to a simple reflective plane.
 The component plugs into the plugin contract, providing height/normal/foam
 channels that other capabilities consume.
 
-Subpath: `@react-native-three/fiber/ocean`
+Subpath: `@threegpu/fiber/ocean`
 
 ---
 
 ## Component signature
 
 ```tsx
-import { Ocean, TROPICAL, STORM } from "@react-native-three/fiber/ocean";
+import { Ocean, TROPICAL, STORM } from "@threegpu/fiber/ocean";
 
 <Ocean />                         // zero-config: "surface" tier, sensible defaults
 <Ocean tier="full" />             // everything: caustics, underwater, 3 cascades

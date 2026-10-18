@@ -4,7 +4,7 @@ const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withHelperStubs } = require("../../packages/d3/compat/corpus/metro-helper-stubs.cjs");
-const { withThreeFiber } = require("@react-native-three/fiber/metro");
+const { withThreeFiber } = require("@threegpu/fiber/metro");
 
 // The d3 gallery bundle is generated, not committed (packages/d3/compat/README.md). Make it before Metro resolves
 // it, on every entry point: expo start, export, run:ios, run:android. It throws, so Metro never starts, when the

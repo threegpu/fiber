@@ -93,7 +93,7 @@ export class GpuElement {
     if (child.parentNode) child.parentNode.removeChild(child);
 
     const index = reference === null ? this.children.length : this.children.indexOf(reference);
-    if (index === -1) throw new Error("GpuElement.insertBefore reference is not implemented in @react-native-three/d3");
+    if (index === -1) throw new Error("GpuElement.insertBefore reference is not implemented in @threegpu/d3");
     this.children.splice(index, 0, child);
     child.parentNode = this;
     this.childrenDirty = true;
@@ -172,7 +172,7 @@ export class GpuElement {
   compareDocumentPosition(other: GpuElement): number {
     if (other === this) return 0;
     if (!this.parentNode || this.parentNode !== other.parentNode) {
-      throw new Error("GpuElement.compareDocumentPosition across parents is not implemented in @react-native-three/d3");
+      throw new Error("GpuElement.compareDocumentPosition across parents is not implemented in @threegpu/d3");
     }
     return this.parentNode.children.indexOf(other) > this.parentNode.children.indexOf(this) ? 4 : 2;
   }
@@ -207,7 +207,7 @@ export class GpuElement {
   }
 
   private unsupported(method: string, selector: string): Error {
-    return new Error(`GpuElement.${method}(${selector}) is not implemented in @react-native-three/d3`);
+    return new Error(`GpuElement.${method}(${selector}) is not implemented in @threegpu/d3`);
   }
 }
 
@@ -302,7 +302,7 @@ class GpuComputedStyle {
 
   getPropertyValue(name: string): string {
     if (!COMPUTED_STYLE_PROPERTIES.has(name)) {
-      throw new Error(`GpuElement computed style ${name} is not implemented in @react-native-three/d3`);
+      throw new Error(`GpuElement computed style ${name} is not implemented in @threegpu/d3`);
     }
     let current: GpuElement | null = this.element;
     while (current) {

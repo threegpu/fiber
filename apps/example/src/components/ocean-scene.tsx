@@ -1,7 +1,7 @@
 import { useRef, useMemo, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Canvas, Sky, Effects, PluginScope, useChannel } from "@react-native-three/fiber";
-import { Ocean, TROPICAL, STORM, GOLDEN_HOUR, GLASS } from "@react-native-three/fiber/ocean";
+import { Canvas, Sky, Effects, PluginScope, useChannel } from "@threegpu/fiber";
+import { Ocean, TROPICAL, STORM, GOLDEN_HOUR, GLASS } from "@threegpu/fiber/ocean";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {

@@ -5,7 +5,7 @@
 
 ## What this is
 
-@react-native-three/fiber is a developer framework for building 3D
+@threegpu/fiber is a developer framework for building 3D
 applications with React Native and Three.js on WebGPU. It provides
 cross-platform rendering (iOS, Android, macOS, web) from one codebase,
 with GPU-first capabilities for terrain, water, vegetation, and more.
@@ -29,9 +29,9 @@ The example app is where they meet.
 ### Package structure
 
 ```
-@react-native-three/fiber     the core library
-@react-native-three/decoders  native KTX2/Draco decoders (Nitro)
-@react-native-three/d3        D3 document and WebGPU shape overlays
+@threegpu/fiber     the core library
+@threegpu/decoders  native KTX2/Draco decoders (Nitro)
+@threegpu/d3        D3 document and WebGPU shape overlays
 ```
 
 ### Capability modules (subpath exports)
@@ -40,21 +40,21 @@ Each capability is a separate subpath export from the fiber package.
 Components are React components that compose inside a `<Canvas>`.
 
 ```
-@react-native-three/fiber              Canvas, loaders, model, sky, environment
-@react-native-three/fiber/terrain      Terrain, NoiseProvider, heightfield
-@react-native-three/fiber/voxels       VoxelWorld, voxel editing
-@react-native-three/fiber/water        Water surface
-@react-native-three/fiber/gpu-grass    GPU compute grass (cull + indirect draw)
-@react-native-three/fiber/grass        CPU grass (WebGL compatible)
-@react-native-three/fiber/planet       Cube-sphere globe, deterministic bake
-@react-native-three/fiber/planet-gpu   GPU vertex displacement via cube-map
-@react-native-three/fiber/wind         Wind system, TSL sway nodes
-@react-native-three/fiber/scatter      Instanced sphere scatter
-@react-native-three/fiber/lighting     Physical sky lighting
-@react-native-three/fiber/focus        Depth of field
-@react-native-three/fiber/effects      Post-processing graph
-@react-native-three/fiber/noise        Workletized noise, NoiseProvider
-@react-native-three/fiber/detmath      Deterministic math utilities
+@threegpu/fiber              Canvas, loaders, model, sky, environment
+@threegpu/fiber/terrain      Terrain, NoiseProvider, heightfield
+@threegpu/fiber/voxels       VoxelWorld, voxel editing
+@threegpu/fiber/water        Water surface
+@threegpu/fiber/gpu-grass    GPU compute grass (cull + indirect draw)
+@threegpu/fiber/grass        CPU grass (WebGL compatible)
+@threegpu/fiber/planet       Cube-sphere globe, deterministic bake
+@threegpu/fiber/planet-gpu   GPU vertex displacement via cube-map
+@threegpu/fiber/wind         Wind system, TSL sway nodes
+@threegpu/fiber/scatter      Instanced sphere scatter
+@threegpu/fiber/lighting     Physical sky lighting
+@threegpu/fiber/focus        Depth of field
+@threegpu/fiber/effects      Post-processing graph
+@threegpu/fiber/noise        Workletized noise, NoiseProvider
+@threegpu/fiber/detmath      Deterministic math utilities
 ```
 
 ### How capabilities talk to each other today

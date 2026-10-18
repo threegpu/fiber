@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text as RNText, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, PluginScope } from "@react-native-three/fiber";
+import { Canvas, PluginScope } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   ChunkedTerrain,
   NoiseProvider,
   quantileHeight,
-} from "@react-native-three/fiber/terrain";
+} from "@threegpu/fiber/terrain";
 import {
   Scatter,
   branchingPlant,
@@ -18,7 +18,7 @@ import {
   foliageMaterial,
   foliageAlphaTexture,
   type ScatterSpecies,
-} from "@react-native-three/fiber/scatter";
+} from "@threegpu/fiber/scatter";
 import { Water } from "./water";
 
 // The unified-world route: capabilities composed through the plugin contract,

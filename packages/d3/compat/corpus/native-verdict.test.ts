@@ -19,8 +19,8 @@ describe("verdictFor", () => {
   });
 
   it("render-error: it ran, then the renderer threw; the message is kept (leading space and all)", () => {
-    const log = `${ran("a")} ERROR  [Error: SVG path children are not supported in @react-native-three/d3]\n`;
-    expect(verdictFor("a", log)).toMatchObject({ status: "render-error", error: "SVG path children are not supported in @react-native-three/d3", counts: { rect: 1 } });
+    const log = `${ran("a")} ERROR  [Error: SVG path children are not supported in @threegpu/d3]\n`;
+    expect(verdictFor("a", log)).toMatchObject({ status: "render-error", error: "SVG path children are not supported in @threegpu/d3", counts: { rect: 1 } });
   });
 
   it("run-error: the notebook itself failed", () => {
@@ -322,10 +322,10 @@ describe("verdictFor: competing records", () => {
   });
 
   it("keeps warnings, deduplicated, without turning them into failures", () => {
-    const w = " WARN  [@react-native-three/d3] The SVG style attribute is not parsed.\n";
+    const w = " WARN  [@threegpu/d3] The SVG style attribute is not parsed.\n";
     const v = verdictFor("a", ran("a") + w + w);
     expect(v.status).toBe("rendered");
-    expect(v.warnings).toEqual(["[@react-native-three/d3] The SVG style attribute is not parsed."]);
+    expect(v.warnings).toEqual(["[@threegpu/d3] The SVG style attribute is not parsed."]);
   });
 
   it("strips terminal colour codes", () => {
@@ -338,6 +338,7 @@ describe("the real iOS logs", () => {
     expect(verdictFor("d3__bar-chart__2", real("ios/d3__bar-chart__2.log"))).toMatchObject({ status: "rendered", counts: { rect: 26, text: 40 } });
     expect(verdictFor("d3__donut-chart__2", real("ios/d3__donut-chart__2.log"))).toMatchObject({
       status: "render-error",
+      // A recorded log: it was captured before the rename to @threegpu/d3 and keeps the old name.
       error: "SVG text children are not supported in @react-native-three/d3",
     });
   });

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 // THE LIBRARY PROVING ITS OWN SURFACE.
 //
-// Every route here exercises one capability of @react-native-three/fiber on a
+// Every route here exercises one capability of @threegpu/fiber on a
 // real device and on the web, which no pure test can do. These are NOT games and
 // this is NOT a place to write one: a game is a JSON document rendered by the
 // player app's one renderer. That separation is enforced over there
@@ -39,7 +39,7 @@ const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/text", label: "🔤 Text", proves: "MSDF <Text> — SDF rendering (troika is WebGPU-fatal, catalog #39)" },
   { href: "/physics", label: "📦 Physics", proves: "cannon-es bodies against library colliders" },
   { href: "/motion", label: "🎬 Animation", proves: "useAnimations + useGLTF skinned playback" },
-  { href: "/gallery", label: "♟ Decoders", proves: "native KTX2 + Draco decoders (@react-native-three/decoders)" },
+  { href: "/gallery", label: "♟ Decoders", proves: "native KTX2 + Draco decoders (@threegpu/decoders)" },
   { href: "/drei", label: "🧪 drei Compat", proves: "what of drei's surface survives WebGPU" },
   { href: "/reentrant", label: "🔁 Re-entrant gl", proves: "catalog #37 — Canvas owner must not re-render during gl init" },
 ];
@@ -47,7 +47,7 @@ const SCENES: { href: string; label: string; proves: string }[] = [
 export default function Index() {
   return (
     <ScrollView contentContainerStyle={styles.root}>
-      <Text style={styles.title}>@react-native-three/fiber</Text>
+      <Text style={styles.title}>@threegpu/fiber</Text>
       <Text style={styles.subtitle}>
         the library proving its own surface — one route per capability
       </Text>

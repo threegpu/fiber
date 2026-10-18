@@ -53,7 +53,7 @@
   "reproduce": [
     "pnpm exec node apps/example/scripts/d3-examples-diff.mjs",
     "pnpm --filter fiber-example exec expo export --platform web",
-    "pnpm --filter @react-native-three/d3 exec node test/d13-diagnostics.browser.mjs",
-    "pnpm --filter @react-native-three/d3 exec node test/d13-repro.browser.mjs"
+    "pnpm --filter @threegpu/d3 exec node test/d13-diagnostics.browser.mjs",
+    "pnpm --filter @threegpu/d3 exec node test/d13-repro.browser.mjs"
   ]
 }

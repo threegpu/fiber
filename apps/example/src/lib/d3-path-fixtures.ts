@@ -1,6 +1,6 @@
 import { select } from "d3-selection";
 import { arc, area, curveNatural, line } from "d3-shape";
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 
 export const PATH_FIXTURES = ["paths", "path-caps", "path-joins", "path-fill-rules", "path-opacity", "path-transforms"] as const;
 export type PathFixture = typeof PATH_FIXTURES[number];

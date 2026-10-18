@@ -10,7 +10,7 @@ export function rootViewBoxTransform(viewBox: string | null, preserveAspectRatio
   const [x, y, boxWidth, boxHeight] = values;
   const [align = "xMidYMid", mode = "meet", ...extra] = preserveAspectRatio?.trim().split(/\s+/) ?? [];
   if (extra.length || !/^(none|x(Min|Mid|Max)Y(Min|Mid|Max))$/.test(align) || !["meet", "slice"].includes(mode)) {
-    throw new Error(`SVG preserveAspectRatio ${preserveAspectRatio} is not implemented in @react-native-three/d3`);
+    throw new Error(`SVG preserveAspectRatio ${preserveAspectRatio} is not implemented in @threegpu/d3`);
   }
   let a = width / boxWidth, d = height / boxHeight;
   if (align !== "none") a = d = mode === "slice" ? Math.max(a, d) : Math.min(a, d);

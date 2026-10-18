@@ -1,4 +1,4 @@
-/** Exported by package.json as ./internal/text for @react-native-three/d3.
+/** Exported by package.json as ./internal/text for @threegpu/d3.
  * Unstable internal API: no semver guarantee. Applications should use Text. */
 import * as THREE from "three/webgpu";
 import { clamp, float, fwidth, max, min, texture, uv } from "three/tsl";

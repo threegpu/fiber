@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { Canvas, Model, Sky } from "@react-native-three/fiber";
+import { Canvas, Model, Sky } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider, Toggle, Select } from "./control-panel";
 

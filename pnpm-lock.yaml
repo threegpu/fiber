@@ -26,18 +26,18 @@ importers:
       '@observablehq/runtime':
         specifier: 6.0.1
         version: 6.0.1
-      '@react-native-three/d3':
-        specifier: workspace:*
-        version: link:../../packages/d3
-      '@react-native-three/decoders':
-        specifier: workspace:*
-        version: link:../../packages/decoders
-      '@react-native-three/fiber':
-        specifier: workspace:*
-        version: link:../../packages/fiber
       '@react-three/fiber':
         specifier: ^9.4.0
         version: 9.7.0(@types/react@19.2.18)(expo-asset@57.0.12(expo@57.0.14)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3))(expo-file-system@57.0.7(expo@57.0.14)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3)))(expo@57.0.14)(react-dom@19.2.3(react@19.2.3))(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(three@0.185.1)
+      '@threegpu/d3':
+        specifier: workspace:*
+        version: link:../../packages/d3
+      '@threegpu/decoders':
+        specifier: workspace:*
+        version: link:../../packages/decoders
+      '@threegpu/fiber':
+        specifier: workspace:*
+        version: link:../../packages/fiber
       cannon-es:
         specifier: ^0.20.0
         version: 0.20.0
@@ -163,7 +163,7 @@ importers:
       '@observablehq/runtime':
         specifier: 6.0.1
         version: 6.0.1
-      '@react-native-three/fiber':
+      '@threegpu/fiber':
         specifier: workspace:*
         version: link:../fiber
       '@types/d3-axis':

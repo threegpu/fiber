@@ -3,8 +3,8 @@ import * as THREE from "three/webgpu";
 import { select } from "d3-selection";
 import "d3-transition";
 import { useFrame } from "@react-three/fiber";
-import { Canvas } from "@react-native-three/fiber";
-import { GpuDocument } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { GpuDocument } from "@threegpu/d3";
 import { readGpuCircleInstances } from "../lib/read-gpu-circle-instances";
 
 const TARGETS = [

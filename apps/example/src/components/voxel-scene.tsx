@@ -2,15 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Platform, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { NoiseProvider } from "@react-native-three/fiber/terrain";
+import { NoiseProvider } from "@threegpu/fiber/terrain";
 import {
   AIR,
   DensityVoxelProvider,
   VoxelEditStore,
   VoxelWorld,
-} from "@react-native-three/fiber/voxels";
+} from "@threegpu/fiber/voxels";
 
 // Voxel world you can CHANGE — the Galactic verb (docs/galactic-design.md):
 // mining and terraforming are the same operation, a voxel edit over the

@@ -1,4 +1,4 @@
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 
 export type GpuCircleInstance = { id: string; x: number; y: number; r: number; fill: string };
 
@@ -20,7 +20,7 @@ export function readGpuCircleInstances(root: GpuElement): GpuCircleInstance[] {
 
 function readStringAttribute(element: GpuElement, name: string): string {
   const value = element.getAttribute(name);
-  if (value === null) throw new Error(`GpuElement ${name} attribute is not implemented in @react-native-three/d3`);
+  if (value === null) throw new Error(`GpuElement ${name} attribute is not implemented in @threegpu/d3`);
   return value;
 }
 

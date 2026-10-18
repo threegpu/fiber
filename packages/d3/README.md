@@ -1,4 +1,4 @@
-# @react-native-three/d3
+# @threegpu/d3
 
 Render D3 selections and transitions in a React Native Three WebGPU canvas.
 The renderer supports the shapes and properties below. This is a small SVG-shaped
@@ -6,8 +6,8 @@ in-memory document, not a browser DOM or a general SVG/CSS renderer.
 
 ```tsx
 import { select } from "d3-selection";
-import { Canvas } from "@react-native-three/fiber";
-import { D3 } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { D3 } from "@threegpu/d3";
 
 export function Chart() {
   return (
@@ -277,23 +277,23 @@ and is not yet explained.
 
 ## Local checks
 
-Run `pnpm --filter @react-native-three/d3 check:text` for the text box baseline
+Run `pnpm --filter @threegpu/d3 check:text` for the text box baseline
 and anchor, dx, dy, and inherited-size source mutations. Test font notices and
 reproduction instructions are in [test/fonts/README.md](test/fonts/README.md).
 
 Run unit tests and the lightweight core typecheck with:
 
 ```sh
-pnpm --filter @react-native-three/d3 test
-pnpm --filter @react-native-three/d3 check:core
+pnpm --filter @threegpu/d3 test
+pnpm --filter @threegpu/d3 check:core
 ```
 
 Run the composition closing check separately:
 
 ```sh
-pnpm --filter @react-native-three/d3 check:compositing
-pnpm --filter @react-native-three/d3 test:overlay
-pnpm --filter @react-native-three/d3 check:paths
+pnpm --filter @threegpu/d3 check:compositing
+pnpm --filter @threegpu/d3 test:overlay
+pnpm --filter @threegpu/d3 check:paths
 ```
 
 These browser checks need a locally installed Chrome with WebGPU. Set

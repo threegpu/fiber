@@ -1,7 +1,7 @@
 import React, { Suspense, useRef } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, Text, type FontSource } from "@react-native-three/fiber";
+import { Canvas, Text, type FontSource } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // Harness for the library <Text> (catalog #39: the WebGPU text path).

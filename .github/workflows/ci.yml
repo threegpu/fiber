@@ -64,15 +64,15 @@ jobs:
 
       - name: Typecheck d3
         if: ${{ !cancelled() }}
-        run: pnpm --filter @react-native-three/d3 check
+        run: pnpm --filter @threegpu/d3 check
 
       - name: Test d3
         if: ${{ !cancelled() }}
-        run: pnpm --filter @react-native-three/d3 test
+        run: pnpm --filter @threegpu/d3 test
 
       - name: Verify d3 corpus
         if: ${{ !cancelled() }}
-        run: pnpm --filter @react-native-three/d3 compat:verify --require-large
+        run: pnpm --filter @threegpu/d3 compat:verify --require-large
 
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.

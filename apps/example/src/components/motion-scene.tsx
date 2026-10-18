@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import * as CANNON from "cannon-es";
 import { useThree } from "@react-three/fiber";
-import { Canvas, Sky, useAnimations, useGLTF } from "@react-native-three/fiber";
+import { Canvas, Sky, useAnimations, useGLTF } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { NoiseProvider, Terrain } from "@react-native-three/fiber/terrain";
+import { NoiseProvider, Terrain } from "@threegpu/fiber/terrain";
 
 // M-motion (wow layer 4): a rigged, skinned GLTF driven by AnimationMixer —
 // WebGPU skinning + the animation system on native. The Khronos Fox (model

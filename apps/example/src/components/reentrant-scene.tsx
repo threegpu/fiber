@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import * as THREE from "three/webgpu";
-import { Canvas, makeWebGPURenderer } from "@react-native-three/fiber";
+import { Canvas, makeWebGPURenderer } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // Repro harness for friction catalog #37: R3F's async configure() is

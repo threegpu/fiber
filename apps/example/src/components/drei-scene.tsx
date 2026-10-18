@@ -18,7 +18,7 @@ import {
 } from "react-native";
 import * as THREE from "three/webgpu";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Canvas, useGLTF } from "@react-native-three/fiber";
+import { Canvas, useGLTF } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // drei compat gates: mount REAL @react-three/drei components on native WebGPU,

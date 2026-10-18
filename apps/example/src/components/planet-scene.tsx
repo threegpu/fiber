@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
 import {
   cubeSphereMesh,
   seaLevelOnSphere,
   type PlanetSpec,
-} from "@react-native-three/fiber/planet";
+} from "@threegpu/fiber/planet";
 
 function Planet({ spec }: { spec: PlanetSpec }) {
   const ref = useRef<THREE.Mesh>(null!);

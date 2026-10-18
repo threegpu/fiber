@@ -1,4 +1,4 @@
-// Subpath entry: @react-native-three/fiber/voxel-offload
+// Subpath entry: @threegpu/fiber/voxel-offload
 //
 // Off-thread voxel chunk builds on a second Hermes runtime via
 // react-native-worklets (optional peer — this entry is the only module that
@@ -6,7 +6,7 @@
 // enableVoxelOffload() once at app startup, before the first VoxelWorld
 // mounts:
 //
-//   import { enableVoxelOffload } from "@react-native-three/fiber/voxel-offload";
+//   import { enableVoxelOffload } from "@threegpu/fiber/voxel-offload";
 //   enableVoxelOffload();
 //
 // Requirements: react-native-worklets installed (0.8.x for RN 0.81, 0.10.x
