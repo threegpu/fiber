@@ -47,6 +47,12 @@ async function loadReferenceFont(fixture: TwinFixtureName): Promise<TwinFontProo
   return { family: "D3Proof", faces, textFamilies: [] };
 }
 
+// One line per page load, logged right after the trusted publish. The twin collector folds these, not the
+// globals: page code can reset a global before it is read, but it cannot take back a logged line.
+function announceTwin(fixture: string, target: TwinTarget, layer: TwinLayer, ok: boolean, error: string | undefined, helperStubs: string[]) {
+  console.log(`D3TWIN ${JSON.stringify({ fixture, target, layer, ok, ...(error === undefined ? {} : { error }), helperStubs })}`);
+}
+
 function readTarget(value: string | string[] | undefined): TwinTarget {
   return value === "svg" ? "svg" : "gpu";
 }
@@ -95,14 +101,18 @@ function SvgTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
         window.__d3TwinHelperStubs = result.helperStubs;
         if (result.error) window.__d3TwinFontError = result.error;
         else window.__d3TwinReady = true;
+        announceTwin(fixture, "svg", layer, !result.error, result.error, result.helperStubs);
       });
     };
     void render().catch((error: Error) => {
       if (cancelled) return;
       const failure = notebookFailure(error);
       publishNotebookResult(run, (result) => {
-        window.__d3TwinHelperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
-        window.__d3TwinFontError = result.error ?? failure.error;
+        const helperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
+        const message = result.error ?? failure.error;
+        window.__d3TwinHelperStubs = helperStubs;
+        window.__d3TwinFontError = message;
+        announceTwin(fixture, "svg", layer, false, message, helperStubs);
       });
     });
     return () => {
@@ -119,12 +129,12 @@ function SvgTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
 // D3 loads its font atlas behind its own Suspense boundary, so frames keep running
 // while glyphs are missing. Hold readiness until the atlas is in the loader cache
 // (D3 reads the same source), then count frames for the overlay to register and draw.
-function ReadySignal({ font }: { font: { atlas: Parameters<typeof useTexture>[0] } }) {
+function ReadySignal({ font, fixture, layer }: { font: { atlas: Parameters<typeof useTexture>[0] }; fixture: TwinFixtureName; layer: TwinLayer }) {
   useTexture(font.atlas);
-  return <FrameCount />;
+  return <FrameCount fixture={fixture} layer={layer} />;
 }
 
-function FrameCount() {
+function FrameCount({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLayer }) {
   const frames = useRef(0);
 
   useFrame(() => {
@@ -135,6 +145,7 @@ function FrameCount() {
         window.__d3TwinHelperStubs = result.helperStubs;
         if (result.error) window.__d3TwinFontError = result.error;
         else window.__d3TwinReady = true;
+        announceTwin(fixture, "gpu", layer, !result.error, result.error, result.helperStubs);
       });
     }
   });
@@ -174,8 +185,11 @@ function GpuTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
             if (cancelled) return;
             const failure = notebookFailure(error);
             publishNotebookResult(run, (result) => {
-              window.__d3TwinHelperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
-              window.__d3TwinFontError = result.error ?? failure.error;
+              const helperStubs = [...new Set([...failure.helperStubs, ...result.helperStubs])];
+              const message = result.error ?? failure.error;
+              window.__d3TwinHelperStubs = helperStubs;
+              window.__d3TwinFontError = message;
+              announceTwin(fixture, "gpu", layer, false, message, helperStubs);
             });
           });
           return () => { cancelled = true; notebookPending = false; if (notebookRun === run) notebookRun = undefined; run?.dispose(); };
@@ -185,7 +199,7 @@ function GpuTwin({ fixture, layer }: { fixture: TwinFixtureName; layer: TwinLaye
         window.__d3TwinTextBounds = gpuTextBounds(svg, fixture, TWIN_WIDTH, TWIN_HEIGHT);
         isolateTwinLayer(svg, layer);
       }} />
-      <Suspense fallback={null}><ReadySignal font={needsArrowFont(fixture) ? scatterplotFont : defaultFont()} /></Suspense>
+      <Suspense fallback={null}><ReadySignal font={needsArrowFont(fixture) ? scatterplotFont : defaultFont()} fixture={fixture} layer={layer} /></Suspense>
     </Canvas>
   );
 }
