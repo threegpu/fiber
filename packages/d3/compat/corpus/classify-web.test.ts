@@ -327,3 +327,44 @@ describe("bounded font glyph capture", () => {
     expect(misses).toBeGreaterThan(0);
   });
 });
+
+describe("package rename: @threegpu/d3 errors classify like @react-native-three/d3 errors", () => {
+  // Recorded logs keep the old name forever; new runs carry the new one. Both must score the same.
+  const renamed = (message: string) => message.replaceAll("@react-native-three/d3", "@threegpu/d3");
+
+  it.each([
+    [renderer("text stroke"), "svg:text-stroke"],
+    ["SVG filled paths with intersecting contours are not supported in @react-native-three/d3", "svg:path-intersecting-contours"],
+    [renderer("title"), "svg:title"],
+    [renderer("style"), "svg:style-element"],
+    [renderer("mix-blend-mode"), "svg:mix-blend-mode"],
+    ["Invalid SVG path data at 14 in @react-native-three/d3", "svg:path-data-invalid"],
+    [selector(".tick:last-of-type text"), "selector:querySelectorAll:pseudo-class"],
+    [selector("*"), "selector:querySelectorAll:universal"],
+    [selector("circle"), "selector:querySelectorAll:other"],
+  ])("%s -> %s under both names", (message, feature) => {
+    expect(classify(message)).toEqual({ feature, severity: "blocks", evidence: message });
+    expect(classify(renamed(message))).toEqual({ feature, severity: "blocks", evidence: renamed(message) });
+  });
+
+  it("keeps the word boundary: @threegpu/d3x is not the package", () => {
+    unknown(renamed(renderer("title")) + "x");
+    unknown("Invalid SVG path data at 14 in @threegpu/d3x");
+    expect(querySelectorAllMatch(renamed(selector("*")) + "x")).toBeNull();
+  });
+
+  it("matches the selector group under the new name exactly as under the old", () => {
+    const old = selector("a) is not implemented in @react-native-three/d3x, (b");
+    expect(querySelectorAllMatch(renamed(old))?.[1]).toBe(renamed(querySelectorAllMatch(old)![1]));
+    expect(querySelectorAllMatch(renamed(old))?.[1]).toBe("a) is not implemented in @threegpu/d3x, (b");
+  });
+
+  it("takes the last suffix on a line that carries both names, as it did with one", () => {
+    expect(querySelectorAllMatch(selector("x) is not implemented in @threegpu/d3, (y"))?.[1]).toBe("x) is not implemented in @threegpu/d3, (y");
+    expect(querySelectorAllMatch(renamed(selector("x")) + selector("y").slice("GpuElement.querySelectorAll(y".length))?.[1])
+      .toBe("x) is not implemented in @threegpu/d3");
+    // And the reverse: the new name last wins over the old one earlier on the line.
+    expect(querySelectorAllMatch(selector("x") + renamed(selector("y")).slice("GpuElement.querySelectorAll(y".length))?.[1])
+      .toBe("x) is not implemented in @react-native-three/d3");
+  });
+});
