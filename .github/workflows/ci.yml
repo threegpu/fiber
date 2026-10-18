@@ -74,6 +74,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @threegpu/d3 compat:verify --require-large
 
+      - name: Typecheck and test the threegpu alias
+        if: ${{ !cancelled() }}
+        run: pnpm --filter threegpu check && pnpm --filter threegpu test
+
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
       - name: Example check
