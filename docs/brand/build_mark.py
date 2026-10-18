@@ -9,7 +9,7 @@ they draw the 2D mark exactly, because each slab is pushed straight back along t
 axis. Depth keeps falling as you walk round the triangle: three joints meet, and the
 loop can't close, so the fourth joint (bottom-left) hides one jump.
 
-The outline clipping, tessellation and gradient code come from ChatGPT (Sol)'s first draft.
+The outline clipping and gradient code come from ChatGPT (Sol)'s first draft.
 
 Reproducible geometry, not bytes: two runs write the same triangles, positions and colours,
 but Blender 5.2's glTF exporter orders the triangle indices differently each run (checked
@@ -25,7 +25,6 @@ except NameError:  # pasted into Blender, or run over the MCP
 OUT = os.environ.get("THREEGPU_MARK_OUT") or os.path.join(_HERE, "ThreeGPU_Mark.glb")
 
 S = 4.0 / 512.0      # SVG units to metres: the mark is about 3.3 wide
-SUBDIV = 10          # gradient tessellation per coarse triangle
 THICKNESS = 0.05     # slab depth, along +Y (away from the viewer)
 SCENE = "ThreeGPU Mark"
 
@@ -91,7 +90,7 @@ def solve_planes():
         prev = name
     return planes
 
-# ---- Sol's first draft: outline, clipping, tessellation, gradients -----------------
+# ---- Sol's first draft: outline, clipping, gradients -----------------
 def bezier_quad(p0, p1, p2, n=8):
     return [((1-t)**2*p0[0]+2*(1-t)*t*p1[0]+t*t*p2[0],
              (1-t)**2*p0[1]+2*(1-t)*t*p1[1]+t*t*p2[1]) for t in (i/n for i in range(1, n+1))]
@@ -154,17 +153,6 @@ def convex_intersection(subject, clipper):
             prev, pv = cur, cv
     return result
 
-def tessellate(poly):
-    for a, b, c in triangulate_polygon(poly):
-        def pos(i, j):
-            u = i/SUBDIV; v = j/SUBDIV
-            return (a[0]*(1-u-v)+b[0]*u+c[0]*v, a[1]*(1-u-v)+b[1]*u+c[1]*v)
-        for i in range(SUBDIV):
-            for j in range(SUBDIV-i):
-                yield [pos(i, j), pos(i+1, j), pos(i, j+1)]
-                if i+j < SUBDIV-1:
-                    yield [pos(i+1, j), pos(i+1, j+1), pos(i, j+1)]
-
 def srgb_to_linear(v):
     return v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4
 
@@ -181,15 +169,35 @@ def color_at(name, x, y):
     return tuple(srgb_to_linear(v) for v in hexrgb(stops[-1][1])) + (1.,)
 # ---- end of Sol's draft ------------------------------------------------------------
 
+def split_by_line(poly, p, d, t):
+    """Split a convex polygon by the line where the gradient p -> p+d reaches t."""
+    def side(v):  # gradient parameter minus t, scaled
+        return (v[0]-p[0])*d[0] + (v[1]-p[1])*d[1] - t*(d[0]*d[0]+d[1]*d[1])
+    below, above = [], []
+    for a, b in zip(poly, poly[1:]+poly[:1]):
+        sa, sb = side(a), side(b)
+        (below if sa <= 0 else above).append(a)
+        if (sa < 0 < sb) or (sb < 0 < sa):
+            f = sa/(sa-sb)
+            cut = (a[0]+f*(b[0]-a[0]), a[1]+f*(b[1]-a[1]))
+            below.append(cut); above.append(cut)
+    return [q for q in (below, above) if len(q) >= 3 and abs(signed_area(q)) > 1e-6]
+
 def facet_polygons(name):
-    """The facet, tessellated, clipped by the rounded outline: convex SVG polygons."""
-    out = []
-    for tri in tessellate(FACETS[name]):
+    """The facet clipped by the rounded outline, then cut along its gradient's stop lines
+    (including where it clamps at 0 and 1). Inside each piece the colour is affine, so
+    per-vertex colour reproduces the SVG gradient exactly with few triangles."""
+    p, q, stops = GRADIENTS[name]
+    d = (q[0]-p[0], q[1]-p[1])
+    pieces = []
+    for tri in triangulate_polygon(FACETS[name]):
         for clip in OUTLINE_TRIS:
             piece = convex_intersection(tri, clip)
             if len(piece) >= 3 and abs(signed_area(piece)) > 1e-6:
-                out.append(piece)
-    return out
+                pieces.append(piece)
+    for t, _ in stops:
+        pieces = [part for piece in pieces for part in split_by_line(piece, p, d, t)]
+    return pieces
 
 def build_mesh(name, plane):
     polys = facet_polygons(name)

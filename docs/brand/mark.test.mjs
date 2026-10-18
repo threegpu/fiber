@@ -142,8 +142,9 @@ function iou(a, b) {
   return both / either;
 }
 
+const GLB = process.env.THREEGPU_MARK_GLB ?? new URL("ThreeGPU_Mark.glb", here); // override: mutant builds
 const svg = rasterSvg(svgFacets());
-const glb = readGlb(new URL("ThreeGPU_Mark.glb", here));
+const glb = readGlb(GLB);
 
 test("seen from the front, every 3D facet covers its SVG facet", () => {
   assertPlainTransforms(glb);
@@ -161,21 +162,27 @@ test("the comparison catches a facet moved by 4 SVG units", () => {
   assert.ok(iou(moved.Top, svg.top) < 0.99, "a moved facet must fail the check");
 });
 
-// Depth of the front surface (glTF +Z faces the viewer) of one facet near an SVG point.
+// Depth of one facet's front surface (glTF +Z faces the viewer) at an SVG point: the
+// largest z among its triangles that cover the point, interpolated across the triangle.
 function frontDepth({ json, accessor }, facet, [sx, sy]) {
   const node = json.nodes.find((n) => n.name === `Facet_${facet}`);
   const [tx, ty, tz] = node.translation ?? [0, 0, 0];
-  let best = -Infinity, nearest = Infinity;
+  let best = -Infinity;
   for (const prim of json.meshes[node.mesh].primitives) {
-    const pos = accessor(prim.attributes.POSITION);
-    for (let v = 0; v < pos.count; v++) {
-      const x = (pos.data[v * 3] + tx) / S + 256, y = 256 - (pos.data[v * 3 + 1] + ty) / S;
-      const d = Math.hypot(x - sx, y - sy);
-      if (d < 3) best = Math.max(best, pos.data[v * 3 + 2] + tz);
-      nearest = Math.min(nearest, d);
+    const pos = accessor(prim.attributes.POSITION), idx = accessor(prim.indices);
+    const at = (v) => [(pos.data[v * 3] + tx) / S + 256, 256 - (pos.data[v * 3 + 1] + ty) / S, pos.data[v * 3 + 2] + tz];
+    for (let t = 0; t < idx.count; t += 3) {
+      const [a, b, c] = [at(idx.data[t]), at(idx.data[t + 1]), at(idx.data[t + 2])];
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (Math.abs(area) < 1e-6) continue; // side wall, edge-on from the front
+      const wa = ((b[0] - sx) * (c[1] - sy) - (b[1] - sy) * (c[0] - sx)) / area;
+      const wb = ((c[0] - sx) * (a[1] - sy) - (c[1] - sy) * (a[0] - sx)) / area;
+      const wc = 1 - wa - wb;
+      if (wa < -1e-4 || wb < -1e-4 || wc < -1e-4) continue;
+      best = Math.max(best, wa * a[2] + wb * b[2] + wc * c[2]);
     }
   }
-  assert.ok(best > -Infinity, `${facet} has no vertex near (${sx}, ${sy}); nearest is ${nearest.toFixed(1)} SVG units away`);
+  assert.ok(best > -Infinity, `${facet} does not cover (${sx}, ${sy}) from the front`);
   return best;
 }
 
@@ -197,9 +204,9 @@ test("the illusion: three joints meet in depth, the bottom-left one hides a jump
 test("the GLB stays inside its budget", () => {
   let triangles = 0;
   for (const mesh of glb.json.meshes) for (const prim of mesh.primitives) triangles += glb.accessor(prim.indices).count / 3;
-  const bytes = readFileSync(new URL("ThreeGPU_Mark.glb", here)).length;
+  const bytes = readFileSync(GLB).length;
   console.log(`ThreeGPU_Mark.glb: ${triangles} triangles, ${bytes} bytes`);
-  // Provisional until plan:site X1.0 sets the real budget; built at 4,880 and 167 KB.
-  assert.ok(triangles <= 6000, `${triangles} triangles`);
-  assert.ok(bytes <= 250_000, `${bytes} bytes before compression`);
+  // Provisional until plan:site X1.0 sets the real budget; built at 852 and 58 KB (16 KB brotli).
+  assert.ok(triangles <= 1200, `${triangles} triangles`);
+  assert.ok(bytes <= 80_000, `${bytes} bytes before compression`);
 });
