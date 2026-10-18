@@ -66,4 +66,4 @@ Thank you to these authors whose work inspires and informs this project:
 
 ## License
 
-MIT. Copyright Ty Rauber. See [LICENSE](LICENSE).
+MIT. Copyright Scalable Technology, Inc. and ThreeGPU contributors. Created by Ty Rauber. See [LICENSE](LICENSE).

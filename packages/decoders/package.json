@@ -2,7 +2,6 @@
   "name": "@threegpu/decoders",
   "version": "0.0.1",
   "description": "Native KTX2 and Draco decoders for @threegpu/fiber",
-  "author": "Scalable Technology, Inc. <tyrauber@mac.com>",
   "main": "lib/index",
   "module": "lib/index",
   "types": "lib/index.d.ts",
@@ -48,6 +47,13 @@
     "directory": "packages/decoders"
   },
   "license": "MIT",
+  "author": "Scalable Technology, Inc.",
+  "contributors": [
+    {
+      "name": "Ty Rauber",
+      "url": "https://github.com/tyrauber"
+    }
+  ],
   "bugs": {
     "url": "https://github.com/threegpu/fiber/issues"
   },
