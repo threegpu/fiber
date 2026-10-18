@@ -97,9 +97,16 @@
     }
   },
   "license": "MIT",
+  "author": "Scalable Technology, Inc.",
+  "contributors": [
+    {
+      "name": "Ty Rauber",
+      "url": "https://github.com/tyrauber"
+    }
+  ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/react-native-three/fiber",
+    "url": "https://github.com/threegpu/fiber",
     "directory": "packages/fiber"
   },
   "keywords": [

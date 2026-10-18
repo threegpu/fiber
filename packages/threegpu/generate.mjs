@@ -37,6 +37,8 @@ const pkg = {
   scripts: { test: "node --test alias.test.mjs", check: "tsc --noEmit" },
   keywords: ["threegpu", ...fiber.keywords],
   license: "MIT",
+  author: fiber.author,
+  contributors: fiber.contributors,
   repository: { ...fiber.repository, directory: "packages/threegpu" },
 };
 writeFileSync(`${out}/package.json`, JSON.stringify(pkg, null, 2) + "\n");

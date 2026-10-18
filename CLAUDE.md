@@ -1,4 +1,4 @@
-# @react-native-three
+# ThreeGPU
 
 > three.js + @react-three/fiber that just works in React Native via WebGPU.
 > One codebase: iOS, Android, macOS, and web.
@@ -29,6 +29,9 @@ packages/fiber/          @threegpu/fiber (the library)
   src/wind.ts            wind system + TSL sway nodes
   metro.js               withThreeFiber (three resolution, asset exts)
 packages/decoders/       @threegpu/decoders (native KTX2/Draco)
+packages/d3/             @threegpu/d3 (D3 on the GPU)
+packages/threegpu/       threegpu: alias of @threegpu/fiber (generate.mjs)
+docs/brand/              ThreeGPU logo (light + dark SVG)
 apps/example/            spike routes + unified world integration test
 vendor/                  MIT-licensed demos (git submodules)
 docs/                    API reference, friction catalog, lighting

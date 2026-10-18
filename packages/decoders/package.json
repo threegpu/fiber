@@ -2,7 +2,6 @@
   "name": "@threegpu/decoders",
   "version": "0.0.1",
   "description": "Native KTX2 and Draco decoders for @threegpu/fiber",
-  "author": "Scalable Technology, Inc. <tyrauber@mac.com>",
   "main": "lib/index",
   "module": "lib/index",
   "types": "lib/index.d.ts",
@@ -44,14 +43,21 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/react-native-three/fiber",
+    "url": "https://github.com/threegpu/fiber",
     "directory": "packages/decoders"
   },
   "license": "MIT",
+  "author": "Scalable Technology, Inc.",
+  "contributors": [
+    {
+      "name": "Ty Rauber",
+      "url": "https://github.com/tyrauber"
+    }
+  ],
   "bugs": {
-    "url": "https://github.com/react-native-three/fiber/issues"
+    "url": "https://github.com/threegpu/fiber/issues"
   },
-  "homepage": "https://github.com/react-native-three/fiber",
+  "homepage": "https://github.com/threegpu/fiber",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },

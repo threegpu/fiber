@@ -18,6 +18,13 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "license": "MIT",
+  "author": "Scalable Technology, Inc.",
+  "contributors": [
+    {
+      "name": "Ty Rauber",
+      "url": "https://github.com/tyrauber"
+    }
+  ],
   "scripts": {
     "test": "vitest run",
     "test:clone": "node test/clone.browser.mjs",
