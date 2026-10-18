@@ -4,18 +4,25 @@
 // Every test here is offline: fetchers are fakes that record what they were asked for.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import fs, { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { attachmentReader, generateBundle, renderBundle } from "./bundle.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
 import { createFetcher, diskStore, fetchLarge, ingestCorpus, ingestNotebook, requestLogPath, storeLargeFile, writeNotebook } from "./ingest.mjs";
+// @ts-expect-error standalone ESM script
+import * as ingest from "./ingest.mjs";
 // @ts-expect-error plain ESM scripts, not part of the typechecked package
-import { largeFilePath, MAX_COMMITTED_FILE_BYTES, MAX_COMMITTED_TOTAL_BYTES, verifyCorpus } from "./integrity.mjs";
+import { largeFilePath, MAX_COMMITTED_FILE_BYTES, MAX_COMMITTED_TOTAL_BYTES, isCorpusFileName, verifyCorpus } from "./integrity.mjs";
+
+vi.mock("./integrity.mjs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./integrity.mjs")>();
+  return { ...real, isCorpusFileName: vi.fn(real.isCorpusFileName) };
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
@@ -77,6 +84,52 @@ async function corpus(files: Files, name = NB) {
 const readManifest = (dir: string) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
 const writeManifest = (dir: string, m: unknown) => writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
 const storeList = (dir: string) => (existsSync(join(dir, ".cache", "files")) ? readdirSync(join(dir, ".cache", "files")) : []);
+
+/** Every file under a temporary corpus, keyed by relative path. */
+function snapshotFiles(dir: string, relative = "", files: Record<string, Buffer | { link: string }> = {}) {
+  for (const name of readdirSync(join(dir, relative))) {
+    const path = join(relative, name);
+    const stat = lstatSync(join(dir, path));
+    if (stat.isSymbolicLink()) files[path] = { link: readlinkSync(join(dir, path)) };
+    else if (stat.isDirectory()) snapshotFiles(dir, path, files);
+    else files[path] = readFileSync(join(dir, path));
+  }
+  return files;
+}
+
+async function failManifestWrite(dir: string, run: () => Promise<unknown>) {
+  const manifest = join(dir, "manifest.json");
+  const interruption = new Error("simulated manifest write interruption");
+  const realWrite = fs.writeFileSync;
+  const realOpen = fs.openSync;
+  const descriptors = new Map<number, string>();
+  let interrupted = false;
+  const open = vi.spyOn(fs, "openSync").mockImplementation((path, flags, mode) => {
+    const fd = realOpen(path, flags, mode);
+    if (typeof path === "string" && path.startsWith(manifest)) descriptors.set(fd, path);
+    return fd;
+  });
+  const write = vi.spyOn(fs, "writeFileSync").mockImplementation(((target, data, options) => {
+    const path = typeof target === "number" ? descriptors.get(target) : target;
+    if (typeof path === "string" && path.startsWith(manifest)) {
+      interrupted = true;
+      const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data as string);
+      realWrite(target, bytes.subarray(0, Math.floor(bytes.length / 2)), options);
+      throw interruption;
+    }
+    realWrite(target, data, options);
+  }) as typeof fs.writeFileSync);
+  syncBuiltinESMExports();
+  try {
+    const outcome = await run().then(() => "resolved", () => "rejected");
+    expect(interrupted).toBe(true);
+    expect(outcome).toBe("rejected");
+  } finally {
+    write.mockRestore();
+    open.mockRestore();
+    syncBuiltinESMExports();
+  }
+}
 
 const AT_CAP = text(131072, "cap");
 const OVER_CAP = text(131073, "over");
@@ -160,6 +213,463 @@ describe("ingest", () => {
   }, 30_000);
 });
 
+describe("ingestCorpus reruns stay verifiable", () => {
+  const name = "@d3/a/2";
+  const quiet = () => {};
+  const one = Buffer.from("one\n");
+  const two = Buffer.from("two\n");
+
+  it("S1 removes a newly rejected notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-rerun-"));
+    try {
+      await ingestCorpus(dir, [name], observable({ [name]: { "one.csv": one } }, { minIntervalMs: 1 }).fetcher, quiet);
+      const second = observable({ [name]: { "one.csv": one } }, { minIntervalMs: 1, tamper: (url, body) =>
+        url.includes("/document/") ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body });
+      const lines: string[] = [];
+      await ingestCorpus(dir, [name], second.fetcher, (line: string) => lines.push(line));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(existsSync(join(dir, "notebooks", "d3__a__2"))).toBe(false);
+      expect(readManifest(dir).rejected).toContainEqual(expect.objectContaining({ name }));
+      expect(lines).toContain('removed notebook "@d3/a/2"');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("S2 removes an old attachment", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-rerun-"));
+    try {
+      await ingestCorpus(dir, [name], observable({ [name]: { "one.csv": one, "two.csv": two } }, { minIntervalMs: 1 }).fetcher, quiet);
+      const lines: string[] = [];
+      await ingestCorpus(dir, [name], observable({ [name]: { "one.csv": one } }, { minIntervalMs: 1 }).fetcher, (line: string) => lines.push(line));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      const files = join(dir, "notebooks", "d3__a__2", "files");
+      expect(existsSync(join(files, "two.csv"))).toBe(false);
+      expect(readFileSync(join(files, "one.csv"))).toEqual(one);
+      expect(lines).toContain('removed attachment "@d3/a/2" "two.csv"');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("S3 keeps an unchanged rerun verifiable and byte-identical", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-rerun-"));
+    try {
+      const fetcher = () => observable({ [name]: { "one.csv": one } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [name], fetcher(), quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      const before = snapshotFiles(dir);
+      await ingestCorpus(dir, [name], fetcher(), quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(snapshotFiles(dir)).toEqual(before);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
+describe("ingestCorpus attachment aliases", () => {
+  const name = "@d3/a/2";
+  const quiet = () => {};
+  const caseInsensitive = (() => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-case-probe-"));
+    try {
+      writeFileSync(join(dir, "Probe"), "probe");
+      return existsSync(join(dir, "probe"));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  })();
+
+  function fixture(previousNames: string[], nextNames: string[]) {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-alias-plan-"));
+    const files = join(dir, "notebooks", "d3__a__2", "files");
+    mkdirSync(files, { recursive: true });
+    for (const file of previousNames) writeFileSync(join(files, file), "old bytes");
+    const previous = { notebooks: [{ name, files: previousNames.map(name => ({ name })) }] };
+    const accepted = [{ entry: { name, files: nextNames.map(name => ({ name })) } }];
+    return { dir, files, previous, accepted };
+  }
+
+  it("G1 plans removal of gone.csv but preserves the data.csv case alias", () => {
+    const { dir, files, previous, accepted } = fixture(["data.csv", "gone.csv"], ["DATA.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.filter((action: { renameTo?: string }) => !action.renameTo).map((removal: { path: string }) => removal.path)).toEqual([join(files, "gone.csv")]);
+      expect(readFileSync(join(files, "data.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("G2 preserves a Unicode normalization alias in the removal plan", () => {
+    const { dir, previous, accepted } = fixture(["caf\u00e9.csv"], ["cafe\u0301.csv"]);
+    try {
+      expect(ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, [])).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("G5 preserves final sigma aliases while still removing gone.csv", () => {
+    const { dir, files, previous, accepted } = fixture(["ς.csv", "gone.csv"], ["σ.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.map((action: { path: string }) => action.path)).toEqual([join(files, "gone.csv")]);
+      expect(plan.some((action: { renameTo?: string }) => action.renameTo)).toBe(false);
+      expect(readFileSync(join(files, "ς.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("G6 preserves sharp-s aliases without widening the rename branch", () => {
+    const { dir, previous, accepted } = fixture(["straße.csv"], ["STRASSE.csv"]);
+    try {
+      expect(ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, [])).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it.skipIf(!caseInsensitive)("G3 re-ingests a case-only attachment rename on this case-insensitive filesystem", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-alias-ingest-"));
+    try {
+      await ingestCorpus(dir, [name], observable({ [name]: { "data.csv": Buffer.from("old bytes") } }, { minIntervalMs: 1 }).fetcher, quiet);
+      const bytes = Buffer.from("new attachment bytes");
+      await expect(ingestCorpus(dir, [name], observable({ [name]: { "DATA.csv": bytes } }, { minIntervalMs: 1 }).fetcher, quiet))
+        .resolves.toEqual(expect.objectContaining({ entries: [expect.objectContaining({ name })], rejected: [] }));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(readFileSync(join(dir, "notebooks", "d3__a__2", "files", "DATA.csv"))).toEqual(bytes);
+      expect(readdirSync(join(dir, "notebooks", "d3__a__2", "files"))).toEqual(["DATA.csv"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("G4 still removes two.csv when the next entry lists only one.csv", () => {
+    const { dir, files, previous, accepted } = fixture(["one.csv", "two.csv"], ["one.csv"]);
+    try {
+      const plan = ingest.planStaleRemovals(dir, previous, new Set([name]), accepted, []);
+      expect(plan.map((removal: { path: string }) => removal.path)).toEqual([join(files, "two.csv")]);
+      ingest.applyRemovals(plan, quiet);
+      expect(existsSync(join(files, "two.csv"))).toBe(false);
+      expect(readFileSync(join(files, "one.csv"), "utf8")).toBe("old bytes");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("ingestCorpus final verification", () => {
+  const quiet = () => {};
+  const a = "@d3/a";
+  const b = "@d3/b";
+
+  it("P1 throws for a missing kept module after writing the processed notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      await ingestCorpus(dir, [a, b], observable({ [a]: {}, [b]: {} }, { minIntervalMs: 1 }).fetcher, quiet);
+      rmSync(join(dir, "notebooks", "d3__a", "module.js"));
+      writeFileSync(join(dir, "NOTICE.md"), "stale notice");
+      const bytes = Buffer.from("new B attachment\n");
+      const error = await ingestCorpus(dir, [b], observable({ [b]: { "new.csv": bytes } }, { minIntervalMs: 1 }).fetcher, quiet)
+        .then(() => undefined, (cause: Error) => cause);
+      expect(readFileSync(join(dir, "notebooks", "d3__b", "files", "new.csv"))).toEqual(bytes);
+      expect(readManifest(dir).notebooks.find((entry: { name: string }) => entry.name === b).files)
+        .toContainEqual(expect.objectContaining({ name: "new.csv", sha256: sha(bytes) }));
+      expect(readFileSync(join(dir, "NOTICE.md"), "utf8")).not.toBe("stale notice");
+      expect(error).toBeInstanceOf(Error);
+      expect(error!.message).toMatch(/^ingest finished writing but the corpus does not verify: /);
+      expect(error!.message).toContain(`${a}: module.js is missing`);
+      expect(error!.message).toMatch(/\. Restore with git or fix these and rerun\.$/);
+      expect(error!.message).not.toMatch(/[\r\n]/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("P2 throws for an unlisted attachment after writing an unchanged notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      const fetcher = () => observable({ [a]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const folder = join(dir, "notebooks", "d3__a");
+      const manifest = readFileSync(join(dir, "manifest.json"));
+      const notice = readFileSync(join(dir, "NOTICE.md"));
+      writeFileSync(join(folder, "files", "orphan.csv"), "orphan\n");
+      writeFileSync(join(folder, "module.js"), "damaged module");
+      writeFileSync(join(dir, "NOTICE.md"), "stale notice");
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      expect(readFileSync(join(folder, "module.js"), "utf8")).toBe(MODULE);
+      expect(readFileSync(join(dir, "manifest.json"))).toEqual(manifest);
+      expect(readFileSync(join(dir, "NOTICE.md"))).toEqual(notice);
+      expect(readFileSync(join(folder, "files", "orphan.csv"), "utf8")).toBe("orphan\n");
+      expect(error).toBeInstanceOf(Error);
+      expect(error!.message).toMatch(/^ingest finished writing but the corpus does not verify: /);
+      expect(error!.message).toContain(`${a}: files/orphan.csv is not in the manifest`);
+      expect(error!.message).toMatch(/\. Restore with git or fix these and rerun\.$/);
+      expect(error!.message).not.toMatch(/[\r\n]/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("H1 escapes invisible characters from an unlisted filename in the final error", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    const orphan = "orphan\u2028\u001b[2J.csv";
+    try {
+      const bytes = Buffer.from("one\n");
+      const fetcher = () => observable({ [a]: { "one.csv": bytes } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const folder = join(dir, "notebooks", "d3__a");
+      writeFileSync(join(folder, "files", orphan), "orphan bytes");
+      writeFileSync(join(folder, "module.js"), "damaged module");
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      // The write completed before the post-condition refused the unlisted file.
+      expect(readFileSync(join(folder, "module.js"), "utf8")).toBe(MODULE);
+      expect(readFileSync(join(folder, "files", "one.csv"))).toEqual(bytes);
+      expect(error).toBeInstanceOf(Error);
+      const message = error!.message;
+      expect(message).toMatch(/^ingest finished writing but the corpus does not verify/);
+      expect(message).toContain("orphan");
+      expect(message).toContain("\\u2028");
+      expect(message).toContain("\\u001b");
+      expect(message).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+      expect(message.length).toBeLessThan(1_500);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("H2 keeps three control-heavy problems under 1500 characters without splitting escapes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      const fetcher = () => observable({ [a]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [a], fetcher(), quiet);
+      const invisible = "\u001b\u0085\u2028\u2029\u202e\u{e0001}";
+      for (let i = 0; i < 3; i++) {
+        writeFileSync(join(dir, "notebooks", "d3__a", "files", `orphan${i}${invisible.repeat(15)}.csv`), "orphan bytes");
+      }
+      const error = await ingestCorpus(dir, [a], fetcher(), quiet).then(() => undefined, (cause: Error) => cause);
+      expect(verifyCorpus(dir).problems).toHaveLength(3);
+      expect(error).toBeInstanceOf(Error);
+      const message = error!.message;
+      expect(message).toMatch(/^ingest finished writing but the corpus does not verify/);
+      for (const hex of ["001b", "0085", "2028", "2029", "202e", "db40", "dc01"]) expect(message).toContain(`\\u${hex}`);
+      for (let i = 0; i < 3; i++) expect(message).toContain(`orphan${i}`);
+      expect(message).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+      expect(message).not.toMatch(/\\u[0-9a-f]{0,3}(?=…|; |\. Restore)/);
+      expect(message.length).toBeLessThan(1_500);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("P3 resolves an ordinary first ingest", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-postcondition-"));
+    try {
+      await expect(ingestCorpus(dir, [a], observable({ [a]: {} }, { minIntervalMs: 1 }).fetcher, quiet))
+        .resolves.toEqual(expect.objectContaining({ entries: [expect.objectContaining({ name: a })], rejected: [] }));
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
+describe("ingest cleanup attack guards", () => {
+  const name = "@d3/a/2";
+  const quiet = () => {};
+  const files = { "one.csv": Buffer.from("one\n"), "obsolete.csv": Buffer.from("old\n") };
+  async function fixture() {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-cleanup-"));
+    await ingestCorpus(dir, [name], observable({ [name]: files }, { minIntervalMs: 1 }).fetcher, quiet);
+    const previous = readManifest(dir);
+    const next = { entry: { ...previous.notebooks[0], files: previous.notebooks[0].files.filter((file: { name: string }) => file.name === "one.csv") } };
+    return { dir, previous, next, folder: join(dir, "notebooks", "d3__a__2") };
+  }
+  const cleanup = (dir: string, previous: unknown, next: unknown[]) => ingest.removeStaleCorpusEntries(dir, previous, new Set([name]), next, [], quiet);
+
+  it("T2 refuses a linked rejected-notebook folder before writing anything", async () => {
+    const { dir, folder } = await fixture();
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    try {
+      writeFileSync(join(outside, "sentinel"), "untouched");
+      rmSync(folder, { recursive: true });
+      symlinkSync(outside, folder, "dir");
+      const second = observable({ [name]: files }, { minIntervalMs: 1, tamper: (url, body) =>
+        url.includes("/document/") ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body });
+      const before = snapshotFiles(dir);
+      await expect(ingestCorpus(dir, [name], second.fetcher, quiet)).rejects.toThrow(/^"@d3\/a\/2": notebooks\/d3__a__2 is not a real directory; Nothing was written\.$/);
+      expect(readFileSync(join(outside, "sentinel"), "utf8")).toBe("untouched");
+      expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+      expect(snapshotFiles(dir)).toEqual(before);
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it.each(["../../escape.txt", "a/b.csv", "absolute"])("A2 ignores the previous attachment name %s", async kind => {
+    const { dir, previous, next, folder } = await fixture();
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    try {
+      const bad = kind === "absolute" ? join(outside, "escape.txt") : kind;
+      const target = resolve(folder, "files", bad);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, "untouched");
+      previous.notebooks[0].files = [{ name: bad }];
+      expect(() => cleanup(dir, previous, [next])).not.toThrow();
+      expect(readFileSync(target, "utf8")).toBe("untouched");
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("A2 containment holds even when the name predicate fails open", async () => {
+    const { dir, previous, next } = await fixture();
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    const real = await vi.importActual<typeof import("./integrity.mjs")>("./integrity.mjs");
+    try {
+      const target = join(outside, "escape.txt");
+      writeFileSync(target, "untouched");
+      previous.notebooks[0].files = [{ name: target }];
+      vi.mocked(isCorpusFileName).mockReturnValueOnce(true);
+      cleanup(dir, previous, [next]);
+      expect(vi.mocked(isCorpusFileName).mock.calls.at(-1)?.[0]).toBe(target);
+      expect(readFileSync(target, "utf8")).toBe("untouched");
+    } finally {
+      vi.mocked(isCorpusFileName).mockReset().mockImplementation(real.isCorpusFileName);
+      rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("A3 ignores an invalid previous notebook name", async () => {
+    const { dir } = await fixture();
+    try {
+      const invalid = "../../outside";
+      expect(() => ingest.removeStaleCorpusEntries(dir, { notebooks: [{ name: invalid, files: [] }] }, new Set([invalid]), [], [{ name: invalid }], quiet)).not.toThrow();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("A4 never recursively removes a stale attachment that became a directory", async () => {
+    const { dir, previous, next, folder } = await fixture();
+    try {
+      const target = join(folder, "files", "obsolete.csv");
+      rmSync(target);
+      mkdirSync(target);
+      writeFileSync(join(target, "sentinel"), "untouched");
+      expect(ingest.removeStaleCorpusEntries).toBeTypeOf("function");
+      expect(() => cleanup(dir, previous, [next])).toThrow();
+      expect(readFileSync(join(target, "sentinel"), "utf8")).toBe("untouched");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it.each(["notebooks", "files"])("does not remove through a linked %s parent", async parent => {
+    const { dir, previous, next, folder } = await fixture();
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    try {
+      const target = parent === "notebooks" ? join(dir, "notebooks") : join(folder, "files");
+      const sentinel = parent === "notebooks" ? join(outside, "d3__a__2", "sentinel") : join(outside, "obsolete.csv");
+      mkdirSync(dirname(sentinel), { recursive: true });
+      writeFileSync(sentinel, "untouched");
+      rmSync(target, { recursive: true });
+      symlinkSync(outside, target, "dir");
+      const before = snapshotFiles(dir);
+      expect(() => ingest.removeStaleCorpusEntries(dir, previous, new Set([name]), parent === "files" ? [next] : [], parent === "notebooks" ? [{ name }] : [], quiet)).toThrow(/is not a real directory; Nothing was written/);
+      expect(snapshotFiles(dir)).toEqual(before);
+      expect(readFileSync(sentinel, "utf8")).toBe("untouched");
+      expect(lstatSync(target).isSymbolicLink()).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("T1 ignores an over-long old attachment before deleting another notebook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-plan-"));
+    const a = "@d3/a";
+    const b = "@d3/b";
+    try {
+      const notebooks = { [a]: { "one.csv": Buffer.from("one\n") }, [b]: {} };
+      await ingestCorpus(dir, [a, b], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      const manifest = readManifest(dir);
+      manifest.notebooks.find((entry: { name: string }) => entry.name === b).files = [{ name: "x".repeat(256), bytes: 0, sha256: sha(""), committed: true }];
+      writeManifest(dir, manifest);
+      const second = observable(notebooks, { minIntervalMs: 1, tamper: (url, body) =>
+        url === `https://api.observablehq.com/document/${a}` ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body });
+      await ingestCorpus(dir, [a, b], second.fetcher, quiet);
+      expect(existsSync(join(dir, "notebooks", "d3__a"))).toBe(false);
+      expect(readManifest(dir).notebooks).toEqual([expect.objectContaining({ name: b, files: [] })]);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it.each(["EACCES", "directory"])("rejects %s before any write or removal", async kind => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-plan-error-"));
+    const a = "@d3/a";
+    const b = "@d3/b";
+    try {
+      const notebooks = { [a]: { "one.csv": Buffer.from("one\n") }, [b]: { "old.csv": Buffer.from("old\n") } };
+      await ingestCorpus(dir, [a, b], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      const target = join(dir, "notebooks", "d3__b", "files", "old.csv");
+      if (kind === "directory") {
+        rmSync(target);
+        mkdirSync(target);
+        writeFileSync(join(target, "sentinel"), "untouched");
+      }
+      const before = snapshotFiles(dir);
+      const realStat = fs.lstatSync;
+      let reached = false;
+      const stat = vi.spyOn(fs, "lstatSync").mockImplementation(((path, ...args) => {
+        if (path === target) {
+          reached = true;
+          if (kind === "EACCES") throw Object.assign(new Error("private detail"), { code: "EACCES" });
+        }
+        return (realStat as (...args: unknown[]) => unknown)(path, ...args);
+      }) as typeof fs.lstatSync);
+      syncBuiltinESMExports();
+      let error: Error | undefined;
+      try {
+        const second = observable({ [a]: notebooks[a], [b]: {} }, { minIntervalMs: 1, tamper: (url, body) =>
+          url === `https://api.observablehq.com/document/${a}` ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body });
+        error = await ingestCorpus(dir, [a, b], second.fetcher, quiet).then(() => undefined, (cause: Error) => cause);
+      } finally { stat.mockRestore(); syncBuiltinESMExports(); }
+      expect(reached).toBe(true);
+      expect(error).toBeInstanceOf(Error);
+      expect(error!.message).toMatch(kind === "EACCES" ? /^"@d3\/b": .*EACCES.*Nothing was written\.$/ : /^"@d3\/b": .*not a file.*Nothing was written\.$/);
+      expect(error!.message).not.toMatch(/[\r\n]/);
+      expect(snapshotFiles(dir)).toEqual(before);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("T3 refuses a partial rerun with a missing kept folder, then repairs a full rerun", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-partial-rerun-"));
+    const a = "@d3/a";
+    const b = "@d3/b";
+    try {
+      const notebooks = { [a]: { "one.csv": Buffer.from("one\n") }, [b]: {} };
+      await ingestCorpus(dir, [a, b], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      const rejectedFetcher = () => observable(notebooks, { minIntervalMs: 1, tamper: (url, body) =>
+        url === `https://api.observablehq.com/document/${a}` ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body }).fetcher;
+      await failManifestWrite(dir, () => ingestCorpus(dir, [a], rejectedFetcher(), quiet));
+      expect(existsSync(join(dir, "notebooks", "d3__a"))).toBe(false);
+      expect(readManifest(dir).notebooks.map((entry: { name: string }) => entry.name)).toEqual([a, b]);
+      const before = snapshotFiles(dir);
+      await expect(ingestCorpus(dir, [b], rejectedFetcher(), quiet)).rejects.toThrow('"@d3/a": its folder is missing; include it in this run');
+      expect(snapshotFiles(dir)).toEqual(before);
+      await ingestCorpus(dir, [a, b], rejectedFetcher(), quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      expect(readManifest(dir).rejected).toContainEqual(expect.objectContaining({ name: a }));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("R1 repairs a rejected notebook after removals and an interrupted manifest write", async () => {
+    const { dir, folder } = await fixture();
+    try {
+      const rejectedFetcher = () => observable({ [name]: files }, { minIntervalMs: 1, tamper: (url, body) =>
+        url.includes("/document/") ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body }).fetcher;
+      await failManifestWrite(dir, () => ingestCorpus(dir, [name], rejectedFetcher(), quiet));
+      expect(existsSync(folder)).toBe(false);
+      await ingestCorpus(dir, [name], rejectedFetcher(), quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("keeps a previous corpus byte-identical when the total byte limit throws", async () => {
+    const { dir } = await fixture();
+    try {
+      const before = snapshotFiles(dir);
+      const big = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}.csv`, text(131072, String(i))]));
+      const second = observable({ [name]: files, "@d3/b/2": big }, { minIntervalMs: 1, tamper: (url, body) =>
+        url === `https://api.observablehq.com/document/${name}` ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), license: "gpl-3.0" })) : body });
+      await expect(ingestCorpus(dir, [name, "@d3/b/2"], second.fetcher, quiet)).rejects.toThrow(/Nothing was written/);
+      expect(snapshotFiles(dir)).toEqual(before);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("does removals only after every writeNotebook succeeds", async () => {
+    const { dir, folder } = await fixture();
+    try {
+      const manifest = readFileSync(join(dir, "manifest.json"));
+      const realWrite = fs.writeFileSync;
+      const write = vi.spyOn(fs, "writeFileSync").mockImplementation(((target, ...args) => {
+        if (target === join(folder, "module.js")) throw new Error("injected notebook write failure");
+        (realWrite as (...args: unknown[]) => void)(target, ...args);
+      }) as typeof fs.writeFileSync);
+      syncBuiltinESMExports();
+      try {
+        await expect(ingestCorpus(dir, [name], observable({ [name]: { "one.csv": files["one.csv"] } }, { minIntervalMs: 1 }).fetcher, quiet)).rejects.toThrow("injected notebook write failure");
+      } finally { write.mockRestore(); syncBuiltinESMExports(); }
+      expect(readFileSync(join(folder, "files", "obsolete.csv"))).toEqual(files["obsolete.csv"]);
+      expect(readFileSync(join(dir, "manifest.json"))).toEqual(manifest);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
 describe("storeLargeFile", () => {
   const file = { name: "over.csv", bytes: OVER_CAP.length, sha256: sha(OVER_CAP) };
   const partials = (dir: string) => storeList(dir).filter((f) => f.includes(".partial-"));
@@ -185,6 +695,49 @@ describe("storeLargeFile", () => {
     expect(() => storeLargeFile(dir, file, OVER_CAP)).toThrow();
     expect(partials(dir)).toEqual([]);
   });
+});
+
+describe("ingestCorpus manifest writes", () => {
+  it("refuses a symlink planted at the manifest temporary name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-manifest-link-"));
+    const outside = mkdtempSync(join(tmpdir(), "corpus-outside-"));
+    try {
+      const name = "@d3/a/2";
+      const fetcher = () => observable({ [name]: { "one.csv": Buffer.from("one\n") } }, { minIntervalMs: 1 }).fetcher;
+      await ingestCorpus(dir, [name], fetcher(), () => {});
+      const manifest = join(dir, "manifest.json");
+      const before = readFileSync(manifest);
+      const target = join(outside, "sentinel");
+      writeFileSync(target, "untouched");
+      const partial = `${manifest}.partial-${process.pid}`;
+      symlinkSync(target, partial);
+      await expect(ingestCorpus(dir, [name], fetcher(), () => {})).rejects.toThrow(/EEXIST/);
+      expect(readFileSync(manifest)).toEqual(before);
+      expect(readFileSync(target, "utf8")).toBe("untouched");
+      expect(lstatSync(partial).isSymbolicLink()).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+  }, 30_000);
+
+  it("keeps the previous manifest and leaves no temporary file after a half-write", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "corpus-manifest-write-"));
+    const name = "@d3/a/2";
+    const notebooks = { [name]: { "one.csv": Buffer.from("one\n") } };
+    const quiet = () => {};
+    try {
+      await ingestCorpus(dir, [name], observable(notebooks, { minIntervalMs: 1 }).fetcher, quiet);
+      expect(verifyCorpus(dir)).toEqual({ ok: true, problems: [], missing: [] });
+      const manifest = join(dir, "manifest.json");
+      const before = readFileSync(manifest);
+      const listing = Object.keys(snapshotFiles(dir)).sort();
+      const rootListing = readdirSync(dir).sort();
+      const second = observable(notebooks, { minIntervalMs: 1, tamper: (url, body) =>
+        url.includes("/document/") ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString()), title: "changed title" })) : body });
+      await failManifestWrite(dir, () => ingestCorpus(dir, [name], second.fetcher, quiet));
+      expect.soft(readFileSync(manifest).equals(before), "manifest bytes changed after half-write").toBe(true);
+      expect(readdirSync(dir).sort()).toEqual(rootListing);
+      expect(Object.keys(snapshotFiles(dir)).sort()).toEqual(listing);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
 });
 
 describe("verifyCorpus and the storage rule", () => {

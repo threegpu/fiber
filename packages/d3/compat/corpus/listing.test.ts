@@ -324,11 +324,17 @@ describe("the manifest merge rule: a run replaces only the names it processed", 
 
   it("a well-formed kept entry passes the check (committed flag absent counts as committed)", async () => {
     const dir = tmp();
-    const { committed: _c, ...plain } = file;
-    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ notebooks: [{ ...entry(), files: [plain] }], rejected: [] }));
+    // A real kept notebook (folder, document, module and file on disk: a run now refuses a kept entry whose folder
+    // is missing, and ends by verifying the corpus), with the committed flag then removed from its manifest entry.
+    await ingestCorpus(dir, ["@d3/k"], fetcherFor(observable({ "@d3/k": { "f.csv": Buffer.from("x,y\n") } }).fetchImpl), quiet);
+    const manifest = readManifest(dir);
+    expect(manifest.notebooks[0].files).toHaveLength(1);
+    for (const f of manifest.notebooks[0].files) delete f.committed;
+    writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     const api = observable({ "@d3/a": {} });
     const { entries } = await ingestCorpus(dir, ["@d3/a"], fetcherFor(api.fetchImpl), quiet);
     expect(entries.map((e: { name: string }) => e.name)).toEqual(["@d3/a", "@d3/k"]);
+    expect(verifyCorpus(dir).ok).toBe(true);
   });
 });
 

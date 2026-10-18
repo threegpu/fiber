@@ -5,24 +5,28 @@
 // and it vendors only notebooks whose own API record names a permissive license. Nothing here runs at
 // app runtime: the app only ever sees the reviewed, hash-pinned files this writes.
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateBundle } from "./bundle.mjs";
 import {
+  escapeInvisible,
   folderFor,
   helperCandidates,
   importedNotebooks,
   isCommitted,
+  isCorpusFileName,
   isNotebookName,
   isSha256,
   largeFilePath,
   MAX_COMMITTED_FILE_BYTES,
   MAX_COMMITTED_TOTAL_BYTES,
+  MAX_FILE_NAME,
   safeFileName,
   scanModule,
   sha256,
   storedLargeFile,
+  verifyCorpus,
 } from "./integrity.mjs";
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
@@ -76,12 +80,6 @@ export function redirectTarget(from, location, hops) {
 }
 
 const LOG_VALUE_MAX = 200;
-// JSON.stringify escapes C0 controls but leaves these raw: DEL and C1 controls and the line and paragraph
-// separators (some readers break lines on them), and format characters (bidi overrides and marks,
-// zero-width characters, BOM), which can reorder or hide text in a terminal.
-const UNESCAPED = new RegExp(`[\\x7f-\\x9f${String.fromCharCode(0x2028, 0x2029)}\\p{Cf}]`, "gu");
-const escapeUnits = (c) => Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join("");
-
 /** JSON of a non-string, or String for undefined; a value too deep for JSON.stringify gets a placeholder. */
 function printable(value) {
   try {
@@ -94,13 +92,13 @@ function printable(value) {
 /**
  * Remote-controlled text for a message or log line: one line, bounded, never throwing. A string is
  * truncated to `max` characters, then JSON-quoted. Any other value is written as printable() gives it,
- * truncated, unquoted. Then every character in UNESCAPED is written as \uXXXX.
+ * truncated, unquoted. Then any remaining invisible character is written as \uXXXX.
  */
 export function quoteRemote(value, max = 80) {
   const isString = typeof value === "string";
   const text = isString ? value : printable(value);
   const shown = isString ? JSON.stringify(text.slice(0, max)) : text.slice(0, max);
-  const quoted = shown.replace(UNESCAPED, escapeUnits);
+  const quoted = escapeInvisible(shown);
   return text.length > max ? `${quoted} (truncated from ${text.length} chars)` : quoted;
 }
 
@@ -287,6 +285,7 @@ export async function ingestNotebook(name, fetcher) {
   const files = [];
   for (const file of doc.files ?? []) {
     if (!safeFileName(file.name)) return { rejected: `attachment name ${quoteRemote(file.name)} is not a plain file name` };
+    if (file.name.length > MAX_FILE_NAME) return { rejected: `attachment name ${quoteRemote(file.name)} is longer than ${MAX_FILE_NAME} characters` };
     const { href, problem } = checkedAttachmentUrl(file.url);
     if (problem) return { rejected: `attachment ${quoteRemote(file.name)}: ${problem}` };
     const got = await fetcher.get(href);
@@ -350,6 +349,24 @@ export function storeLargeFile(corpusDir, file, body, label = file.name) {
     throw error;
   }
   return path;
+}
+
+function writeFileAtomic(path, text) {
+  const partial = `${path}.partial-${process.pid}`;
+  let created = false;
+  try {
+    const fd = openSync(partial, "wx");
+    created = true;
+    try {
+      writeFileSync(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(partial, path);
+  } catch (error) {
+    if (created) rmSync(partial, { force: true });
+    throw error;
+  }
 }
 
 /**
@@ -429,17 +446,115 @@ function entryProblem(notebooks, rejectedNames) {
   return undefined;
 }
 
+/**
+ * Plan removal of manifest-owned stale paths without writing or deleting anything.
+ * Keep case and Unicode aliases: deleting one could delete the replacement on a case-insensitive filesystem.
+ * The fold conservatively approximates filesystem matching and keeps ambiguous aliases.
+ * On a case-sensitive filesystem, a retained alias can be an unlisted orphan; final verification reports it.
+ */
+export function planStaleRemovals(corpusDir, previous, processed, accepted, rejected) {
+  const plan = [];
+  const fail = (name, why) => new Error(`${quoteRemote(name)}: ${why}; Nothing was written.`);
+  const inspect = (path, name) => {
+    try {
+      return lstatSync(path);
+    } catch (error) {
+      if (error.code === "ENOENT") return undefined;
+      throw fail(name, `lstat failed: ${error.code ?? "UNKNOWN"}`);
+    }
+  };
+  const notebooksRoot = resolve(corpusDir, "notebooks");
+  const owner = previous.notebooks.find((entry) => isNotebookName(entry?.name))?.name ?? accepted[0]?.entry.name ?? "corpus";
+  const rootStat = inspect(notebooksRoot, owner);
+  const kept = previous.notebooks.filter((entry) => isNotebookName(entry?.name) && !processed.has(entry.name));
+  const missingFolder = (name) => new Error(`${quoteRemote(name)}: its folder is missing; include it in this run`);
+  if (!rootStat) {
+    if (kept.length) throw missingFolder(kept[0].name);
+    return plan;
+  }
+  if (!rootStat.isDirectory()) throw fail(owner, "notebooks is not a real directory");
+  for (const entry of kept) {
+    const label = `notebooks/${folderFor(entry.name)}`;
+    const stat = inspect(resolve(notebooksRoot, folderFor(entry.name)), entry.name);
+    if (!stat) throw missingFolder(entry.name);
+    if (!stat.isDirectory()) throw fail(entry.name, `${label} is not a real directory`);
+  }
+  const nextByName = new Map(accepted.map((out) => [out.entry.name, out.entry]));
+  const rejectedNames = new Set(rejected.map((entry) => entry.name));
+  for (const entry of previous.notebooks) {
+    if (!isNotebookName(entry?.name) || !processed.has(entry.name)) continue;
+    const next = nextByName.get(entry.name);
+    if (!next && !rejectedNames.has(entry.name)) continue;
+    const label = `notebooks/${folderFor(entry.name)}`;
+    const folder = resolve(notebooksRoot, folderFor(entry.name));
+    if (!folder.startsWith(notebooksRoot + sep)) continue;
+    const folderStat = inspect(folder, entry.name);
+    if (!folderStat) continue;
+    if (!folderStat.isDirectory()) throw fail(entry.name, `${label} is not a real directory`);
+    if (!next) {
+      plan.push({ path: folder, recursive: true, message: `removed notebook ${quoteRemote(entry.name)}` });
+      continue;
+    }
+    const filesDir = resolve(folder, "files");
+    const filesStat = inspect(filesDir, entry.name);
+    if (!filesStat) continue;
+    if (!filesStat.isDirectory()) throw fail(entry.name, `${label}/files is not a real directory`);
+    const fold = (name) => name.normalize("NFC").toUpperCase().toLowerCase();
+    const nextFiles = new Map(next.files.map((file) => [fold(file.name), file]));
+    for (const file of entry.files ?? []) {
+      if (!isCorpusFileName(file?.name)) continue;
+      const replacement = nextFiles.get(fold(file.name));
+      if (replacement) {
+        // A case-only write keeps the old directory spelling on APFS. Rename only the same regular file;
+        // separate files on a case-sensitive filesystem remain untouched for final verification to report.
+        if (file.name !== replacement.name && file.name.toLowerCase() === replacement.name.toLowerCase() && isCommitted(replacement)) {
+          const path = resolve(filesDir, file.name);
+          const renameTo = resolve(filesDir, replacement.name);
+          const before = inspect(path, entry.name);
+          const after = inspect(renameTo, entry.name);
+          if (before?.isFile() && after?.isFile() && before.dev === after.dev && before.ino === after.ino) {
+            plan.push({ path, renameTo, message: `renamed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)} to ${quoteRemote(replacement.name)}` });
+          }
+        }
+        continue;
+      }
+      const path = resolve(filesDir, file.name);
+      if (!path.startsWith(filesDir + sep)) continue;
+      const stat = inspect(path, entry.name);
+      if (!stat) continue;
+      if (stat.isDirectory()) throw fail(entry.name, `${label}/files/${quoteRemote(file.name)} is not a file`);
+      plan.push({ path, recursive: false, message: `removed attachment ${quoteRemote(entry.name)} ${quoteRemote(file.name)}` });
+    }
+  }
+  return plan;
+}
+
+export function applyRemovals(plan, log = console.log) {
+  for (const removal of plan) {
+    if (removal.renameTo) renameSync(removal.path, removal.renameTo);
+    else rmSync(removal.path, removal.recursive ? { recursive: true, force: true } : { force: true });
+    log(removal.message);
+  }
+}
+
+/** Kept for the isolated attack tests; ingestCorpus plans before its first write. */
+export function removeStaleCorpusEntries(corpusDir, previous, processed, accepted, rejected, log = console.log) {
+  applyRemovals(planStaleRemovals(corpusDir, previous, processed, accepted, rejected), log);
+}
+
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /**
- * Ingest the given names: fetch all, check the committed total, then write the notebooks, manifest.json and NOTICE.md.
- * When committing the attachments would bring the total to MAX_COMMITTED_TOTAL_BYTES or more, this throws before
- * writing anything, naming the notebook that crossed it and the sizes. Nothing is dropped to make room.
+ * Fetch the given names, check the committed total, plan cleanup, then write notebooks, manifest.json and NOTICE.md.
+ * A run replaces only processed names; other entries and their folders are kept and count toward the committed total.
+ * Only paths listed by the previous manifest are removed. Nothing is dropped to make room under the byte limit.
  *
- * The merge rule: a run replaces only the names it processed. For each of them, its new result (vendored or rejected)
- * replaces whatever the manifest said. Every other manifest entry, vendored or rejected, is kept as it was, and so is
- * its folder; kept entries count toward the committed total. So a --limit partial run, or a run without --listing after
- * a gallery run, never drops a notebook it did not look at. Removing a notebook from the corpus is a hand edit.
+ * Anything the plan phase can refuse (hostile paths, symlinked notebook/files folders, missing kept folders,
+ * unreadable paths) throws before any write or deletion: the corpus is untouched.
+ * After the plan, writes and removals are not transactional: an I/O failure (for example EACCES) while removing
+ * can leave some removals done; the rerun is safe because already-removed paths are skipped.
+ * A run that finishes has passed verifyCorpus; if verifyCorpus fails after the writes, the run throws
+ * (loud, not rolled back).
  */
 export async function ingestCorpus(corpusDir, names, fetcher, log = console.log) {
   const previous = previousManifest(corpusDir);
@@ -464,15 +579,23 @@ export async function ingestCorpus(corpusDir, names, fetcher, log = console.log)
     total += adds;
     accepted.push(out);
   }
+  const removals = planStaleRemovals(corpusDir, previous, processed, accepted, rejected);
   for (const out of accepted) {
     writeNotebook(corpusDir, out);
     const kept = out.entry.files.filter((f) => !isCommitted(f)).length;
     log(`vendored ${out.entry.name} v${out.entry.version} (${out.entry.license}, ${out.entry.files.length} files${kept ? `, ${kept} in .cache/files` : ""})`);
   }
+  applyRemovals(removals, log);
   const entries = [...kept, ...accepted.map((out) => out.entry)].sort(byName);
   rejected.sort(byName);
-  writeFileSync(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
+  writeFileAtomic(join(corpusDir, "manifest.json"), `${JSON.stringify({ notebooks: entries, rejected }, null, 2)}\n`);
   writeFileSync(join(corpusDir, "NOTICE.md"), `${renderNotice(entries)}\n`);
+  const verification = verifyCorpus(corpusDir);
+  if (!verification.ok) {
+    const problems = verification.problems.slice(0, 3).map((problem) => escapeInvisible(problem.slice(0, 400), 400)).join("; ");
+    const more = verification.problems.length > 3 ? ` and ${verification.problems.length - 3} more` : "";
+    throw new Error(`ingest finished writing but the corpus does not verify: ${problems}${more}. Restore with git or fix these and rerun.`);
+  }
   return { entries, rejected };
 }
 
