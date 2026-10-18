@@ -10,7 +10,7 @@ import { gzipSync } from "node:zlib";
 const script = fileURLToPath(new URL("./bundle-budget.mjs", import.meta.url));
 const dist = mkdtempSync(join(tmpdir(), "bundle-budget-"));
 const clean = "console.log('menu');";
-const corpus = 'const notebooks = { "d3__arc-diagram": {} };';
+const corpus = 'const notebooks = { "d3__arc-diagram": { files: new Map([["miserables.json", new Uint8Array()]]) } };';
 const run = () => spawnSync(process.execPath, [script, dist], { encoding: "utf8" });
 try {
   mkdirSync(join(dist, "chunks"));
@@ -35,6 +35,12 @@ try {
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /corpus\.js/);
   console.log("PASS  corpus in an unloaded chunk stays outside the budget");
+
+  writeFileSync(join(dist, "chunks", "menu.js"), 'const index = { "d3__arc-diagram": { name: "@d3/arc-diagram", glyphs: [] } };');
+  result = run();
+  assert.equal(result.status, 0, "the code-free notebook index is not the corpus");
+  console.log("PASS  notebook index alone does not count as the corpus");
+  writeFileSync(join(dist, "chunks", "menu.js"), clean);
 
   const { initialScripts } = await import("./bundle-budget.mjs");
   writeFileSync(join(dist, "index.html"), `<script src='/chunks/menu.js?v=1'></script><script src="chunks/second.js"></script>`);

@@ -7,7 +7,7 @@
     "orientation": "default",
     "web": { "output": "static" },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "asyncRoutes": { "web": "production" } }],
       "expo-splash-screen",
       "expo-status-bar",
       "./plugins/with-ios-scene-lifecycle",

@@ -1,3 +1,6 @@
 .cache/
 
 verified/
+
+payloads/
+notebooks.generated.mjs

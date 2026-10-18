@@ -5,9 +5,9 @@ import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-// A NOTEBOOKS key emitted by bundle.generated.mjs, absent from app route defaults
-// and labels. Unlike d3__bar-chart__2, it cannot match the notebook route alone.
-export const CORPUS_MARKER = "d3__arc-diagram";
+// A vendored attachment filename emitted in the corpus payload, absent from app
+// source and the small NOTEBOOK_INDEX (which legitimately contains notebook slugs).
+export const CORPUS_MARKER = "miserables.json";
 
 export function initialScripts(dist, route = "index.html") {
   const root = resolve(dist);

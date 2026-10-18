@@ -1,6 +1,7 @@
 // Generate bundle.generated.mjs: static imports of every vendored compiled module plus the attachment
 // bytes, so an app bundler (Metro, Vite) includes the notebooks as ordinary source and nothing is fetched
-// or evaluated at runtime. Run: node compat/corpus/bundle.mjs   (ingest.mjs runs it for you)
+// as source strings at runtime. Also emits an index and immutable lazy payload.
+// Run: node compat/corpus/bundle.mjs (ingest.mjs runs it for you)
 //
 // bundle.generated.mjs is not committed (it is git-ignored): every build makes it. A committed attachment is read
 // from its notebook folder, a large one from the content-addressed store. A large file the store does not hold is
@@ -98,7 +99,13 @@ export function renderBundle(entries, readAttachment, readModule, generation) {
  */
 export function attachmentReader(corpusDir) {
   return (name, file, entry) => {
-    if (isCommitted(entry)) return readFileSync(join(corpusDir, "notebooks", folderOf(name), "files", file));
+    if (isCommitted(entry)) {
+      const got = readPlainFile(join(corpusDir, "notebooks", folderOf(name), "files", file));
+      if (got.problem) throw new Error(`${name}: files/${file} ${got.problem}`);
+      // Verification and emission can straddle a live edit. Only rechecked bytes enter either output.
+      if (sha256(got.bytes) !== entry.sha256) throw new Error(`${name}: files/${file} does not match its sha256`);
+      return got.bytes;
+    }
     const stored = storedLargeFile(corpusDir, entry);
     if (stored.missing) return undefined;
     const where = `${name}/${file} in .cache/files`;
@@ -163,6 +170,41 @@ function publishGeneration(root, generation, entries, modules, policy) {
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 
+function publishText(corpusDir, target, text) {
+  const previous = existsSync(target) ? readPlainFile(target) : undefined;
+  if (previous?.problem) throw new Error(`${basename(target)} ${previous.problem}`);
+  if (previous?.bytes?.equals(Buffer.from(text))) return;
+  const temp = mkdtempSync(join(corpusDir, `.bundle-${process.pid}-`));
+  try {
+    const staged = join(temp, `${basename(temp)}.mjs`);
+    writeFileSync(staged, text);
+    renameSync(staged, target);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+}
+
+function publishNotebooks(corpusDir, text, entries, modules) {
+  // The payload is one directory deeper. Only generated static import paths change;
+  // all notebook and attachment bytes come from the same rendered legacy bundle.
+  const payload = text.replace(/^(import \w+ from ")\.\/verified\//gm, '$1../verified/');
+  const hash = sha256(payload).slice(0, 16);
+  const root = join(corpusDir, "payloads");
+  mkdirSync(root, { recursive: true });
+  if (!lstatSync(root).isDirectory()) throw new Error("payload root is not a plain directory");
+  const target = join(root, `${hash}.mjs`);
+  if (existsSync(target)) {
+    const got = readPlainFile(target);
+    if (!got.bytes || !got.bytes.equals(Buffer.from(payload))) throw new Error("existing notebook payload does not match its content hash");
+  } else {
+    publishText(corpusDir, target, payload);
+  }
+  const index = Object.fromEntries([...entries].sort((a, b) => a.name.localeCompare(b.name)).map((entry) => [
+    folderOf(entry.name), { name: entry.name, glyphs: glyphsIn(modules.get(entry.name).toString("utf8")) },
+  ]));
+  const entry = `export const NOTEBOOK_INDEX = ${JSON.stringify(index)};\nexport const loadNotebooks = () => import("./payloads/${hash}.mjs");\n`;
+  // Last publication wins, but every entry points at a complete immutable payload.
+  publishText(corpusDir, join(corpusDir, "notebooks.generated.mjs"), entry);
+}
+
 export function generateBundle(corpusDir, { readModule } = {}) {
   const verification = verifyCorpus(corpusDir, { readModule, includeModules: true });
   if (!verification.ok) throw new Error(verification.problems.join("\n"));
@@ -187,6 +229,7 @@ export function generateBundle(corpusDir, { readModule } = {}) {
       renameSync(staged, target);
     } finally { rmSync(temp, { recursive: true, force: true }); }
   }
+  publishNotebooks(corpusDir, text, manifest.notebooks, modules);
   // Generations are content+policy addressed and change only with the corpus or map; a gate never deletes them
   // because a running reader or a paused publisher may still reference them.
   console.log(`bundle.generated.mjs: ${manifest.notebooks.length} notebooks, ${text.length} bytes`);
