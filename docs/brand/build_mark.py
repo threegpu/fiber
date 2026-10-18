@@ -10,6 +10,10 @@ axis. Depth keeps falling as you walk round the triangle: three joints meet, and
 loop can't close, so the fourth joint (bottom-left) hides one jump.
 
 The outline clipping, tessellation and gradient code come from ChatGPT (Sol)'s first draft.
+
+Reproducible geometry, not bytes: two runs write the same triangles, positions and colours,
+but Blender 5.2's glTF exporter orders the triangle indices differently each run (checked
+2026-10-18; not Python's hash seed). Compare builds by geometry, not with cmp.
 """
 import bpy, bmesh, math, os
 from mathutils import Vector
@@ -219,6 +223,9 @@ def build_mesh(name, plane):
     moved = [e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)]
     bmesh.ops.translate(bm, verts=moved, vec=Vector((0, THICKNESS, 0)))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Triangulate here with fixed methods: left to the exporter, n-gon splits vary between
+    # runs, and the GLB must be the same bytes every time it is built.
+    bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="FIXED", ngon_method="EAR_CLIP")
     mesh = bpy.data.meshes.new("Facet_" + name)
     bm.to_mesh(mesh); bm.free()
     # The viewport and the glTF exporter read the active colour attribute.
@@ -301,14 +308,17 @@ def build():
     return sc, planes, stats
 
 def export(sc):
-    bpy.ops.export_scene.gltf(
-        filepath=OUT, export_format="GLB", use_active_scene=True, export_yup=True,
-        export_normals=True, export_animations=True, export_animation_mode="NLA_TRACKS",
-        export_cameras=False, export_lights=False, export_draco_mesh_compression_enable=False,
-    )
+    # Headless Blender has no window, so the active scene is never switched: bind it here,
+    # or use_active_scene would export the default scene instead of the mark.
+    with bpy.context.temp_override(scene=sc):
+        bpy.ops.export_scene.gltf(
+            filepath=OUT, export_format="GLB", use_active_scene=True, export_yup=True,
+            export_normals=True, export_animations=True, export_animation_mode="NLA_TRACKS",
+            export_cameras=False, export_lights=False, export_draco_mesh_compression_enable=False,
+        )
     return os.path.getsize(OUT)
 
-if __name__ == "__main__" or True:
+if __name__ == "__main__":
     _sc, _planes, _stats = build()
     _bytes = export(_sc)
     jump = depth(_planes["Left"], (40, 475)) - depth(_planes["Bottom"], (40, 475))

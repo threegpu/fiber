@@ -86,6 +86,16 @@ function readGlb(path) {
 // Facet_<Name> -> the SVG gradient id of that facet.
 const FACET_TO_SVG = { Left: "left", Top: "top", Right: "right", Bottom: "bottom" };
 
+// The projection below uses each facet node's translation only. Hold the GLB to that.
+function assertPlainTransforms({ json }) {
+  for (const node of json.nodes) {
+    assert.ok(!node.matrix, `${node.name}: matrix transform`);
+    assert.deepEqual(node.rotation ?? [0, 0, 0, 1], [0, 0, 0, 1], `${node.name}: rotated`);
+    assert.deepEqual(node.scale ?? [1, 1, 1], [1, 1, 1], `${node.name}: scaled`);
+    if (!node.name?.startsWith("Facet_")) assert.deepEqual(node.translation ?? [0, 0, 0], [0, 0, 0], `${node.name}: moved`);
+  }
+}
+
 function rasterGlb({ json, accessor }, nudge = {}) {
   const out = {};
   for (const node of json.nodes) {
@@ -136,6 +146,7 @@ const svg = rasterSvg(svgFacets());
 const glb = readGlb(new URL("ThreeGPU_Mark.glb", here));
 
 test("seen from the front, every 3D facet covers its SVG facet", () => {
+  assertPlainTransforms(glb);
   const front = rasterGlb(glb);
   assert.deepEqual(Object.keys(front).sort(), ["Bottom", "Left", "Right", "Top"]);
   for (const [name, id] of Object.entries(FACET_TO_SVG)) {
@@ -148,6 +159,39 @@ test("seen from the front, every 3D facet covers its SVG facet", () => {
 test("the comparison catches a facet moved by 4 SVG units", () => {
   const moved = rasterGlb(glb, { Top: [4 * S, 0] });
   assert.ok(iou(moved.Top, svg.top) < 0.99, "a moved facet must fail the check");
+});
+
+// Depth of the front surface (glTF +Z faces the viewer) of one facet near an SVG point.
+function frontDepth({ json, accessor }, facet, [sx, sy]) {
+  const node = json.nodes.find((n) => n.name === `Facet_${facet}`);
+  const [tx, ty, tz] = node.translation ?? [0, 0, 0];
+  let best = -Infinity, nearest = Infinity;
+  for (const prim of json.meshes[node.mesh].primitives) {
+    const pos = accessor(prim.attributes.POSITION);
+    for (let v = 0; v < pos.count; v++) {
+      const x = (pos.data[v * 3] + tx) / S + 256, y = 256 - (pos.data[v * 3 + 1] + ty) / S;
+      const d = Math.hypot(x - sx, y - sy);
+      if (d < 3) best = Math.max(best, pos.data[v * 3 + 2] + tz);
+      nearest = Math.min(nearest, d);
+    }
+  }
+  assert.ok(best > -Infinity, `${facet} has no vertex near (${sx}, ${sy}); nearest is ${nearest.toFixed(1)} SVG units away`);
+  return best;
+}
+
+test("the illusion: three joints meet in depth, the bottom-left one hides a jump", () => {
+  const mid = ([ax, ay], [bx, by]) => [(ax + bx) / 2, (ay + by) / 2];
+  const joints = [
+    ["Left", "Top", mid([120, 45], [265, 210]), "meets"],
+    ["Top", "Right", mid([465, 180], [300, 305]), "meets"],
+    ["Right", "Bottom", mid([410, 370], [300, 305]), "meets"],
+    ["Bottom", "Left", mid([40, 475], [205, 255]), "jumps"],
+  ];
+  for (const [a, b, at, kind] of joints) {
+    const gap = Math.abs(frontDepth(glb, a, at) - frontDepth(glb, b, at));
+    if (kind === "meets") assert.ok(gap < 0.01, `${a}/${b} should meet; depth gap ${gap.toFixed(3)}`);
+    else assert.ok(gap > 0.5, `${a}/${b} should hide a jump; depth gap ${gap.toFixed(3)}`);
+  }
 });
 
 test("the GLB stays inside its budget", () => {
