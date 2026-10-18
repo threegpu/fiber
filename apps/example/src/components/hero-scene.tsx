@@ -1,11 +1,15 @@
 // threegpu.com hero, first look (plan:site X1.3): the 3D mark from docs/brand on a dark stage.
-// Each facet glows in its own gradient colour; bloom carries the glow. It sways gently through a
-// long lens, so it reads as one solid object and only hints at the depth trick (X1.5 reveals it).
+// Each facet glows in its own gradient colour; bloom carries the glow.
+//
+// The magician's rule (Ty, 2026-10-18): the illusion only holds seen straight on through an
+// orthographic camera, so at rest nothing may turn the mark in depth. Idle motion stays in the
+// picture plane (float, a slight in-plane spin) and the light moves instead. Only prying it
+// (a drag, X1.4) turns it and shows how it is built.
 //
 // Look settings can be tried from the URL while the look is being tuned, e.g.
 // /hero?glow=0.3&bloom=0.6&spread=0.4&threshold=0.55&tone=none
-import { Suspense, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
 import { Canvas, Effects, useGLTF } from "@threegpu/fiber";
@@ -57,8 +61,9 @@ function Mark({ glow }: { glow: number }) {
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (!group.current) return;
-    group.current.rotation.y = Math.sin(t * 0.35) * 0.22;
-    group.current.rotation.x = Math.sin(t * 0.27) * 0.08;
+    // Picture-plane motion only: never rotation.x or rotation.y at rest.
+    group.current.position.y = Math.sin(t * 0.6) * 0.06;
+    group.current.rotation.z = Math.sin(t * 0.25) * 0.03;
   });
 
   return (
@@ -68,21 +73,45 @@ function Mark({ glow }: { glow: number }) {
   );
 }
 
+/** The light drifts round the mark, and leans toward the pointer: the mark itself stays put. */
+function MovingLight({ intensity }: { intensity: number }) {
+  const light = useRef<THREE.DirectionalLight>(null);
+  useFrame(({ clock, pointer }) => {
+    if (!light.current) return;
+    const t = clock.elapsedTime * 0.3;
+    light.current.position.set(Math.cos(t) * 3 + pointer.x * 4, Math.sin(t) * 2 + pointer.y * 3, 6);
+  });
+  return <directionalLight ref={light} intensity={intensity} />;
+}
+
+/** Orthographic zoom that keeps the mark at a steady share of the shorter screen side. */
+function FitMark() {
+  const camera = useThree((state) => state.camera);
+  const size = useThree((state) => state.size);
+  useLayoutEffect(() => {
+    camera.zoom = (Math.min(size.width, size.height) * 0.62) / 3.6; // the mark spans about 3.6 units
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+  return null;
+}
+
 export default function HeroScene() {
   const look = useMemo(readLook, []);
   return (
     <PerformanceHud>
       <Canvas
-        camera={{ position: [0, 0, 16], fov: 16 }}
+        orthographic
+        camera={{ position: [0, 0, 10], near: 0.1, far: 50 }}
         style={{ backgroundColor: STAGE }}
         onCreated={({ gl }) => {
           gl.toneMapping = look.tone;
         }}
       >
         <StatsProbe />
+        <FitMark />
         <color attach="background" args={[STAGE]} />
         <ambientLight intensity={0.35} />
-        <directionalLight position={[3, 4, 6]} intensity={look.light} />
+        <MovingLight intensity={look.light} />
         <Suspense fallback={null}>
           <Mark glow={look.glow} />
         </Suspense>
