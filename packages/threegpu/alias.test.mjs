@@ -1,5 +1,6 @@
 // `threegpu` is a thin alias: `import { Canvas } from "threegpu"` is @threegpu/fiber.
 // Every entry is a one-line re-export, so both names share one module instance.
+// When fiber gains an entry, run `node packages/threegpu/generate.mjs`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
