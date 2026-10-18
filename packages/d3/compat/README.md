@@ -36,7 +36,7 @@ Android notes are in `run/android.sh`.
 
 ## Tests
 
-`pnpm --filter @react-native-three/d3 exec vitest run compat` checks the scan rules, the golden file
+`pnpm --filter @threegpu/d3 exec vitest run compat` checks the scan rules, the golden file
 (including under another time zone and locale), the comparator and the record step. `modules.json` must
 equal a fresh scan, so a hand-edited class fails the suite.
 
@@ -51,7 +51,7 @@ Hash-pinned copies of Observable notebooks. Ingest records the pins in `manifest
 `verifyCorpus` enforces them in the tests (`ingest.test.ts`, `bundle.test.ts`), before bundle generation, both
 during ingest (`corpus/ingest.mjs`) and when running `node compat/corpus/bundle.mjs`, and in
 `pnpm compat:verify`, which checks the committed corpus. CI runs the tests and
-`pnpm --filter @react-native-three/d3 compat:verify`. Nothing is re-checked at runtime or at app
+`pnpm --filter @threegpu/d3 compat:verify`. Nothing is re-checked at runtime or at app
 start. The app never fetches notebooks; the bytes are bundled as source. Only `corpus/ingest.mjs`
 talks to Observable, at build time.
 

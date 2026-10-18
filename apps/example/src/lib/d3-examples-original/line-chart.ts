@@ -10,7 +10,7 @@ import { extent, max } from "d3-array";
 import { line } from "d3-shape";
 import { create, select } from "d3-selection";
 const d3 = { scaleUtc, scaleLinear, axisBottom, axisLeft, extent, max, line, create, select };
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 
 const aapl = [
   { date: new Date("2020-01-01T00:00:00Z"), close: 10 },

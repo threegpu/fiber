@@ -1,7 +1,7 @@
 {
-  "name": "@react-native-three/decoders",
+  "name": "@threegpu/decoders",
   "version": "0.0.1",
-  "description": "react-native-three-decoders",
+  "description": "Native KTX2 and Draco decoders for @threegpu/fiber",
   "author": "Scalable Technology, Inc. <tyrauber@mac.com>",
   "main": "lib/index",
   "module": "lib/index",

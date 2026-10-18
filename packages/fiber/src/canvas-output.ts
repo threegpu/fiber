@@ -63,7 +63,7 @@ const registry: {
   outputs: WeakMap<THREE.WebGPURenderer, CanvasOutput>;
   gates: WeakMap<Presenter, SurfaceGate>;
 } = ((globalThis as Record<symbol, unknown>)[
-  Symbol.for("@react-native-three/fiber/canvas-output")
+  Symbol.for("@threegpu/fiber/canvas-output")
 ] ??= { outputs: new WeakMap(), gates: new WeakMap() }) as never;
 
 /** Internal lookup for commit-phase overlay registration. */
@@ -299,7 +299,7 @@ export function ownCanvasOutput(
       const errors = release();
       if (errors.length)
         console.error(
-          "[@react-native-three/fiber] Canvas output release failed",
+          "[@threegpu/fiber] Canvas output release failed",
           new AggregateError(errors, "Canvas output release failed"),
         );
     });
@@ -319,7 +319,7 @@ export function ownCanvasOutput(
         format !== "rgba8unorm"
       ) {
         throw new Error(
-          `[@react-native-three/fiber] Unsupported Canvas output format: ${format}`,
+          `[@threegpu/fiber] Unsupported Canvas output format: ${format}`,
         );
       }
       surfaceType =

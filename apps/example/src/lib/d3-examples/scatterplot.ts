@@ -9,7 +9,7 @@ import { axisBottom, axisLeft } from "d3-axis";
 import { extent } from "d3-array";
 import { create, select } from "d3-selection";
 const d3 = { scaleLinear, axisBottom, axisLeft, extent, create, select };
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 
 const cars = [
   { mpg: 12, hp: 180, name: "A" },

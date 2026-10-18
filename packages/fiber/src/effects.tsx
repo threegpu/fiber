@@ -139,7 +139,7 @@ export function Effects({
         submergedHold.current = 0;
         fog.submerged.value = 0;
         if (!warnedOrthographic.current) {
-          console.warn("[@react-native-three/fiber] Underwater fog requires a perspective camera");
+          console.warn("[@threegpu/fiber] Underwater fog requires a perspective camera");
           warnedOrthographic.current = true;
         }
       } else {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, Sky } from "@react-native-three/fiber";
+import { Canvas, Sky } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider } from "./control-panel";
 import {
@@ -10,7 +10,7 @@ import {
   barkMaterial,
   foliageAlphaTexture,
   type BranchingPlantOptions,
-} from "@react-native-three/fiber/scatter";
+} from "@threegpu/fiber/scatter";
 
 // PLANT SPIKE — the procedural plant generator in isolation. Three specimens
 // at one seed and three sizes prove allometry (M1-04): a big tree is a stouter,

@@ -49,7 +49,7 @@ the definition or a mock instance).
 ### Registration
 
 ```typescript
-import { definePlugin } from "@react-native-three/fiber";
+import { definePlugin } from "@threegpu/fiber";
 
 // Definition: static shape, module scope
 export const TerrainPlugin = definePlugin({

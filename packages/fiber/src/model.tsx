@@ -72,7 +72,7 @@ export function Model({ src, size, grounded = true, animation, ...groupProps }: 
     const name = animation === true ? names[0] : animation;
     const action = actions[name];
     if (!action) {
-      console.warn(`[@react-native-three/fiber] <Model> has no clip "${name}"; available: ${names.join(", ")}`);
+      console.warn(`[@threegpu/fiber] <Model> has no clip "${name}"; available: ${names.join(", ")}`);
       return;
     }
     action.reset().play();

@@ -18,7 +18,7 @@ export function getKTX2Loader(): KTX2Loader | null {
     if (!warned) {
       warned = true;
       console.warn(
-        "[@react-native-three/fiber] KTX2 texture requested before a Canvas " +
+        "[@threegpu/fiber] KTX2 texture requested before a Canvas " +
           "renderer exists; call useGLTF inside <Canvas>.",
       );
     }

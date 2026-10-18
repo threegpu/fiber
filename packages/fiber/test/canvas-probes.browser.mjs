@@ -80,7 +80,7 @@ const server = await createServer({
       { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
       // Probe G mounts the real D3 component with fiber's real hooks, without native Canvas deps.
       { find: /^react-native$/, replacement: resolve(repo, "node_modules/react-native-web/dist/index.js") },
-      { find: /^@react-native-three\/fiber$/, replacement: resolve(repo, "packages/d3/test/text-fiber.ts") },
+      { find: /^@threegpu\/fiber$/, replacement: resolve(repo, "packages/d3/test/text-fiber.ts") },
     ],
   },
 });

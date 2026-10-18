@@ -20,7 +20,7 @@ function requireCannon(): typeof import("cannon-es") {
     return require("cannon-es");
   } catch {
     throw new Error(
-      "[@react-native-three/fiber] a physics `world` was passed but cannon-es is not installed — npm install cannon-es",
+      "[@threegpu/fiber] a physics `world` was passed but cannon-es is not installed — npm install cannon-es",
     );
   }
 }

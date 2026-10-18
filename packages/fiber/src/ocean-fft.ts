@@ -665,7 +665,7 @@ export class OceanFFT {
     this.N = config.resolution;
     if (!isSupportedResolution(this.N)) {
       throw new Error(
-        `[@react-native-three/fiber] OceanFFT resolution ${this.N} is unsupported: ` +
+        `[@threegpu/fiber] OceanFFT resolution ${this.N} is unsupported: ` +
           `use a power of two with even log2(N) (64, 256). 128 and 512 are held ` +
           `back pending the odd-log2(N) transform fix (ocean-hardening milestone).`,
       );

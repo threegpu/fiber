@@ -1,6 +1,6 @@
 // GPU compute, culling, visible-index indirection, and indirect-draw layout are
 // based on momentchan/false-earth@468a0cfd71698400103198a8eb91d5176fe4f59e
-// (MIT, Copyright (c) 2024). Reimplemented for @react-native-three/fiber; the
+// (MIT, Copyright (c) 2024). Reimplemented for @threegpu/fiber; the
 // full license ships in THIRD_PARTY_NOTICES.md.
 
 import { useFrame, useThree } from "@react-three/fiber";
@@ -197,7 +197,7 @@ export interface GPUGrassProps {
 
 function finiteNumber(value: number, label: string): number {
   if (!Number.isFinite(value)) {
-    throw new Error(`[@react-native-three/fiber] GPUGrass ${label} must be finite`);
+    throw new Error(`[@threegpu/fiber] GPUGrass ${label} must be finite`);
   }
   return value;
 }
@@ -211,7 +211,7 @@ function validateRange(
   const high = finiteNumber(range[1], `${label}[1]`);
   if (low < minimum || high < low) {
     throw new Error(
-      `[@react-native-three/fiber] GPUGrass ${label} must be ordered and >= ${minimum}`,
+      `[@threegpu/fiber] GPUGrass ${label} must be ordered and >= ${minimum}`,
     );
   }
   return [low, high];
@@ -341,7 +341,7 @@ function buildResources(options: {
   const bladeCount = gridAxis * gridAxis;
   const areaSize = finiteNumber(options.areaSize, "areaSize");
   if (areaSize <= 0) {
-    throw new Error("[@react-native-three/fiber] GPUGrass areaSize must be > 0");
+    throw new Error("[@threegpu/fiber] GPUGrass areaSize must be > 0");
   }
   const groundY = finiteNumber(options.groundY, "groundY");
   const [nearDistance, midDistance] = validateRange(
@@ -350,7 +350,7 @@ function buildResources(options: {
     0,
   );
   if (nearDistance === midDistance) {
-    throw new Error("[@react-native-three/fiber] GPUGrass LOD distances must increase");
+    throw new Error("[@threegpu/fiber] GPUGrass LOD distances must increase");
   }
   const [widthMin, widthMax] = validateRange(options.width, "width", 1e-4);
   const [heightMin, heightMax] = validateRange(options.height, "height", 1e-3);
@@ -645,7 +645,7 @@ function releaseStorageBuffers(
   const attributes = (renderer as AttributeRegistryRenderer)._attributes;
   if (!attributes || typeof attributes.delete !== "function") {
     throw new Error(
-      "[@react-native-three/fiber] GPUGrass cannot release WebGPU storage buffers",
+      "[@threegpu/fiber] GPUGrass cannot release WebGPU storage buffers",
     );
   }
   attributes.delete(resources.grassData.value);
@@ -685,7 +685,7 @@ export const GPUGrass = forwardRef<GPUGrassHandle, GPUGrassProps>(function GPUGr
   useImperativeHandle(ref, () => ({
     async readLODCounts() {
       if (!resources) {
-        throw new Error("[@react-native-three/fiber] GPUGrass is not ready");
+        throw new Error("[@threegpu/fiber] GPUGrass is not ready");
       }
       const renderer = gl as unknown as THREE.WebGPURenderer;
       const buffers = await Promise.all(resources.lods.map((lod) =>
@@ -696,7 +696,7 @@ export const GPUGrass = forwardRef<GPUGrassHandle, GPUGrassProps>(function GPUGr
     },
     readRenderState() {
       if (!resources) {
-        throw new Error("[@react-native-three/fiber] GPUGrass is not ready");
+        throw new Error("[@threegpu/fiber] GPUGrass is not ready");
       }
       return {
         gridCenter: [
@@ -728,7 +728,7 @@ export const GPUGrass = forwardRef<GPUGrassHandle, GPUGrassProps>(function GPUGr
     },
     async readRootPositions() {
       if (!resources) {
-        throw new Error("[@react-native-three/fiber] GPUGrass is not ready");
+        throw new Error("[@threegpu/fiber] GPUGrass is not ready");
       }
       const renderer = gl as unknown as THREE.WebGPURenderer;
       await renderer.computeAsync(resources.rootReadbackCompute);
@@ -749,7 +749,7 @@ export const GPUGrass = forwardRef<GPUGrassHandle, GPUGrassProps>(function GPUGr
 
   useLayoutEffect(() => {
     if (typeof (gl as { compute?: unknown }).compute !== "function") {
-      throw new Error("[@react-native-three/fiber] GPUGrass requires WebGPU");
+      throw new Error("[@threegpu/fiber] GPUGrass requires WebGPU");
     }
     const built = buildResources({
       blades,

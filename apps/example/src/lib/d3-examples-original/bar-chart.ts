@@ -9,7 +9,7 @@ import { axisBottom, axisLeft } from "d3-axis";
 import { groupSort, max } from "d3-array";
 import { create, select } from "d3-selection";
 const d3 = { scaleBand, scaleLinear, axisBottom, axisLeft, groupSort, max, create, select };
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 
 const data = [
   { letter: "A", frequency: 0.08 },

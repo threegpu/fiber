@@ -55,7 +55,7 @@ export function Water({
       cannon = require("cannon-es");
     } catch {
       throw new Error(
-        "[@react-native-three/fiber] a physics `world` was passed but cannon-es is not installed — npm install cannon-es",
+        "[@threegpu/fiber] a physics `world` was passed but cannon-es is not installed — npm install cannon-es",
       );
     }
     const body = new cannon.Body({ mass: 0, collisionFilterGroup: GROUND_GROUP });

@@ -328,7 +328,7 @@ export function Scatter({ provider, ...rest }: ScatterProps) {
   if (provider) return <ScatterStreaming provider={provider} {...rest} />;
   if (!registry) {
     throw new Error(
-      "[@react-native-three/fiber] <Scatter> needs a `provider` prop, or a " +
+      "[@threegpu/fiber] <Scatter> needs a `provider` prop, or a " +
         "`height` channel from a <PluginScope>.",
     );
   }
@@ -387,7 +387,7 @@ function ScatterStreaming({
         if (!cancelled && result) setReadyVersion((version) => version + 1);
       }).catch((error: unknown) => {
         if (!cancelled) warnOnce(`impostor:${s.name}:${String(error)}`,
-          `[@react-native-three/fiber] Impostor bake failed for ${s.name}; keeping meshes: ${String(error)}`);
+          `[@threegpu/fiber] Impostor bake failed for ${s.name}; keeping meshes: ${String(error)}`);
       });
     }
     return () => { cancelled = true; };
@@ -395,7 +395,7 @@ function ScatterStreaming({
 
   for (const s of species) {
     if (s.impostor && ((s.tilt ?? 0) !== 0 || s.scale?.some((v) => !Number.isFinite(v) || v <= 0))) {
-      throw new Error(`[@react-native-three/fiber] Impostor species ${s.name} requires tilt=0 and positive uniform scale.`);
+      throw new Error(`[@threegpu/fiber] Impostor species ${s.name} requires tilt=0 and positive uniform scale.`);
     }
   }
 

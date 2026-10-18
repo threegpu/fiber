@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { silenceDeprecatedThreeWarnings } from "@react-native-three/fiber";
+import { silenceDeprecatedThreeWarnings } from "@threegpu/fiber";
 
 // three r183 warns once per THREE.Clock, which R3F builds per Canvas. Filter
 // that one benign line before the first root mounts.
@@ -23,7 +23,7 @@ const DEFAULT_STACK_HEADER =
 export default function Layout() {
   return (
     <Stack screenOptions={DEFAULT_STACK_HEADER}>
-      <Stack.Screen name="index" options={{ title: "@react-native-three/fiber" }} />
+      <Stack.Screen name="index" options={{ title: "@threegpu/fiber" }} />
     </Stack>
   );
 }

@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, Sky } from "@react-native-three/fiber";
+import { Canvas, Sky } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider } from "./control-panel";
-import { NoiseProvider, Terrain, quantileHeight } from "@react-native-three/fiber/terrain";
+import { NoiseProvider, Terrain, quantileHeight } from "@threegpu/fiber/terrain";
 import {
   Scatter,
   branchingPlant,
@@ -14,8 +14,8 @@ import {
   foliageAlphaTexture,
   crossQuads,
   type ScatterSpecies,
-} from "@react-native-three/fiber/scatter";
-import { createWindBus } from "@react-native-three/fiber/wind";
+} from "@threegpu/fiber/scatter";
+import { createWindBus } from "@threegpu/fiber/wind";
 
 const SUN: [number, number, number] = [40, 60, 25];
 const provider = new NoiseProvider(7, 0.012, 4, true);

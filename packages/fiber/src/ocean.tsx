@@ -130,7 +130,7 @@ export function Ocean(props: OceanProps) {
   if (!tc.fft) {
     if (props.caustics === true) {
       console.warn(
-        "[@react-native-three/fiber] Ocean: caustics have no effect on the " +
+        "[@threegpu/fiber] Ocean: caustics have no effect on the " +
           "'simple' tier (no FFT surface to refract through).",
       );
     }

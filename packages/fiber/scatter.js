@@ -1,4 +1,4 @@
-// Subpath entry: @react-native-three/fiber/scatter
+// Subpath entry: @threegpu/fiber/scatter
 // <Scatter> streamed instanced vegetation + the zero-asset foliage kit
 // (crossQuads, simpleTree, branchingPlant, foliageAlphaTexture,
 // foliageMaterial, barkMaterial, bakeFlex).

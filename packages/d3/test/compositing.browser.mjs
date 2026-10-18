@@ -39,7 +39,7 @@ const server = await createServer({ configFile: false, root, server: { host: "12
 }] : [], resolve: { alias: [
   { find: "three/webgpu", replacement: resolve(repo, "node_modules/three/build/three.webgpu.js") },
   { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
-  { find: /^@react-native-three\/fiber$/, replacement: resolve(repo, "packages/fiber/src/canvas-overlay.ts") },
+  { find: /^@threegpu\/fiber$/, replacement: resolve(repo, "packages/fiber/src/canvas-overlay.ts") },
 ] } });
 await server.listen();
 let browser;

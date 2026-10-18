@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, Effects, Environment } from "@react-native-three/fiber";
+import { Canvas, Effects, Environment } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider } from "./control-panel";
 

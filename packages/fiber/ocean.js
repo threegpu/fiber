@@ -1,2 +1,2 @@
-// Subpath entry: @react-native-three/fiber/ocean
+// Subpath entry: @threegpu/fiber/ocean
 export * from "./src/ocean";

@@ -100,7 +100,7 @@ export function useCanvasOverlay(overlay: CanvasOverlay): void {
     const output = canvasOutputFor(renderer as unknown as THREE.WebGPURenderer);
     if (!output)
       throw new Error(
-        "[@react-native-three/fiber] Overlay requires our Canvas",
+        "[@threegpu/fiber] Overlay requires our Canvas",
       );
     const unregister = output.register(
       overlay,

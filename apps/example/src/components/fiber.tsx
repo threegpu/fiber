@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type * as THREE from "three/webgpu";
 import { useFrame } from "@react-three/fiber";
-import { Canvas, useGLTF } from "@react-native-three/fiber";
+import { Canvas, useGLTF } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 // "A Beautiful Game" © Ed Mackey / MaterialX Project, CC-BY 4.0 —

@@ -6,7 +6,7 @@ export function parseSvgPath(data: string): ShapePath {
   const path = new ShapePath();
   let offset = 0, command = "", previous = "", x = 0, y = 0, startX = 0, startY = 0, controlX = 0, controlY = 0;
   const skip = () => { while (/[\s,]/.test(data[offset] || "") && offset < data.length) offset++; };
-  const fail = (): never => { throw new Error(`Invalid SVG path data at ${offset} in @react-native-three/d3`); };
+  const fail = (): never => { throw new Error(`Invalid SVG path data at ${offset} in @threegpu/d3`); };
   const number = () => {
     skip();
     const match = /^[+-]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][+-]?\d+)?/.exec(data.slice(offset));
@@ -144,7 +144,7 @@ export function createPathGeometry(mark: PathMark): PathGeometry {
     }
     for (const geometry of [...result.fill, ...result.stroke]) {
       const array = geometry.getAttribute("position").array;
-      if (Array.from(array).some((value) => !Number.isFinite(value))) throw new Error("SVG path geometry exceeds finite float32 in @react-native-three/d3");
+      if (Array.from(array).some((value) => !Number.isFinite(value))) throw new Error("SVG path geometry exceeds finite float32 in @threegpu/d3");
     }
     return result;
   } catch (error) {
@@ -227,7 +227,7 @@ function assertSimpleContours(contours: Vector2[][]): void {
     const first = cross(a.first, a.last, b.first), second = cross(a.first, a.last, b.last);
     const third = cross(b.first, b.last, a.first), fourth = cross(b.first, b.last, a.last);
     if ((first * second < 0 && third * fourth < 0) || on(a.first, a.last, b.first) || on(a.first, a.last, b.last) || on(b.first, b.last, a.first) || on(b.first, b.last, a.last)) {
-      throw new Error("SVG filled paths with intersecting contours are not supported in @react-native-three/d3");
+      throw new Error("SVG filled paths with intersecting contours are not supported in @threegpu/d3");
     }
   }
 }

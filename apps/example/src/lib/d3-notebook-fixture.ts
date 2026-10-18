@@ -1,7 +1,7 @@
 // d3 7 ships no type declarations.
 // @ts-ignore
 import * as d3 from "d3";
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 // Plain ESM shared with the Node tests in packages/d3/compat/corpus. No types.
 // @ts-ignore
 import { NOTEBOOKS } from "../../../../packages/d3/compat/corpus/bundle.generated.mjs";

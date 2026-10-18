@@ -70,7 +70,7 @@ upstream, not yet reproduced here.
 14. **[V→SOLVED] Hermes has no WASM** (facebook/hermes#429) → compressed GLTFs
     were unusable on native. Solved without WASM: DRACO via
     @callstack/react-native-draco (JSI) + NativeDRACOLoader; KTX2/Basis
-    via @react-native-three/decoders Nitro module (vendored
+    via @threegpu/decoders Nitro module (vendored
     basis_universal C++, ETC1S+UASTC+zstd).
 20. **[V→SOLVED] three r185 FileLoader breaks on RN's fetch.** It wraps
     `response.body` in a new ReadableStream for progress and rebuilds via

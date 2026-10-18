@@ -36,7 +36,7 @@ vi.mock("./default-font", async () => {
 });
 
 // Exercise React's real commit/Strict Mode lifecycle without a GPU renderer.
-vi.mock("@react-native-three/fiber", async () => {
+vi.mock("@threegpu/fiber", async () => {
   const { useEffect } = await import("react");
   return {
     useTexture: () => {
@@ -215,7 +215,7 @@ describe("D3 draw lifecycle", () => {
     };
 
     expect(() => act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); }))
-      .toThrow(`SVG ${tag} is not supported in @react-native-three/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups`);
+      .toThrow(`SVG ${tag} is not supported in @threegpu/d3. Use circle, ellipse, rect, path, line, or polyline marks inside g groups`);
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 

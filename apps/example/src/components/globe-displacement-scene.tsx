@@ -7,14 +7,14 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { float, positionLocal } from "three/tsl";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import {
   PLANET_CUBE_SIZE,
   bakePlanetCubeField,
   type PlanetSpec,
-} from "@react-native-three/fiber/planet";
-import { createPlanetGpuResources } from "@react-native-three/fiber/planet-gpu";
+} from "@threegpu/fiber/planet";
+import { createPlanetGpuResources } from "@threegpu/fiber/planet-gpu";
 
 const RADIUS = 500_000;
 const HEIGHT_SCALE = 12_000;

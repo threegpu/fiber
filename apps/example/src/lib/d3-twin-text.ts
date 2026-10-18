@@ -1,6 +1,6 @@
 // Harness metadata only. Use the production text layout and inherited mark tree.
-import { ShapeBatch, type GpuElement } from "@react-native-three/d3";
-import { createTextGeometry } from "@react-native-three/fiber/internal/text";
+import { ShapeBatch, type GpuElement } from "@threegpu/d3";
+import { createTextGeometry } from "@threegpu/fiber/internal/text";
 import { defaultFont } from "../../../../packages/d3/src/default-font";
 import { scatterplotFont } from "./d3-scatterplot-font";
 

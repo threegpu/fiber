@@ -3,9 +3,9 @@ import { Text, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { positionGeometry, texture, uv, vec4, uniform } from "three/tsl";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Canvas, Sky } from "@react-native-three/fiber";
-import { branchingPlant, barkMaterial, foliageAlphaTexture } from "@react-native-three/fiber/scatter";
-import { bakeImpostorAtlas, impostorMaterial, type ImpostorAtlas } from "@react-native-three/fiber/impostor";
+import { Canvas, Sky } from "@threegpu/fiber";
+import { branchingPlant, barkMaterial, foliageAlphaTexture } from "@threegpu/fiber/scatter";
+import { bakeImpostorAtlas, impostorMaterial, type ImpostorAtlas } from "@threegpu/fiber/impostor";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { ControlPanel, Group, Slider, Toggle } from "./control-panel";
 

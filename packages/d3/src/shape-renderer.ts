@@ -1,11 +1,11 @@
 import * as THREE from "three/webgpu";
 import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
-import type { CanvasOverlayContext, CanvasOverlayImage } from "@react-native-three/fiber";
+import type { CanvasOverlayContext, CanvasOverlayImage } from "@threegpu/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
 import { createPathGeometry } from "./path-geometry";
 import type { PathMark } from "./path-mark";
 import type { TextMark } from "./text-mark";
-import { createTextGeometry, textCoverage, type FontSource } from "@react-native-three/fiber/internal/text";
+import { createTextGeometry, textCoverage, type FontSource } from "@threegpu/fiber/internal/text";
 
 /** Renderer-private resources for the ordered SVG pass tree. */
 export class ShapeRenderer {

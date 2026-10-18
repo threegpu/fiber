@@ -1,4 +1,4 @@
-import type { FontSource } from "@react-native-three/fiber";
+import type { FontSource } from "@threegpu/fiber";
 
 /** Example-only Roboto + Noto Symbols atlas. D3's bundled default stays unchanged. */
 export const scatterplotFont: FontSource = {

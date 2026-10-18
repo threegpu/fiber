@@ -24,7 +24,7 @@ const server = await createServer({
     { find: "three/webgpu", replacement: resolve(repo, "node_modules/three/build/three.webgpu.js") },
     { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
     // Exercise the real public hook without loading native Canvas dependencies.
-    { find: /^@react-native-three\/fiber$/, replacement: resolve(repo, "packages/fiber/src/canvas-overlay.ts") },
+    { find: /^@threegpu\/fiber$/, replacement: resolve(repo, "packages/fiber/src/canvas-overlay.ts") },
   ] },
 });
 await server.listen();

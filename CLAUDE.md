@@ -17,7 +17,7 @@
 ## Structure
 
 ```
-packages/fiber/          @react-native-three/fiber (the library)
+packages/fiber/          @threegpu/fiber (the library)
   src/Canvas.tsx         cross-platform <Canvas>; async WebGPU init
   src/loaders.ts         useGLTF + Hermes loader fixes
   src/terrain.tsx        heightfield terrain (+ optional cannon physics)
@@ -28,7 +28,7 @@ packages/fiber/          @react-native-three/fiber (the library)
   src/water.ts           water surface
   src/wind.ts            wind system + TSL sway nodes
   metro.js               withThreeFiber (three resolution, asset exts)
-packages/decoders/       @react-native-three/decoders (native KTX2/Draco)
+packages/decoders/       @threegpu/decoders (native KTX2/Draco)
 apps/example/            spike routes + unified world integration test
 vendor/                  MIT-licensed demos (git submodules)
 docs/                    API reference, friction catalog, lighting
@@ -42,7 +42,7 @@ docs/vendor/             vendor analysis notes — index + per-demo breakdowns
 ```sh
 # the example app (proves every capability):
 pnpm --filter example exec expo start --web
-# typecheck the library: `pnpm --filter @react-native-three/fiber check` (and
+# typecheck the library: `pnpm --filter @threegpu/fiber check` (and
 # `... d3 check`). Pinned to TypeScript ~6.0 with @types/three: ~10s, ~470MB.
 # Never bump fiber to TypeScript 7 here: with the full three types it is
 # OOM-killed at 12.8GB. CI runs the same checks: `gh workflow run ci.yml`.

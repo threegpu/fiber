@@ -1,5 +1,5 @@
 {
-  "name": "@react-native-three/d3",
+  "name": "@threegpu/d3",
   "version": "0.0.0",
   "description": "GPU-facing DOM adapters for d3 in React Native Three",
   "main": "src/index.ts",
@@ -39,7 +39,7 @@
     "check:core": "tsc --noEmit -p tsconfig.core.json"
   },
   "peerDependencies": {
-    "@react-native-three/fiber": "^0.2.0",
+    "@threegpu/fiber": "^0.2.0",
     "@react-three/fiber": ">=9",
     "d3-selection": ">=3",
     "d3-transition": ">=3",
@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@observablehq/runtime": "6.0.1",
-    "@react-native-three/fiber": "workspace:*",
+    "@threegpu/fiber": "workspace:*",
     "@types/d3-axis": "^3.0.6",
     "@types/d3-color": "^3.1.3",
     "@types/d3-scale": "^4.0.9",

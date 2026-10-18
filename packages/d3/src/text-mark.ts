@@ -25,30 +25,30 @@ export function textFontSize(element: GpuElement | null): number {
 export function readTextMark(element: GpuElement, transform: AffineTransform): TextMark {
   const style = (name: string) => element.ownerDocument.defaultView.getComputedStyle(element).getPropertyValue(name);
   const fontSize = textFontSize(element);
-  if (fontSize < 0) throw new Error("SVG font-size must be nonnegative in @react-native-three/d3");
+  if (fontSize < 0) throw new Error("SVG font-size must be nonnegative in @threegpu/d3");
   const attribute = (name: string) => length(element.getAttribute(name) || "0", fontSize, name);
   const numericOpacity = (name: string) => {
     const value = style(name);
     const number = value ? Number(value) : 1;
-    if (!Number.isFinite(number)) throw new Error(`SVG ${name} must be finite in @react-native-three/d3`);
+    if (!Number.isFinite(number)) throw new Error(`SVG ${name} must be finite in @threegpu/d3`);
     return Math.max(0, Math.min(1, number));
   };
   const anchor = style("text-anchor") || "start";
-  if (!["start", "middle", "end"].includes(anchor)) throw new Error(`SVG text-anchor ${anchor} is not supported in @react-native-three/d3`);
+  if (!["start", "middle", "end"].includes(anchor)) throw new Error(`SVG text-anchor ${anchor} is not supported in @threegpu/d3`);
   const stroke = style("stroke");
-  if (stroke && stroke !== "none") throw new Error("SVG text stroke is not supported in @react-native-three/d3");
+  if (stroke && stroke !== "none") throw new Error("SVG text stroke is not supported in @threegpu/d3");
   let fill = style("fill") || "black";
   if (fill === "currentColor") fill = style("color") || "black";
   const rgba: TextMark["fill"] = [0, 0, 0, 0];
   if (fill !== "none") {
     const parsed = color(fill);
-    if (!parsed) throw new Error(`fill ${fill} is not a CSS color in @react-native-three/d3`);
+    if (!parsed) throw new Error(`fill ${fill} is not a CSS color in @threegpu/d3`);
     const rgb = parsed.rgb().clamp();
     if (rgb.opacity > 0) rgba.splice(0, 4, rgb.r / 255, rgb.g / 255, rgb.b / 255, rgb.opacity * numericOpacity("fill-opacity"));
   }
-  if (/[\r\n]/.test(element.textContent)) throw new Error("SVG multiline text is not supported in @react-native-three/d3");
-  if (/[\p{Mark}\u0590-\u08ff]/u.test(element.textContent)) throw new Error("SVG text shaping and right-to-left scripts are not supported in @react-native-three/d3");
-  if (Object.values(transform).some((value) => !Number.isFinite(Math.fround(value)))) throw new Error("SVG text transform must fit finite float32 in @react-native-three/d3");
+  if (/[\r\n]/.test(element.textContent)) throw new Error("SVG multiline text is not supported in @threegpu/d3");
+  if (/[\p{Mark}\u0590-\u08ff]/u.test(element.textContent)) throw new Error("SVG text shaping and right-to-left scripts are not supported in @threegpu/d3");
+  if (Object.values(transform).some((value) => !Number.isFinite(Math.fround(value)))) throw new Error("SVG text transform must fit finite float32 in @threegpu/d3");
   return {
     element, transform, text: element.textContent.trim().replace(/[\t ]+/g, " "),
     x: attribute("x") + attribute("dx"), y: attribute("y") + attribute("dy"),
@@ -58,8 +58,8 @@ export function readTextMark(element: GpuElement, transform: AffineTransform): T
 
 function length(value: string, em: number, name: string): number {
   const match = /^\s*([+-]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][+-]?\d+)?)(em|px|%)?\s*$/.exec(value);
-  if (!match || (match[2] === "%" && name !== "font-size")) throw new Error(`SVG ${name} must be one number, px, or em length in @react-native-three/d3`);
+  if (!match || (match[2] === "%" && name !== "font-size")) throw new Error(`SVG ${name} must be one number, px, or em length in @threegpu/d3`);
   const result = Number(match[1]) * (match[2] === "em" ? em : match[2] === "%" ? em / 100 : 1);
-  if (!Number.isFinite(Math.fround(result))) throw new Error(`SVG ${name} must fit finite float32 in @react-native-three/d3`);
+  if (!Number.isFinite(Math.fround(result))) throw new Error(`SVG ${name} must fit finite float32 in @threegpu/d3`);
   return result;
 }

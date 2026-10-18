@@ -20,7 +20,7 @@ function release(resources: Iterable<{ dispose(): void }>): unknown[] {
 }
 
 function reportOverlayError(error: unknown) {
-  console.error("[@react-native-three/fiber] Canvas overlay failed and was removed", error);
+  console.error("[@threegpu/fiber] Canvas overlay failed and was removed", error);
 }
 
 interface OverlayEntry {
@@ -64,7 +64,7 @@ export function createCanvasOverlays(
     function assertActive() {
       if (!active || dead)
         throw new Error(
-          "[@react-native-three/fiber] Overlay capability used outside its callback",
+          "[@threegpu/fiber] Overlay capability used outside its callback",
         );
     }
     const context: CanvasOverlayContext = Object.freeze<CanvasOverlayContext>({
@@ -91,7 +91,7 @@ export function createCanvasOverlays(
       releaseTarget(target) {
         assertActive();
         if (!targets.delete(target))
-          throw new Error("[@react-native-three/fiber] Overlay release requires its own live target");
+          throw new Error("[@threegpu/fiber] Overlay release requires its own live target");
         resources.delete(target);
         target.dispose();
       },
@@ -99,7 +99,7 @@ export function createCanvasOverlays(
         assertActive();
         if (!targets.has(target))
           throw new Error(
-            "[@react-native-three/fiber] Overlay draw requires its own target",
+            "[@threegpu/fiber] Overlay draw requires its own target",
           );
         draw(scene, camera, target, options);
       },

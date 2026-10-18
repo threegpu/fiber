@@ -27,7 +27,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { texture, positionLocal, vec3, float, uv } from "three/tsl";
-import { Canvas } from "@react-native-three/fiber";
+import { Canvas } from "@threegpu/fiber";
 import { useFrame } from "@react-three/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 

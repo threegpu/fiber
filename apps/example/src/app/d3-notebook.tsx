@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Platform, Text, useWindowDimensions, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Canvas } from "@react-native-three/fiber";
-import { D3 } from "@react-native-three/d3";
+import { Canvas } from "@threegpu/fiber";
+import { D3 } from "@threegpu/d3";
 import { scatterplotFont } from "../lib/d3-scatterplot-font";
 import { exampleSize } from "../lib/d3-twin-fixtures";
 import { fixedSizeCanvas } from "../lib/fixed-size-canvas";

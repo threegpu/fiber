@@ -1,7 +1,7 @@
 # API Design Principles — DRAFT
 
 > Status: Draft. These principles govern the public API surface of
-> @react-native-three/fiber. They apply to every new component, hook,
+> @threegpu/fiber. They apply to every new component, hook,
 > and plugin.
 
 ## 1. React components are the API
@@ -25,7 +25,7 @@ React owns the lifecycle.
 ### Canvas overlays
 
 `useCanvasOverlay` and these five types are exported from
-`@react-native-three/fiber`. Use the hook inside our `<Canvas>` for a capability
+`@threegpu/fiber`. Use the hook inside our `<Canvas>` for a capability
 that composes the completed scene image. Ordinary Canvas users need no overlay
 setup, render-loop changes, resource management, or changes to `Effects`.
 
@@ -137,16 +137,16 @@ to change their Metro config.
 Each capability is a separate subpath export:
 
 ```typescript
-import { Canvas } from "@react-native-three/fiber";
-import { Terrain } from "@react-native-three/fiber/terrain";
-import { GPUGrass } from "@react-native-three/fiber/gpu-grass";
+import { Canvas } from "@threegpu/fiber";
+import { Terrain } from "@threegpu/fiber/terrain";
+import { GPUGrass } from "@threegpu/fiber/gpu-grass";
 ```
 
 An app that uses terrain but not voxels doesn't bundle voxel code.
 The subpath boundary is the tree-shaking boundary.
 
-`@react-native-three/fiber/internal/text` is an unstable export used internally
-by `@react-native-three/d3`. It has no semver guarantee and can change without a
+`@threegpu/fiber/internal/text` is an unstable export used internally
+by `@threegpu/d3`. It has no semver guarantee and can change without a
 major version. Applications should use the public `Text` API instead.
 
 ## 9. No binary assets in the library

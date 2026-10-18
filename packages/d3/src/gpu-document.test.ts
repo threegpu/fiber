@@ -69,7 +69,7 @@ describe("GpuDocument with d3-selection", () => {
 
   it("fails loudly for unsupported selectors", () => {
     const root = new GpuDocument().documentElement;
-    expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @react-native-three\/d3/);
+    expect(() => root.querySelectorAll("circle:hover")).toThrow(/not implemented in @threegpu\/d3/);
   });
 
   it("preserves non-parser selector failures", () => {
@@ -81,7 +81,7 @@ describe("GpuDocument with d3-selection", () => {
     };
 
     expect(() => root.querySelectorAll(".hot")).toThrow("injected attribute failure");
-    expect(() => root.querySelectorAll(".hot")).not.toThrow(/not implemented in @react-native-three\/d3/);
+    expect(() => root.querySelectorAll(".hot")).not.toThrow(/not implemented in @threegpu\/d3/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { select } from "d3-selection";
-import type { GpuElement } from "@react-native-three/d3";
+import type { GpuElement } from "@threegpu/d3";
 import { drawPathFixture, PATH_FIXTURES, type PathFixture } from "./d3-path-fixtures";
 import { drawBarChart } from "./d3-examples/bar-chart";
 import { drawLineChart } from "./d3-examples/line-chart";

@@ -95,5 +95,5 @@ function transformFunction(name: string, args: number[], whole: string): AffineT
 }
 
 function unsupportedTransform(value: string): Error {
-  return new Error(`SVG transform ${value} is not implemented in @react-native-three/d3`);
+  return new Error(`SVG transform ${value} is not implemented in @threegpu/d3`);
 }

@@ -1,2 +1,2 @@
-// Subpath entry: @react-native-three/fiber/plugin
+// Subpath entry: @threegpu/fiber/plugin
 export * from "./src/plugin";

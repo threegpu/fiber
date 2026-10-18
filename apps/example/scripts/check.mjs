@@ -70,7 +70,7 @@ try {
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {
-  execSync("pnpm --filter @react-native-three/d3 compat:bundle", { stdio: "inherit" });
+  execSync("pnpm --filter @threegpu/d3 compat:bundle", { stdio: "inherit" });
 } catch {
   console.error("\ncheck: FAILED — the d3 notebook bundle could not be generated");
   process.exit(1);
