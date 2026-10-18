@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const MAX_RECORD_CHARS = 65_536;
+export const MAX_RECORD_CHARS = 65_536;
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
@@ -19,7 +19,7 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 // is outside the import-policy threat model.
 // So every record counts: any failure fails the run, helperStubs is the union, and since a legitimate run
 // publishes exactly one record, more than one is "competing records" and fails closed.
-function recordFailure(record) {
+export function recordFailure(record) {
   if (!Array.isArray(record.helperStubs ?? [])) return "helperStubs is not a list";
   if (!record.ok || record.error !== undefined) return String(record.error ?? "").trim() || "notebook reported failure";
   if (record.helperStubs?.length) return `helper stub used: ${record.helperStubs.join(", ")}`;
