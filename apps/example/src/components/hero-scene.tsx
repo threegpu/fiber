@@ -9,13 +9,13 @@
 //
 // Look settings can be tried from the URL while the look is being tuned, e.g.
 // /hero?glow=0.3&bloom=0.6&spread=0.4&threshold=0.55&tone=none
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import type { ViewStyle } from "react-native";
 import * as THREE from "three/webgpu";
 import { vertexColor } from "three/tsl";
 import { Canvas, Effects, useGLTF } from "@threegpu/fiber";
-import { createPry, drag, grab, piecesOf, poseMark, release, step } from "./hero-pry";
+import { createPry, drag, dropIfLost, grab, piecesOf, poseMark, release, step } from "./hero-pry";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
@@ -69,44 +69,22 @@ function Mark({ glow }: { glow: number }) {
   const grabbedAt = useRef({ x: 0, y: 0 });
   const size = useThree((state) => state.size);
 
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, internal }, delta) => {
     if (!group.current) return;
+    dropIfLost(pry, (id) => internal.capturedMap.has(id));
     step(pry, delta);
     poseMark(group.current, pieces, pry, clock.elapsedTime);
   });
 
   // Only a drag on the mark pries it. Pointer capture keeps the drag going when the pointer
   // leaves the mark, and mouse and touch arrive the same way. R3F swallows pointercancel and
-  // lostpointercapture without calling the object's handlers, so while the mark is held the window
-  // also listens for the end of the gesture; a cancelled touch must not leave the mark open.
-  const letGo = useRef<(() => void) | null>(null);
-  const end = (id: number) => {
-    release(pry, id);
-    letGo.current?.();
-    letGo.current = null;
-  };
-  useEffect(() => () => letGo.current?.(), []);
-
+  // lostpointercapture without calling the object's handlers (on native too), so every frame asks
+  // R3F whether it still holds the pointer: a cancelled touch must not leave the mark open.
   const onDown = (event: ThreeEvent<PointerEvent>) => {
     event.stopPropagation();
-    const id = event.pointerId;
-    if (!grab(pry, id)) return;
-    (event.target as unknown as { setPointerCapture(id: number): void }).setPointerCapture(id);
+    if (!grab(pry, event.pointerId)) return;
+    (event.target as unknown as { setPointerCapture(id: number): void }).setPointerCapture(event.pointerId);
     grabbedAt.current = { x: event.pointer.x, y: event.pointer.y };
-    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      const over = (e: PointerEvent) => {
-        if (e.pointerId === id) end(id);
-      };
-      const lost = () => end(id);
-      window.addEventListener("pointerup", over);
-      window.addEventListener("pointercancel", over);
-      window.addEventListener("blur", lost);
-      letGo.current = () => {
-        window.removeEventListener("pointerup", over);
-        window.removeEventListener("pointercancel", over);
-        window.removeEventListener("blur", lost);
-      };
-    }
   };
   const onMove = (event: ThreeEvent<PointerEvent>) => {
     const unit = Math.min(size.width, size.height);
@@ -118,7 +96,7 @@ function Mark({ glow }: { glow: number }) {
       ((event.pointer.y - grabbedAt.current.y) * size.height) / 2 / unit,
     );
   };
-  const onUp = (event: ThreeEvent<PointerEvent>) => end(event.pointerId);
+  const onUp = (event: ThreeEvent<PointerEvent>) => release(pry, event.pointerId);
 
   return (
     <group

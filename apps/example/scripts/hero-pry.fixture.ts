@@ -6,12 +6,13 @@
 //   drag(): delete the `if (p.pointer !== id) return`    -> "hover" goes red (pointer moves turn the mark)
 //   release(): delete `p.pull.to = 0`                    -> "release" goes red (pieces stay apart)
 //   release(): delete `if (p.pointer !== id) return`     -> "one pointer at a time" goes red
+//   dropIfLost(): delete the release                     -> "a lost capture lets go" goes red
 //   step(): delete the snap to exactly 0                 -> "release" goes red (the spring never lands)
 //   poseMark(): `rotation.y = 0.01 + pry.yaw.x`          -> "idle" goes red (the mark drifts in depth)
 // Run: tsx scripts/hero-pry.fixture.ts
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { MAX_TURN, SPREAD, atFront, createPry, drag, grab, piecesOf, poseMark, release, step } from "../src/components/hero-pry";
+import { MAX_TURN, SPREAD, atFront, createPry, drag, dropIfLost, grab, piecesOf, poseMark, release, step } from "../src/components/hero-pry";
 
 const DT = 1 / 60;
 
@@ -170,6 +171,25 @@ test("one pointer at a time: a second finger cannot take, move or release the dr
   release(pry, 1);
   assert.equal(pry.grabbed, false);
   assert.equal(grab(pry, 2), true, "the mark cannot be taken again after a release");
+});
+
+test("a lost capture lets go, so a cancelled touch cannot leave the mark held and refuse every later grab", () => {
+  const { group, pieces } = markLike();
+  const pry = createPry();
+  dropIfLost(pry, () => false); // nothing held: harmless
+  assert.equal(pry.pointer, null);
+  grab(pry, 7);
+  drag(pry, 7, 0.2, 0.1);
+  for (let i = 0; i < 30; i++) frame(pry, group, pieces, i * DT);
+  dropIfLost(pry, (id) => id === 7); // R3F still holds it: stays held
+  assert.equal(pry.pointer, 7);
+  assert.ok(group.rotation.y > 0.1);
+  dropIfLost(pry, () => false); // R3F lost it (touch cancelled)
+  assert.equal(pry.pointer, null);
+  assert.equal(pry.grabbed, false);
+  for (let i = 0; i < 300; i++) frame(pry, group, pieces, i * DT);
+  atRest(group, pieces);
+  assert.equal(grab(pry, 8), true, "the next touch could not grab the mark");
 });
 
 test("a drag with a non-finite offset (a zero-size canvas) is ignored", () => {

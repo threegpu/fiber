@@ -68,6 +68,15 @@ export function release(p: Pry, id: number) {
   p.pull.to = 0;
 }
 
+/**
+ * Let go if the pointer that holds the mark no longer holds R3F's capture. A cancelled touch, a lost
+ * capture, a window that lost focus: R3F drops the capture and never calls the object's handlers,
+ * so the mark would stay held, and refuse every later grab. `holds` asks R3F.
+ */
+export function dropIfLost(p: Pry, holds: (id: number) => boolean) {
+  if (p.pointer !== null && !holds(p.pointer)) release(p, p.pointer);
+}
+
 export const atFront = (p: Pry) => [p.yaw, p.pitch, p.pull].every((a) => a.x === 0 && a.v === 0);
 
 function spring(a: Axis, freq: number, ratio: number, dt: number) {
