@@ -24,15 +24,6 @@ to compose the completed image under Canvas ownership.
 `@threegpu/fiber/internal/text` is unstable, internal to
 `@threegpu/d3`, and has no semver guarantee.
 
-## Thanks
-
-ThreeGPU stands on the work of these people and projects. They did the hard part.
-
-- **[D3](https://d3js.org)** by Mike Bostock and the D3 contributors.
-- **[three.js](https://threejs.org)** by mrdoob and the three.js authors.
-- **[react-three-fiber](https://github.com/pmndrs/react-three-fiber)** by Paul Henschel and Poimandres.
-- **[react-native-webgpu](https://github.com/wcandillon/react-native-webgpu)** by William Candillon, which brings WebGPU to React Native.
-
 ## Examples
 
 The `apps/example/` app serves two purposes:
@@ -51,6 +42,15 @@ pnpm --filter example exec expo start --web
 The `vendor/` directory contains MIT-licensed demos and prototypes that inform the library's development. Each is a git submodule pointing at its upstream repo.
 
 To add a new vendor example, please [open an issue](https://github.com/threegpu/fiber/issues/new).
+
+## Thanks
+
+ThreeGPU stands on the work of these people and projects. They did the hard part.
+
+- **[D3](https://d3js.org)** by Mike Bostock and the D3 contributors.
+- **[three.js](https://threejs.org)** by mrdoob and the three.js authors.
+- **[react-three-fiber](https://github.com/pmndrs/react-three-fiber)** by Paul Henschel and Poimandres.
+- **[react-native-webgpu](https://github.com/wcandillon/react-native-webgpu)** by William Candillon, which brings WebGPU to React Native.
 
 ### Credits
 
