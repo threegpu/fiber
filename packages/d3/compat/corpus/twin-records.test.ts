@@ -84,6 +84,31 @@ describe("foldTwinCapture", () => {
     expect(foldTwinCapture([42, null, honest] as unknown as string[], expected)).toEqual({ helperStubs: [] });
   });
 
+  it("is total on deeply nested record fields: fails the mismatch and still collects stubs", () => {
+    const deep = `${'{"a":'.repeat(6000)}1${"}".repeat(6000)}`;
+    const ours = { fixture: "notebook:a", target: "svg", layer: "all" };
+    const fields = { fixture: '"notebook:a"', target: '"svg"', layer: '"all"' };
+    for (const field of ["fixture", "target", "layer"] as const) {
+      const record = `{${Object.entries({ ...fields, [field]: deep }).map(([k, v]) => `"${k}":${v}`).join(",")},"ok":true,"helperStubs":["@d3/x"]}`;
+      expect(record.length).toBeLessThan(65_536);
+      let result: { failure?: string; helperStubs: string[] } | undefined;
+      expect(() => { result = foldTwinCapture([`D3TWIN ${record}`], ours); }).not.toThrow();
+      expect(result?.failure).toContain(`D3TWIN record is for {`);
+      expect(result?.failure).toContain(`"${field}":object`);
+      expect(result?.helperStubs).toEqual(["@d3/x"]);
+    }
+  });
+
+  it("names a mismatched value by its first 80 characters or its type", () => {
+    const { failure } = foldTwinCapture([line({ fixture: "f".repeat(200), target: null, layer: [1] })], expected);
+    expect(failure).toBe(`D3TWIN record is for {"fixture":"${"f".repeat(80)}","target":null,"layer":array}, expected ${JSON.stringify(expected)}`);
+  });
+
+  it("counts a record as ok only when ok is the boolean true", () => {
+    expect(foldTwinCapture([line({ ok: "false" })], expected)).toEqual({ failure: "D3TWIN record ok is not true", helperStubs: [] });
+    expect(foldTwinCapture([line({ ok: 1 })], expected)).toEqual({ failure: "D3TWIN record ok is not true", helperStubs: [] });
+  });
+
   it("100k duplicate ids stay bounded", () => {
     const ids = Array.from({ length: 14_000 }, () => "a");
     const lines = Array.from({ length: 8 }, () => line({ helperStubs: ids }));

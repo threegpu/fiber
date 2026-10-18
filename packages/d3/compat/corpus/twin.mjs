@@ -53,8 +53,9 @@ try {
     let lines = [];
     let failFast;
     page.on("console", (m) => {
-      lines.push(m.text());
-      if (m.type() === "error") errors.push(m.text().slice(0, 300));
+      const text = m.text();
+      if (text.startsWith("D3TWIN ")) lines.push(text);
+      if (m.type() === "error") errors.push(text.slice(0, 300));
     });
     page.on("pageerror", (e) => {
       errors.push(String(e.stack ?? e.message).slice(0, 300));

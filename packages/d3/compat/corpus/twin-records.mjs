@@ -11,6 +11,11 @@ const PREFIX = "D3TWIN ";
 const MAX_STUBS = 1000;
 const MAX_FAILURE_CHARS = 500;
 
+// Bounded, non-recursive text for a page-controlled value: never stringify it whole (it can nest deep enough to
+// overflow the stack).
+const describe = (value) => typeof value === "string" ? JSON.stringify(value.slice(0, 80))
+  : value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+
 // lines: raw console texts of one capture. expected: { fixture, target, layer } that capture asked for.
 // Returns { failure?, helperStubs }. Never throws.
 export function foldTwinCapture(lines, expected) {
@@ -37,7 +42,7 @@ export function foldTwinCapture(lines, expected) {
     }
     const { fixture, target, layer } = record;
     if (fixture !== expected.fixture || target !== expected.target || layer !== expected.layer) {
-      failures.add(`D3TWIN record is for ${JSON.stringify({ fixture, target, layer })}, expected ${JSON.stringify(expected)}`);
+      failures.add(`D3TWIN record is for {"fixture":${describe(fixture)},"target":${describe(target)},"layer":${describe(layer)}}, expected ${JSON.stringify(expected)}`);
     }
     // recordFailure checks the shape and ok/error. The stub list is folded below into one bounded message.
     const stubs = Array.isArray(record.helperStubs) ? record.helperStubs : [];
@@ -47,6 +52,8 @@ export function foldTwinCapture(lines, expected) {
     } catch {
       failure = "unreadable D3TWIN record";
     }
+    // recordFailure (shared with native) accepts any truthy ok. Here only the boolean true counts.
+    if (!failure && record.ok !== true) failure = "D3TWIN record ok is not true";
     if (failure) failures.add(failure);
     if (stubs.some((id) => typeof id !== "string")) {
       failures.add("unreadable D3TWIN record");
