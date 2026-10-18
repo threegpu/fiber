@@ -31,7 +31,7 @@ import {
 import { REQUIRE_ALLOWLIST } from "./loader.mjs";
 
 const API = "https://api.observablehq.com/document/";
-export const DEFAULT_USER_AGENT = "react-native-three-d3-compat-ingest/0.1 (+https://github.com/react-native-three/fiber)";
+export const DEFAULT_USER_AGENT = "threegpu-d3-compat-ingest/0.1 (+https://github.com/threegpu/fiber)";
 
 const PERMISSIVE = new Set(["isc", "mit", "bsd-2-clause", "bsd-3-clause", "apache-2.0", "0bsd"]);
 export const isPermissive = (license) => typeof license === "string" && PERMISSIVE.has(license.toLowerCase());

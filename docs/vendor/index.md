@@ -2,7 +2,7 @@
 
 Analysis notes for each vendor demo in the collection. These document the architecture, key techniques, and performance characteristics of each project.
 
-To add a new vendor example, please [open an issue](https://github.com/react-native-three/fiber/issues/new).
+To add a new vendor example, please [open an issue](https://github.com/threegpu/fiber/issues/new).
 
 ## Terrain & World
 

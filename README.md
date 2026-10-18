@@ -1,6 +1,11 @@
-# @react-native-three
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/threegpu-logo-dark.svg">
+  <img alt="ThreeGPU" src="docs/brand/threegpu-logo.svg" width="460">
+</picture>
 
-three.js + @react-three/fiber that just works in React Native via WebGPU.
+# ThreeGPU
+
+three.js + @react-three/fiber that just works in React Native via WebGPU, with a GPU-native D3 for data visualization.
 
 Games are React components in TypeScript files. No editor, no binary scenes, no click-paths. One codebase runs on iOS, Android, macOS, and web.
 
@@ -8,6 +13,7 @@ Games are React components in TypeScript files. No editor, no binary scenes, no 
 
 | Package | Description |
 |---------|-------------|
+| `threegpu` | The short name: re-exports `@threegpu/fiber`, so `import { Canvas } from "threegpu"` works |
 | `@threegpu/fiber` | Cross-platform `<Canvas>`, loaders, terrain, voxels, noise, GPU grass, planet, water, wind |
 | `@threegpu/decoders` | Native KTX2/Draco decoders via Nitro |
 | [`@threegpu/d3`](packages/d3/README.md) | D3 selections and transitions for WebGPU circles, ellipses, and rectangles |
@@ -35,7 +41,7 @@ pnpm --filter example exec expo start --web
 
 The `vendor/` directory contains MIT-licensed demos and prototypes that inform the library's development. Each is a git submodule pointing at its upstream repo.
 
-To add a new vendor example, please [open an issue](https://github.com/react-native-three/fiber/issues/new).
+To add a new vendor example, please [open an issue](https://github.com/threegpu/fiber/issues/new).
 
 ### Credits
 
