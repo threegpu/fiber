@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error standalone ESM script
 import { buildCoverage, classify, webStatus, hasStyleAttributeWarning, querySelectorAllMatch } from "./coverage.mjs";
 
-const FEATURE_CHARSET = /^[A-Za-z0-9:_.+-]+$/;
+const FEATURE_CHARSET = /^[A-Za-z0-9:_.+$-]+$/;
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
 const web = read("./results/twin-web.json");
@@ -73,6 +73,11 @@ describe("classify real web failures", () => {
     it.each(["uid", "$", "_name9", "a".repeat(40)])("accepts a complete identifier of at most 40 characters: %j", id => {
       const message = messageFor(id);
       expect(classify(message)).toEqual({ feature: `notebook:${kind}:${id}`, severity: "blocks", evidence: message });
+    });
+    it.each(["$", "$x", "a$b", "$".repeat(40)])("names a $ identifier inside the feature charset: %j", id => {
+      const feature = classify(messageFor(id)).feature;
+      expect(feature).toBe(`notebook:${kind}:${id}`);
+      expect(feature).toMatch(FEATURE_CHARSET);
     });
     it.each(["has space", "has\nnewline", "trailing\n", "ansi\u001b[31m", "bidi\u202e", "a".repeat(41), "", "9name", "object.name"])("rejects invalid identifier without copying it into a feature: %j", id => {
       const message = messageFor(id);
