@@ -26,6 +26,7 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import ts from "typescript";
+import { DOCS } from "./site-content.config.mjs";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/app");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".wasm": "application/wasm" };
@@ -40,7 +41,14 @@ const NO_CANVAS = {
 
 // Pages that need no canvas, each with the selector that shows it has rendered. The landing page's hero canvas is
 // client-only and may be absent where WebGPU is, so its text is what proves it hydrated.
-export const PAGES = { "/": "h1", "/lab": 'a[href="/water"]' };
+export const PAGES = {
+  "/": "h1",
+  "/lab": 'a[href="/water"]',
+  "/examples": ".sg-gallery-card",
+  "/examples/scatterplot": ".sg-demo",
+  "/docs": ".sg-doc-heading h1",
+  ...Object.fromEntries(DOCS.map(({ slug }) => [`/docs/${slug}`, ".sg-prose"])),
+};
 
 // The landing page's words must be in the static HTML, readable before any script runs (plan:site rule 4).
 export const LANDING_TEXT = ["<h1", "Render the Impossible.", "Examples", "GitHub"];
@@ -217,7 +225,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   assert.ok(existsSync(join(dist, "index.html")), `no index.html in ${dist}: pass an \`expo export -p web\` directory`);
   const ungated = lazyRoutesWithoutGate(APP_DIR);
   assert.deepEqual(ungated, [], `lazy routes without sceneRoute:\n${ungated.join("\n")}`);
-  const missing = missingStaticRoutes(dist, routes(APP_DIR, true));
+  const missing = missingStaticRoutes(dist, [...new Set([...routes(APP_DIR, true), ...Object.keys(PAGES).filter(route => route !== "/")])]);
   assert.deepEqual(missing, [], `missing static routes in ${dist}:\n${missing.join("\n")}`);
   assert.deepEqual(landingTextMissing(dist), [], "the landing page's text is not in the static HTML");
   const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));

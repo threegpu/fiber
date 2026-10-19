@@ -109,7 +109,11 @@ assert.equal(verdict({ route: "/", problems: [] }), "ok", "the menu does not nee
 assert.equal(verdict({ route: "/", error: "navigation failed" }), "fail", "menu navigation errors fail");
 assert.equal(verdict({ route: "/lab", problems: [] }), "ok", "the lab menu does not need a canvas either");
 assert.equal(verdict({ route: "/lab", error: "navigation failed" }), "fail", "lab navigation errors fail");
-assert.deepEqual(Object.keys(PAGES), ["/", "/lab"], "the pages that need no canvas");
+for (const route of ["/examples", "/examples/scatterplot", "/docs", "/docs/getting-started", "/docs/d3-guide", "/docs/d3-api"]) {
+  assert.equal(verdict({ route, problems: [] }), "ok", "a public page can render without WebGPU");
+  assert.equal(verdict({ route, error: "page missing" }), "fail", "a missing public page must fail");
+}
+assert.deepEqual(Object.keys(PAGES), ["/", "/lab", "/examples", "/examples/scatterplot", "/docs", "/docs/getting-started", "/docs/d3-guide", "/docs/d3-api"], "the public pages that do not require a canvas to be readable");
 console.log("PASS  empty hydration problems and menu verdicts");
 
 {
