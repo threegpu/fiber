@@ -28,9 +28,11 @@ export const DEFAULT_CAP = 36_000;
 // The recorder functions are worklets: panel B keeps its own recorder on the UI
 // runtime (thread-stall-ui.ts). On the JS thread they are ordinary functions.
 
-export function createRecorder(cap = DEFAULT_CAP): Recorder {
+// No default parameters that read outer names in a worklet: they run before the body
+// unpacks its closure, so on the UI runtime the name does not exist yet.
+export function createRecorder(cap?: number): Recorder {
   "worklet";
-  return { cap, mode: "off", last: null, intervals: { off: [], on: [] }, stalls: [] };
+  return { cap: cap ?? DEFAULT_CAP, mode: "off", last: null, intervals: { off: [], on: [] }, stalls: [] };
 }
 
 function push<T>(xs: T[], x: T, cap: number) {

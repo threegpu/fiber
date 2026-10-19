@@ -371,6 +371,16 @@ upstream, not yet reproduced here.
     (`src/instance-mesh-pool.ts`) and hand them back on unmount, so a mesh is
     uploaded once and reused: 408 uploads, flat after 45 s, +9 MB in 115 s.
     `npm run world-shaders` bounds the total and the second half of the run.
+69. **[V→FIXED in example] A worklet's default parameter cannot read an outer
+    name.** The worklets plugin (0.10.0) compiles `function f(cap = DEFAULT_CAP)`
+    to `f(cap=DEFAULT_CAP){const{DEFAULT_CAP}=this.__closure; ...}`: the default
+    runs before the body unpacks the closure. On the JS thread it is an ordinary
+    function and works; on the UI runtime it throws "Property 'DEFAULT_CAP'
+    doesn't exist" (iPhone, release build, 2026-10-19). Fix: default inside the
+    body (`cap ?? DEFAULT_CAP`). Tests that call worklets as plain JS cannot see
+    this; `apps/example/scripts/thread-stall-worklets.fixture.mjs` compiles with
+    the real plugin and calls each worklet from its code string with only its
+    closure, as the UI runtime does.
 
 ## What "done" looks like
 
