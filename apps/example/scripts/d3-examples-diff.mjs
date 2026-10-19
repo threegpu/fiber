@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
+import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Compare only the ported chart body. Imports, data, and the component wrapper
 // are not part of Observable's chart cell.
 function chartBody(source) {
-  const match = source.match(/export function draw\w+\(svgRoot: GpuElement\) \{\n([\s\S]*)\n\}\n?$/);
-  assert.ok(match, "missing chart function");
-  return match[1];
+  const tree = ts.createSourceFile("chart.ts", source, ts.ScriptTarget.Latest, true);
+  const chart = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text.startsWith("draw"));
+  assert.ok(chart?.body, "missing chart function");
+  return source.slice(chart.body.getStart(tree) + 1, chart.body.end - 1).replace(/^\n|\n$/g, "");
 }
 
 for (const name of ["bar-chart", "line-chart", "scatterplot"]) {

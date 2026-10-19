@@ -11,14 +11,16 @@ import { create, select } from "d3-selection";
 const d3 = { scaleLinear, axisBottom, axisLeft, extent, create, select };
 import type { GpuElement } from "@threegpu/d3";
 
-const cars = [
+export type ScatterDatum = { mpg: number; hp: number; name: string };
+
+const DEFAULT_SCATTER_DATA = [
   { mpg: 12, hp: 180, name: "A" },
   { mpg: 16, hp: 140, name: "B" },
   { mpg: 22, hp: 100, name: "C" },
   { mpg: 28, hp: 70, name: "D" },
 ];
 
-export function drawScatterplot(svgRoot: GpuElement) {
+export function drawScatterplot(svgRoot: GpuElement, cars: readonly ScatterDatum[] = DEFAULT_SCATTER_DATA) {
 
   // Specify the chart’s dimensions.
   const width = 928;
