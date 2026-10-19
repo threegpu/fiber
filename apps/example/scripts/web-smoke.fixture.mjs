@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_SKIPPED, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
+import { LANDING_TEXT, MAX_SKIPPED, PAGES, landingTextMissing, hydrationProblem, lazyRoutesWithoutGate, missingStaticRoutes, serve, skipBudgetExceeded, verdict } from "./web-smoke.mjs";
 
 const box = (width, height, left = 0, top = 0) => ({ left, top, right: left + width, bottom: top + height, width, height });
 
@@ -107,7 +107,25 @@ for (const [message, expected] of hydrationCases) {
 assert.equal(hydrationProblem([]), undefined, "empty problems have no hydration error");
 assert.equal(verdict({ route: "/", problems: [] }), "ok", "the menu does not need a canvas");
 assert.equal(verdict({ route: "/", error: "navigation failed" }), "fail", "menu navigation errors fail");
+assert.equal(verdict({ route: "/lab", problems: [] }), "ok", "the lab menu does not need a canvas either");
+assert.equal(verdict({ route: "/lab", error: "navigation failed" }), "fail", "lab navigation errors fail");
+assert.deepEqual(Object.keys(PAGES), ["/", "/lab"], "the pages that need no canvas");
 console.log("PASS  empty hydration problems and menu verdicts");
+
+{
+  const dist = mkdtempSync(join(tmpdir(), "web-smoke-landing-"));
+  const page = (body) => `<html><body>${body}<script>var x = "${LANDING_TEXT.join(" ")}";</script></body></html>`;
+  writeFileSync(join(dist, "index.html"), page('<h1>Three</h1><h2>Render the Impossible.</h2><a>Examples</a><a>GitHub</a>'));
+  assert.deepEqual(landingTextMissing(dist), [], "a page with its text passes");
+  // The words sitting only inside a script (the client bundle) do not count: that is the text a visitor
+  // without JavaScript, a search engine and a screen reader would miss.
+  writeFileSync(join(dist, "index.html"), page("<p>Loading</p>"));
+  assert.deepEqual(landingTextMissing(dist), LANDING_TEXT, "text only in a script is missing");
+  writeFileSync(join(dist, "index.html"), page('<div>Render the Impossible.</div><a>Examples</a><a>GitHub</a>'));
+  assert.deepEqual(landingTextMissing(dist), ["<h1"], "no h1 is missing");
+  rmSync(dist, { recursive: true, force: true });
+  console.log("PASS  landing text must be in the static HTML, outside scripts");
+}
 
 const appDir = mkdtempSync(join(tmpdir(), "web-smoke-lazy-"));
 try {

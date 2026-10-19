@@ -32,10 +32,22 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 // Routes that draw no canvas, each with the reason. Everything else in src/app must show one.
 const NO_CANVAS = {
-  index: "the scene menu",
+  index: "the landing page lives in src/app/(site), not at the top level",
+  lab: "the scene menu",
   _layout: "the router layout, not a route",
   "d3-compat": "the probe runner: text results, no canvas",
 };
+
+// Pages that need no canvas, each with the selector that shows it has rendered. The landing page's hero canvas is
+// client-only and may be absent where WebGPU is, so its text is what proves it hydrated.
+export const PAGES = { "/": "h1", "/lab": 'a[href="/water"]' };
+
+// The landing page's words must be in the static HTML, readable before any script runs (plan:site rule 4).
+export const LANDING_TEXT = ["<h1", "Render the Impossible.", "Examples", "GitHub"];
+export function landingTextMissing(dist) {
+  const html = readFileSync(join(dist, "index.html"), "utf8").replace(/<script[\s\S]*?<\/script>/g, "");
+  return LANDING_TEXT.filter((text) => !html.includes(text));
+}
 
 /** Route URL paths, excluding the menu and layout; canvas routes only by default. */
 export function routes(dir = APP_DIR, includeNoCanvas = false) {
@@ -106,14 +118,14 @@ const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.b
  * appeared), and, when the route has a control panel, the HUD and panel rects (hud undefined if it never
  * appeared within 15 s).
  */
-async function measureRoute(page, url, expectsCanvas = true) {
+async function measureRoute(page, url, expectsCanvas = true, ready) {
   const problems = [];
   const onError = (error) => problems.push(`pageerror: ${String(error.message ?? error).split("\n")[0]}`);
   const onConsole = (message) => message.type() === "error" && problems.push(`console: ${message.text().split("\n")[0]}`);
   page.on("pageerror", onError);
   page.on("console", onConsole);
   try {
-    const measured = await measureOpenRoute(page, url, problems, expectsCanvas);
+    const measured = await measureOpenRoute(page, url, problems, expectsCanvas, ready);
     return { ...measured, problems };
   } finally {
     page.off("pageerror", onError);
@@ -121,10 +133,10 @@ async function measureRoute(page, url, expectsCanvas = true) {
   }
 }
 
-async function measureOpenRoute(page, url, problems, expectsCanvas) {
+async function measureOpenRoute(page, url, problems, expectsCanvas, ready) {
   await page.goto(url, { waitUntil: "load" });
   if (!expectsCanvas) {
-    await page.waitForSelector('a[href="/water"]');
+    await page.waitForSelector(ready);
     await page.waitForNetworkIdle({ idleTime: 500 });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     return {};
@@ -188,7 +200,7 @@ const rendererFailed = (row) => {
 export const verdict = (row) => (
   hydrationProblem(row.problems ?? []) ? "fail"
     : rendererFailed(row) ? "skip"
-    : (row.route === "/" ? row.error : noCanvas(row)) || overlaps(row) ? "fail" : "ok"
+    : (row.route in PAGES ? row.error : noCanvas(row)) || overlaps(row) ? "fail" : "ok"
 );
 export const skipBudgetExceeded = (rows) => rows.filter((row) => verdict(row) === "skip").length > MAX_SKIPPED;
 const failures = (rows) => rows.filter((row) => verdict(row) === "fail");
@@ -204,6 +216,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   assert.deepEqual(ungated, [], `lazy routes without sceneRoute:\n${ungated.join("\n")}`);
   const missing = missingStaticRoutes(dist, routes(APP_DIR, true));
   assert.deepEqual(missing, [], `missing static routes in ${dist}:\n${missing.join("\n")}`);
+  assert.deepEqual(landingTextMissing(dist), [], "the landing page's text is not in the static HTML");
   const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
   assert.ok(executablePath, "web smoke needs Chrome: set CHROME_PATH");
 
@@ -212,7 +225,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
   const rows = [];
   try {
-    for (const route of ["/", ...routes()]) {
+    for (const route of [...Object.keys(PAGES), ...routes()]) {
       // One browser context per route, closed after it: a software-WebGPU runner that carried every route's
       // GPU memory in one page began failing createBuffer on a 288-byte buffer partway through.
       const context = await browser.createBrowserContext();
@@ -220,12 +233,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       const measured = await (async () => {
         const page = await context.newPage();
         await page.setViewport({ width: 1280, height: 800 });
-        return measureRoute(page, `${base}${route}`, route !== "/");
+        return measureRoute(page, `${base}${route}`, !(route in PAGES), PAGES[route]);
       })().catch((error) => ({ error: String(error.message ?? error).split("\n")[0] }));
       await context.close().catch(() => {});
       rows.push({ route, ...measured });
       const row = rows.at(-1);
-      const note = [row.route === "/" ? (row.error ?? "menu hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; ${row.problems.length} page problem(s): ${row.problems.slice(0, 8).map((problem) => problem.slice(0, 200)).join(" | ")}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
+      const note = [row.route in PAGES ? (row.error ?? "page hydrated") : noCanvas(row) ? (row.rect ? `canvas ${Math.round(row.rect.width)}x${Math.round(row.rect.height)}` : (row.error ? `error: ${row.error}` : `no canvas after it appeared${row.problems?.length ? `; ${row.problems.length} page problem(s): ${row.problems.slice(0, 8).map((problem) => problem.slice(0, 200)).join(" | ")}` : "; the page reported no error"}`)) : `${Math.round(row.rect.width)}x${Math.round(row.rect.height)}`, overlaps(row) ? "HUD OVERLAPS PANEL" : hudMissing(row) ? "hud not seen, overlap not checked" : sized(row.hud) && sized(row.panel) ? "hud clear of panel" : "", hydrationProblem(row.problems ?? [])].filter(Boolean).join(", ");
       console.log(`${{ ok: "ok  ", skip: "SKIP", fail: "FAIL" }[verdict(row)]} ${route} ${note}`);
     }
   } finally {

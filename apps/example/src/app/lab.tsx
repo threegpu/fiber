@@ -44,10 +44,13 @@ const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/reentrant", label: "🔁 Re-entrant gl", proves: "catalog #37 — Canvas owner must not re-render during gl init" },
 ];
 
-export default function Index() {
+export default function Lab() {
   return (
     <ScrollView contentContainerStyle={styles.root}>
-      <Text style={styles.title}>@threegpu/fiber</Text>
+      <Link href="/" style={styles.back}>
+        ← ThreeGPU
+      </Link>
+      <Text style={styles.title}>@threegpu/fiber lab</Text>
       <Text style={styles.subtitle}>
         the library proving its own surface — one route per capability
       </Text>
@@ -65,6 +68,7 @@ export default function Index() {
 
 const styles = StyleSheet.create({
   root: { alignItems: "stretch", gap: 20, paddingVertical: 48, paddingHorizontal: 24, flexGrow: 1, maxWidth: 720, width: "100%", alignSelf: "center" },
+  back: { fontSize: 14, color: "#2e7d32" },
   title: { fontSize: 22, fontWeight: "700" },
   subtitle: { fontSize: 14, color: "#777", marginBottom: 8 },
   row: { gap: 2 },
