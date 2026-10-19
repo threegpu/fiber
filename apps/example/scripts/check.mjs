@@ -67,6 +67,15 @@ try {
   process.exit(1);
 }
 
+// --- the hero mark's pry: no turn in depth at rest or on hover, exact landing after a drag ---
+console.log("\n# hero pry");
+try {
+  execSync(bin("tsx scripts/hero-pry.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the hero mark's pry contract is broken");
+  process.exit(1);
+}
+
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {

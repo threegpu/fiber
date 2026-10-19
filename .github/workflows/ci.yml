@@ -78,6 +78,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter threegpu check && pnpm --filter threegpu test
 
+      - name: Check the 3D mark against the SVG mark
+        if: ${{ !cancelled() }}
+        run: node --test docs/brand/mark.test.mjs
+
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
       - name: Example check
