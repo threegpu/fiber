@@ -11,14 +11,15 @@ import { create, select } from "d3-selection";
 const d3 = { scaleBand, scaleLinear, axisBottom, axisLeft, groupSort, max, create, select };
 import type { GpuElement } from "@threegpu/d3";
 
-const data = [
+export type BarDatum = { letter: string; frequency: number };
+const DEFAULT_BAR_DATA = [
   { letter: "A", frequency: 0.08 },
   { letter: "B", frequency: 0.04 },
   { letter: "C", frequency: 0.06 },
   { letter: "D", frequency: 0.02 },
 ];
 
-export function drawBarChart(svgRoot: GpuElement) {
+export function drawBarChart(svgRoot: GpuElement, data: readonly BarDatum[] = DEFAULT_BAR_DATA) {
   // Declare the chart dimensions and margins.
   const width = 928;
   const height = 500;

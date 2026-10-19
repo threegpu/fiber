@@ -12,7 +12,8 @@ import { create, select } from "d3-selection";
 const d3 = { scaleUtc, scaleLinear, axisBottom, axisLeft, extent, max, line, create, select };
 import type { GpuElement } from "@threegpu/d3";
 
-const aapl = [
+export type LineDatum = { date: Date; close: number };
+const DEFAULT_LINE_DATA = [
   { date: new Date("2020-01-01T00:00:00Z"), close: 10 },
   { date: new Date("2020-01-02T00:00:00Z"), close: 18 },
   { date: new Date("2020-01-03T00:00:00Z"), close: 13 },
@@ -20,7 +21,7 @@ const aapl = [
   { date: new Date("2020-01-05T00:00:00Z"), close: 20 },
 ];
 
-export function drawLineChart(svgRoot: GpuElement) {
+export function drawLineChart(svgRoot: GpuElement, aapl: readonly LineDatum[] = DEFAULT_LINE_DATA) {
   // Declare the chart dimensions and margins.
   const width = 928;
   const height = 500;
