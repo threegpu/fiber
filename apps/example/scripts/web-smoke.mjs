@@ -46,6 +46,9 @@ export const PAGES = {
   "/lab": 'a[href="/water"]',
   "/examples": ".sg-gallery-card",
   "/examples/scatterplot": ".sg-demo",
+  "/examples/first-scene": ".sg-demo",
+  "/examples/bar-chart": ".sg-demo",
+  "/examples/line-chart": ".sg-demo",
   "/docs": ".sg-doc-heading h1",
   ...Object.fromEntries(DOCS.map(({ slug }) => [`/docs/${slug}`, ".sg-prose"])),
 };

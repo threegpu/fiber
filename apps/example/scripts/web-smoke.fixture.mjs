@@ -1,3 +1,4 @@
+import { DOCS } from "./site-content.config.mjs";
 // Where the web smoke is lenient, and where it is not. A canvas that vanished because the environment's
 // WebGPU could not run the scene is a SKIP (printed, never a pass). Everything a layout bug produces fails.
 import assert from "node:assert/strict";
@@ -113,7 +114,7 @@ for (const route of ["/examples", "/examples/scatterplot", "/docs", "/docs/getti
   assert.equal(verdict({ route, problems: [] }), "ok", "a public page can render without WebGPU");
   assert.equal(verdict({ route, error: "page missing" }), "fail", "a missing public page must fail");
 }
-assert.deepEqual(Object.keys(PAGES), ["/", "/lab", "/examples", "/examples/scatterplot", "/docs", "/docs/getting-started", "/docs/d3-guide", "/docs/d3-api"], "the public pages that do not require a canvas to be readable");
+assert.deepEqual(Object.keys(PAGES), ["/", "/lab", "/examples", "/examples/scatterplot", "/examples/first-scene", "/examples/bar-chart", "/examples/line-chart", "/docs", ...DOCS.map(({slug}) => `/docs/${slug}`)], "the public pages that do not require a canvas to be readable");
 console.log("PASS  empty hydration problems and menu verdicts");
 
 {

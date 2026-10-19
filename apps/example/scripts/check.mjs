@@ -89,9 +89,9 @@ try {
   process.exit(1);
 }
 
-// --- public documentation, source snapshots and the controlled scatterplot ---
-console.log("\n# site docs and scatterplot");
-for (const command of ["node scripts/site-content.fixture.mjs", "node --import tsx scripts/site-scatterplot.fixture.ts", "node scripts/d3-examples-diff.mjs"]) {
+// --- public documentation, source snapshots and controlled chart examples ---
+console.log("\n# site docs and charts");
+for (const command of ["node scripts/site-content.fixture.mjs", "node --import tsx scripts/site-scatterplot.fixture.ts", "node --import tsx scripts/site-charts.fixture.ts", "node scripts/d3-examples-diff.mjs"]) {
   try { execSync(command, { stdio: "inherit" }); }
   catch { console.error("check: FAILED — site content or chart controls"); process.exit(1); }
 }

@@ -134,17 +134,17 @@ try {
   await desktop.waitForSelector(".sg-gallery-card");
   assert.equal(
     await desktop.$$eval(".sg-gallery-card", (nodes) => nodes.length),
-    6,
+    9,
   );
   assert.equal(await desktop.$("canvas"), null, "gallery created a GPU canvas");
   await desktop.screenshot({
     path: join(artifacts, "examples-desktop.png"),
     fullPage: true,
   });
-  await desktop.click(".sg-filters button:nth-child(2)");
+  await desktop.click('.sg-paths button:nth-child(2)');
   assert.equal(
     await desktop.$$eval(".sg-gallery-card", (nodes) => nodes.length),
-    1,
+    3,
   );
   await desktop.click('.sg-gallery-card[href="/examples/scatterplot"]');
   await live(desktop);
@@ -208,7 +208,7 @@ try {
     await desktop.$$eval(".sg-data tbody tr", (rows) => rows.length),
     12,
   );
-  for (const [index, source] of SOURCES.entries()) {
+  for (const [index, source] of SOURCES.filter(source => source.group === "scatterplot").entries()) {
     await desktop.click(`[aria-label="Source files"] button:nth-child(${index + 1})`);
     assert.equal(await desktop.$eval('.sg-source pre code', node => node.textContent), readFileSync(source.file, 'utf8'), `stale source snapshot: ${source.file}`);
   }
