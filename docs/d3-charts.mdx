@@ -1,0 +1,31 @@
+# Bar and line charts
+
+Start with familiar D3 scales, axes and shapes. ThreeGPU supplies the document root and draws the supported marks through WebGPU.
+
+## Compare categories with bars
+
+Open the [bar chart](/examples/bar-chart). Choose four or eight categories and switch between two synthetic datasets. The chart uses the same function as the original bar chart lab.
+
+<Example id="bar-chart" />
+
+A band scale places categories along the horizontal axis. A linear scale maps frequency to height. The published chart sorts categories by frequency before drawing its rectangles. A changed order is expected when the values change.
+
+## Follow values over time
+
+Open the [line chart](/examples/line-chart). Choose seven or thirty days and change the synthetic trend.
+
+<Example id="line-chart" />
+
+The chart uses a UTC time scale, a linear value scale and D3's line generator. Its values are synthetic demo numbers, not real stock prices, despite the original chart's financial axis label.
+
+## Keep the chart function
+
+Both examples adapt Mike Bostock's Observable chart functions. Inside each chart body, the only changed line replaces `d3.create("svg")` with `d3.select(svgRoot)`. The wrapper accepts optional data; calling it without data keeps the original lab fixture.
+
+The public example clears the retained document, runs the chart function again and applies presentation settings. It retains the same Canvas and D3 overlay. These controls demonstrate immediate updates, not animated D3 transitions.
+
+## Inspect the data and source
+
+Each example includes a keyboard-accessible table and the actual chart, scene, controls and update source. The original charts remain in the [bar lab](/d3-bar-chart) and [line lab](/d3-line-chart).
+
+Read [D3 on the GPU](/docs/d3-guide) for the document lifecycle and [D3 API reference](/docs/d3-api) for supported shapes, text, transforms and limits.

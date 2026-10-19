@@ -1,0 +1,72 @@
+# Your first scene
+
+Start with one mesh. Add a camera, lights and a frame loop. The same scene component can run inside the web and native ThreeGPU Canvas.
+
+## Run it first
+
+<Example id="first-scene" />
+
+Change the material color. Pause rotation and use the Turn control to inspect the shape. Open the [complete example and running source](/examples/first-scene#source).
+
+## Put a scene in a Canvas
+
+Import `Canvas` from `@threegpu/fiber`. It starts the WebGPU renderer and owns its output. Keep it mounted while you change the scene.
+
+```tsx
+import { Canvas } from "@threegpu/fiber";
+
+export function Scene() {
+  return (
+    <Canvas camera={{ position: [4, 3, 6], fov: 38 }}>
+      <ambientLight intensity={0.7} />
+      <directionalLight position={[3, 5, 4]} intensity={3} />
+      <mesh>
+        <boxGeometry args={[1.65, 1.65, 1.65]} />
+        <meshStandardMaterial color="#59d7f5" roughness={0.3} />
+      </mesh>
+    </Canvas>
+  );
+}
+```
+
+Give the Canvas a parent with a real width and height. In a React Native screen, a `View` with a fixed height or `flex: 1` supplies that space. The web example uses a responsive stage.
+
+## Understand the objects
+
+- **Camera:** chooses the viewpoint. `position` sets its location; `fov` sets its field of view in degrees.
+- **Mesh:** combines geometry with a material and a transform.
+- **Geometry:** defines the shape. This example uses a box.
+- **Material:** defines the surface. A standard material responds to light.
+- **Lights:** reveal the shape and surface. Start with an ambient light and a directional light.
+
+These are Three.js and React Three Fiber concepts. ThreeGPU keeps that scene model. Follow the official [Three.js manual](https://threejs.org/manual/) and [React Three Fiber introduction](https://r3f.docs.pmnd.rs/getting-started/introduction) for deeper background.
+
+## Animate with a frame loop
+
+`useFrame` comes from `@react-three/fiber` and runs inside the Canvas. Its `delta` argument is elapsed time in seconds. Use it so speed does not depend on screen refresh rate.
+
+```tsx
+const mesh = useRef<Mesh>(null);
+useFrame((_, delta) => {
+  if (mesh.current) mesh.current.rotation.y += delta * 0.45;
+});
+```
+
+This fragment belongs inside a scene component, with `useRef`, `Mesh` and `useFrame` imported. The [running scene file](/examples/first-scene#source) shows the complete code. It also caps elapsed time after a pause so returning to the page does not cause a large jump.
+
+## Connect controls
+
+The example stores color, rotation and angle in a stable control object. A frame reads that object and updates the mesh. Controls do not recreate the Canvas or its GPU device.
+
+<Callout title="Web controls, shared scene">
+The sliders and selects belong to the website. The scene component contains no HTML controls. The native example uses React Native buttons with the same scene and Canvas components.
+</Callout>
+
+The example starts without automatic rotation when the browser requests reduced motion. You can always pause it.
+
+## Build the next scene
+
+- Read the [core API](/docs/fiber-api) for Canvas and the supplied components.
+- Load a character with [Models, assets and animation](/docs/models-animation).
+- Explore [Worlds, lighting and motion](/docs/worlds).
+- Follow [platform setup](/docs/platform) before running a native app.
