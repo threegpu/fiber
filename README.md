@@ -21,6 +21,8 @@ Games are React components in TypeScript files. No editor, no binary scenes, no 
 Canvas users need no overlay setup. Capability authors can use
 [`useCanvasOverlay` and its five types](docs/api-principles.md#canvas-overlays)
 to compose the completed image under Canvas ownership.
+
+[`MorphPoints`](docs/morph-points.md) is a draft GPU point-morph API used by the landing experience.
 `@threegpu/fiber/internal/text` is unstable, internal to
 `@threegpu/d3`, and has no semver guarantee.
 

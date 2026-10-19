@@ -14,6 +14,7 @@ export { useAnimations, type AnimationsApi } from "./animations";
 export { useTexture } from "./texture";
 export { Text, type TextProps, type FontSource, type BmFontData } from "./text";
 export { silenceDeprecatedThreeWarnings } from "./warnings";
+export { MorphPoints, type MorphPointsProps } from "./morph-points";
 export {
   definePlugin,
   PluginRegistry,
