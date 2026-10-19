@@ -16,11 +16,11 @@ export default function ScatterplotPage() {
           <WebAnchor>Examples</WebAnchor>
         </Link>
         <span>/</span>
-        <span>Data visualization</span>
+        <span>Charts &amp; Data</span>
       </div>
       <div className="sg-example-heading">
         <div>
-          <p className="sg-kicker">D3, IN A DIFFERENT DIMENSION</p>
+          <p className="sg-kicker">@THREEGPU/D3</p>
           <h1>
             Same D3.
             <br />

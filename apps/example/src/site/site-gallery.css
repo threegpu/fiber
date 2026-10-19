@@ -116,3 +116,71 @@
   font-size: 11px;
   white-space: nowrap;
 }
+
+.sg-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0 0 32px;
+}
+.sg-paths > button,
+.sg-paths > a {
+  text-align: left;
+  color: #dcebf9;
+  background: linear-gradient(140deg, #152439, #0c1420);
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  padding: 25px;
+  cursor: pointer;
+}
+.sg-paths > button[aria-pressed="true"] {
+  border-color: #65d5e7;
+  background: linear-gradient(140deg, #16354a, #101a2a);
+}
+.sg-paths > button > span,
+.sg-paths > a > span {
+  display: block;
+  font:
+    10px ui-monospace,
+    monospace;
+  color: #83bbd5;
+  margin-bottom: 14px;
+}
+.sg-paths strong {
+  display: flex;
+  justify-content: space-between;
+  font-size: 24px;
+  font-weight: 550;
+}
+.sg-paths p {
+  font-size: 12px;
+  color: #9eb2ca;
+  line-height: 1.8;
+  margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .sg-paths {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .sg-paths > button,
+  .sg-paths > a {
+    padding: 21px;
+  }
+}
+
+.sg-gallery-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sg-gallery-item .sg-gallery-card {
+  flex: 1;
+}
+.sg-gallery-guide {
+  display: flex;
+  justify-content: space-between;
+  color: #92bcd8;
+  font-size: 11px;
+  padding: 14px 5px 4px;
+}
