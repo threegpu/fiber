@@ -1,163 +1,585 @@
-// The threegpu.com landing page, first draft from ThreeGPU_Impossible_Playground_Visual_Proposal.pdf (pages 1 and 2).
-// Text is real HTML (headings, links, cards), so it reads without WebGPU. The live mark is the page's centrepiece.
-//
-// Left out on purpose, because it is not true yet or has no destination (plan:site, rules 2 and 3):
-//   - the "Star 12.4k" badge (an invented number), the Showcase / Blog / Community links (no pages),
-//   - the code panel (the PDF's own sample is a sketch: it imports 'd3-gpu' and uses <Scatter gpu />),
-//   - the chapters 03-06 (globe fold, GPU particles, inspector, device switcher): not built.
-import { lazy, Suspense } from "react";
-import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
-import { Link } from "expo-router";
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Head from "expo-router/head";
-import { ClientOnly } from "../components/client-only";
+import { CHART_HEIGHT, CHART_WIDTH, DATA, xScale, yScale } from "./chart";
+import type { JourneyControl } from "./experience-scene";
+import "./landing.css";
 
-const HeroScene = lazy(() => import("../components/hero-scene"));
-
-const STAGE = "#05060b";
-const INK = "#f4f6ff";
-const MUTED = "#9aa7c7";
+const ExperienceScene = lazy(() => import("./experience-scene"));
 const GITHUB = "https://github.com/threegpu/fiber";
+type Status = "loading" | "live" | "unsupported" | "paused" | "failed";
 
-// The page is laid out with flex-wrap and CSS clamp(), never a JS breakpoint: the static HTML is rendered before the
-// window size is known, and React keeps that HTML's layout when it hydrates, so a JS breakpoint shows the narrow
-// layout on every desktop.
-const fluid = (min: number, vw: number, max: number) =>
-  (Platform.OS === "web" ? `clamp(${min}px, ${vw}vw, ${max}px)` : min) as unknown as number;
-const stageHeight = (Platform.OS === "web" ? "clamp(440px, 72vh, 780px)" : 460) as unknown as number;
+class StageBoundary extends Component<
+  { children: ReactNode; onError: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
-// A web-only gradient on text; native gets a flat colour.
-const gradientText = (from: string, to: string, flat: string) =>
-  (Platform.OS === "web"
-    ? { backgroundImage: `linear-gradient(90deg, ${from}, ${to})`, backgroundClip: "text", WebkitBackgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent" }
-    : { color: flat }) as unknown as TextStyle;
-const GPU_TEXT = gradientText("#22b8ff", "#b44cff", "#5aa0ff");
+function Arrow({ diagonal = false }: { diagonal?: boolean }) {
+  return <span aria-hidden="true">{diagonal ? "↗" : "→"}</span>;
+}
 
-const TECH = [
-  { name: "Three.js", note: "Core", color: "#38bdf8" },
-  { name: "WebGPU", note: "Acceleration", color: "#34d399" },
-  { name: "React Native", note: "Bindings", color: "#22d3ee" },
-  { name: "D3", note: "on the GPU", color: "#a78bfa" },
-];
+function Stage() {
+  const control = useRef<JourneyControl>({
+    target: 0,
+    progress: 0,
+    highlight: -1,
+  });
+  const container = useRef<HTMLDivElement>(null);
+  const allowed = useRef(false);
+  const [enabled, setEnabled] = useState(false);
+  const [status, setStatus] = useState<Status>("loading");
+  const [mode, setMode] = useState<"mark" | "chart" | "transition">("mark");
+  const [active, setActive] = useState(true);
+  const [selected, setSelected] = useState(-1);
+  const ready = useCallback(() => {
+    if (allowed.current) {
+      performance.mark("threegpu:scene-ready");
+      setStatus("live");
+    }
+  }, []);
+  const failed = useCallback(() => {
+    allowed.current = false;
+    setEnabled(false);
+    setStatus("failed");
+  }, []);
+  const settled = useCallback((next: "mark" | "chart") => setMode(next), []);
 
-const CARDS: { title: string; text: string; href: string; color: string }[] = [
-  { title: "3D Graphics", text: "Build immersive 3D experiences with Three.js and WebGPU.", href: "/world", color: "#a78bfa" },
-  { title: "Data Visualization", text: "A GPU-powered D3 for interactive, high-performance charts.", href: "/d3-scatterplot", color: "#818cf8" },
-  { title: "Cross Platform", text: "Web, iOS, Android and desktop. Same API.", href: "/lab", color: "#38bdf8" },
-  { title: "Real World Examples", text: "Terrain, data, charts and simulations you can open and run.", href: "/d3-notebook", color: "#34d399" },
-];
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    const start = () => {
+      allowed.current = false;
+      cancelAnimationFrame(frame);
+      if (motion.matches) {
+        setEnabled(false);
+        setStatus("paused");
+        return;
+      }
+      if (!(navigator as Navigator & { gpu?: unknown }).gpu) {
+        setEnabled(false);
+        setStatus("unsupported");
+        return;
+      }
+      allowed.current = true;
+      control.current.progress = 0;
+      control.current.target = 0;
+      setMode("mark");
+      setStatus("loading");
+      // Leave the first browser paint to the HTML and static mark.
+      frame = requestAnimationFrame(() => setEnabled(true));
+    };
+    start();
+    motion.addEventListener("change", start);
+    return () => {
+      allowed.current = false;
+      cancelAnimationFrame(frame);
+      motion.removeEventListener("change", start);
+    };
+  }, [failed]);
 
-function HeroCanvas() {
-  const still = <View style={styles.canvas} />;
+  useEffect(() => {
+    let visible = true;
+    const update = () => setActive(visible && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    });
+    if (container.current) observer.observe(container.current);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  const go = (target: 0 | 1) => {
+    if (status !== "live") return;
+    control.current.target = target;
+    control.current.highlight = -1;
+    setSelected(-1);
+    setMode(
+      control.current.progress === target
+        ? target
+          ? "chart"
+          : "mark"
+        : "transition",
+    );
+  };
+  const note =
+    status === "paused"
+      ? "Motion paused. Your reduced-motion preference is on."
+      : status === "unsupported"
+        ? "A WebGPU browser brings this scene to life. Explore the library below."
+        : status === "failed"
+          ? "The live scene is unavailable on this device. The library is still yours to explore."
+          : status === "live"
+            ? mode === "chart"
+              ? "Synthetic demo data. Hover, or focus the chart and use the arrow keys."
+              : mode === "transition"
+                ? "Geometry becomes data. One canvas, all the way through."
+                : "Drag sideways to reveal the illusion. Release to make it whole."
+            : "Preparing your GPU. The impossible is on its way.";
+
   return (
-    <View style={styles.canvas}>
-      <ClientOnly fallback={still}>
-        <Suspense fallback={still}>
-          <HeroScene hud={false} />
-        </Suspense>
-      </ClientOnly>
-    </View>
+    <section
+      className="tg-experience"
+      id="experience"
+      aria-label="Interactive ThreeGPU demonstration"
+    >
+      <div
+        className="tg-stage"
+        ref={container}
+        data-status={status}
+        data-scene-state={mode}
+        role="group"
+        tabIndex={status === "live" && mode === "chart" ? 0 : -1}
+        aria-label="Live geometry and D3 demonstration. In chart mode, use left and right arrow keys to inspect data."
+        onKeyDown={(event) => {
+          if (
+            mode !== "chart" ||
+            !["ArrowLeft", "ArrowRight"].includes(event.key)
+          )
+            return;
+          event.preventDefault();
+          const index =
+            (selected + (event.key === "ArrowLeft" ? -1 : 1) + DATA.length) %
+            DATA.length;
+          control.current.highlight = index;
+          setSelected(index);
+        }}
+        onPointerMove={(event) => {
+          if (mode !== "chart") return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const x = ((event.clientX - rect.left) / rect.width) * CHART_WIDTH;
+          const y = ((event.clientY - rect.top) / rect.height) * CHART_HEIGHT;
+          let closest = -1;
+          let distance = 14 * 14;
+          DATA.forEach((point, i) => {
+            const d = (xScale(point.x) - x) ** 2 + (yScale(point.y) - y) ** 2;
+            if (d < distance) {
+              distance = d;
+              closest = i;
+            }
+          });
+          control.current.highlight = closest;
+          if (selected !== closest) setSelected(closest);
+        }}
+        onPointerLeave={() => {
+          control.current.highlight = -1;
+          setSelected(-1);
+        }}
+      >
+        <div
+          className={`tg-poster ${status === "live" ? "tg-poster-hidden" : ""}`}
+          data-testid="hero-poster"
+        >
+          <img
+            src="/threegpu-mark.svg"
+            alt="The ThreeGPU impossible triangle in cyan, violet and green"
+            fetchPriority="high"
+          />
+        </div>
+        <div
+          className={`tg-canvas ${status === "live" ? "tg-canvas-ready" : ""}`}
+          aria-hidden="true"
+        >
+          {enabled && (
+            <StageBoundary onError={failed}>
+              <Suspense fallback={null}>
+                <ExperienceScene
+                  control={control.current}
+                  active={active}
+                  onReady={ready}
+                  onSettled={settled}
+                />
+              </Suspense>
+            </StageBoundary>
+          )}
+        </div>
+        <div className="tg-stage-label">
+          <span
+            className={status === "live" ? "tg-live-dot" : "tg-quiet-dot"}
+          />
+          {status === "live" ? "LIVE ON YOUR GPU" : "RENDER THE IMPOSSIBLE"}
+        </div>
+        <div className="tg-stage-coordinate" aria-hidden="true">
+          {mode === "chart" ? "02 / DATA" : "01 / GEOMETRY"}
+        </div>
+        {selected >= 0 && (
+          <output className="tg-tooltip">
+            Point {selected + 1} · x {DATA[selected].x.toFixed(1)} · y{" "}
+            {DATA[selected].y.toFixed(1)}
+          </output>
+        )}
+      </div>
+      <div className="tg-stage-toolbar">
+        <div
+          className="tg-modes"
+          role="group"
+          aria-label="Choose the live scene"
+        >
+          <button
+            type="button"
+            aria-pressed={control.current.target === 0}
+            disabled={status !== "live"}
+            onClick={() => go(0)}
+            data-testid="show-mark"
+          >
+            <span>01</span> Impossible mark
+          </button>
+          <button
+            type="button"
+            aria-pressed={control.current.target === 1}
+            disabled={status !== "live"}
+            onClick={() => go(1)}
+            data-testid="show-chart"
+          >
+            <span>02</span> Make it data <Arrow />
+          </button>
+        </div>
+        <p className="tg-stage-hint" aria-live="polite">
+          {note}
+        </p>
+      </div>
+    </section>
   );
 }
+
+function CapabilityArt({
+  kind,
+}: {
+  kind: "terrain" | "chart" | "platform" | "world";
+}) {
+  if (kind === "chart")
+    return (
+      <svg viewBox="0 0 300 130" aria-hidden="true" className="tg-card-art">
+        <defs>
+          <linearGradient id="tg-bars" x2="0" y2="1">
+            <stop stopColor="#af6cff" />
+            <stop offset="1" stopColor="#392867" />
+          </linearGradient>
+        </defs>
+        {[32, 48, 42, 66, 60, 82, 95, 112, 106, 124].map((v, i) => (
+          <rect
+            key={i}
+            x={28 + i * 25}
+            y={130 - v}
+            width="14"
+            height={v}
+            rx="2"
+            fill="url(#tg-bars)"
+            opacity={0.5 + i * 0.05}
+          />
+        ))}
+        <path
+          d="M25 112 L52 94 L78 100 L103 78 L128 83 L153 61 L178 46 L203 31 L228 34 L253 9"
+          fill="none"
+          stroke="#8ef0ff"
+          strokeWidth="1.5"
+        />
+      </svg>
+    );
+  if (kind === "platform")
+    return (
+      <div className="tg-platform-art" aria-hidden="true">
+        <div className="tg-desktop">
+          <img src="/threegpu-mark.svg" alt="" />
+        </div>
+        <div className="tg-phone">
+          <img src="/threegpu-mark.svg" alt="" />
+        </div>
+      </div>
+    );
+  if (kind === "world")
+    return (
+      <svg
+        viewBox="0 0 300 130"
+        aria-hidden="true"
+        className="tg-card-art tg-globe-art"
+      >
+        <defs>
+          <radialGradient id="tg-earth">
+            <stop stopColor="#113f56" />
+            <stop offset="1" stopColor="#071b2e" />
+          </radialGradient>
+        </defs>
+        <circle
+          cx="150"
+          cy="78"
+          r="66"
+          fill="url(#tg-earth)"
+          stroke="#45c4d0"
+          strokeOpacity="0.55"
+        />
+        {[22, 44, 63].map((r) => (
+          <ellipse
+            key={r}
+            cx="150"
+            cy="78"
+            rx={r}
+            ry="66"
+            fill="none"
+            stroke="#35cdb9"
+            strokeOpacity="0.24"
+          />
+        ))}
+        {[45, 78, 111].map((y) => (
+          <ellipse
+            key={y}
+            cx="150"
+            cy={y}
+            rx={y === 78 ? 66 : 56}
+            ry="13"
+            fill="none"
+            stroke="#35cdb9"
+            strokeOpacity="0.24"
+          />
+        ))}
+        <path
+          d="M95 90 Q145 -20 205 62 M113 39 Q200 5 197 108 M90 70 Q140 20 210 98"
+          fill="none"
+          stroke="#b983ff"
+          strokeWidth="1.4"
+        />
+        {[
+          [95, 90],
+          [205, 62],
+          [113, 39],
+          [197, 108],
+          [90, 70],
+          [210, 98],
+        ].map(([x, y]) => (
+          <circle key={`${x}:${y}`} cx={x} cy={y} r="2.5" fill="#8fffe1" />
+        ))}
+      </svg>
+    );
+  return (
+    <svg viewBox="0 0 300 130" aria-hidden="true" className="tg-card-art">
+      <defs>
+        <linearGradient id="tg-rock">
+          <stop stopColor="#164958" />
+          <stop offset="0.5" stopColor="#6c5a9a" />
+          <stop offset="1" stopColor="#13333d" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M0 123 L35 93 L58 100 L89 29 L108 72 L129 56 L157 98 L179 66 L202 77 L228 18 L252 77 L274 61 L300 105 L300 130 L0 130Z"
+        fill="url(#tg-rock)"
+      />
+      <path
+        d="M0 123 L35 93 L58 100 L89 29 L108 72 L129 56 L157 98 L179 66 L202 77 L228 18 L252 77 L274 61 L300 105 M58 100L89 29L82 118 M108 72L82 118L157 98 M202 77L228 18L231 127L252 77"
+        fill="none"
+        stroke="#8de8f1"
+        strokeOpacity="0.55"
+        strokeWidth="0.7"
+      />
+    </svg>
+  );
+}
+
+const capabilities = [
+  {
+    kind: "terrain" as const,
+    number: "01",
+    title: "Build worlds.",
+    text: "Terrain, water, light. Three.js scenes that feel alive.",
+    link: "/world",
+    label: "3D graphics",
+  },
+  {
+    kind: "chart" as const,
+    number: "02",
+    title: "Give data dimension.",
+    text: "The D3 you know, drawn on the device GPU.",
+    link: "/d3-scatterplot",
+    label: "Data visualization",
+  },
+  {
+    kind: "platform" as const,
+    number: "03",
+    title: "Take it everywhere.",
+    text: "Web, iOS, Android, macOS. One React Native codebase.",
+    link: "/lab",
+    label: "Cross platform",
+  },
+  {
+    kind: "world" as const,
+    number: "04",
+    title: "See what’s possible.",
+    text: "Open the examples. Explore the techniques. Make them yours.",
+    link: "/planet",
+    label: "Real examples",
+  },
+];
 
 export default function Landing() {
   return (
-    <View style={styles.page}>
+    <div className="tg-page">
       <Head>
         <title>ThreeGPU: Render the Impossible</title>
-        <meta name="description" content="Three.js with WebGPU, React Native bindings, and a GPU-native D3 for 3D graphics and data visualization on every platform." />
+        <meta
+          name="description"
+          content="Touch the impossible. Turn geometry into live D3 data. Three.js, WebGPU and React Native, together across web, iOS, Android and macOS."
+        />
+        <meta property="og:title" content="ThreeGPU — Render the Impossible" />
+        <meta
+          property="og:description"
+          content="One codebase. A new dimension of possibility. Explore Three.js and D3 running on WebGPU."
+        />
+        <meta name="theme-color" content="#06080e" />
       </Head>
-
-      <View style={styles.nav}>
-        <Text style={styles.wordmark}>
-          Three<Text style={GPU_TEXT}>GPU</Text>
-        </Text>
-        <View style={styles.navLinks}>
-          <Link href="/lab" style={styles.navLink}>Examples</Link>
-          <Link href={GITHUB} style={styles.navLink} target="_blank" rel="noopener noreferrer">GitHub</Link>
-        </View>
-      </View>
-
-      <View style={styles.hero}>
-        <View style={styles.copy}>
-          <Text style={styles.eyebrow}>3D GRAPHICS · DATA VISUALIZATION · EVERYWHERE</Text>
-          <Text role="heading" aria-level={1} style={styles.h1}>
-            Three<Text style={GPU_TEXT}>GPU</Text>
-          </Text>
-          <Text role="heading" aria-level={2} style={styles.h2}>
-            Render the Impossible.
-          </Text>
-          <Text style={styles.lead}>
-            Three.js. WebGPU. React Native. D3. A unified 3D library for cross-platform visualization, simulation,
-            and interactive experiences that run on the device GPU.
-          </Text>
-          <View style={styles.ctas}>
-            <Link href="/lab" style={[styles.cta, styles.ctaPrimary]}>Explore the demos →</Link>
-            <Link href={GITHUB} style={[styles.cta, styles.ctaGhost]} target="_blank" rel="noopener noreferrer">View on GitHub</Link>
-          </View>
-          <View style={styles.tech}>
-            {TECH.map((t) => (
-              <View key={t.name} style={styles.techItem}>
-                <View style={[styles.dot, { backgroundColor: t.color }]} />
-                <Text style={styles.techName}>{t.name}</Text>
-                <Text style={styles.techNote}>{t.note}</Text>
-              </View>
+      <a className="tg-skip" href="#main">
+        Skip to content
+      </a>
+      <header className="tg-header">
+        <a href="/" className="tg-brand" aria-label="ThreeGPU home">
+          <img src="/threegpu-mark.svg" alt="" width="27" height="27" />
+          <span>
+            Three<span className="tg-brand-gpu">GPU</span>
+          </span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#experience">The experience</a>
+          <a href="/lab">Examples</a>
+          <a
+            href={GITHUB}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tg-github"
+          >
+            GitHub <Arrow diagonal />
+          </a>
+        </nav>
+      </header>
+      <main id="main">
+        <div className="tg-hero-main">
+          <div className="tg-hero-heading">
+            <p className="tg-eyebrow">
+              <span /> THREE.JS · WEBGPU · REACT NATIVE · D3
+            </p>
+            <div className="tg-headline-row">
+              <h1>
+                Render the
+                <br />
+                <span>Impossible.</span>
+              </h1>
+              <div className="tg-hero-copy">
+                <p>
+                  Graphics that move you.
+                  <br />
+                  Data you can step into.
+                  <br />
+                  One codebase, every platform.
+                </p>
+                <a href="#experience" className="tg-try">
+                  Touch what’s possible <Arrow />
+                </a>
+              </div>
+            </div>
+          </div>
+          <Stage />
+        </div>
+        <div className="tg-foundation">
+          <span>BUILT ON EXTRAORDINARY FOUNDATIONS</span>
+          <div>
+            <a href="https://threejs.org/">Three.js</a>
+            <i>×</i>
+            <span>WebGPU</span>
+            <i>×</i>
+            <a href="https://reactnative.dev/">React Native</a>
+            <i>×</i>
+            <a href="https://d3js.org/">D3</a>
+          </div>
+        </div>
+        <section
+          className="tg-capabilities"
+          aria-labelledby="tg-capabilities-title"
+        >
+          <div className="tg-section-heading">
+            <div>
+              <p className="tg-eyebrow">A NEW DIMENSION OF POSSIBILITY</p>
+              <h2 id="tg-capabilities-title">
+                Small components. Expansive possibilities.
+              </h2>
+            </div>
+            <a href="/lab">
+              Explore the lab <Arrow diagonal />
+            </a>
+          </div>
+          <div className="tg-card-grid">
+            {capabilities.map((card) => (
+              <a
+                key={card.kind}
+                href={card.link}
+                className={`tg-card tg-card-${card.kind}`}
+              >
+                <div className="tg-card-top">
+                  <span>
+                    {card.number} / {card.label}
+                  </span>
+                  <Arrow diagonal />
+                </div>
+                <CapabilityArt kind={card.kind} />
+                <h3>{card.title}</h3>
+                <p>{card.text}</p>
+              </a>
             ))}
-          </View>
-        </View>
-
-        <View style={styles.stage}>
-          <HeroCanvas />
-          <Text style={styles.hint}>DRAG THE MARK TO PRY IT OPEN</Text>
-        </View>
-      </View>
-
-      <View style={styles.cards}>
-        {CARDS.map((c) => (
-          <View key={c.title} style={styles.card}>
-            <View style={[styles.cardBar, { backgroundColor: c.color }]} />
-            <Text role="heading" aria-level={3} style={styles.cardTitle}>{c.title}</Text>
-            <Text style={styles.cardText}>{c.text}</Text>
-            <Link href={c.href} style={[styles.cardLink, { color: c.color }]}>Open the example →</Link>
-          </View>
-        ))}
-      </View>
-    </View>
+          </div>
+        </section>
+        <section className="tg-closing">
+          <img src="/threegpu-mark.svg" width="54" height="54" alt="" />
+          <p>
+            From your first point
+            <br />
+            to your next world.
+          </p>
+          <a
+            href={GITHUB}
+            className="tg-primary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Build with ThreeGPU <Arrow diagonal />
+          </a>
+          <span>Open source. MIT licensed.</span>
+        </section>
+      </main>
+      <footer className="tg-footer">
+        <div>
+          <a className="tg-brand" href="/">
+            Three<span className="tg-brand-gpu">GPU</span>
+          </a>
+          <p>Made by Scalable Technology and the ThreeGPU contributors.</p>
+        </div>
+        <div>
+          <h2>Thanks &amp; Credits</h2>
+          <p>
+            Built on Three.js, React Three Fiber, React Native, WebGPU and D3.
+          </p>
+          <a href={GITHUB}>
+            Source &amp; contributors <Arrow diagonal />
+          </a>
+        </div>
+      </footer>
+    </div>
   );
 }
-
-const PAD = "5%" as unknown as number;
-
-const styles = StyleSheet.create({
-  page: { backgroundColor: STAGE, minHeight: "100%" as unknown as number, paddingBottom: 64 },
-  nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: PAD, paddingVertical: 20 },
-  wordmark: { color: INK, fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
-  navLinks: { flexDirection: "row", gap: 28 },
-  navLink: { color: MUTED, fontSize: 15, fontWeight: "500" },
-
-  hero: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingHorizontal: PAD, columnGap: 24, rowGap: 8 },
-  copy: { flexGrow: 1, flexShrink: 1, flexBasis: 420, minWidth: 0, maxWidth: 600, gap: 16, paddingVertical: 16 },
-  eyebrow: { color: MUTED, fontSize: 12, fontWeight: "600", letterSpacing: 2 },
-  h1: { color: INK, fontSize: fluid(52, 7.2, 92), fontWeight: "800", letterSpacing: -2, lineHeight: fluid(56, 7.5, 96) },
-  h2: { color: INK, fontSize: fluid(24, 2.6, 34), fontWeight: "600", marginTop: -4 },
-  lead: { color: MUTED, fontSize: 17, lineHeight: 26, maxWidth: 520, flexShrink: 1 },
-  ctas: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8 },
-  cta: { paddingVertical: 14, paddingHorizontal: 22, borderRadius: 12, fontSize: 16, fontWeight: "600", overflow: "hidden" },
-  ctaPrimary: { backgroundColor: "#2f7bff", color: "#fff" },
-  ctaGhost: { color: INK, borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
-  tech: { flexDirection: "row", flexWrap: "wrap", gap: 22, marginTop: 18 },
-  techItem: { gap: 4, minWidth: 92 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  techName: { color: INK, fontSize: 14, fontWeight: "600" },
-  techNote: { color: MUTED, fontSize: 12 },
-
-  stage: { flexGrow: 1.25, flexShrink: 1, flexBasis: 440, minWidth: 0, height: stageHeight },
-  canvas: { flex: 1, width: "100%", backgroundColor: STAGE },
-  hint: { color: MUTED, fontSize: 11, letterSpacing: 2, textAlign: "center", marginTop: 6 },
-
-  cards: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: PAD, gap: 14, marginTop: 40 },
-  card: { flexGrow: 1, flexShrink: 1, flexBasis: 230, minWidth: 0, gap: 8, padding: 20, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: "rgba(255,255,255,0.10)" },
-  cardBar: { height: 4, width: 36, borderRadius: 2, marginBottom: 6 },
-  cardTitle: { color: INK, fontSize: 18, fontWeight: "700" },
-  cardText: { color: MUTED, fontSize: 14, lineHeight: 21 },
-  cardLink: { fontSize: 14, fontWeight: "600", marginTop: 4 },
-});
