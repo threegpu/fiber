@@ -146,7 +146,54 @@ try {
   const canvas = await desktop.$("canvas");
   assert.ok(canvas, "live state must have a real Canvas");
   const box = await canvas.boundingBox();
-  assert.ok(box.width > 300 && box.height > 150);
+  assert.equal(
+    box.x,
+    0,
+    "the background canvas must start at the viewport edge",
+  );
+  assert.equal(box.y, 0);
+  assert.equal(box.width, 1440);
+  assert.equal(box.height, 1050);
+  assert.equal(
+    await desktop.$$eval(
+      ".tg-foundation img",
+      (nodes) =>
+        nodes.filter((node) => node.complete && node.naturalWidth > 0).length,
+    ),
+    4,
+    "all four technology logos must load",
+  );
+  const backgroundPose = () =>
+    desktop.evaluate(() => {
+      const object = window.__siteScenes
+        .map((scene) => scene.getObjectByName("ScrollAtmosphere"))
+        .find(Boolean);
+      if (!object) return null;
+      return {
+        x: object.rotation.x,
+        y: object.rotation.y,
+        z: object.rotation.z,
+        elevation: object.position.y,
+      };
+    });
+  await desktop.mouse.move(40, 60);
+  await new Promise((done) => setTimeout(done, 800));
+  const pointerBefore = await backgroundPose();
+  assert.ok(pointerBefore, "a real 3D background must be in the scene");
+  await desktop.mouse.move(1390, 950);
+  await new Promise((done) => setTimeout(done, 800));
+  const pointerAfter = await backgroundPose();
+  assert.ok(
+    Math.abs(pointerAfter.y - pointerBefore.y) > 0.1,
+    "mouse motion did not turn the 3D background",
+  );
+  const idleBefore = await backgroundPose();
+  await new Promise((done) => setTimeout(done, 1100));
+  const idleAfter = await backgroundPose();
+  assert.ok(
+    Math.abs(idleAfter.z - idleBefore.z) > 0.0001,
+    "the background stopped animating at rest",
+  );
   const first = await coloredFrame(desktop, "desktop-mark.png");
   await desktop.screenshot({
     path: join(artifacts, "desktop-page.png"),
@@ -213,6 +260,28 @@ try {
   await desktop.waitForFunction(() =>
     document.querySelector(".tg-tooltip")?.textContent.startsWith("Point 2 "),
   );
+  await desktop.click('[data-testid="show-globe"]');
+  await settle(desktop, "globe");
+  await coloredFrame(desktop, "desktop-globe.png");
+  const globeBefore = await desktop.evaluate(
+    () =>
+      window.__siteScenes
+        .map((scene) => scene.getObjectByName("GeographicGlobe"))
+        .find(Boolean)?.rotation.y,
+  );
+  assert.equal(typeof globeBefore, "number");
+  await desktop.waitForFunction(
+    (before) =>
+      window.__siteScenes.some(
+        (scene) =>
+          (scene.getObjectByName("GeographicGlobe")?.rotation.y ?? 0) >
+          before + 0.05,
+      ),
+    {},
+    globeBefore,
+  );
+  await desktop.click('[data-testid="show-chart"]');
+  await settle(desktop, "chart");
   const buffersBefore = await desktop.evaluate(() => ({
     ...window.__siteBuffers,
   }));
@@ -271,6 +340,32 @@ try {
   await (
     await desktop.$(".tg-capabilities")
   ).screenshot({ path: join(artifacts, "desktop-capabilities.png") });
+  // Scroll the actual React Native scroll host; the fixed canvas must remain in place.
+  await desktop.evaluate(() => {
+    document.getElementById("threegpu-site-scroll").scrollTop = 0;
+  });
+  await desktop.waitForFunction(() =>
+    window.__siteScenes.some(
+      (scene) =>
+        (scene.getObjectByName("ScrollAtmosphere")?.position.y ?? 1) < 0.01,
+    ),
+  );
+  const scrollPose = await backgroundPose();
+  await desktop.evaluate(() => {
+    document.getElementById("threegpu-site-scroll").scrollTop = 620;
+  });
+  await desktop.waitForFunction(() =>
+    window.__siteScenes.some(
+      (scene) =>
+        (scene.getObjectByName("ScrollAtmosphere")?.position.y ?? 0) > 0.15,
+    ),
+  );
+  const afterScroll = await backgroundPose();
+  assert.ok(afterScroll.elevation > scrollPose.elevation + 0.1);
+  const scrolledCanvas = await canvas.boundingBox();
+  assert.equal(scrolledCanvas.y, 0, "the full-page background scrolled away");
+  assert.equal(scrolledCanvas.height, 1050);
+  await desktop.screenshot({ path: join(artifacts, "desktop-scroll.png") });
   await desktop.emulateMediaFeatures([
     { name: "prefers-reduced-motion", value: "reduce" },
   ]);
@@ -339,6 +434,18 @@ try {
   await phone.click('[data-testid="show-chart"]');
   await settle(phone, "chart");
   await coloredFrame(phone, "phone-chart.png");
+  await phone.click('[data-testid="show-globe"]');
+  await settle(phone, "globe");
+  await coloredFrame(phone, "phone-globe.png");
+  assert.ok(
+    await phone.$$eval(".tg-modes button", (buttons) =>
+      buttons.every((button) => {
+        const box = button.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth;
+      }),
+    ),
+    "a scene tab is clipped on the phone layout",
+  );
 
   const still = await pageAt(390, 844);
   await still.emulateMediaFeatures([
@@ -405,7 +512,9 @@ try {
     console.error(
       await page
         .evaluate(() => ({
-          status: document.querySelector(".tg-stage")?.dataset,
+          status: { ...document.querySelector(".tg-stage")?.dataset },
+          hidden: document.hidden,
+          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["StageAnchor", "ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
           text: document.body.innerText.slice(0, 200),
         }))
         .catch(() => null),
