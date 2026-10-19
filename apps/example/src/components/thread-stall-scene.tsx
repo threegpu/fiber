@@ -5,7 +5,7 @@ import type * as THREE from "three/webgpu";
 import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { useTopClearance } from "../lib/phone-layout";
-import { clear, createRecorder, recordPresent, report, setStall, stall, summarize, type Recorder, type Summary } from "./thread-stall";
+import { clear, createRecorder, probeRender, recentSummary, recordPresent, report, setStall, stall, type Recorder, type Summary } from "./thread-stall";
 
 // gpu-motion M1a: the red test for off-JS-thread rendering. "JS stall" holds
 // the JS thread for STALL_MS every second. Our Canvas renders from the JS
@@ -16,26 +16,13 @@ import { clear, createRecorder, recordPresent, report, setStall, stall, summariz
 // are correctness only; the report says which build it came from (meta.dev).
 const STALL_MS = 200;
 const STALL_EVERY_MS = 1000;
+/** About 20 s at 60 Hz. The on-screen readout; Share samples exports everything. */
+const READOUT_WINDOW = 1200;
 
-/** Stamps each screen frame right after Canvas's present(). Canvas's output
- * owner replaces renderer.render and presents inside it, so wrapping the
- * owner's render from inside the scene times the present, not the command
- * submission. A measuring tool for this route only; restored on unmount. */
+/** Stamps each screen frame right after Canvas's present() (see probeRender). */
 function PresentProbe({ rec }: { rec: Recorder }) {
   const gl = useThree((s) => s.gl) as unknown as THREE.WebGPURenderer;
-  useEffect(() => {
-    const owned = gl.render;
-    const probe: typeof gl.render = function (scene, camera) {
-      const toScreen = gl.getRenderTarget() === null;
-      const result = owned.call(gl, scene, camera);
-      if (toScreen) recordPresent(rec, performance.now());
-      return result;
-    };
-    gl.render = probe;
-    return () => {
-      if (gl.render === probe) gl.render = owned;
-    };
-  }, [gl, rec]);
+  useEffect(() => probeRender(gl, () => recordPresent(rec, performance.now())), [gl, rec]);
   return null;
 }
 
@@ -98,8 +85,8 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
   return (
     <View style={[s.panel, { top }]}>
       <Text style={s.title}>Panel A: our Canvas (JS thread)</Text>
-      <Text testID="thread-stall-off" style={s.line}>{`stall off  ${fmt(summarize(rec.intervals.off))}`}</Text>
-      <Text testID="thread-stall-on" style={s.line}>{`stall on   ${fmt(summarize(rec.intervals.on))}`}</Text>
+      <Text testID="thread-stall-off" style={s.line}>{`stall off  ${fmt(recentSummary(rec, "off", READOUT_WINDOW))}`}</Text>
+      <Text testID="thread-stall-on" style={s.line}>{`stall on   ${fmt(recentSummary(rec, "on", READOUT_WINDOW))}`}</Text>
       <Text style={s.meta}>{`${stalls} stall(s) of ${STALL_MS} ms ran${__DEV__ ? "  ·  DEV BUILD, not evidence" : ""}`}</Text>
       <View style={s.row}>
         <Pressable testID="thread-stall-toggle" style={[s.button, on && s.buttonOn]} onPress={toggle}>

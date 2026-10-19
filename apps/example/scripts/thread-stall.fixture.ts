@@ -9,9 +9,13 @@
 //   busyWait(): `while (now() - start < ms)` -> `if (...)`        -> "busy-wait holds the thread" goes red
 //   recordPresent(): delete the cap shift                        -> "samples are bounded" goes red
 //   clear(): delete `rec.last = null`                            -> "clear drops warm-up samples" goes red
+//   probeRender(): stamp before `owned.apply`                     -> "stamps after the owner's present" goes red
+//   probeRender(): drop the `toScreen` check                      -> "an offscreen render is not stamped" goes red
+//   probeRender(): restore without the identity check             -> "restore leaves a later wrapper" goes red
+//   recentSummary(): drop `.slice(-window)`                       -> "bounded recent window" goes red
 // Run: tsx scripts/thread-stall.fixture.ts
 import assert from "node:assert/strict";
-import { busyWait, clear, createRecorder, percentile, recordPresent, report, setStall, stall, summarize } from "../src/components/thread-stall";
+import { busyWait, clear, createRecorder, percentile, probeRender, recentSummary, recordPresent, report, setStall, stall, summarize } from "../src/components/thread-stall";
 
 function test(name: string, fn: () => void) {
   fn();
@@ -89,6 +93,60 @@ test("clear drops warm-up samples and the pending present", () => {
   assert.equal(rec.mode, "on");
   recordPresent(rec, 900);
   assert.deepEqual(rec.intervals.on, []);
+});
+
+// Shaped like Canvas's output owner: render() draws, then presents only a screen frame.
+function ownedRenderer(log: string[]) {
+  let target: object | null = null;
+  return {
+    getRenderTarget: () => target,
+    setTarget(t: object | null) { target = t; },
+    render(this: unknown, scene: string) {
+      log.push(`draw ${scene}`);
+      if (target === null) log.push("present");
+      return scene;
+    },
+  };
+}
+
+test("the probe stamps after the owner's present, never before", () => {
+  const log: string[] = [];
+  const gl = ownedRenderer(log);
+  const owned = gl.render;
+  const restore = probeRender(gl, () => log.push("stamp"));
+  assert.equal(gl.render("a"), "a");
+  assert.deepEqual(log, ["draw a", "present", "stamp"]);
+  restore();
+  assert.equal(gl.render, owned);
+});
+
+test("an offscreen render is not stamped", () => {
+  const log: string[] = [];
+  const gl = ownedRenderer(log);
+  probeRender(gl, () => log.push("stamp"));
+  gl.setTarget({});
+  gl.render("pass");
+  assert.deepEqual(log, ["draw pass"]);
+});
+
+test("restore leaves a later wrapper in place", () => {
+  const gl = ownedRenderer([]);
+  const restore = probeRender(gl, () => {});
+  const later = function (this: unknown, scene: string) { return scene; };
+  gl.render = later;
+  restore();
+  assert.equal(gl.render, later);
+});
+
+test("the readout summarises a bounded recent window", () => {
+  const rec = createRecorder();
+  for (let t = 0; t <= 16 * 2000; t += 16) recordPresent(rec, t);
+  // One old 300 ms gap, outside the window, must not reach the readout.
+  rec.intervals.off[0] = 300;
+  const s = recentSummary(rec, "off", 1200);
+  assert.equal(s.n, 1200);
+  assert.equal(s.max, 16);
+  assert.equal(summarize(rec.intervals.off).max, 300);
 });
 
 test("report carries raw samples and summaries", () => {

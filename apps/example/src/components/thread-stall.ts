@@ -85,6 +85,35 @@ export function summarize(xs: number[]): Summary {
   return { n: xs.length, p50: rank(sorted, 0.5), p95: rank(sorted, 0.95), max: sorted[sorted.length - 1] };
 }
 
+/** The readout's summary over the last `window` intervals, so a long run does not
+ * sort its whole history on the JS thread it is measuring. Reports use everything. */
+export function recentSummary(rec: Recorder, mode: Mode, window: number): Summary {
+  return summarize(rec.intervals[mode].slice(-window));
+}
+
+interface Rendering {
+  render: (...args: never[]) => unknown;
+  getRenderTarget(): unknown;
+}
+
+/** Stamp each screen frame right after Canvas's present(). Canvas's output owner
+ * replaces renderer.render and presents inside it, so wrapping the owner's render
+ * from inside the scene times the present, not the command submission. Returns a
+ * restore that leaves a later wrapper in place. A measuring tool, not an API. */
+export function probeRender<G extends Rendering>(gl: G, onPresent: () => void): () => void {
+  const owned = gl.render;
+  const probe = function (this: unknown, ...args: never[]) {
+    const toScreen = gl.getRenderTarget() === null;
+    const result = owned.apply(gl, args);
+    if (toScreen) onPresent();
+    return result;
+  } as G["render"];
+  gl.render = probe;
+  return () => {
+    if (gl.render === probe) gl.render = owned;
+  };
+}
+
 export interface ReportMeta {
   platform: string;
   version: string | number;
