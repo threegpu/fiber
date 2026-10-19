@@ -76,6 +76,15 @@ try {
   process.exit(1);
 }
 
+// --- the landing morph ends at the same positions as the real D3 chart ---
+console.log("\n# site morph endpoints");
+try {
+  execSync("node --import tsx scripts/site-morph.fixture.ts", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the landing morph and D3 chart disagree");
+  process.exit(1);
+}
+
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {
