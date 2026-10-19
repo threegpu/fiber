@@ -179,7 +179,7 @@ try {
     many.cyan > initial.cyan * 2,
     "larger data did not reach the GPU chart",
   );
-  await desktop.click(".sg-reset");
+  await desktop.click(".sg-demo .sg-reset");
   await live(desktop, 96);
   assert.equal(
     await desktop.$eval('[aria-label="Relationship"]', (node) => node.value),
