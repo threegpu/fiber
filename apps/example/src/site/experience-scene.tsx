@@ -1,5 +1,10 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import {
+  useFrame,
+  useThree,
+  type ThreeEvent,
+  type CanvasProps as WebCanvasProps,
+} from "@react-three/fiber";
 import { Canvas, Effects, MorphPoints, useGLTF } from "@threegpu/fiber";
 import { D3, type GpuElement } from "@threegpu/d3";
 import * as THREE from "three/webgpu";
@@ -16,7 +21,6 @@ import {
   step,
 } from "../components/hero-pry";
 import {
-  CHART_HEIGHT,
   CHART_WIDTH,
   DATA,
   PALETTE,
@@ -26,17 +30,25 @@ import {
   random,
 } from "./chart";
 
+import { Globe } from "./globe";
+import { Atmosphere } from "./atmosphere";
+import { stagePlacement, type StageRegion } from "./viewport";
+
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
 export type JourneyControl = {
-  target: 0 | 1;
+  target: 0 | 1 | 2;
   progress: number;
   highlight: number;
+  pointer: { x: number; y: number };
+  scroll: number;
+  region: StageRegion;
+  eventSource?: HTMLElement;
 };
 type Props = {
   control: JourneyControl;
   active: boolean;
   onReady: () => void;
-  onSettled: (mode: "mark" | "chart") => void;
+  onSettled: (mode: "mark" | "chart" | "globe") => void;
 };
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -45,6 +57,7 @@ const smooth = (a: number, b: number, x: number) => {
 
 function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   const { scene } = useGLTF(MARK);
+  const anchor = useRef<THREE.Group>(null);
   const group = useRef<THREE.Group>(null);
   const floor = useRef<THREE.Group>(null);
   const root = useRef<GpuElement | null>(null);
@@ -58,9 +71,11 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   const { size, camera } = useThree();
   const mark = useMemo(() => {
     const model = scene.clone(true);
-    const material = new THREE.MeshStandardNodeMaterial({
-      roughness: 0.27,
-      metalness: 0.12,
+    const material = new THREE.MeshPhysicalNodeMaterial({
+      roughness: 0.23,
+      metalness: 0.28,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.2,
       transparent: true,
     });
     material.colorNode = vertexColor();
@@ -115,6 +130,14 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   }, [camera, size.width]);
 
   useFrame(({ clock, internal }, dt) => {
+    const region = control.region;
+    const placement = stagePlacement(region, size);
+    const visible = region.top + region.height > 0 && region.top < size.height;
+    if (anchor.current) {
+      anchor.current.position.set(placement.x, placement.y, 0);
+      anchor.current.scale.setScalar(placement.scale);
+      anchor.current.visible = visible;
+    }
     const p = control.progress;
     const next =
       p +
@@ -141,7 +164,19 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
       group.current.visible = next < 0.2;
     }
     if (root.current) {
-      root.current.setAttribute("opacity", String(smooth(0.65, 0.95, next)));
+      root.current.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
+      root.current
+        .querySelector(".chart-content")
+        ?.setAttribute(
+          "transform",
+          `translate(${region.left} ${region.top}) scale(${region.width / CHART_WIDTH})`,
+        );
+      root.current.setAttribute(
+        "opacity",
+        String(
+          visible ? smooth(0.65, 0.95, next) * (1 - smooth(1, 1.15, next)) : 0,
+        ),
+      );
       root.current
         .querySelector(".chart-dots")
         ?.setAttribute("opacity", String(smooth(0.94, 1, next)));
@@ -159,7 +194,7 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
     }
     if (next === control.target && settled.current !== next) {
       settled.current = next;
-      onSettled(next ? "chart" : "mark");
+      onSettled(next === 2 ? "globe" : next === 1 ? "chart" : "mark");
     }
     if (!ready.current && clock.elapsedTime > 0.15) {
       ready.current = true;
@@ -178,48 +213,77 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   };
   return (
     <>
-      <group
-        name="ImpossibleMark"
-        ref={group}
-        scale={1.17}
-        onPointerDown={down}
-        onPointerMove={(event) =>
-          drag(
-            pry,
-            event.pointerId,
-            ((event.pointer.x - origin.current.x) * size.width) /
-              2 /
-              Math.min(size.width, size.height),
-            ((event.pointer.y - origin.current.y) * size.height) /
-              2 /
-              Math.min(size.width, size.height),
-          )
-        }
-        onPointerUp={(event) => release(pry, event.pointerId)}
-      >
-        <primitive object={mark.model} />
+      <group ref={anchor} name="StageAnchor">
+        <group
+          name="ImpossibleMark"
+          ref={group}
+          scale={1.17}
+          onPointerDown={down}
+          onPointerMove={(event) =>
+            drag(
+              pry,
+              event.pointerId,
+              ((event.pointer.x - origin.current.x) * size.width) /
+                2 /
+                Math.min(control.region.width, control.region.height),
+              ((event.pointer.y - origin.current.y) * size.height) /
+                2 /
+                Math.min(control.region.width, control.region.height),
+            )
+          }
+          onPointerUp={(event) => release(pry, event.pointerId)}
+        >
+          <primitive object={mark.model} />
+        </group>
+        <MorphPoints
+          {...samples}
+          progress={progress}
+          opacity={pointOpacity}
+          size={(WORLD_WIDTH * 5) / CHART_WIDTH}
+        />
+        <Globe control={control} />
+        <group ref={floor} position={[0, -2.25, -0.6]} rotation={[1.27, 0, 0]}>
+          {[1.65, 1.95, 2.6].map((radius, i) => (
+            <mesh key={radius}>
+              <torusGeometry args={[radius, 0.005, 4, 96]} />
+              <meshBasicMaterial
+                color={i === 1 ? "#9572ea" : "#4dc8e0"}
+                transparent
+                opacity={0.2}
+                toneMapped={false}
+              />
+            </mesh>
+          ))}
+        </group>
       </group>
-      <MorphPoints
-        {...samples}
-        progress={progress}
-        opacity={pointOpacity}
-        size={(WORLD_WIDTH * 5) / CHART_WIDTH}
-      />
-      <group ref={floor} position={[0, -2.25, -0.6]} rotation={[1.27, 0, 0]}>
-        {[1.65, 1.95, 2.6].map((radius, i) => (
-          <mesh key={radius}>
-            <torusGeometry args={[radius, 0.005, 4, 96]} />
-            <meshBasicMaterial
-              color={i === 1 ? "#9572ea" : "#4dc8e0"}
-              transparent
-              opacity={0.2}
-              toneMapped={false}
-            />
-          </mesh>
-        ))}
-      </group>
-      <D3 width={CHART_WIDTH} height={CHART_HEIGHT} draw={chart} />
+      <D3 width={size.width} height={size.height} draw={chart} />
     </>
+  );
+}
+
+function PointerLight({ control }: { control: JourneyControl }) {
+  const light = useRef<THREE.DirectionalLight>(null);
+  useFrame((_, dt) => {
+    if (!light.current) return;
+    const blend = 1 - Math.exp(-Math.min(dt, 0.1) * 3);
+    light.current.position.x = THREE.MathUtils.lerp(
+      light.current.position.x,
+      -3 + control.pointer.x * 3,
+      blend,
+    );
+    light.current.position.y = THREE.MathUtils.lerp(
+      light.current.position.y,
+      4 + control.pointer.y * 2,
+      blend,
+    );
+  });
+  return (
+    <directionalLight
+      ref={light}
+      position={[-3, 4, 7]}
+      intensity={2.6}
+      color="#d7f5ff"
+    />
   );
 }
 
@@ -229,11 +293,16 @@ export default function ExperienceScene({
   onReady,
   onSettled,
 }: Props) {
+  const webEvents: Pick<WebCanvasProps, "eventSource" | "eventPrefix"> = {
+    eventSource: control.eventSource,
+    eventPrefix: "client",
+  };
   return (
     <Canvas
+      {...webEvents}
       orthographic
       camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
-      dpr={[1, 1.5]}
+      dpr={[1, 1.25]}
       frameloop={active ? "always" : "never"}
       style={{ backgroundColor: "transparent" }}
       onCreated={({ gl }) => {
@@ -242,8 +311,9 @@ export default function ExperienceScene({
     >
       <color attach="background" args={["#06080e"]} />
       <ambientLight intensity={0.75} />
-      <directionalLight position={[-3, 4, 7]} intensity={2} color="#d7f5ff" />
+      <PointerLight control={control} />
       <directionalLight position={[4, -2, 4]} intensity={1.4} color="#c38aff" />
+      <Atmosphere control={control} />
       <Suspense fallback={null}>
         <Journey control={control} onReady={onReady} onSettled={onSettled} />
       </Suspense>

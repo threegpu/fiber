@@ -47,7 +47,9 @@ export function drawChart(root: GpuElement, handle: ChartRoot) {
   handle.current = root;
   const svg = select(root as unknown as Element)
     .attr("viewBox", `0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`)
-    .attr("opacity", 0);
+    .attr("opacity", 0)
+    .append("g")
+    .attr("class", "chart-content");
   const axes = svg.append("g").attr("data-layer", "axes");
   for (const value of [0, 20, 40, 60, 80, 100]) {
     axes

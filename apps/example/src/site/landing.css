@@ -12,6 +12,7 @@ html {
   background: var(--tg-bg);
 }
 .tg-page {
+  isolation: isolate;
   color: var(--tg-white);
   background:
     radial-gradient(ellipse 65% 28% at 50% 37%, #0b182c88, transparent),
@@ -176,7 +177,6 @@ html {
   position: relative;
   aspect-ratio: 928/600;
   width: 100%;
-  isolation: isolate;
   touch-action: pan-y;
   border-bottom: 1px solid var(--tg-line);
   background: radial-gradient(
@@ -210,7 +210,9 @@ html {
   z-index: -1;
 }
 .tg-canvas {
-  position: absolute;
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
   inset: 0;
   opacity: 0;
   transition: opacity 0.7s;
@@ -227,6 +229,7 @@ html {
   touch-action: pan-y !important;
 }
 .tg-poster {
+  z-index: 1;
   position: absolute;
   inset: 0;
   display: flex;
@@ -873,4 +876,219 @@ html {
   .tg-foundation {
     padding-block: 25px 43px;
   }
+}
+
+/* React Native's scroll transform would make the fixed canvas scroll with its content. */
+#threegpu-site-scroll {
+  transform: none !important;
+}
+.tg-header,
+.tg-foundation,
+.tg-capabilities,
+.tg-closing,
+.tg-footer {
+  position: relative;
+  z-index: 2;
+}
+.tg-stage-label,
+.tg-stage-coordinate,
+.tg-tooltip {
+  z-index: 2;
+}
+.tg-glass-panels {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  transition:
+    opacity 0.35s,
+    visibility 0.35s;
+}
+.tg-glass-panels[data-visible="false"] {
+  opacity: 0;
+  visibility: hidden;
+}
+.tg-glass-panel {
+  position: absolute;
+  text-align: left;
+  color: #dce6fa;
+  background: linear-gradient(130deg, #17223bba, #0a111dcc);
+  border: 1px solid #a4bded24;
+  border-radius: 10px;
+  box-shadow:
+    0 18px 55px #0004,
+    inset 0 1px #d4e3ff0a;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.tg-data-panel {
+  top: 13%;
+  right: 1%;
+  width: 182px;
+  padding: 17px;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: rotate(3deg);
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+.tg-data-panel:hover {
+  border-color: #7bdcf870;
+  transform: rotate(0);
+}
+.tg-data-panel:disabled {
+  cursor: default;
+}
+.tg-panel-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font:
+    8px/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 1px;
+  color: #8daccd;
+}
+.tg-data-panel strong {
+  display: block;
+  margin: 15px 0 9px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.4px;
+}
+.tg-panel-caption {
+  display: block;
+  font-size: 9px;
+  color: #8d9db8;
+  line-height: 1.6;
+}
+.tg-panel-colors {
+  display: flex;
+  gap: 5px;
+  margin-top: 17px;
+}
+.tg-panel-colors i {
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: #52d5e9;
+}
+.tg-panel-colors i:nth-child(2) {
+  background: #a172e8;
+}
+.tg-panel-colors i:nth-child(3) {
+  background: #5ed4aa;
+}
+.tg-platform-panel {
+  right: 1%;
+  bottom: 12%;
+  padding: 14px 17px;
+  transform: rotate(-2deg);
+}
+.tg-platform-list {
+  display: block;
+  margin-top: 8px;
+  font-size: 10px;
+  color: #d5def0;
+}
+.tg-platform-list b {
+  font-weight: 400;
+  color: #586984;
+  padding: 0 6px;
+}
+@media (max-width: 900px) {
+  .tg-data-panel {
+    width: 158px;
+    padding: 13px;
+    right: 0;
+    top: 8%;
+  }
+  .tg-data-panel strong {
+    font-size: 15px;
+  }
+  .tg-platform-panel {
+    bottom: 10%;
+    right: 0;
+  }
+}
+@media (max-width: 600px) {
+  .tg-data-panel {
+    display: none;
+  }
+  .tg-platform-panel {
+    right: 1%;
+    bottom: 9%;
+    padding: 9px 12px;
+  }
+  .tg-platform-panel .tg-panel-kicker {
+    font-size: 6px;
+    letter-spacing: 0.7px;
+  }
+  .tg-platform-list {
+    margin-top: 5px;
+    font-size: 8px;
+  }
+  .tg-platform-list b {
+    padding: 0 3px;
+  }
+}
+
+.tg-foundation > div > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.tg-foundation img {
+  object-fit: contain;
+  opacity: 0.8;
+}
+.tg-threejs-icon {
+  filter: invert(1);
+}
+@media (min-width: 901px) {
+  .tg-foundation > div {
+    gap: 27px;
+    font-size: 17px;
+  }
+}
+@media (max-width: 600px) {
+  .tg-foundation > div {
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 19px;
+    row-gap: 18px;
+  }
+  .tg-foundation > div > a {
+    gap: 6px;
+  }
+  .tg-foundation img {
+    width: 21px;
+    height: 21px;
+  }
+  .tg-foundation i {
+    display: none;
+  }
+  .tg-modes button {
+    padding: 10px 9px;
+    gap: 5px;
+    font-size: 9px;
+  }
+  .tg-modes button > span:first-child {
+    font-size: 7px;
+  }
+}
+
+.tg-footer .tg-asset-credits {
+  margin-top: 13px;
+  font-size: 9px;
+  color: #65758e;
+  max-width: 430px;
+  line-height: 1.7;
+}
+.tg-footer .tg-asset-credits a {
+  font-size: inherit;
+  color: #8b9bb6;
+  display: inline;
 }

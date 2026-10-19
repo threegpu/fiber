@@ -42,12 +42,17 @@ function Stage() {
     target: 0,
     progress: 0,
     highlight: -1,
+    pointer: { x: 0, y: 0 },
+    scroll: 0,
+    region: { left: 0, top: 0, width: 1, height: 1 },
   });
   const container = useRef<HTMLDivElement>(null);
   const allowed = useRef(false);
   const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState<Status>("loading");
-  const [mode, setMode] = useState<"mark" | "chart" | "transition">("mark");
+  const [mode, setMode] = useState<"mark" | "chart" | "globe" | "transition">(
+    "mark",
+  );
   const [active, setActive] = useState(true);
   const [selected, setSelected] = useState(-1);
   const ready = useCallback(() => {
@@ -61,7 +66,10 @@ function Stage() {
     setEnabled(false);
     setStatus("failed");
   }, []);
-  const settled = useCallback((next: "mark" | "chart") => setMode(next), []);
+  const settled = useCallback(
+    (next: "mark" | "chart" | "globe") => setMode(next),
+    [],
+  );
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,6 +88,7 @@ function Stage() {
         return;
       }
       allowed.current = true;
+      control.current.eventSource = container.current ?? undefined;
       control.current.progress = 0;
       control.current.target = 0;
       setMode("mark");
@@ -97,30 +106,60 @@ function Stage() {
   }, [failed]);
 
   useEffect(() => {
-    let visible = true;
-    const update = () => setActive(visible && !document.hidden);
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      update();
-    });
+    const update = () => setActive(!document.hidden);
+    const measure = () => {
+      const region = container.current?.getBoundingClientRect();
+      const page = container.current?.closest(".tg-page");
+      if (region)
+        control.current.region = {
+          left: region.left,
+          top: region.top,
+          width: region.width,
+          height: region.height,
+        };
+      if (page) {
+        const box = page.getBoundingClientRect();
+        control.current.scroll = Math.max(
+          0,
+          Math.min(1, -box.top / Math.max(1, box.height - innerHeight)),
+        );
+      }
+    };
+    const pointer = (event: PointerEvent) => {
+      control.current.pointer.x = (event.clientX / innerWidth) * 2 - 1;
+      control.current.pointer.y = 1 - (event.clientY / innerHeight) * 2;
+    };
+    const observer = new ResizeObserver(measure);
     if (container.current) observer.observe(container.current);
+    measure();
+    document.addEventListener("scroll", measure, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", measure, { passive: true });
+    document.addEventListener("pointermove", pointer, { passive: true });
     document.addEventListener("visibilitychange", update);
     return () => {
       observer.disconnect();
+      document.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+      document.removeEventListener("pointermove", pointer);
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
 
-  const go = (target: 0 | 1) => {
+  const go = (target: 0 | 1 | 2) => {
     if (status !== "live") return;
     control.current.target = target;
     control.current.highlight = -1;
     setSelected(-1);
     setMode(
       control.current.progress === target
-        ? target
-          ? "chart"
-          : "mark"
+        ? target === 2
+          ? "globe"
+          : target === 1
+            ? "chart"
+            : "mark"
         : "transition",
     );
   };
@@ -134,9 +173,11 @@ function Stage() {
           : status === "live"
             ? mode === "chart"
               ? "Synthetic demo data. Hover, or focus the chart and use the arrow keys."
-              : mode === "transition"
-                ? "Geometry becomes data. One canvas, all the way through."
-                : "Drag sideways to reveal the illusion. Release to make it whole."
+              : mode === "globe"
+                ? "A world in motion. Coastlines from Natural Earth."
+                : mode === "transition"
+                  ? "Geometry, data, a world. One canvas, all the way through."
+                  : "Drag sideways to reveal the illusion. Release to make it whole."
             : "Preparing your GPU. The impossible is on its way.";
 
   return (
@@ -222,7 +263,42 @@ function Stage() {
           {status === "live" ? "LIVE ON YOUR GPU" : "RENDER THE IMPOSSIBLE"}
         </div>
         <div className="tg-stage-coordinate" aria-hidden="true">
-          {mode === "chart" ? "02 / DATA" : "01 / GEOMETRY"}
+          {mode === "globe"
+            ? "03 / WORLD"
+            : mode === "chart"
+              ? "02 / DATA"
+              : "01 / GEOMETRY"}
+        </div>
+        <div className="tg-glass-panels" data-visible={mode === "mark"}>
+          <button
+            type="button"
+            className="tg-glass-panel tg-data-panel"
+            onClick={() => go(1)}
+            disabled={status !== "live"}
+          >
+            <span className="tg-panel-kicker">
+              D3 ON THE GPU <Arrow diagonal />
+            </span>
+            <strong>
+              From shape
+              <br />
+              to possibility.
+            </strong>
+            <span className="tg-panel-caption">
+              Turn the mark into live data.
+            </span>
+            <span className="tg-panel-colors" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          </button>
+          <div className="tg-glass-panel tg-platform-panel">
+            <span className="tg-panel-kicker">ONE REACT NATIVE CODEBASE</span>
+            <span className="tg-platform-list">
+              Web <b>·</b> iOS <b>·</b> Android <b>·</b> macOS
+            </span>
+          </div>
         </div>
         {selected >= 0 && (
           <output className="tg-tooltip">
@@ -253,7 +329,16 @@ function Stage() {
             onClick={() => go(1)}
             data-testid="show-chart"
           >
-            <span>02</span> Make it data <Arrow />
+            <span>02</span> Make it data
+          </button>
+          <button
+            type="button"
+            aria-pressed={control.current.target === 2}
+            disabled={status !== "live"}
+            onClick={() => go(2)}
+            data-testid="show-globe"
+          >
+            <span>03</span> A whole world
           </button>
         </div>
         <p className="tg-stage-hint" aria-live="polite">
@@ -501,13 +586,36 @@ export default function Landing() {
         <div className="tg-foundation">
           <span>BUILT ON EXTRAORDINARY FOUNDATIONS</span>
           <div>
-            <a href="https://threejs.org/">Three.js</a>
+            <a href="https://threejs.org/">
+              <img
+                src="/technology/threejs.svg"
+                className="tg-threejs-icon"
+                alt=""
+                width="28"
+                height="28"
+              />
+              Three.js
+            </a>
             <i>×</i>
-            <span>WebGPU</span>
+            <a href="https://gpuweb.github.io/gpuweb/">
+              <img src="/technology/webgpu.svg" alt="" width="33" height="28" />
+              WebGPU
+            </a>
             <i>×</i>
-            <a href="https://reactnative.dev/">React Native</a>
+            <a href="https://reactnative.dev/">
+              <img
+                src="/technology/react-native.svg"
+                alt=""
+                width="28"
+                height="28"
+              />
+              React Native
+            </a>
             <i>×</i>
-            <a href="https://d3js.org/">D3</a>
+            <a href="https://d3js.org/">
+              <img src="/technology/d3.svg" alt="" width="28" height="28" />
+              D3
+            </a>
           </div>
         </div>
         <section
@@ -578,6 +686,11 @@ export default function Landing() {
           <a href={GITHUB}>
             Source &amp; contributors <Arrow diagonal />
           </a>
+          <p className="tg-asset-credits">
+            WebGPU logo by <a href="https://www.w3.org/">W3C</a>. Geography by{" "}
+            <a href="https://www.naturalearthdata.com/">Natural Earth</a>.{" "}
+            <a href="/technology/NOTICE.txt">Asset notices</a>.
+          </p>
         </div>
       </footer>
     </div>
