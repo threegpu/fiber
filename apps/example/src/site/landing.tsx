@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import Head from "expo-router/head";
+import { SiteHeader } from "./shell";
 import { CHART_HEIGHT, CHART_WIDTH, DATA, xScale, yScale } from "./chart";
 import type { JourneyControl } from "./experience-scene";
 import "./landing.css";
@@ -495,7 +496,7 @@ const capabilities = [
     number: "02",
     title: "Give data dimension.",
     text: "The D3 you know, drawn on the device GPU.",
-    link: "/d3-scatterplot",
+    link: "/examples/scatterplot",
     label: "Data visualization",
   },
   {
@@ -503,7 +504,7 @@ const capabilities = [
     number: "03",
     title: "Take it everywhere.",
     text: "Web, iOS, Android, macOS. One React Native codebase.",
-    link: "/lab",
+    link: "/examples",
     label: "Cross platform",
   },
   {
@@ -511,7 +512,7 @@ const capabilities = [
     number: "04",
     title: "See what’s possible.",
     text: "Open the examples. Explore the techniques. Make them yours.",
-    link: "/planet",
+    link: "/examples",
     label: "Real examples",
   },
 ];
@@ -535,26 +536,7 @@ export default function Landing() {
       <a className="tg-skip" href="#main">
         Skip to content
       </a>
-      <header className="tg-header">
-        <a href="/" className="tg-brand" aria-label="ThreeGPU home">
-          <img src="/threegpu-mark.svg" alt="" width="27" height="27" />
-          <span>
-            Three<span className="tg-brand-gpu">GPU</span>
-          </span>
-        </a>
-        <nav aria-label="Main navigation">
-          <a href="#experience">The experience</a>
-          <a href="/lab">Examples</a>
-          <a
-            href={GITHUB}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tg-github"
-          >
-            GitHub <Arrow diagonal />
-          </a>
-        </nav>
-      </header>
+      <SiteHeader active="home" />
       <main id="main">
         <div className="tg-hero-main">
           <div className="tg-hero-heading">
@@ -629,8 +611,8 @@ export default function Landing() {
                 Small components. Expansive possibilities.
               </h2>
             </div>
-            <a href="/lab">
-              Explore the lab <Arrow diagonal />
+            <a href="/examples">
+              Explore the examples <Arrow diagonal />
             </a>
           </div>
           <div className="tg-card-grid">
