@@ -13,15 +13,17 @@
     "world-shaders": "node scripts/world-shaders.mjs",
     "gpu-grass-gate": "node ../../packages/fiber/test/gpu-grass.browser.mjs",
     "d3-twin-gate": "node ../../packages/d3/test/twin.browser.mjs",
-    "test": "npm run check"
+    "test": "npm run check",
+    "docs:build": "node scripts/site-content.mjs",
+    "docs:check": "node scripts/site-content.fixture.mjs"
   },
   "dependencies": {
     "@callstack/react-native-draco": "0.3.0",
     "@observablehq/runtime": "6.0.1",
+    "@react-three/fiber": "^9.4.0",
     "@threegpu/d3": "workspace:*",
     "@threegpu/decoders": "workspace:*",
     "@threegpu/fiber": "workspace:*",
-    "@react-three/fiber": "^9.4.0",
     "cannon-es": "^0.20.0",
     "d3": "7.9.0",
     "d3-array": "^3.2.4",
@@ -50,6 +52,7 @@
     "three": "0.185.1"
   },
   "devDependencies": {
+    "@mdx-js/mdx": "^3.1.1",
     "@types/d3-selection": "^3.0.12",
     "@types/d3-shape": "^3.2.0",
     "@types/d3-transition": "^3.0.9",
@@ -57,6 +60,7 @@
     "@types/three": "0.185.0",
     "pngjs": "3.4.0",
     "puppeteer-core": "^25.12.0",
+    "remark-gfm": "^4.0.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   }

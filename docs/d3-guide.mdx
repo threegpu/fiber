@@ -1,0 +1,45 @@
+# D3 on the GPU
+
+Keep the D3 scales, selections and data joins you know. ThreeGPU supplies the canvas; `@threegpu/d3` draws the supported marks into it.
+
+## Start with the example
+
+The Scatterplot uses the same chart function as the existing lab route. Its controls supply a different dataset to that function.
+
+<Example id="scatterplot" />
+
+<Callout title="Real data joins, synthetic data">
+The points are generated for this demonstration. The chart still uses a real D3 selection, scales, axes and `.data(...).join(...)` calls.
+</Callout>
+
+## Connect D3 to the canvas
+
+`Canvas` comes from `@threegpu/fiber`. Inside it, `D3` creates an SVG-shaped document and passes its root to your `draw` function.
+
+Use `d3.select(svgRoot)` where a browser chart would use `d3.create("svg")`. The renderer supports a defined set of marks and properties. It does not implement the whole browser DOM.
+
+See the [running source](/examples/scatterplot#source) for the scene and chart files. They are read directly from the files the application runs.
+
+## Update the chart
+
+The `draw` callback runs when `D3` mounts. Keep a reference to its document if you want to change it later. A new callback prop does not redraw the chart.
+
+In this example, a control change updates a revision number. The scene sees that revision, builds the synthetic dataset, and updates the document. The canvas stays mounted.
+
+Try 24, 96, 256 or 768 points. Switch between direct and inverse relationships. Turn labels on to see how text participates in the same chart.
+
+## Fit the available space
+
+The chart declares a `928 × 600` viewBox. D3 fits it into the available canvas while preserving its aspect ratio. The page uses the same ratio on desktop and smaller screens.
+
+## Know the boundary
+
+Use the [API reference](/docs/d3-api#unsupported-inputs) before porting a complex chart. It lists supported marks, paint, text, transforms and known limits.
+
+The example passes a font atlas that includes the arrow characters in its axis labels. The library's default font has a different glyph range; see [Text](/docs/d3-api#text).
+
+## Keep exploring
+
+- Open the full [Scatterplot example](/examples/scatterplot) to inspect the data and copy source.
+- Read the [D3 API reference](/docs/d3-api).
+- Browse the [other examples](/examples).

@@ -29,6 +29,10 @@ function bin(cmd) {
   return `npx --no-install ${cmd}`;
 }
 
+// Generated documentation must exist before the typecheck, including on a clean checkout.
+try { execSync("node scripts/site-content.mjs", { stdio: "inherit" }); }
+catch { console.error("check: FAILED — site documentation did not compile"); process.exit(1); }
+
 // --- typecheck (example src only) ---
 console.log("# tsc output classifier");
 try {
@@ -83,6 +87,13 @@ try {
 } catch {
   console.error("\ncheck: FAILED — the landing morph and D3 chart disagree");
   process.exit(1);
+}
+
+// --- public documentation, source snapshots and the controlled scatterplot ---
+console.log("\n# site docs and scatterplot");
+for (const command of ["node scripts/site-content.fixture.mjs", "node --import tsx scripts/site-scatterplot.fixture.ts", "node scripts/d3-examples-diff.mjs"]) {
+  try { execSync(command, { stdio: "inherit" }); }
+  catch { console.error("check: FAILED — site content or chart controls"); process.exit(1); }
 }
 
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---

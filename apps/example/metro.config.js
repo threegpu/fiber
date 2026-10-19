@@ -11,6 +11,9 @@ const { withThreeFiber } = require("@threegpu/fiber/metro");
 // corpus fails its hash pins.
 execFileSync(process.execPath, [join(__dirname, "../../packages/d3/compat/corpus/bundle.mjs")], { stdio: "inherit" });
 
+// Compile the selected repository docs and snapshot the running example source before bundling.
+execFileSync(process.execPath, [join(__dirname, "scripts/site-content.mjs")], { stdio: "inherit" });
+
 // docs/brand holds the 3D mark (ThreeGPU_Mark.glb, built by build_mark.py): one source for the site's hero.
 const config = getDefaultConfig(__dirname);
 config.watchFolders = [...config.watchFolders, join(__dirname, "../../docs/brand")];
