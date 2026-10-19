@@ -1,0 +1,183 @@
+.sg-page {
+  --sg-bg: #080b12;
+  --sg-panel: #0d1420;
+  --sg-line: #9bb4dc20;
+  --sg-muted: #91a1b8;
+  color: #edf2fb;
+  background:
+    radial-gradient(ellipse 65% 500px at 50% 0, #15233a55, transparent),
+    var(--sg-bg);
+  font:
+    14px/1.6 Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.sg-page *,
+.sg-header * {
+  box-sizing: border-box;
+}
+.sg-page h1,
+.sg-page h2,
+.sg-page h3,
+.sg-page p {
+  margin: 0;
+}
+.sg-page a,
+.sg-header a {
+  color: inherit;
+  text-decoration: none;
+}
+.sg-page button,
+.sg-page select {
+  font: inherit;
+}
+.sg-page button,
+.sg-page a,
+.sg-page summary,
+.sg-page select,
+.sg-page input {
+  -webkit-tap-highlight-color: transparent;
+}
+.sg-page a:focus-visible,
+.sg-page button:focus-visible,
+.sg-page select:focus-visible,
+.sg-page input:focus-visible,
+.sg-page pre:focus-visible,
+.sg-page summary:focus-visible,
+.sg-header a:focus-visible {
+  outline: 2px solid #61def3;
+  outline-offset: 4px;
+}
+.sg-header {
+  width: min(1200px, 90%);
+  margin-inline: auto;
+  min-height: 94px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid #9bb4dc20;
+  color: #edf2fb;
+  position: relative;
+  z-index: 2;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+.sg-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.9px;
+  flex-shrink: 0;
+}
+.sg-brand img {
+  filter: drop-shadow(0 0 12px #55dfff44);
+}
+.sg-brand > span > span {
+  color: #a0baff;
+}
+.sg-header nav {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  font-size: 12px;
+  color: #aab8cc;
+}
+.sg-header nav a {
+  transition: color 0.2s;
+}
+.sg-header nav a:hover,
+.sg-header nav a[aria-current="page"] {
+  color: #f0f7ff;
+}
+.sg-header nav a[aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 10px;
+  text-decoration-color: #69d9eb;
+}
+.sg-github {
+  border: 1px solid #9bb4dc20;
+  border-radius: 7px;
+  padding: 9px 13px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.sg-skip {
+  position: fixed;
+  top: -100px;
+  z-index: 50;
+  padding: 12px;
+  background: #fff;
+  color: #080b12 !important;
+}
+.sg-skip:focus {
+  top: 8px;
+}
+.sg-main {
+  width: min(1200px, 90%);
+  margin-inline: auto;
+  flex: 1;
+  padding-bottom: 72px;
+}
+.sg-footer {
+  width: min(1200px, 90%);
+  margin-inline: auto;
+  border-top: 1px solid var(--sg-line);
+  padding-block: 26px 34px;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  color: #71829c;
+  font-size: 10px;
+}
+.sg-footer b {
+  font-weight: 400;
+  padding: 0 6px;
+}
+.sg-footer > div {
+  display: flex;
+  gap: 26px;
+}
+.sg-kicker {
+  font:
+    9px/1.6 ui-monospace,
+    SFMono-Regular,
+    monospace;
+  color: #9cabc2;
+  letter-spacing: 1.8px;
+}
+.sg-page-heading {
+  padding-block: 66px 48px;
+}
+.sg-page h1 {
+  font-size: clamp(46px, 6.5vw, 78px);
+  font-weight: 600;
+  letter-spacing: -3.5px;
+  line-height: 1.05;
+  margin-top: 18px;
+}
+.sg-page h1 span {
+  color: #8bb7ff;
+  background: linear-gradient(100deg, #64e1e9, #9ca3ff 72%, #b68be8);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.sg-page .sg-lede {
+  margin-top: 25px;
+  color: #a0afc5;
+  font-size: 15px;
+  line-height: 1.8;
+}
