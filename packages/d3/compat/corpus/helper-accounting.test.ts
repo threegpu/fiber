@@ -8,13 +8,14 @@ import { stubInvocations, stubUsage } from "./helper-stub-count.mjs";
 // @ts-expect-error plain ESM scripts
 import defineStub from "./helper-stub.mjs";
 // @ts-expect-error plain ESM scripts
-import { NOTEBOOKS } from "./bundle.generated.mjs";
+import { NOTEBOOK_INDEX, loadNotebooks } from "./notebooks.generated.mjs";
+const { NOTEBOOKS } = await loadNotebooks();
 import { runNotebookFixture, publishNotebookResult, notebookFailure } from "../../../../apps/example/src/lib/d3-notebook-fixture";
 
 const id = "@d3/color-legend";
 const options = () => ({ document: new GpuDocument(), d3, files: new Map(), observe: ["chart"], timeoutMs: 1000 });
 const dispose: Array<() => void> = [];
-afterEach(() => { for (const fn of dispose.splice(0)) fn(); delete NOTEBOOKS.b3__test; });
+afterEach(() => { for (const fn of dispose.splice(0)) fn(); delete NOTEBOOKS.b3__test; delete NOTEBOOK_INDEX.b3__test; });
 function notebook(call: (runtime: any) => void = () => {}, mode = "chart") {
   return (runtime: any, observer: any) => {
     const main = runtime.module();
@@ -29,6 +30,7 @@ function notebook(call: (runtime: any) => void = () => {}, mode = "chart") {
 }
 const caught = (arg?: any) => { try { defineStub(arg); } catch (error) { expect((error as Error).message).toBe(`helper not vendored: ${id}`); } };
 function fixture(define: any) {
+  NOTEBOOK_INDEX.b3__test = { name: "@b3/test", glyphs: [] };
   NOTEBOOKS.b3__test = { name: "@b3/test", glyphs: [], define, files: new Map() };
   const document = new GpuDocument(); const root = document.createElementNS(SVG_NAMESPACE, "svg");
   return { root, run: () => runNotebookFixture("notebook:b3__test", root, document) };

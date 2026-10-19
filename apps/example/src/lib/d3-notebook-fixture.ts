@@ -4,7 +4,7 @@ import * as d3 from "d3";
 import type { GpuElement } from "@threegpu/d3";
 // Plain ESM shared with the Node tests in packages/d3/compat/corpus. No types.
 // @ts-ignore
-import { NOTEBOOKS } from "../../../../packages/d3/compat/corpus/bundle.generated.mjs";
+import { NOTEBOOK_INDEX, loadNotebooks } from "../../../../packages/d3/compat/corpus/notebooks.generated.mjs";
 // @ts-ignore
 import { runNotebook } from "../../../../packages/d3/compat/corpus/loader.mjs";
 
@@ -14,13 +14,13 @@ export const NOTEBOOK_PREFIX = "notebook:";
 export const NOTEBOOK_WIDTH = 928;
 
 type Notebook = { name: string; glyphs: string[]; define: unknown; files: Map<string, Uint8Array> };
-const books = NOTEBOOKS as Record<string, Notebook>;
+const books = NOTEBOOK_INDEX as Record<string, Pick<Notebook, "name" | "glyphs">>;
 
 export const NOTEBOOK_SLUGS: string[] = Object.keys(books).sort();
 export const slugOf = (fixture: string) => fixture.slice(NOTEBOOK_PREFIX.length);
 export const isNotebookFixture = (fixture: string) => fixture.startsWith(NOTEBOOK_PREFIX) && Object.prototype.hasOwnProperty.call(books, slugOf(fixture));
 
-/** The default font lacks "\u2192"; a notebook whose code uses it needs the symbols face (bundle.generated.mjs records the glyphs). */
+/** The default font lacks "\u2192"; a notebook whose code uses it needs the symbols face (notebooks.generated.mjs records the glyphs). */
 export const notebookNeedsArrowFont = (fixture: string) => isNotebookFixture(fixture) && books[slugOf(fixture)].glyphs.includes("\u2192");
 
 export type StubUse = { own: string[]; spoofed: number };
@@ -46,8 +46,11 @@ export function publishNotebookResult(run: NotebookRun | undefined, publish: (re
 
 /** Run the notebook's chart cell into `root` (an SVG root element of `document`). */
 export async function runNotebookFixture(fixture: string, root: Element | GpuElement, document: { documentElement: unknown }): Promise<NotebookRun> {
-  const book = books[slugOf(fixture)];
-  if (!book) throw new Error(`no vendored notebook for ${fixture}`);
+  if (!isNotebookFixture(fixture)) throw new Error(`no vendored notebook for ${fixture}`);
+  const { NOTEBOOKS } = await loadNotebooks();
+  const slug = slugOf(fixture);
+  if (!Object.prototype.hasOwnProperty.call(NOTEBOOKS, slug)) throw new Error(`notebook payload is missing indexed notebook: ${slug}`);
+  const book = (NOTEBOOKS as Record<string, Notebook>)[slug];
   const helperError = (usage: StubUse, helperStubs: string[]) => {
     const error = new Error(`notebook ${book.name}: ${helperMessage(usage)}`);
     failures.set(error, { error: error.message, helperStubs });

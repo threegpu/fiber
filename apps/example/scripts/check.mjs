@@ -104,6 +104,23 @@ try {
   process.exit(1);
 }
 
+// --- initial bundle: the menu must not load the D3 notebook test corpus ---
+console.log("\n# bundle budget fixtures");
+try {
+  execSync("node scripts/bundle-budget.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the bundle budget rules are broken");
+  process.exit(1);
+}
+
+console.log("\n# bundle budget");
+try {
+  execSync(`node scripts/bundle-budget.mjs ${out}`, { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the menu loads the D3 test corpus");
+  process.exit(1);
+}
+
 // --- web smoke: every route's canvas wrapper has a non-zero size ---
 console.log("\n# web smoke verdicts");
 try {

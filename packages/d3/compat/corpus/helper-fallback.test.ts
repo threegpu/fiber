@@ -5,7 +5,8 @@ import defineStub from "./helper-stub.mjs";
 // @ts-expect-error plain ESM scripts
 import { stubInvocations, stubUsage } from "./helper-stub-count.mjs";
 // @ts-expect-error plain ESM scripts
-import { NOTEBOOKS } from "./bundle.generated.mjs";
+import { NOTEBOOK_INDEX, loadNotebooks } from "./notebooks.generated.mjs";
+const { NOTEBOOKS } = await loadNotebooks();
 import { runNotebookFixture } from "../../../../apps/example/src/lib/d3-notebook-fixture";
 
 describe("unattributed helper calls fail closed", () => {
@@ -17,6 +18,7 @@ describe("unattributed helper calls fail closed", () => {
   });
   it("the fixture scorer refuses even when the missing-runtime throw was caught", async () => {
     const document = new GpuDocument(); const root = document.createElementNS(SVG_NAMESPACE, "svg");
+    NOTEBOOK_INDEX.b3__fallback = { name: "@b3/fallback", glyphs: [] };
     NOTEBOOKS.b3__fallback = { name: "@b3/fallback", glyphs: [], files: new Map(), define(runtime: any, observer: any) {
       const main = runtime.module();
       main.variable(observer("chart")).define("chart", ["d3"], (d3: any) => {
@@ -28,6 +30,6 @@ describe("unattributed helper calls fail closed", () => {
     try {
       await expect(runNotebookFixture("notebook:b3__fallback", root, document)).rejects.toThrow("notebook @b3/fallback: unattributed helper stub use");
       expect(root.querySelectorAll("rect")).toHaveLength(1);
-    } finally { delete NOTEBOOKS.b3__fallback; }
+    } finally { delete NOTEBOOKS.b3__fallback; delete NOTEBOOK_INDEX.b3__fallback; }
   });
 });

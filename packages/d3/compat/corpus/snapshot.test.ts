@@ -211,6 +211,7 @@ describe("concurrent snapshot gates", () => {
     const sources = { generation: [] as string[], bundle: [] as string[] };
     let paused = false; let winnerFinished = false; let collision: string | undefined;
     vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (dirname(String(to)) !== join(f.root, "verified") && String(to) !== f.bundle) return rename(from, to);
       const kind = dirname(String(to)) === join(f.root, "verified") ? "generation" : "bundle";
       sources[kind].push(String(from));
       if (!paused && kind === boundary) {
