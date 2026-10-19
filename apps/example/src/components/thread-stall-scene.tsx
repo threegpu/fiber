@@ -1,16 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { PixelRatio, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three/webgpu";
+import { GPUBufferUsage, Canvas as GpuCanvas, type CanvasRef } from "react-native-webgpu";
+import { runOnUISync, scheduleOnUI } from "react-native-worklets";
 import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
-import { useTopClearance } from "../lib/phone-layout";
-import { clear, createRecorder, probeRender, recentSummary, recordPresent, report, setStall, stall, type Recorder, type Summary } from "./thread-stall";
+import { HUD_BOTTOM_CLEARANCE, useTopClearance } from "../lib/phone-layout";
+import { clear, createRecorder, probeRender, recentSummary, recordPresent, report, setStall, stall, type Recorder, type ReportMeta, type Summary } from "./thread-stall";
+import { TRIANGLE_WGSL, clearUi, setUiStall, startUiTriangle, stopUiTriangle, uiReport, uiSummary } from "./thread-stall-ui";
 
-// gpu-motion M1a: the red test for off-JS-thread rendering. "JS stall" holds
-// the JS thread for STALL_MS every second. Our Canvas renders from the JS
-// thread (r3f's frame loop), so today its cube freezes for each stall. When
-// the library can present from another thread, this route goes green.
+// gpu-motion M1a/M1b: the red test for off-JS-thread rendering. "JS stall"
+// holds the JS thread for STALL_MS every second. Panel A, our Canvas, renders
+// from the JS thread (r3f's frame loop), so today its cube freezes for each
+// stall. Panel B (native only) draws a raw WebGPU triangle from the worklets UI
+// runtime, so it should keep moving. When the library can present from another
+// thread, panel A goes green too.
 //
 // Evidence comes from a RELEASE build on a named device. Chrome and dev builds
 // are correctness only; the report says which build it came from (meta.dev).
@@ -49,6 +54,58 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
   return null;
 }
 
+/** Panel B, native only: there is no UI thread on web. The device, pipeline and
+ * buffers are made here on the JS thread, then the frame loop moves to the UI
+ * runtime. Unmount stops the loop synchronously before the device goes away. */
+const PANEL_B = Platform.OS !== "web";
+
+function UiTrianglePanel() {
+  const ref = useRef<CanvasRef>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let device: GPUDevice | undefined;
+    let started = false;
+    let cancelled = false;
+    (async () => {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) throw new Error("no WebGPU adapter");
+      device = await adapter.requestDevice();
+      const context = ref.current?.getContext("webgpu");
+      if (!context || cancelled) return;
+      const canvas = context.canvas as HTMLCanvasElement;
+      canvas.width = canvas.clientWidth * PixelRatio.get();
+      canvas.height = canvas.clientHeight * PixelRatio.get();
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      context.configure({ device, format, alphaMode: "opaque" });
+      const module = device.createShaderModule({ code: TRIANGLE_WGSL });
+      const pipeline = device.createRenderPipeline({
+        layout: "auto",
+        vertex: { module, entryPoint: "vs" },
+        fragment: { module, entryPoint: "fs", targets: [{ format }] },
+        primitive: { topology: "triangle-list" },
+      });
+      const uniform = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const bindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniform } }],
+      });
+      scheduleOnUI(startUiTriangle, { device, context, pipeline, bindGroup, uniform });
+      started = true;
+    })().catch((e: unknown) => setError(String(e)));
+    return () => {
+      cancelled = true;
+      if (started) runOnUISync(stopUiTriangle);
+      device?.destroy();
+    };
+  }, []);
+  return (
+    <View style={s.panelB}>
+      <GpuCanvas ref={ref} style={s.panelBCanvas} />
+      <Text style={s.panelBLabel}>{error ? `Panel B failed: ${error}` : "Panel B: UI thread"}</Text>
+    </View>
+  );
+}
+
 function fmt(s: Summary) {
   if (s.n === 0) return "no frames yet";
   return `p50 ${s.p50!.toFixed(1)}  p95 ${s.p95!.toFixed(1)}  max ${s.max!.toFixed(1)} ms  (n ${s.n})`;
@@ -74,25 +131,40 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
 
   const toggle = () => {
     setStall(rec, !on);
+    if (PANEL_B) scheduleOnUI(setUiStall, !on);
     setOn(!on);
   };
+  const clearAll = () => {
+    clear(rec);
+    if (PANEL_B) scheduleOnUI(clearUi);
+  };
   const share = () => {
-    const r = report(rec, { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current });
+    const meta: ReportMeta = { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current };
+    // Panel B's stall windows run on the JS thread, so its report carries none; panel A's are the record.
+    const r = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
     Share.share({ message: JSON.stringify(r) }).catch((e) => console.warn("[thread-stall] share failed", e));
   };
   const stalls = rec.stalls.length;
+  const b = PANEL_B ? { off: runOnUISync(uiSummary, "off", READOUT_WINDOW), on: runOnUISync(uiSummary, "on", READOUT_WINDOW) } : null;
 
   return (
     <View style={[s.panel, { top }]}>
       <Text style={s.title}>Panel A: our Canvas (JS thread)</Text>
       <Text testID="thread-stall-off" style={s.line}>{`stall off  ${fmt(recentSummary(rec, "off", READOUT_WINDOW))}`}</Text>
       <Text testID="thread-stall-on" style={s.line}>{`stall on   ${fmt(recentSummary(rec, "on", READOUT_WINDOW))}`}</Text>
+      {b && (
+        <>
+          <Text style={s.title}>Panel B: raw WebGPU (UI thread)</Text>
+          <Text testID="thread-stall-b-off" style={s.line}>{`stall off  ${fmt(b.off)}`}</Text>
+          <Text testID="thread-stall-b-on" style={s.line}>{`stall on   ${fmt(b.on)}`}</Text>
+        </>
+      )}
       <Text style={s.meta}>{`${stalls} stall(s) of ${STALL_MS} ms ran${__DEV__ ? "  ·  DEV BUILD, not evidence" : ""}`}</Text>
       <View style={s.row}>
         <Pressable testID="thread-stall-toggle" style={[s.button, on && s.buttonOn]} onPress={toggle}>
           <Text style={s.buttonText}>{on ? "JS stall: ON" : "JS stall: off"}</Text>
         </Pressable>
-        <Pressable style={s.button} onPress={() => clear(rec)}>
+        <Pressable style={s.button} onPress={clearAll}>
           <Text style={s.buttonText}>Clear</Text>
         </Pressable>
         <Pressable style={s.button} onPress={share}>
@@ -118,6 +190,7 @@ export default function ThreadStallScene() {
         <directionalLight position={[3, 3, 3]} intensity={2} />
         <SpinningCube />
       </Canvas>
+      {PANEL_B && <UiTrianglePanel />}
       <Controls rec={rec} backend={backend} />
     </PerformanceHud>
   );
@@ -140,4 +213,7 @@ const s = StyleSheet.create({
   button: { backgroundColor: "#333", borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
   buttonOn: { backgroundColor: "#b71c1c" },
   buttonText: { color: "#fff", fontSize: 13, fontWeight: "600" },
+  panelB: { position: "absolute", right: 8, bottom: HUD_BOTTOM_CLEARANCE + 8, width: 160, alignItems: "center" },
+  panelBCanvas: { width: 160, height: 160, borderRadius: 8, overflow: "hidden" },
+  panelBLabel: { color: "#fff", fontSize: 11, marginTop: 4, backgroundColor: "#000000bb", paddingHorizontal: 6, borderRadius: 4 },
 });

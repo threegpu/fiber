@@ -25,21 +25,28 @@ export interface Recorder {
 /** Ten minutes of 60 Hz frames per mode, then the oldest go first. */
 export const DEFAULT_CAP = 36_000;
 
+// The recorder functions are worklets: panel B keeps its own recorder on the UI
+// runtime (thread-stall-ui.ts). On the JS thread they are ordinary functions.
+
 export function createRecorder(cap = DEFAULT_CAP): Recorder {
+  "worklet";
   return { cap, mode: "off", last: null, intervals: { off: [], on: [] }, stalls: [] };
 }
 
 function push<T>(xs: T[], x: T, cap: number) {
+  "worklet";
   xs.push(x);
   if (xs.length > cap) xs.shift();
 }
 
 export function recordPresent(rec: Recorder, now: number) {
+  "worklet";
   if (rec.last !== null) push(rec.intervals[rec.mode], now - rec.last, rec.cap);
   rec.last = now;
 }
 
 export function setStall(rec: Recorder, on: boolean) {
+  "worklet";
   const mode: Mode = on ? "on" : "off";
   if (mode === rec.mode) return;
   rec.mode = mode;
@@ -48,6 +55,7 @@ export function setStall(rec: Recorder, on: boolean) {
 
 /** Drop everything recorded so far (warm-up, shader compiles); keep the mode. */
 export function clear(rec: Recorder) {
+  "worklet";
   rec.intervals = { off: [], on: [] };
   rec.stalls = [];
   rec.last = null;
@@ -69,6 +77,7 @@ export function stall(rec: Recorder, ms: number, now: () => number = () => perfo
 }
 
 function rank(sorted: number[], q: number): number {
+  "worklet";
   return sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)];
 }
 
@@ -79,6 +88,7 @@ export function percentile(xs: number[], q: number): number | null {
 }
 
 export function summarize(xs: number[]): Summary {
+  "worklet";
   if (xs.length === 0) return { n: 0, p50: null, p95: null, max: null };
   // Sorted once; no spread into Math.max, which can overflow Hermes's argument limit.
   const sorted = [...xs].sort((a, b) => a - b);
@@ -88,6 +98,7 @@ export function summarize(xs: number[]): Summary {
 /** The readout's summary over the last `window` intervals, so a long run does not
  * sort its whole history on the JS thread it is measuring. Reports use everything. */
 export function recentSummary(rec: Recorder, mode: Mode, window: number): Summary {
+  "worklet";
   return summarize(rec.intervals[mode].slice(-window));
 }
 
@@ -123,6 +134,7 @@ export interface ReportMeta {
 }
 
 export function report(rec: Recorder, meta: ReportMeta) {
+  "worklet";
   return {
     meta,
     timedAt: "after present()" as const,
