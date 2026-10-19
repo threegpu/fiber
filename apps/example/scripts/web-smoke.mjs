@@ -28,7 +28,7 @@ import puppeteer from "puppeteer-core";
 import ts from "typescript";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/app");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".wasm": "application/wasm" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".wasm": "application/wasm" };
 
 // Routes that draw no canvas, each with the reason. Everything else in src/app must show one.
 const NO_CANVAS = {
@@ -45,8 +45,11 @@ export const PAGES = { "/": "h1", "/lab": 'a[href="/water"]' };
 // The landing page's words must be in the static HTML, readable before any script runs (plan:site rule 4).
 export const LANDING_TEXT = ["<h1", "Render the Impossible.", "Examples", "GitHub"];
 export function landingTextMissing(dist) {
-  const html = readFileSync(join(dist, "index.html"), "utf8").replace(/<script[\s\S]*?<\/script>/g, "");
-  return LANDING_TEXT.filter((text) => !html.includes(text));
+  const html = readFileSync(join(dist, "index.html"), "utf8")
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/<br\s*\/?>/gi, " ");
+  const words = html.replace(/<[^>]*>/g, "");
+  return LANDING_TEXT.filter((text) => !(text.startsWith("<") ? html : words).includes(text));
 }
 
 /** Route URL paths, excluding the menu and layout; canvas routes only by default. */

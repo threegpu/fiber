@@ -117,6 +117,8 @@ console.log("PASS  empty hydration problems and menu verdicts");
   const page = (body) => `<html><body>${body}<script>var x = "${LANDING_TEXT.join(" ")}";</script></body></html>`;
   writeFileSync(join(dist, "index.html"), page('<h1>Three</h1><h2>Render the Impossible.</h2><a>Examples</a><a>GitHub</a>'));
   assert.deepEqual(landingTextMissing(dist), [], "a page with its text passes");
+  writeFileSync(join(dist, "index.html"), page('<h1>Render the<br/><span>Impossible.</span></h1><a>Examples</a><a>GitHub</a>'));
+  assert.deepEqual(landingTextMissing(dist), [], "a headline can have a real line break");
   // The words sitting only inside a script (the client bundle) do not count: that is the text a visitor
   // without JavaScript, a search engine and a screen reader would miss.
   writeFileSync(join(dist, "index.html"), page("<p>Loading</p>"));
