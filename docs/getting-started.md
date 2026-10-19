@@ -1,16 +1,19 @@
 # Get started
 
-ThreeGPU brings Three.js and React Three Fiber to React Native through WebGPU. Start with a live example, then open the code that draws it.
+Build GPU-powered experiences with React. ThreeGPU brings Three.js and React Three Fiber to React Native through WebGPU.
 
-## Try a chart
+## Choose your path
 
-Open the [Scatterplot example](/examples/scatterplot). Change the point count or switch the relationship between the axes. The chart uses D3 selections and scales, drawn through `@threegpu/d3` in a ThreeGPU canvas.
+| Build | Start here | Package |
+| --- | --- | --- |
+| 3D scenes, interactive worlds and games | [Your first scene](/docs/first-scene) | `@threegpu/fiber` |
+| Charts and data visualization | [D3 on the GPU](/docs/d3-guide) | `@threegpu/d3` |
 
-The data is synthetic. It demonstrates rendering and interaction, not measured vehicle performance.
+You can use the 3D library without D3. You can build a two-dimensional chart without learning 3D scene design.
 
 ## Run the repository
 
-The packages are being prepared for release. You can run the repository example today:
+The packages are being prepared for release. Start with the repository example rather than assuming published package versions:
 
 ```sh
 git clone https://github.com/threegpu/fiber.git
@@ -19,27 +22,16 @@ pnpm install
 pnpm --filter fiber-example start --web
 ```
 
-Open the local address printed by Expo in a browser with WebGPU support. The example checks `navigator.gpu` and shows its data table when a live canvas is unavailable.
+Open the local address printed by Expo in a browser with WebGPU support. The [first scene](/examples/first-scene) lets you change a material and rotate a mesh. The [scatterplot](/examples/scatterplot) lets you change its data.
 
-## Understand the parts
+## Understand the foundation
 
-| Package | Purpose |
-| --- | --- |
-| `@threegpu/fiber` | A cross-platform Canvas and ThreeGPU components. |
-| `@threegpu/d3` | Draw D3 selections in that canvas. |
-| `@threegpu/decoders` | Native Draco and KTX2 decoding. |
+Three.js supplies scene objects, cameras, materials and lights. React Three Fiber lets you describe and update those objects with React. ThreeGPU supplies the WebGPU Canvas and native integration, plus components for assets and worlds.
 
-The live scenes use WebGPU. Text, source code and documentation remain ordinary page content.
+D3 describes charts using scales, selections and data joins. `@threegpu/d3` draws supported chart marks through that same GPU foundation. Charts can stay two-dimensional, or compose with a 3D scene.
 
-## Choose your next step
+## Continue on your platform
 
-- Follow [D3 on the GPU](/docs/d3-guide) to understand the chart.
-- Read the [D3 API reference](/docs/d3-api) for supported features and limits.
-- Explore [Examples](/examples) for worlds, rendering and motion.
-- Open the [Lab](/lab) for the individual capability tests.
+The example app shares scene components between web and native targets. Native apps also need native modules, platform tooling and device checks. See [Platform setup and support](/docs/platform) for the commands and verification boundary.
 
-## Working on native
-
-The repository also contains iOS and Android example targets. They use native modules and require native development tooling. Browser checks do not establish that a technique works on a physical phone.
-
-Use the repository's [native verification notes](native-canvas-verification.md) when testing a native build.
+Explore [3D examples](/examples?path=3d), [chart examples](/examples?path=data), or the complete [Lab](/lab).

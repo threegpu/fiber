@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { sources } from "./content/generated";
 
-export function SourcePanel() {
-  const [selected, setSelected] = useState(sources[0].id);
+export function SourcePanel({ group = "scatterplot" }: { group?: string }) {
+  const files = sources.filter((source) => source.group === group);
+  const [selected, setSelected] = useState(files[0].id);
   const [message, setMessage] = useState("");
-  const source = sources.find((source) => source.id === selected)!;
+  const source = files.find((source) => source.id === selected) ?? files[0];
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => setMessage(""), 2500);
@@ -30,7 +31,7 @@ export function SourcePanel() {
       <div className="sg-source-frame">
         <div className="sg-source-toolbar">
           <div role="group" aria-label="Source files">
-            {sources.map((file) => (
+            {files.map((file) => (
               <button
                 key={file.id}
                 aria-pressed={selected === file.id}

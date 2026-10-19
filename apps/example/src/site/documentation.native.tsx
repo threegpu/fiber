@@ -21,7 +21,7 @@ export function DocumentationIndex() {
           href={`/docs/${doc.slug}`}
           style={{ color: "#9ce7f3", fontSize: 18 }}
         >
-          {doc.title}
+          {doc.section}: {doc.title}
         </Link>
       ))}
     </NativeDocument>

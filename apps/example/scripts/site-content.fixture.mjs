@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile, mkdtemp, rm, access } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp, rm, access, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -94,18 +94,17 @@ try {
       await readFile(resolve(REPO, source.file), "utf8"),
     );
   assert.equal(result.sources.length, SOURCES.length);
-  const routes = new Set([
-    "/",
-    "/examples",
-    "/examples/scatterplot",
-    "/docs",
-    "/lab",
-    ...DOCS.map((doc) => `/docs/${doc.slug}`),
-  ]);
+  const app = resolve(REPO, "apps/example/src/app");
+  const routeFiles = await readdir(app, { recursive: true });
+  const routes = new Set(routeFiles.filter(file => file.endsWith(".tsx") && !file.includes("[") && !file.includes("_layout"))
+    .map(file => "/" + file.replace(/\([^/]+\)\//g, "").replace(/(?:\/)?index\.tsx$|\.tsx$/g, "")));
+  routes.add("/docs");
+  for (const doc of DOCS) routes.add(`/docs/${doc.slug}`);
   for (const doc of result.documents)
     for (const link of doc.links) {
       if (!link.startsWith("/") && !link.startsWith("#")) continue;
-      const [path, anchor] = link.split("#");
+      const [url, anchor] = link.split("#");
+      const path = url.split("?")[0];
       const target = path || `/docs/${doc.slug}`;
       assert.ok(routes.has(target), `unresolved internal route: ${link}`);
       if (anchor && target.startsWith("/docs/")) {
