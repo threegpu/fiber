@@ -58,20 +58,29 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
  * buffers are made here on the JS thread, then the frame loop moves to the UI
  * runtime. Unmount stops the loop synchronously before the device goes away. */
 const PANEL_B = Platform.OS !== "web";
+/** One ticket per mount, in increasing order (see startUiTriangle). */
+let uiTicket = 0;
 
 function UiTrianglePanel() {
   const ref = useRef<CanvasRef>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    const ticket = ++uiTicket;
     let device: GPUDevice | undefined;
     let started = false;
     let cancelled = false;
     (async () => {
       const adapter = await navigator.gpu.requestAdapter();
       if (!adapter) throw new Error("no WebGPU adapter");
-      device = await adapter.requestDevice();
+      const made = await adapter.requestDevice();
+      // Cleanup may have run while the device was being made; then it is ours to destroy.
+      if (cancelled) {
+        made.destroy();
+        return;
+      }
+      device = made;
       const context = ref.current?.getContext("webgpu");
-      if (!context || cancelled) return;
+      if (!context) throw new Error("no WebGPU context");
       const canvas = context.canvas as HTMLCanvasElement;
       canvas.width = canvas.clientWidth * PixelRatio.get();
       canvas.height = canvas.clientHeight * PixelRatio.get();
@@ -89,12 +98,13 @@ function UiTrianglePanel() {
         layout: pipeline.getBindGroupLayout(0),
         entries: [{ binding: 0, resource: { buffer: uniform } }],
       });
-      scheduleOnUI(startUiTriangle, { device, context, pipeline, bindGroup, uniform });
+      scheduleOnUI(startUiTriangle, { device, context, pipeline, bindGroup, uniform }, ticket);
       started = true;
     })().catch((e: unknown) => setError(String(e)));
     return () => {
       cancelled = true;
-      if (started) runOnUISync(stopUiTriangle);
+      // Stop first, with this mount's ticket: it also cancels a start still waiting in the queue.
+      if (started) runOnUISync(stopUiTriangle, ticket);
       device?.destroy();
     };
   }, []);

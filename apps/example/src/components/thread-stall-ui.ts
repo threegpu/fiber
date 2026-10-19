@@ -22,18 +22,24 @@ interface UiState {
   running: boolean;
   /** Bumped on every start, so a loop from an earlier mount stops itself. */
   generation: number;
+  /** Highest ticket a stop has used. A start with a ticket at or below it was overtaken. */
+  stoppedUpTo: number;
 }
 
 function uiState(): UiState {
   "worklet";
   const g = globalThis as unknown as { __threadStallB?: UiState };
-  if (!g.__threadStallB) g.__threadStallB = { rec: createRecorder(), running: false, generation: 0 };
+  if (!g.__threadStallB) g.__threadStallB = { rec: createRecorder(), running: false, generation: 0, stoppedUpTo: 0 };
   return g.__threadStallB;
 }
 
-export function startUiTriangle(gpu: UiTriangle) {
+/** `ticket` comes from the JS side, one per mount, in increasing order. scheduleOnUI queues the
+ * start while runOnUISync stops at once, so a stop can overtake its own start; the ticket lets
+ * the late start see that and do nothing. */
+export function startUiTriangle(gpu: UiTriangle, ticket: number) {
   "worklet";
   const s = uiState();
+  if (ticket <= s.stoppedUpTo) return;
   s.running = true;
   const generation = ++s.generation;
   const angle = new Float32Array(1);
@@ -66,9 +72,11 @@ export function startUiTriangle(gpu: UiTriangle) {
   requestAnimationFrame(frame);
 }
 
-export function stopUiTriangle() {
+export function stopUiTriangle(ticket: number) {
   "worklet";
-  uiState().running = false;
+  const s = uiState();
+  s.running = false;
+  if (ticket > s.stoppedUpTo) s.stoppedUpTo = ticket;
 }
 
 export function setUiStall(on: boolean) {

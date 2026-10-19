@@ -9,6 +9,7 @@
 // only its closure, through panel B's whole path: start, frames, stall mode, summary and report.
 //
 // Mutant, applied for real before this file was believed:
+//   uiState(): delete the 'worklet' directive -> every test that reaches it goes red (a non-worklet helper)
 //   createRecorder(): restore `cap = DEFAULT_CAP` as a default parameter -> "createRecorder" goes red
 // Run: node scripts/thread-stall-worklets.fixture.mjs
 import assert from "node:assert/strict";
@@ -39,7 +40,10 @@ function onUi(fn) {
   assert.ok(fn.__initData?.code, `${fn.name} is not a worklet`);
   const rebuilt = new Function(`return (${fn.__initData.code})`)();
   const closure = {};
-  for (const [k, v] of Object.entries(fn.__closure ?? {})) closure[k] = typeof v === "function" && v.__initData ? onUi(v) : v;
+  for (const [k, v] of Object.entries(fn.__closure ?? {})) {
+    if (typeof v === "function" && !v.__initData) assert.fail(`${fn.name} captures ${k}, a plain function: the UI runtime cannot call it`);
+    closure[k] = typeof v === "function" ? onUi(v) : v;
+  }
   return (...args) => rebuilt.apply({ __closure: closure }, args);
 }
 
@@ -72,11 +76,11 @@ test("panel B's whole path runs on the UI runtime", () => {
     uniform: {},
   };
   const frames = (n) => { for (let i = 0; i < n; i++) { const run = queue; queue = []; run.forEach((cb) => cb(0)); } };
-  onUi(ui.startUiTriangle)(gpu);
+  onUi(ui.startUiTriangle)(gpu, 1);
   frames(3);
   onUi(ui.setUiStall)(true);
   frames(3);
-  onUi(ui.stopUiTriangle)();
+  onUi(ui.stopUiTriangle)(1);
   frames(2);
   assert.equal(presents, 6);
   assert.equal(onUi(ui.uiSummary)("off", 100).n, 2);

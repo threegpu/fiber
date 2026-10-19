@@ -4,6 +4,7 @@
 //
 // Mutants, each applied for real before this file was believed:
 //   startUiTriangle(): stamp before `context.present()`             -> "stamps after present" goes red
+//   startUiTriangle(): ignore the ticket check                      -> "a stop that overtakes its start wins" goes red
 //   startUiTriangle(): drop the generation check                    -> "a restart runs one loop" goes red
 //   stopUiTriangle(): delete `s.running = false`                    -> "stop ends the loop" goes red
 //   setUiStall(): no-op                                             -> "stall mode reaches the UI recorder" goes red
@@ -55,6 +56,10 @@ function fakeGpu(log: string[]): UiTriangle {
   } as unknown as UiTriangle;
 }
 
+let ticket = 0;
+const start = (gpu: UiTriangle) => startUiTriangle(gpu, ++ticket);
+const stop = () => stopUiTriangle(ticket);
+
 function reset() {
   queue = [];
   clock = 0;
@@ -64,13 +69,13 @@ function reset() {
 test("each frame draws, submits and presents, then is stamped", () => {
   reset();
   const log: string[] = [];
-  startUiTriangle(fakeGpu(log));
+  start(fakeGpu(log));
   tick(16);
   tick(16);
   tick(17);
   assert.deepEqual(log.slice(0, 3), ["draw", "submit", "present"]);
   assert.deepEqual(uiSummary("off", 100), { n: 2, p50: 16, p95: 17, max: 17 });
-  stopUiTriangle();
+  stop();
 });
 
 test("stamps after present", () => {
@@ -80,22 +85,22 @@ test("stamps after present", () => {
   const present = gpu.context.present.bind(gpu.context);
   // A present that takes 5 ms: a stamp taken before it would read 5 ms early.
   (gpu.context as { present(): void }).present = () => { clock += 5; present(); };
-  startUiTriangle(gpu);
+  start(gpu);
   tick(16);
   tick(11);
   // Frame 1 runs at 16 and presents at 21; frame 2 runs at 21 + 11 = 32 and presents at 37.
   // Equal-cost presents give the same interval either way, so check the stamp itself.
   const s = (g.__threadStallB as { rec: { last: number } }).rec;
   assert.equal(s.last, 37, "stamped before present (32) instead of after (37)");
-  stopUiTriangle();
+  stop();
 });
 
 test("stop ends the loop", () => {
   reset();
   const log: string[] = [];
-  startUiTriangle(fakeGpu(log));
+  start(fakeGpu(log));
   tick(16);
-  stopUiTriangle();
+  stop();
   const before = log.length;
   tick(16);
   tick(16);
@@ -106,19 +111,35 @@ test("stop ends the loop", () => {
 test("a restart runs one loop", () => {
   reset();
   const log: string[] = [];
-  startUiTriangle(fakeGpu(log));
+  start(fakeGpu(log));
   tick(16);
-  stopUiTriangle();
-  startUiTriangle(fakeGpu(log));
+  stop();
+  start(fakeGpu(log));
   log.length = 0;
   tick(16);
   assert.equal(log.filter((x) => x === "present").length, 1);
-  stopUiTriangle();
+  stop();
+});
+
+test("a stop that overtakes its start wins", () => {
+  reset();
+  const log: string[] = [];
+  const late = ++ticket;
+  stopUiTriangle(late);
+  startUiTriangle(fakeGpu(log), late);
+  tick(16);
+  tick(16);
+  assert.deepEqual(log, []);
+  assert.equal(queue.length, 0);
+  start(fakeGpu(log));
+  tick(16);
+  assert.equal(log.filter((x) => x === "present").length, 1);
+  stop();
 });
 
 test("stall mode reaches the UI recorder", () => {
   reset();
-  startUiTriangle(fakeGpu([]));
+  start(fakeGpu([]));
   tick(16);
   tick(16);
   setUiStall(true);
@@ -130,7 +151,7 @@ test("stall mode reaches the UI recorder", () => {
   assert.equal(uiSummary("on", 100).n, 0);
   const r = uiReport({ platform: "ios", version: "26", dev: false, backend: "WebGPU" });
   assert.equal(r.timedAt, "after present()");
-  stopUiTriangle();
+  stop();
 });
 
 performance.now = realNow;
