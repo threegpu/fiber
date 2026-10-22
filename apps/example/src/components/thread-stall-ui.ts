@@ -24,22 +24,31 @@ interface UiState {
   generation: number;
   /** Highest ticket a stop has used. A start with a ticket at or below it was overtaken. */
   stoppedUpTo: number;
+  issued: number;
 }
 
 function uiState(): UiState {
   "worklet";
   const g = globalThis as unknown as { __threadStallB?: UiState };
-  if (!g.__threadStallB) g.__threadStallB = { rec: createRecorder(), running: false, generation: 0, stoppedUpTo: 0 };
+  if (!g.__threadStallB) g.__threadStallB = { rec: createRecorder(), running: false, generation: 0, stoppedUpTo: 0, issued: 0 };
   return g.__threadStallB;
 }
 
-/** `ticket` comes from the JS side, one per mount, in increasing order. scheduleOnUI queues the
- * start while runOnUISync stops at once, so a stop can overtake its own start; the ticket lets
- * the late start see that and do nothing. */
+/** One ticket per mount, in increasing order. The UI runtime owns the counter so it survives
+ * a refresh of the JS module. */
+export function takeUiTicket(): number {
+  "worklet";
+  const s = uiState();
+  return ++s.issued;
+}
+
+/** scheduleOnUI queues the start while runOnUISync stops at once, so a stop can overtake its
+ * own start; the ticket lets the late start see that and do nothing. */
 export function startUiTriangle(gpu: UiTriangle, ticket: number) {
   "worklet";
   const s = uiState();
   if (ticket <= s.stoppedUpTo) return;
+  s.rec = createRecorder();
   s.running = true;
   const generation = ++s.generation;
   const angle = new Float32Array(1);

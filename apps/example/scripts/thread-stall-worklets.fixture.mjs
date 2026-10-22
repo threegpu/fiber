@@ -54,7 +54,7 @@ function test(name, fn) {
 
 test("every recorder and panel B export is a worklet", () => {
   for (const k of ["createRecorder", "recordPresent", "setStall", "clear", "summarize", "recentSummary", "report"]) onUi(plain[k]);
-  for (const k of ["startUiTriangle", "stopUiTriangle", "setUiStall", "clearUi", "uiSummary", "uiReport"]) onUi(ui[k]);
+  for (const k of ["takeUiTicket", "startUiTriangle", "stopUiTriangle", "setUiStall", "clearUi", "uiSummary", "uiReport"]) onUi(ui[k]);
 });
 
 test("createRecorder runs on the UI runtime with its default cap", () => {
@@ -66,6 +66,9 @@ test("panel B's whole path runs on the UI runtime", () => {
   let queue = [];
   globalThis.requestAnimationFrame = (cb) => queue.push(cb);
   delete globalThis.__threadStallB;
+  const first = onUi(ui.takeUiTicket)();
+  const ticket = onUi(ui.takeUiTicket)();
+  assert.deepEqual([first, ticket], [1, 2]);
   let presents = 0;
   const pass = { setPipeline() {}, setBindGroup() {}, draw() {}, end() {} };
   const gpu = {
@@ -76,11 +79,11 @@ test("panel B's whole path runs on the UI runtime", () => {
     uniform: {},
   };
   const frames = (n) => { for (let i = 0; i < n; i++) { const run = queue; queue = []; run.forEach((cb) => cb(0)); } };
-  onUi(ui.startUiTriangle)(gpu, 1);
+  onUi(ui.startUiTriangle)(gpu, ticket);
   frames(3);
   onUi(ui.setUiStall)(true);
   frames(3);
-  onUi(ui.stopUiTriangle)(1);
+  onUi(ui.stopUiTriangle)(ticket);
   frames(2);
   assert.equal(presents, 6);
   assert.equal(onUi(ui.uiSummary)("off", 100).n, 2);

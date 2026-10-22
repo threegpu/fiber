@@ -8,9 +8,11 @@
 //   startUiTriangle(): drop the generation check                    -> "a restart runs one loop" goes red
 //   stopUiTriangle(): delete `s.running = false`                    -> "stop ends the loop" goes red
 //   setUiStall(): no-op                                             -> "stall mode reaches the UI recorder" goes red
+//   startUiTriangle(): remove the recorder reset                    -> "a re-mount starts a fresh recorder" goes red
+//   takeUiTicket(): return a constant 1                             -> "a ticket taken after a stop starts the loop" goes red
 // Run: tsx scripts/thread-stall-ui.fixture.ts
 import assert from "node:assert/strict";
-import { clearUi, startUiTriangle, stopUiTriangle, setUiStall, uiReport, uiSummary, type UiTriangle } from "../src/components/thread-stall-ui";
+import { clearUi, startUiTriangle, stopUiTriangle, setUiStall, takeUiTicket, uiReport, uiSummary, type UiTriangle } from "../src/components/thread-stall-ui";
 
 function test(name: string, fn: () => void) {
   fn();
@@ -56,8 +58,8 @@ function fakeGpu(log: string[]): UiTriangle {
   } as unknown as UiTriangle;
 }
 
-let ticket = 0;
-const start = (gpu: UiTriangle) => startUiTriangle(gpu, ++ticket);
+let ticket: number;
+const start = (gpu: UiTriangle) => startUiTriangle(gpu, ticket = takeUiTicket());
 const stop = () => stopUiTriangle(ticket);
 
 function reset() {
@@ -108,6 +110,23 @@ test("stop ends the loop", () => {
   assert.equal(queue.length, 0);
 });
 
+test("a ticket taken after a stop starts the loop", () => {
+  reset();
+  const log: string[] = [];
+  const first = takeUiTicket();
+  startUiTriangle(fakeGpu(log), first);
+  tick(16);
+  stopUiTriangle(first);
+
+  const next = takeUiTicket();
+  startUiTriangle(fakeGpu(log), next);
+  log.length = 0;
+  tick(16);
+  assert.deepEqual(log, ["draw", "submit", "present"]);
+  assert.ok(next > first, "a new mount's ticket must exceed the stopped ticket");
+  stopUiTriangle(next);
+});
+
 test("a restart runs one loop", () => {
   reset();
   const log: string[] = [];
@@ -124,7 +143,7 @@ test("a restart runs one loop", () => {
 test("a stop that overtakes its start wins", () => {
   reset();
   const log: string[] = [];
-  const late = ++ticket;
+  const late = takeUiTicket();
   stopUiTriangle(late);
   startUiTriangle(fakeGpu(log), late);
   tick(16);
@@ -151,6 +170,31 @@ test("stall mode reaches the UI recorder", () => {
   assert.equal(uiSummary("on", 100).n, 0);
   const r = uiReport({ platform: "ios", version: "26", dev: false, backend: "WebGPU" });
   assert.equal(r.timedAt, "after present()");
+  stop();
+});
+
+test("a re-mount starts a fresh recorder", () => {
+  reset();
+  start(fakeGpu([]));
+  tick(16);
+  tick(16);
+  setUiStall(true);
+  tick(16);
+  tick(200);
+  stop();
+
+  tick(5000);
+  start(fakeGpu([]));
+  tick(16);
+  tick(16);
+  tick(16);
+  assert.equal(uiSummary("on", 100).n, 0);
+  assert.deepEqual(uiSummary("off", 100), { n: 2, p50: 16, p95: 16, max: 16 });
+
+  setUiStall(true);
+  tick(16);
+  tick(200);
+  assert.deepEqual(uiSummary("on", 100), { n: 1, p50: 200, p95: 200, max: 200 });
   stop();
 });
 

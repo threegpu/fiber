@@ -8,7 +8,7 @@ import { Canvas } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
 import { HUD_BOTTOM_CLEARANCE, useTopClearance } from "../lib/phone-layout";
 import { clear, createRecorder, probeRender, recentSummary, recordPresent, report, setStall, stall, type Recorder, type ReportMeta, type Summary } from "./thread-stall";
-import { TRIANGLE_WGSL, clearUi, setUiStall, startUiTriangle, stopUiTriangle, uiReport, uiSummary } from "./thread-stall-ui";
+import { TRIANGLE_WGSL, clearUi, setUiStall, startUiTriangle, stopUiTriangle, takeUiTicket, uiReport, uiSummary } from "./thread-stall-ui";
 
 // gpu-motion M1a/M1b: the red test for off-JS-thread rendering. "JS stall"
 // holds the JS thread for STALL_MS every second. Panel A, our Canvas, renders
@@ -58,14 +58,12 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
  * buffers are made here on the JS thread, then the frame loop moves to the UI
  * runtime. Unmount stops the loop synchronously before the device goes away. */
 const PANEL_B = Platform.OS !== "web";
-/** One ticket per mount, in increasing order (see startUiTriangle). */
-let uiTicket = 0;
 
 function UiTrianglePanel() {
   const ref = useRef<CanvasRef>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    const ticket = ++uiTicket;
+    const ticket = runOnUISync(takeUiTicket);
     let device: GPUDevice | undefined;
     let started = false;
     let cancelled = false;
