@@ -42,6 +42,7 @@ const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/gallery", label: "♟ Decoders", proves: "native KTX2 + Draco decoders (@threegpu/decoders)" },
   { href: "/drei", label: "🧪 drei Compat", proves: "what of drei's surface survives WebGPU" },
   { href: "/reentrant", label: "🔁 Re-entrant gl", proves: "catalog #37 — Canvas owner must not re-render during gl init" },
+  { href: "/thread-stall", label: "⏸ JS thread stall", proves: "RED TODAY — a blocked JS thread freezes the Canvas; frame intervals timed at present(), release builds only" },
 ];
 
 export default function Index() {

@@ -76,6 +76,27 @@ try {
   process.exit(1);
 }
 
+// --- thread-stall recorder: per-mode intervals, no cross-toggle gap, a stall that really holds ---
+console.log("\n# thread stall");
+try {
+  execSync(bin("tsx scripts/thread-stall.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the thread-stall recorder contract is broken");
+  process.exit(1);
+}
+try {
+  execSync(bin("tsx scripts/thread-stall-ui.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the thread-stall UI-thread loop contract is broken");
+  process.exit(1);
+}
+try {
+  execSync("node scripts/thread-stall-worklets.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — a thread-stall worklet does not run from its compiled code (catalog #69)");
+  process.exit(1);
+}
+
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {
