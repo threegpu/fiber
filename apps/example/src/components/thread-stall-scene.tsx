@@ -58,6 +58,12 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
  * buffers are made here on the JS thread, then the frame loop moves to the UI
  * runtime. Unmount stops the loop synchronously before the device goes away. */
 const PANEL_B = Platform.OS !== "web";
+// Expo replaces this direct public env access before Metro collects dependencies.
+const panelC: typeof import("./thread-stall-panel-c") | null =
+  process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" && Platform.OS !== "web"
+    ? require("./thread-stall-panel-c")
+    : null;
+const PanelC = process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" ? panelC?.PanelC : undefined;
 
 function UiTrianglePanel() {
   const ref = useRef<CanvasRef>(null);
@@ -139,17 +145,20 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
 
   const toggle = () => {
     setStall(rec, !on);
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1") panelC?.setCStall(!on);
     if (PANEL_B) scheduleOnUI(setUiStall, !on);
     setOn(!on);
   };
   const clearAll = () => {
     clear(rec);
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1") panelC?.clearC();
     if (PANEL_B) scheduleOnUI(clearUi);
   };
   const share = () => {
     const meta: ReportMeta = { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current };
     // Panel B's stall windows run on the JS thread, so its report carries none; panel A's are the record.
     const r = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" && panelC) Object.assign(r, { panelC: panelC.reportC(meta) });
     Share.share({ message: JSON.stringify(r) }).catch((e) => console.warn("[thread-stall] share failed", e));
   };
   const stalls = rec.stalls.length;
@@ -198,7 +207,9 @@ export default function ThreadStallScene() {
         <directionalLight position={[3, 3, 3]} intensity={2} />
         <SpinningCube />
       </Canvas>
-      {PANEL_B && <UiTrianglePanel />}
+      {PANEL_B && (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1"
+        ? <><UiTrianglePanel />{PanelC && <PanelC />}</>
+        : <UiTrianglePanel />)}
       <Controls rec={rec} backend={backend} />
     </PerformanceHud>
   );

@@ -14,8 +14,27 @@ const notebookPaths = [...new Set([corpusDir, realpathSync(corpusDir)])]
 // string/RegExp patterns then.
 const isNotebookFile = (filename) => typeof filename === "string" && notebookPaths.some((re) => re.test(filename));
 
-module.exports = {
+const defaultConfig = {
   presets: [preset],
   // Same preset file in an override: Babel merges it by identity and replaces its options, it does not run it twice.
   overrides: [{ test: isNotebookFile, presets: [[preset, { enableBabelRuntime: false }]] }],
+};
+
+module.exports = function (api) {
+  const bundleMode = api.cache.using(() => process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1");
+  if (!bundleMode) return defaultConfig;
+  // Expo normally adds Worklets itself, or falls back to Reanimated (also Worklets
+  // in v4). Disable both copies, including the notebook
+  // preset override, before adding the one configured plugin. Default override is unchanged.
+  return {
+    ...defaultConfig,
+    presets: [[preset, { worklets: false, reanimated: false }]],
+    overrides: defaultConfig.overrides.map((override) => ({
+      ...override,
+      presets: [[preset, { enableBabelRuntime: false, worklets: false, reanimated: false }]],
+    })),
+    plugins: [[require.resolve("react-native-worklets/plugin"), {
+      bundleMode: true,
+    }]],
+  };
 };

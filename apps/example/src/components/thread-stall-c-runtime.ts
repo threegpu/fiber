@@ -1,0 +1,215 @@
+// Flagged native build only. Worklets 0.10 forwards named/default imports, but
+// not namespace imports (plugin isImport). Require three inside each worklet
+// explicitly, as Bundle Mode's import-forwarding docs specify. No THREE object
+// crosses runtimes. Captured helpers are worklets; defaults stay in the body (#69).
+import * as THREE from 'three';
+import type * as WebGPUThree from 'three/webgpu';
+import { scheduleOnRN } from 'react-native-worklets';
+import { clear, createRecorder, recentSummary, recordPresent, report, setStall, type Recorder, type ReportMeta } from './thread-stall';
+
+export const MAIN_THREE_REVISION = THREE.REVISION;
+
+export type LadderLine = { step: number; pass: boolean; value: string };
+interface CState {
+  rec: Recorder;
+  lines: LadderLine[];
+  stopped: boolean;
+  renderer?: WebGPUThree.WebGPURenderer;
+  geometry?: THREE.BoxGeometry;
+  material?: WebGPUThree.MeshBasicNodeMaterial;
+  initializing?: Promise<WebGPUThree.WebGPURenderer>;
+  frame?: number;
+  started?: number;
+  frames: number;
+  max: number;
+  measured: boolean;
+}
+function panelCState(): CState {
+  'worklet';
+  const g = globalThis as unknown as { __threadStallC?: CState };
+  if (!g.__threadStallC) g.__threadStallC = { rec: createRecorder(), lines: [], stopped: false, frames: 0, max: 0, measured: false };
+  return g.__threadStallC;
+}
+function panelCLine(step: number, pass: boolean, value: string) {
+  'worklet';
+  const s = panelCState();
+  s.lines = [...s.lines.filter(line => line.step !== step), { step, pass, value }];
+}
+export function panelCEnvironment() {
+  'worklet';
+  return {
+    bundleMode: (globalThis as unknown as { _WORKLETS_BUNDLE_MODE_ENABLED?: boolean })._WORKLETS_BUNDLE_MODE_ENABLED,
+    raf: typeof requestAnimationFrame,
+    now: typeof globalThis.performance?.now,
+    gpu: typeof globalThis.navigator?.gpu,
+  };
+}
+export function panelCRevision() {
+  'worklet';
+  const THREE: typeof import('three') = require('three');
+  return THREE.REVISION;
+}
+function disposePanelCRenderer() {
+  'worklet';
+  const s = panelCState();
+  s.geometry?.dispose();
+  s.material?.dispose();
+  s.renderer?.dispose();
+  s.geometry = undefined;
+  s.material = undefined;
+  s.renderer = undefined;
+}
+function makePanelCCube(canvas: HTMLCanvasElement) {
+  'worklet';
+  const THREE: typeof WebGPUThree = require('three');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#101418');
+  const camera = new THREE.PerspectiveCamera(50, canvas.width / canvas.height, 0.1, 100);
+  camera.position.z = 4;
+  const geometry = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+  const material = new THREE.MeshBasicNodeMaterial({ color: '#42a5f5' });
+  const cube = new THREE.Mesh(geometry, material);
+  scene.add(cube);
+  return { scene, camera, geometry, material, cube };
+}
+function makePanelCRenderer(device: GPUDevice, context: GPUCanvasContext) {
+  'worklet';
+  const THREE: typeof WebGPUThree = require('three');
+  return new THREE.WebGPURenderer({ canvas: context.canvas as HTMLCanvasElement, context, device, antialias: false });
+}
+function finishPanelCTiming(now: number) {
+  'worklet';
+  const s = panelCState();
+  if (s.started === undefined || s.measured || now - s.started < 30_000) return;
+  if (!s.lines.some(line => line.step === 5 && line.pass)) return;
+  s.measured = true;
+  const pass = s.frames >= 1000 && s.max < 50;
+  panelCLine(6, pass, `30 s stall on: ${s.frames} frames; max ${s.max.toFixed(2)} ms (need >=1000 and <50 ms). present() timing only; Ty checks visibility.`);
+}
+function stampPanelCPresent() {
+  'worklet';
+  const s = panelCState();
+  const now = performance.now();
+  const last = s.rec.last;
+  recordPresent(s.rec, now);
+  if (s.rec.mode === 'on' && s.started !== undefined && !s.measured) {
+    // Count only frames inside the fixed window, never its first late frame.
+    if (now - s.started <= 30_000) s.frames++;
+    if (last !== null) s.max = Math.max(s.max, now - last);
+    finishPanelCTiming(now);
+  }
+}
+export async function startPanelCRenderer(device: GPUDevice, context: GPUCanvasContext) {
+  'worklet';
+  const s = panelCState();
+  if (s.stopped) return;
+  try {
+    const renderer = makePanelCRenderer(device, context);
+    s.renderer = renderer;
+    s.initializing = renderer.init();
+    await s.initializing;
+    if (s.stopped) { disposePanelCRenderer(); return; }
+    const { scene, camera, geometry, material, cube } = makePanelCCube(context.canvas as HTMLCanvasElement);
+    s.geometry = geometry;
+    s.material = material;
+    renderer.render(scene, camera);
+    (context as GPUCanvasContext & { present(): void }).present();
+    stampPanelCPresent();
+    panelCLine(4, true, 'dedicated runtime rendered/presented once');
+    if (typeof requestAnimationFrame !== 'function') throw new Error('runtime has no requestAnimationFrame');
+    panelCLine(5, true, 'loop started: runtime rAF, timer-driven (Worklets 0.10, 16 ms polling); timing test pending');
+    // Worklets 0.10 workletRuntime/requestAnimationFramePolyfill.ts uses a
+    // timer internally. We only use the runtime callback; no app timer here.
+    const t0 = performance.now();
+    const panelCFrame = () => {
+      if (s.stopped) return;
+      try {
+        const now = performance.now();
+        cube.rotation.x = (now - t0) * 0.0007;
+        cube.rotation.y = (now - t0) * 0.001;
+        renderer.render(scene, camera);
+        (context as GPUCanvasContext & { present(): void }).present();
+        stampPanelCPresent();
+        s.frame = requestAnimationFrame(panelCFrame);
+      } catch (e) {
+        s.stopped = true;
+        panelCLine(5, false, String(e));
+      }
+    };
+    s.frame = requestAnimationFrame(panelCFrame);
+  } catch (e) {
+    panelCLine(s.lines.some(line => line.step === 4 && line.pass) ? 5 : 4, false, String(e));
+    disposePanelCRenderer();
+  } finally {
+    s.initializing = undefined;
+  }
+}
+/** Stateless, one-frame UI diagnostic. Same renderer and scene, no UI frame loop
+ * and no global state that could survive a remount or interfere with panel B. */
+export async function diagnosePanelCOnUI(device: GPUDevice, context: GPUCanvasContext, done: (pass: boolean, value: string) => void) {
+  'worklet';
+  let renderer: WebGPUThree.WebGPURenderer | undefined;
+  let made: ReturnType<typeof makePanelCCube> | undefined;
+  let error: string | undefined;
+  try {
+    renderer = makePanelCRenderer(device, context);
+    await renderer.init();
+    made = makePanelCCube(context.canvas as HTMLCanvasElement);
+    renderer.render(made.scene, made.camera);
+    (context as GPUCanvasContext & { present(): void }).present();
+  } catch (e) { error = String(e); }
+  finally {
+    try {
+      made?.geometry.dispose();
+      made?.material.dispose();
+      renderer?.dispose();
+    } catch (e) { error = `${error ?? ''} cleanup: ${String(e)}`; }
+  }
+  // Worklets 0.10 runOnUIAsync/runOnRuntimeAsync serialize the immediate return
+  // value, including an async function's Promise. Send only plain results instead.
+  scheduleOnRN(done, error === undefined, error ?? 'UI rendered/presented once; dedicated runtime still BLOCKED');
+}
+export function setPanelCStall(on: boolean) {
+  'worklet';
+  const s = panelCState();
+  if (s.rec.mode === (on ? 'on' : 'off')) return;
+  setStall(s.rec, on);
+  s.started = on ? performance.now() : undefined;
+  s.frames = 0;
+  s.max = 0;
+  s.measured = false;
+  s.lines = s.lines.filter(line => line.step !== 6);
+}
+export function clearPanelC() {
+  'worklet';
+  const s = panelCState();
+  clear(s.rec);
+  s.started = s.rec.mode === 'on' ? performance.now() : undefined;
+  s.frames = 0;
+  s.max = 0;
+  s.measured = false;
+  s.lines = s.lines.filter(line => line.step !== 6);
+}
+export function panelCSnapshot() {
+  'worklet';
+  const s = panelCState();
+  // A live runtime with a stalled frame loop must also finish with FAIL.
+  finishPanelCTiming(performance.now());
+  return { lines: [...s.lines], off: recentSummary(s.rec, 'off', 1200), on: recentSummary(s.rec, 'on', 1200) };
+}
+export function panelCReport(meta: ReportMeta) {
+  'worklet';
+  return report(panelCState().rec, meta);
+}
+export async function stopPanelC(done: (error: string | null) => void) {
+  'worklet';
+  try {
+    const s = panelCState();
+    s.stopped = true;
+    if (s.frame !== undefined) cancelAnimationFrame(s.frame);
+    // Let an in-flight init finish before the JS owner destroys its device.
+    try { await s.initializing; } catch { /* The ladder records init errors. */ }
+    disposePanelCRenderer();
+    scheduleOnRN(done, null);
+  } catch (e) { scheduleOnRN(done, String(e)); }
+}

@@ -97,6 +97,14 @@ try {
   process.exit(1);
 }
 
+console.log("\n# Bundle Mode flag");
+try {
+  execSync("node scripts/bundle-mode-flag.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — Bundle Mode flag configuration is broken");
+  process.exit(1);
+}
+
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {
