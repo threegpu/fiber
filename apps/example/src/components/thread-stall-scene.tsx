@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { PixelRatio, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { AppState, PixelRatio, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three/webgpu";
 import { GPUBufferUsage, Canvas as GpuCanvas, type CanvasRef } from "react-native-webgpu";
@@ -58,6 +59,13 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
  * buffers are made here on the JS thread, then the frame loop moves to the UI
  * runtime. Unmount stops the loop synchronously before the device goes away. */
 const PANEL_B = Platform.OS !== "web";
+// Production builds fold this constant, so panel C is not in the default bundle. A dev bundle keeps the
+// require, but with the flag unset it never runs.
+const panelC: typeof import("./thread-stall-panel-c") | null =
+  process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" && Platform.OS !== "web"
+    ? require("./thread-stall-panel-c")
+    : null;
+const PanelC = process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" ? panelC?.PanelC : undefined;
 
 function UiTrianglePanel() {
   const ref = useRef<CanvasRef>(null);
@@ -137,20 +145,96 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
     return () => clearInterval(id);
   }, []);
 
-  const toggle = () => {
-    setStall(rec, !on);
-    if (PANEL_B) scheduleOnUI(setUiStall, !on);
-    setOn(!on);
+  const applyStall = (next: boolean) => {
+    setStall(rec, next);
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1") panelC?.setCStall(next);
+    if (PANEL_B) scheduleOnUI(setUiStall, next);
+    setOn(next);
   };
+  const toggle = () => applyStall(!on);
   const clearAll = () => {
     clear(rec);
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1") panelC?.clearC();
     if (PANEL_B) scheduleOnUI(clearUi);
   };
   const share = () => {
     const meta: ReportMeta = { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current };
     // Panel B's stall windows run on the JS thread, so its report carries none; panel A's are the record.
     const r = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
+    if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" && panelC) Object.assign(r, { panelC: panelC.reportC(meta) });
     Share.share({ message: JSON.stringify(r) }).catch((e) => console.warn("[thread-stall] share failed", e));
+  };
+  // One press runs the whole protocol and sends the full report to the receiver on the Mac
+  // (scripts/suite-receiver.mjs, at EXPO_PUBLIC_SUITE_URL). The screen is kept awake, and the run is
+  // flagged if the app leaves the foreground: a suspended app records a gap of tens of seconds.
+  const [suiteStatus, setSuiteStatus] = useState<string | null>(null);
+  const [suiteBusy, setSuiteBusy] = useState(false);
+  // A ref, not the state: two taps in one frame both see the state as false. `alive` stops a run
+  // that outlives its route from driving the next mount's panels.
+  const suiteBusyRef = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const runSuite = async () => {
+    if (suiteBusyRef.current) return;
+    suiteBusyRef.current = true;
+    setSuiteBusy(true);
+    const bundleMode = process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1";
+    const phases: { name: string; at: number }[] = [];
+    const mark = (name: string) => { phases.push({ name, at: Date.now() }); setSuiteStatus(name); };
+    const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const wait = async (ms: number) => {
+      await sleep(ms);
+      if (!alive.current) throw new Error("left the route");
+    };
+    let backgrounded = false;
+    const sub = AppState.addEventListener("change", (st) => { if (st !== "active") backgrounded = true; });
+    try {
+      await activateKeepAwakeAsync("thread-stall-suite");
+      const url = process.env.EXPO_PUBLIC_SUITE_URL;
+      if (url) {
+        // The first request to the Mac makes iOS ask for local network access. Ask now, not after the run.
+        mark("checking the receiver (tap Allow if iOS asks)");
+        await Promise.race([fetch(url).then(() => undefined, () => undefined), sleep(20_000)]);
+      }
+      applyStall(false);
+      mark("warm-up 10 s");
+      await wait(10_000);
+      clearAll();
+      backgrounded = false; // the permission prompt and warm-up are not part of the measured window
+      mark("stall off, 30 s");
+      await wait(30_000);
+      applyStall(true);
+      mark("stall ON, 31 s");
+      await wait(31_000);
+      // Read panel C's ladder BEFORE the stall goes off: turning it off erases its step 6 verdict line.
+      const ladder = bundleMode && panelC ? panelC.snapshotC() : null;
+      applyStall(false);
+      await wait(500);
+      mark("collecting");
+      const meta: ReportMeta = { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current };
+      const payload: Record<string, unknown> = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
+      if (bundleMode && panelC) {
+        payload.panelC = panelC.reportC(meta);
+        payload.panelCLadder = ladder;
+      }
+      const invalid = backgrounded; // read before sending: the send itself may flip the app state
+      payload.suite = { version: 1, bundleMode, backgrounded: invalid, phases, rn: Platform.constants?.reactNativeVersion };
+      if (!url) { setSuiteStatus("done, but EXPO_PUBLIC_SUITE_URL is not set: nothing sent"); return; }
+      mark("sending");
+      const body = JSON.stringify(payload);
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body });
+      setSuiteStatus(res.ok ? `sent, ${Math.round(body.length / 1024)} KB${invalid ? ". INVALID: the app left the foreground" : ""}` : `send failed: HTTP ${res.status}`);
+    } catch (e) {
+      setSuiteStatus(`failed: ${String(e)}`);
+    } finally {
+      sub.remove();
+      deactivateKeepAwake("thread-stall-suite").catch(() => undefined);
+      suiteBusyRef.current = false;
+      setSuiteBusy(false);
+    }
   };
   const stalls = rec.stalls.length;
   const b = PANEL_B ? { off: runOnUISync(uiSummary, "off", READOUT_WINDOW), on: runOnUISync(uiSummary, "on", READOUT_WINDOW) } : null;
@@ -178,7 +262,11 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
         <Pressable style={s.button} onPress={share}>
           <Text style={s.buttonText}>Share samples</Text>
         </Pressable>
+        <Pressable testID="thread-stall-suite" style={[s.button, s.buttonSuite, suiteBusy && s.buttonOn]} onPress={runSuite} disabled={suiteBusy}>
+          <Text style={s.buttonText}>{suiteBusy ? "Suite running" : "Run suite"}</Text>
+        </Pressable>
       </View>
+      {suiteStatus && <Text style={s.meta}>{`Suite: ${suiteStatus}`}</Text>}
     </View>
   );
 }
@@ -198,7 +286,9 @@ export default function ThreadStallScene() {
         <directionalLight position={[3, 3, 3]} intensity={2} />
         <SpinningCube />
       </Canvas>
-      {PANEL_B && <UiTrianglePanel />}
+      {PANEL_B && (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1"
+        ? <><UiTrianglePanel />{PanelC && <PanelC />}</>
+        : <UiTrianglePanel />)}
       <Controls rec={rec} backend={backend} />
     </PerformanceHud>
   );
@@ -220,6 +310,7 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", gap: 8, marginTop: 6, flexWrap: "wrap" },
   button: { backgroundColor: "#333", borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
   buttonOn: { backgroundColor: "#b71c1c" },
+  buttonSuite: { backgroundColor: "#1b5e20" },
   buttonText: { color: "#fff", fontSize: 13, fontWeight: "600" },
   panelB: { position: "absolute", right: 8, bottom: HUD_BOTTOM_CLEARANCE + 8, width: 160, alignItems: "center" },
   panelBCanvas: { width: 160, height: 160, borderRadius: 8, overflow: "hidden" },

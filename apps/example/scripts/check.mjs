@@ -106,6 +106,16 @@ try {
   process.exit(1);
 }
 
+// After the bundle step: the fixture exercises the corpus helper guard, which needs corpus/verified/ that
+// the bundle step makes. In a fresh checkout it does not exist before.
+console.log("\n# Bundle Mode flag");
+try {
+  execSync("node scripts/bundle-mode-flag.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — Bundle Mode flag configuration is broken");
+  process.exit(1);
+}
+
 // --- notebook fixture slugs must be own keys of the vendored bundle ---
 console.log("\n# d3 notebook fixtures");
 try {

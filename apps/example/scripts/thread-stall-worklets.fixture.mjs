@@ -1,3 +1,4 @@
+// This fixture covers the default build only; it does not cover flagged Bundle Mode worklets.
 // gpu-motion M1b: the thread-stall worklets must run the way the UI runtime runs them, not only as plain
 // JS. The worklets Babel plugin turns each 'worklet' function into a code string plus the outer names it
 // captured (__closure). The UI runtime rebuilds the function from that string, with no module scope. A
