@@ -25,6 +25,12 @@ export function reportC(meta: ReportMeta) {
   try { return runOnRuntimeSync(current.runtime, panelCReport, meta); } catch (e) { current.fail(5, e); return report(createRecorder(), meta); }
 }
 
+/** The runtime's own state: ladder lines (including step 6 and its gap count) and the off/on summaries. */
+export function snapshotC() {
+  if (!current) return null;
+  try { return runOnRuntimeSync(current.runtime, panelCSnapshot); } catch (e) { return { error: String(e) }; }
+}
+
 export function PanelC() {
   const canvas = useRef<CanvasRef>(null);
   const [lines, setLines] = useState<LadderLine[]>([]);

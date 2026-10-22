@@ -13,7 +13,10 @@
       "./plugins/with-ios-scene-lifecycle",
       ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
     ],
-    "ios": { "bundleIdentifier": "com.scalabletechnology.fiberexample" },
+    "ios": {
+      "bundleIdentifier": "com.scalabletechnology.fiberexample",
+      "infoPlist": { "NSLocalNetworkUsageDescription": "The thread-stall route sends its measurements to a receiver on your computer." }
+    },
     "android": { "package": "com.scalabletechnology.fiberexample" }
   }
 }
