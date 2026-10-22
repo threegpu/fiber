@@ -129,7 +129,8 @@ export function PanelC() {
   );
 }
 const styles = StyleSheet.create({
-  panel: { position: 'absolute', left: 8, bottom: HUD_BOTTOM_CLEARANCE + 8, width: 190 },
+  // Above the performance HUD (bottom-left, about 130 pt tall with the home-indicator inset), not on top of it.
+  panel: { position: 'absolute', left: 8, bottom: HUD_BOTTOM_CLEARANCE + 150, width: 190 },
   canvas: { width: 160, height: 160, borderRadius: 8, overflow: 'hidden' },
   results: { maxHeight: 200, backgroundColor: '#000000dd', marginTop: 4, padding: 4 },
   label: { color: '#fff', fontSize: 10 },
