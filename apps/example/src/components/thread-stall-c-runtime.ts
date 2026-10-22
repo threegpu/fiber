@@ -109,7 +109,9 @@ function makePanelCCube(canvas: HTMLCanvasElement) {
 function makePanelCRenderer(device: GPUDevice, context: GPUCanvasContext) {
   'worklet';
   const THREE: typeof WebGPUThree = require('three');
-  return new THREE.WebGPURenderer({ canvas: context.canvas as HTMLCanvasElement, context, device, antialias: false });
+  // outputType fixes the canvas format (bgra8unorm). Without it three calls navigator.gpu.getPreferredCanvasFormat()
+  // (WebGPUUtils.js:262), and a worklet runtime has no `navigator`: "Property 'navigator' doesn't exist".
+  return new THREE.WebGPURenderer({ canvas: context.canvas as HTMLCanvasElement, context, device, antialias: false, outputType: THREE.UnsignedByteType });
 }
 function finishPanelCTiming(now: number) {
   'worklet';
