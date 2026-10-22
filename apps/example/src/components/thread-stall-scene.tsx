@@ -59,7 +59,8 @@ function BackendProbe({ backend }: { backend: React.RefObject<string> }) {
  * buffers are made here on the JS thread, then the frame loop moves to the UI
  * runtime. Unmount stops the loop synchronously before the device goes away. */
 const PANEL_B = Platform.OS !== "web";
-// Expo replaces this direct public env access before Metro collects dependencies.
+// Production builds fold this constant, so panel C is not in the default bundle. A dev bundle keeps the
+// require, but with the flag unset it never runs.
 const panelC: typeof import("./thread-stall-panel-c") | null =
   process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1" && Platform.OS !== "web"
     ? require("./thread-stall-panel-c")
@@ -168,13 +169,26 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
   // flagged if the app leaves the foreground: a suspended app records a gap of tens of seconds.
   const [suiteStatus, setSuiteStatus] = useState<string | null>(null);
   const [suiteBusy, setSuiteBusy] = useState(false);
+  // A ref, not the state: two taps in one frame both see the state as false. `alive` stops a run
+  // that outlives its route from driving the next mount's panels.
+  const suiteBusyRef = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const runSuite = async () => {
-    if (suiteBusy) return;
+    if (suiteBusyRef.current) return;
+    suiteBusyRef.current = true;
     setSuiteBusy(true);
     const bundleMode = process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1";
     const phases: { name: string; at: number }[] = [];
     const mark = (name: string) => { phases.push({ name, at: Date.now() }); setSuiteStatus(name); };
     const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    const wait = async (ms: number) => {
+      await sleep(ms);
+      if (!alive.current) throw new Error("left the route");
+    };
     let backgrounded = false;
     const sub = AppState.addEventListener("change", (st) => { if (st !== "active") backgrounded = true; });
     try {
@@ -187,18 +201,18 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
       }
       applyStall(false);
       mark("warm-up 10 s");
-      await sleep(10_000);
+      await wait(10_000);
       clearAll();
       backgrounded = false; // the permission prompt and warm-up are not part of the measured window
       mark("stall off, 30 s");
-      await sleep(30_000);
+      await wait(30_000);
       applyStall(true);
       mark("stall ON, 31 s");
-      await sleep(31_000);
+      await wait(31_000);
       // Read panel C's ladder BEFORE the stall goes off: turning it off erases its step 6 verdict line.
       const ladder = bundleMode && panelC ? panelC.snapshotC() : null;
       applyStall(false);
-      await sleep(500);
+      await wait(500);
       mark("collecting");
       const meta: ReportMeta = { platform: Platform.OS, version: Platform.Version, dev: __DEV__, backend: backend.current };
       const payload: Record<string, unknown> = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
@@ -217,7 +231,8 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
       setSuiteStatus(`failed: ${String(e)}`);
     } finally {
       sub.remove();
-      deactivateKeepAwake("thread-stall-suite");
+      deactivateKeepAwake("thread-stall-suite").catch(() => undefined);
+      suiteBusyRef.current = false;
       setSuiteBusy(false);
     }
   };
