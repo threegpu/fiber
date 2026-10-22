@@ -78,6 +78,9 @@ export function PanelC() {
         if (!(surface.width > 0 && surface.height > 0)) throw new Error(`zero canvas size ${surface.width}x${surface.height}`);
         runOnRuntimeSync(runtime, setPanelCStall, stallOn);
         scheduleOnRuntime(runtime, startPanelCRenderer, device, context);
+        prefix.push({ step: 4.0, pass: true, value: 'start scheduled on the runtime (device and context handed in)' });
+        setLines([...prefix]);
+        const scheduledAt = performance.now();
         // Main-JS readout polling only; it never schedules a render frame.
         poll = setInterval(() => {
           if (cancelled || !runtime) return;
@@ -98,6 +101,11 @@ export function PanelC() {
             const all = [...prefix, ...snapshot.lines];
             if (diagnosticStarted) {
               all.push({ step: 4, pass: false, value: `dedicated BLOCKED: ${runtimeFailure}; UI diagnostic ${diagnosticResult ?? 'pending'}` });
+            }
+            // Watchdog: a stuck start reports nothing, so say so after 10 s and name the last marker reached.
+            if (performance.now() - scheduledAt > 10_000 && !snapshot.lines.some(line => line.step === 4 || line.step === 5)) {
+              const last = snapshot.lines.filter(line => line.step > 4 && line.step < 5).pop();
+              all.push({ step: 4, pass: false, value: `no step 4 result after 10 s; last marker: ${last ? last.value : 'none, the start never entered'}` });
             }
             setLines(all);
           } catch (e) {

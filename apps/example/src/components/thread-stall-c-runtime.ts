@@ -103,15 +103,20 @@ export async function startPanelCRenderer(device: GPUDevice, context: GPUCanvasC
   'worklet';
   const s = panelCState();
   if (s.stopped) return;
+  // Progress markers (4.1 to 4.4): when a step 4 line never appears, the last one says where it stopped.
+  panelCLine(4.1, true, 'start entered');
   try {
     const renderer = makePanelCRenderer(device, context);
     s.renderer = renderer;
+    panelCLine(4.2, true, 'WebGPURenderer constructed');
     s.initializing = renderer.init();
     await s.initializing;
+    panelCLine(4.3, true, 'renderer.init() resolved');
     if (s.stopped) { disposePanelCRenderer(); return; }
     const { scene, camera, geometry, material, cube } = makePanelCCube(context.canvas as HTMLCanvasElement);
     s.geometry = geometry;
     s.material = material;
+    panelCLine(4.4, true, 'scene built');
     renderer.render(scene, camera);
     (context as GPUCanvasContext & { present(): void }).present();
     stampPanelCPresent();
