@@ -42,6 +42,7 @@ export function panelCEnvironment() {
     raf: typeof requestAnimationFrame,
     now: typeof globalThis.performance?.now,
     gpu: typeof globalThis.navigator?.gpu,
+    self: typeof (globalThis as unknown as { self?: unknown }).self,
   };
 }
 export function panelCRevision() {
@@ -105,6 +106,20 @@ export async function startPanelCRenderer(device: GPUDevice, context: GPUCanvasC
   if (s.stopped) return;
   // Progress markers (4.1 to 4.4): when a step 4 line never appears, the last one says where it stopped.
   panelCLine(4.1, true, 'start entered');
+  // three's Animation reads `self` and calls self.requestAnimationFrame inside Renderer.init, outside its
+  // try/catch: with no `self` that throws after the backend is ready and init() never settles (silent hang).
+  const g = globalThis as unknown as { self?: unknown; HermesInternal?: { enablePromiseRejectionTracker?: (o: object) => void } };
+  if (typeof g.self === 'undefined') {
+    g.self = globalThis;
+    panelCLine(4.15, true, 'self was undefined in this runtime; set to globalThis');
+  }
+  // A promise that rejects with no handler is how init() hung silently: show it on screen.
+  try {
+    g.HermesInternal?.enablePromiseRejectionTracker?.({
+      allRejections: true,
+      onUnhandled: (_id: number, error: unknown) => panelCLine(4.9, false, `unhandled rejection: ${String(error)}`),
+    });
+  } catch { /* the tracker is a diagnostic only */ }
   try {
     const renderer = makePanelCRenderer(device, context);
     s.renderer = renderer;
