@@ -195,6 +195,8 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
       applyStall(true);
       mark("stall ON, 31 s");
       await sleep(31_000);
+      // Read panel C's ladder BEFORE the stall goes off: turning it off erases its step 6 verdict line.
+      const ladder = bundleMode && panelC ? panelC.snapshotC() : null;
       applyStall(false);
       await sleep(500);
       mark("collecting");
@@ -202,7 +204,7 @@ function Controls({ rec, backend }: { rec: Recorder; backend: React.RefObject<st
       const payload: Record<string, unknown> = { panelA: report(rec, meta), panelB: PANEL_B ? runOnUISync(uiReport, meta) : null };
       if (bundleMode && panelC) {
         payload.panelC = panelC.reportC(meta);
-        payload.panelCLadder = panelC.snapshotC();
+        payload.panelCLadder = ladder;
       }
       const invalid = backgrounded; // read before sending: the send itself may flip the app state
       payload.suite = { version: 1, bundleMode, backgrounded: invalid, phases, rn: Platform.constants?.reactNativeVersion };
