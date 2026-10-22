@@ -22,12 +22,14 @@ interface CState {
   started?: number;
   frames: number;
   max: number;
+  /** Intervals of 50 ms or more inside the stall-on window: tells stall-length gaps from jitter. */
+  slow: number;
   measured: boolean;
 }
 function panelCState(): CState {
   'worklet';
   const g = globalThis as unknown as { __threadStallC?: CState };
-  if (!g.__threadStallC) g.__threadStallC = { rec: createRecorder(), lines: [], stopped: false, frames: 0, max: 0, measured: false };
+  if (!g.__threadStallC) g.__threadStallC = { rec: createRecorder(), lines: [], stopped: false, frames: 0, max: 0, slow: 0, measured: false };
   return g.__threadStallC;
 }
 function panelCLine(step: number, pass: boolean, value: string) {
@@ -120,7 +122,7 @@ function finishPanelCTiming(now: number) {
   if (!s.lines.some(line => line.step === 5 && line.pass)) return;
   s.measured = true;
   const pass = s.frames >= 1000 && s.max < 50;
-  panelCLine(6, pass, `30 s stall on: ${s.frames} frames; max ${s.max.toFixed(2)} ms (need >=1000 and <50 ms). present() timing only; Ty checks visibility.`);
+  panelCLine(6, pass, `30 s stall on: ${s.frames} frames; max ${s.max.toFixed(2)} ms; ${s.slow} gaps >= 50 ms (need >=1000 frames and max <50 ms). present() timing only; Ty checks visibility.`);
 }
 function stampPanelCPresent() {
   'worklet';
@@ -131,7 +133,10 @@ function stampPanelCPresent() {
   if (s.rec.mode === 'on' && s.started !== undefined && !s.measured) {
     // Count only frames inside the fixed window, never its first late frame.
     if (now - s.started <= 30_000) s.frames++;
-    if (last !== null) s.max = Math.max(s.max, now - last);
+    if (last !== null) {
+      s.max = Math.max(s.max, now - last);
+      if (now - last >= 50) s.slow++;
+    }
     finishPanelCTiming(now);
   }
 }
@@ -235,6 +240,7 @@ export function setPanelCStall(on: boolean) {
   s.started = on ? performance.now() : undefined;
   s.frames = 0;
   s.max = 0;
+  s.slow = 0;
   s.measured = false;
   s.lines = s.lines.filter(line => line.step !== 6);
 }
@@ -245,6 +251,7 @@ export function clearPanelC() {
   s.started = s.rec.mode === 'on' ? performance.now() : undefined;
   s.frames = 0;
   s.max = 0;
+  s.slow = 0;
   s.measured = false;
   s.lines = s.lines.filter(line => line.step !== 6);
 }

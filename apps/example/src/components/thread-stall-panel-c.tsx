@@ -4,7 +4,7 @@ import { PixelRatio, Platform, ScrollView, StyleSheet, Text, View } from 'react-
 import { Canvas, type CanvasRef } from 'react-native-webgpu';
 import { createWorkletRuntime, runOnRuntimeSync, scheduleOnRuntime, scheduleOnUI, type WorkletRuntime } from 'react-native-worklets';
 import { HUD_BOTTOM_CLEARANCE } from '../lib/phone-layout';
-import { createRecorder, report, type ReportMeta } from './thread-stall';
+import { createRecorder, report, type ReportMeta, type Summary } from './thread-stall';
 import { MAIN_THREE_REVISION, clearPanelC, diagnosePanelCOnUI, panelCEnvironment, panelCReport, panelCRevision, panelCSnapshot, setPanelCStall, startPanelCRenderer, stopPanelC, type LadderLine } from './thread-stall-c-runtime';
 
 let current: { runtime: WorkletRuntime; fail: (step: number, error: unknown) => void } | undefined;
@@ -98,7 +98,9 @@ export function PanelC() {
                 });
               }).catch(error => { diagnosticResult = `FAIL: ${String(error)}`; });
             }
-            const all = [...prefix, ...snapshot.lines];
+            // Same p50/p95/max readout as panels A and B, so panel C's numbers can be read on screen.
+            const fmt = (x: Summary) => (x.n === 0 || x.p50 === null || x.p95 === null || x.max === null ? 'no frames yet' : `p50 ${x.p50.toFixed(1)} p95 ${x.p95.toFixed(1)} max ${x.max.toFixed(1)} ms (n ${x.n})`);
+            const all = [...prefix, ...snapshot.lines, { step: 6.5, pass: true, value: `off ${fmt(snapshot.off)}; on ${fmt(snapshot.on)}` }];
             if (diagnosticStarted) {
               all.push({ step: 4, pass: false, value: `dedicated BLOCKED: ${runtimeFailure}; UI diagnostic ${diagnosticResult ?? 'pending'}` });
             }
