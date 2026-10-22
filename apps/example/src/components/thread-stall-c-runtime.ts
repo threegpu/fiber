@@ -50,6 +50,39 @@ export function panelCRevision() {
   const THREE: typeof import('three') = require('three');
   return THREE.REVISION;
 }
+/** The WebGPU constant objects are globals only on the main JS runtime. three reads GPUBufferUsage,
+ * GPUTextureUsage and GPUMapMode as bare globals on its first render, so a dedicated runtime throws
+ * "Property 'GPUTextureUsage' doesn't exist". The values are fixed by the WebGPU spec. */
+function installWebGPUConstants(): string[] {
+  'worklet';
+  const g = globalThis as unknown as Record<string, unknown>;
+  const spec: Record<string, Record<string, number>> = {
+    GPUBufferUsage: { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 },
+    GPUTextureUsage: { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 },
+    GPUMapMode: { READ: 1, WRITE: 2 },
+    GPUShaderStage: { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 },
+    GPUColorWrite: { RED: 1, GREEN: 2, BLUE: 4, ALPHA: 8, ALL: 15 },
+  };
+  const added: string[] = [];
+  for (const name of Object.keys(spec)) {
+    if (typeof g[name] === 'undefined') { g[name] = spec[name]; added.push(name); }
+  }
+  return added;
+}
+/** A release build hides the runtime's console. three reports problems through console.warn and
+ * console.error, so show the latest of them on screen as line 4.8. */
+function captureConsole() {
+  'worklet';
+  const g = globalThis as unknown as { console?: Record<string, unknown> };
+  const c = g.console ?? (g.console = {});
+  for (const level of ['warn', 'error']) {
+    c[level] = (...args: unknown[]) => {
+      let text = '';
+      try { text = args.map(a => String(a)).join(' ').slice(0, 160); } catch { text = '(unprintable)'; }
+      panelCLine(4.8, false, `console.${level}: ${text}`);
+    };
+  }
+}
 function disposePanelCRenderer() {
   'worklet';
   const s = panelCState();
@@ -113,6 +146,9 @@ export async function startPanelCRenderer(device: GPUDevice, context: GPUCanvasC
     g.self = globalThis;
     panelCLine(4.15, true, 'self was undefined in this runtime; set to globalThis');
   }
+  const added = installWebGPUConstants();
+  if (added.length > 0) panelCLine(4.16, true, `WebGPU constants missing in this runtime, set from the spec: ${added.join(', ')}`);
+  captureConsole();
   // A promise that rejects with no handler is how init() hung silently: show it on screen.
   try {
     g.HermesInternal?.enablePromiseRejectionTracker?.({
