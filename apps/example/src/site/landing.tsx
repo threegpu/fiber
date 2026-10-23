@@ -489,7 +489,7 @@ const capabilities = [
     title: "Build worlds.",
     text: "Terrain, water, light. Three.js scenes that feel alive.",
     link: "/examples?path=3d",
-    label: "3D & Games · @threegpu/fiber",
+    label: "3D graphics",
   },
   {
     kind: "chart" as const,
@@ -497,13 +497,13 @@ const capabilities = [
     title: "Give data dimension.",
     text: "The D3 you know, drawn on the device GPU.",
     link: "/examples?path=data",
-    label: "Charts & Data · @threegpu/d3",
+    label: "Data visualization",
   },
   {
     kind: "platform" as const,
     number: "03",
     title: "Take it everywhere.",
-    text: "Shared scene code, with setup and checks for each target.",
+    text: "Web, iOS, Android, macOS. One React Native codebase.",
     link: "/docs/platform",
     label: "Cross platform",
   },
@@ -551,11 +551,11 @@ export default function Landing() {
               </h1>
               <div className="tg-hero-copy">
                 <p>
-                  GPU-powered experiences.
+                  Graphics that move you.
                   <br />
-                  Built with React.
+                  Data you can step into.
                   <br />
-                  Shared across web and native.
+                  One codebase, every platform.
                 </p>
                 <a href="#experience" className="tg-try">
                   Touch what’s possible <Arrow />
