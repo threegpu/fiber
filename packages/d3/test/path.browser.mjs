@@ -1,3 +1,4 @@
+import { checkPlacement } from "./placement-proof.mjs";
 // Browser SVG versus actual WebGPU. Keeps the frozen 128/32 twin constants;
 // exact covered probes additionally protect low-contrast compositing defects.
 import assert from "node:assert/strict";
@@ -71,6 +72,7 @@ try {
   const update = await page.evaluate(() => window.d3PathProof.update());
   const initial = await pixels(update.initial), moved = await pixels(update.moved), empty = await pixels(update.empty);
   const retained = { initial: probe(initial, 400, 40, 40), old: probe(moved, 400, 40, 40), moved: probe(moved, 400, 240, 240), empty: probe(empty, 400, 240, 240), textures: update.textures, afterTextures: update.afterTextures };
+  await checkPlacement(page, "path", artifacts);
   const cleanup = await page.evaluate(() => window.d3PathProof.dispose());
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ mutation, mutationApplied, results, retained, cleanup, errors }, null, 2));
   assert.deepEqual(errors, [], "Browser/setup failure cannot count as mutation evidence");
