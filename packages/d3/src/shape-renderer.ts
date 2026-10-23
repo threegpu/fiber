@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import type { D3Props } from "./D3";
 import type { CanvasOverlayContext, CanvasOverlayImage } from "@threegpu/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
 import { createPathGeometry } from "./path-geometry";
@@ -10,12 +11,15 @@ import { createTextGeometry, textCoverage, type FontSource } from "@threegpu/fib
 /** Renderer-private resources for the ordered SVG pass tree. */
 export class ShapeRenderer {
   private revision = -1;
+  private documentRevision = -1;
+  private readonly origin: [number, number];
   private runs: ReturnType<typeof createRun>[] = [];
   private paths: ReturnType<typeof createPathResource>[] = [];
   private texts: ReturnType<typeof createTextResource>[] = [];
   private passes: { element: ShapePass["element"]; scene: THREE.Scene; target: THREE.RenderTarget; geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial; opacity: ReturnType<typeof uniform<"float">> }[] = [];
   private paint: PaintOperation[] = [];
   private readonly camera: THREE.OrthographicCamera;
+  private readonly markCamera: THREE.OrthographicCamera;
   readonly group = new THREE.Scene();
   private fillTarget?: THREE.RenderTarget;
   private strokeTarget?: THREE.RenderTarget;
@@ -33,10 +37,12 @@ export class ShapeRenderer {
   /** The font the current text resources were built with. */
   private builtFont?: TextFont;
 
-  constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly text: TextFontSlot = {}) {
+  constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly text: TextFontSlot = {}, public placement?: D3Props["placement"]) {
     this.fallbackSize = [width, height];
+    this.origin = [width / 2, height / 2];
     this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
     this.camera.position.z = 10;
+    this.markCamera = this.camera.clone();
     this.backgroundGeometry = new THREE.PlaneGeometry(width, height);
     this.backgroundMaterial.depthTest = false;
     this.backgroundMaterial.depthWrite = false;
@@ -47,20 +53,26 @@ export class ShapeRenderer {
   compose(input: CanvasOverlayImage): THREE.Node {
     // A root viewBox maps user units into the actual Canvas viewport. DPR only
     // changes target resolution; it must not change SVG layout in CSS pixels.
-    const [width, height] = this.batch.root.getAttribute("viewBox") === null
-      ? this.fallbackSize : [input.width / input.dpr, input.height / input.dpr];
+    const hasViewBox = this.batch.root.getAttribute("viewBox") !== null;
+    const width = hasViewBox ? input.width / input.dpr : this.fallbackSize[0];
+    const height = hasViewBox ? input.height / input.dpr : this.fallbackSize[1];
     if (width !== this.width || height !== this.height) {
       this.width = width; this.height = height;
       this.camera.left = -width / 2; this.camera.right = width / 2;
       this.camera.top = height / 2; this.camera.bottom = -height / 2;
       this.camera.updateProjectionMatrix();
       this.background.scale.set(width / this.fallbackSize[0], height / this.fallbackSize[1], 1);
+      this.origin[0] = width / 2; this.origin[1] = height / 2;
       this.revision = -1;
     }
     this.rootTarget ??= this.context.createTarget();
     // A font arriving (or changing) rebuilds the passes; the overlay stays registered.
     if (this.text.current !== this.builtFont) this.revision = -1;
-    this.update(this.batch.sync([this.width / 2, this.height / 2]));
+    if (this.revision === -1 || this.documentRevision !== this.batch.root.subtreeRevision) {
+      this.update(this.batch.sync(this.origin));
+      this.documentRevision = this.batch.root.subtreeRevision;
+    }
+    this.applyPlacement();
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
       // backgroundNode passes through opaque color material and forces alpha 1.
@@ -77,20 +89,34 @@ export class ShapeRenderer {
     return this.outputNode!;
   }
 
+  private applyPlacement(): void {
+    if (!this.placement) return;
+    const { x, y, scale } = this.placement.current;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(scale) || scale <= 0)
+      throw new Error("D3 placement x/y must be finite and scale must be finite and positive");
+    // Coverage geometry moves; screenUV copy quads and the completed scene stay fixed.
+    this.markCamera.left = this.camera.left; this.markCamera.right = this.camera.right;
+    this.markCamera.top = this.camera.top; this.markCamera.bottom = this.camera.bottom;
+    this.markCamera.zoom = scale;
+    this.markCamera.position.x = this.width * (1 / scale - 1) / 2 - x / scale;
+    this.markCamera.position.y = this.height * (1 - 1 / scale) / 2 + y / scale;
+    this.markCamera.updateProjectionMatrix();
+  }
+
   private paintInto(operations: PaintOperation[], target: THREE.RenderTarget): void {
     // Scratch coverage is consumed immediately before the next mark reuses it.
     // Fixed-function source-over loads the accumulator; it never samples itself.
     for (const operation of operations) {
       if (operation.kind === "path") {
-        this.context.render(operation.path.fillScene, this.camera, operation.path.fillTarget);
-        this.context.render(operation.path.strokeScene, this.camera, operation.path.strokeTarget);
+        this.context.render(operation.path.fillScene, this.placement ? this.markCamera : this.camera, operation.path.fillTarget);
+        this.context.render(operation.path.strokeScene, this.placement ? this.markCamera : this.camera, operation.path.strokeTarget);
       } else if (operation.kind === "text") {
-        this.context.render(operation.text.scene, this.camera, operation.text.target);
+        this.context.render(operation.text.scene, this.placement ? this.markCamera : this.camera, operation.text.target);
       } else if (operation.kind === "opacity") {
         this.context.render(this.empty, this.camera, operation.target);
         this.paintInto(operation.children, operation.target);
       }
-      this.context.render(operation.scene, this.camera, target, { clear: false });
+      this.context.render(operation.scene, operation.kind === "run" && this.placement ? this.markCamera : this.camera, target, { clear: false });
     }
   }
 

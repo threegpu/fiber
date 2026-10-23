@@ -6,7 +6,7 @@ import { GpuDocument } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
 import { ShapeRenderer, type TextFont, type TextFontSlot } from "./shape-renderer";
 
-function fixture(textFont?: TextFont) {
+function fixture(textFont?: TextFont, placement?: { readonly current: { x: number; y: number; scale: number } }) {
   const text: TextFontSlot = { current: textFont, pending: vi.fn() };
   const root = new GpuDocument().documentElement;
   const outer = root.ownerDocument.createElementNS(root.namespaceURI, "g");
@@ -29,7 +29,7 @@ function fixture(textFont?: TextFont) {
   // see the exact error the app receives.
   const reported: unknown[] = [];
   const unregister = owner.register({ order: 0, create(context) {
-    resource = context.own(new ShapeRenderer(batch, 400, 300, context, text));
+    resource = context.own(new ShapeRenderer(batch, 400, 300, context, text, placement));
     return { compose: (input) => resource.compose(input) };
   } }, (error) => reported.push(error));
   const input = { node: vec4(0, 0, 0, 1), width: 800, height: 600, dpr: 2, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
@@ -43,6 +43,56 @@ function fixture(textFont?: TextFont) {
 }
 
 describe("ShapeRenderer Canvas overlay", () => {
+  it("moves a populated document for 30 frames without collecting, updating, or rebuilding marks", () => {
+    const placement = { current: { x: 0, y: 0, scale: 1 } };
+    const f = fixture(undefined, placement);
+    for (let i = 0; i < 5; i++) {
+      const mark = f.root.ownerDocument.createElement("rect");
+      mark.setAttribute("x", 10 + i * 20); mark.setAttribute("width", 12); mark.setAttribute("height", 16);
+      f.inner.appendChild(mark);
+    }
+    // collectMarks starts every traversal by reading the root's display style.
+    // Count that boundary without exposing a production-only test hook.
+    const traversal = vi.spyOn(f.root.style, "getPropertyValue");
+    f.frame();
+    expect(f.batch.count).toBe(6);
+    expect(traversal.mock.calls.filter(([name]) => name === "display").length).toBeGreaterThan(0);
+    traversal.mockClear();
+    const revision = f.root.subtreeRevision;
+    const sync = vi.spyOn(f.batch, "sync");
+    const update = vi.spyOn(f.resource(), "update");
+    const rebuild = vi.spyOn(f.resource() as unknown as { rebuild(): void }, "rebuild");
+    const mesh = f.rendered.find(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh)!.scene.children[0] as THREE.InstancedMesh;
+    const matrixVersion = mesh.instanceMatrix.version;
+    for (let i = 1; i <= 30; i++) {
+      placement.current = { x: i * 2, y: -i, scale: 1 + i / 100 };
+      f.frame();
+    }
+    expect.soft(f.root.subtreeRevision).toBe(revision);
+    expect.soft(traversal.mock.calls.filter(([name]) => name === "display")).toHaveLength(0);
+    expect.soft(sync).not.toHaveBeenCalled();
+    expect.soft(update).not.toHaveBeenCalled();
+    expect.soft(rebuild).not.toHaveBeenCalled();
+    expect(mesh.instanceMatrix.version).toBe(matrixVersion);
+    // The fast path must still notice actual document edits.
+    f.inner.children[1].setAttribute("x", 99); f.frame();
+    expect(update).toHaveBeenCalledOnce();
+    expect(traversal.mock.calls.filter(([name]) => name === "display").length).toBeGreaterThan(0);
+    f.cleanup();
+  });
+
+  it.each([
+    { x: NaN, y: 0, scale: 1 }, { x: 0, y: Infinity, scale: 1 },
+    { x: 0, y: 0, scale: NaN }, { x: 0, y: 0, scale: Infinity },
+    { x: 0, y: 0, scale: 0 }, { x: 0, y: 0, scale: -1 },
+  ])("rejects invalid placement %j on a later frame", (current) => {
+    const placement = { current: { x: 0, y: 0, scale: 1 } };
+    const f = fixture(undefined, placement); f.frame();
+    placement.current = current;
+    expect(() => f.frame()).toThrow(/D3 placement.*finite.*scale.*positive/);
+    f.cleanup();
+  });
+
   it("uses CSS viewport dimensions for viewBox and remaps retained marks on resize", () => {
     const f = fixture();
     f.root.setAttribute("viewBox", "0 0 928 500");

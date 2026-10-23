@@ -1,3 +1,4 @@
+import { checkPlacement } from "./placement-proof.mjs";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -70,6 +71,7 @@ try {
   }
   const update = await page.evaluate(() => window.d3TextProof.update());
   const retained = { initial: inkBox(await pixels(update.initial), 400, 1), moved: inkBox(await pixels(update.moved), 400, 1), empty: inkBox(await pixels(update.empty), 400, 1), textures: update.textures, afterTextures: update.afterTextures };
+  await checkPlacement(page, "text", artifacts);
   const cleanup = await page.evaluate(() => window.d3TextProof.dispose());
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ mutation, mutationApplied, threshold: INK_THRESHOLD, tolerance: EDGE_TOLERANCE, results, paintProbes, retained, cleanup, errors }, null, 2));
   assert.deepEqual(errors, [], "Browser failure cannot count as mutation evidence"); if (mutation) assert.equal(mutationApplied, true);
