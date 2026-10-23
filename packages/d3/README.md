@@ -104,6 +104,27 @@ pass. Overlapping children therefore share one group opacity.
 `visibility="hidden"` or `"collapse"` hides an element and inherits to
 descendants; a descendant with `visibility="visible"` still draws.
 
+## Moving a chart
+
+Experimental. To move or scale a chart every frame (following an HTML region
+while the page scrolls, say), pass `placement`:
+
+```tsx
+const placement = useMemo(() => ({ current: { x: 0, y: 0, scale: 1 } }), []);
+// each frame: placement.current.x = left; placement.current.y = top; ...
+<D3 width={w} height={h} draw={draw} placement={placement} />
+```
+
+`x` and `y` translate in document pixels, y down. `scale` is uniform and about
+the top-left corner, so it matches `translate(x y) scale(s)` on a root-level
+group. `scale` must be finite and greater than zero, and `x` and `y` finite, or
+the next frame throws. The object is read every frame; changing it does not
+re-render React.
+
+Placement moves the drawn marks and leaves the document and its draw resources
+alone. Do not move a chart by rewriting its `transform` each frame: every change
+to the document re-reads all marks.
+
 ## Text
 
 D3 loads its bundled Roboto MSDF atlas and metrics when a text mark first
