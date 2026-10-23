@@ -61,6 +61,7 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   const group = useRef<THREE.Group>(null);
   const floor = useRef<THREE.Group>(null);
   const root = useRef<GpuElement | null>(null);
+  const chartPlacement = useMemo(() => ({ current: { x: 0, y: 0, scale: 1 } }), []);
   const progress = useMemo(() => ({ value: 0 }), []);
   const pointOpacity = useMemo(() => ({ value: 0 }), []);
   const pry = useMemo(createPry, []);
@@ -165,12 +166,11 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
     }
     if (root.current) {
       root.current.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
-      root.current
-        .querySelector(".chart-content")
-        ?.setAttribute(
-          "transform",
-          `translate(${region.left} ${region.top}) scale(${region.width / CHART_WIDTH})`,
-        );
+      // Placement moves the chart without editing its document, which would
+      // re-read every mark on each scroll frame.
+      chartPlacement.current.x = region.left;
+      chartPlacement.current.y = region.top;
+      chartPlacement.current.scale = Math.max(region.width / CHART_WIDTH, 1e-4);
       root.current.setAttribute(
         "opacity",
         String(
@@ -256,7 +256,12 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
           ))}
         </group>
       </group>
-      <D3 width={size.width} height={size.height} draw={chart} />
+      <D3
+        width={size.width}
+        height={size.height}
+        draw={chart}
+        placement={chartPlacement}
+      />
     </>
   );
 }
