@@ -14,7 +14,7 @@ const server = await serve(resolve(process.argv[2]));
 const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const result = { rows: [], raw: [], errors: [] };
+const result = { rows: [], raw: [], setup: [], errors: [] };
 const width = 1440, height = 1050;
 try {
   const cdp = await page.createCDPSession();
@@ -140,9 +140,16 @@ try {
       return weight > 40 * 100 ? moment / weight : null;
     };
     const htmlRow = row(columns.html, false), canvasRow = row(columns.gpu, true);
-    if (htmlRow === null || canvasRow === null) writeFileSync(join(artifacts, "missing-line.png"), buf);
-    assert(htmlRow !== null && canvasRow !== null, "Both fiducials must be drawn; blank canvas cannot pass");
-    return { htmlRow, canvasRow, offset: canvasRow - htmlRow };
+    return { htmlRow, canvasRow, offset: htmlRow === null || canvasRow === null ? null : canvasRow - htmlRow };
+  }
+  function requireLines(measured, buf, context) {
+    if (measured.htmlRow === null || measured.canvasRow === null) {
+      writeFileSync(join(artifacts, "missing-line.png"), buf);
+      result.missingFrame = { ...context, ...measured };
+    }
+    assert(measured.htmlRow !== null && measured.canvasRow !== null,
+      `Both fiducials must be drawn; blank canvas cannot pass (${JSON.stringify(context)})`);
+    return measured;
   }
   for (const speed of [300, 1200, 3000]) {
     await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
@@ -155,7 +162,26 @@ try {
     };
     cdp.on("Page.screencastFrame", capture);
     await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: width, maxHeight: height });
-    await pause(150);
+    // The initial compositor image can predate the fiducials. Do not start a
+    // gesture until BOTH are visible in one captured frame, then retain every frame.
+    const setup = { speed, unpainted: [], firstValidFrame: null };
+    result.setup.push(setup);
+    const deadline = Date.now() + 5000;
+    let firstValid = 0;
+    while (Date.now() < deadline) {
+      const f = frames[firstValid];
+      if (!f) { await pause(10); continue; }
+      const measured = await lines(f.buf);
+      if (measured.htmlRow !== null && measured.canvasRow !== null) {
+        setup.firstValidFrame = { index: firstValid, phase: f.phase, time: f.time, ...measured };
+        writeFileSync(join(artifacts, `rest-${speed}.png`), f.buf);
+        break;
+      }
+      setup.unpainted.push({ index: firstValid, phase: f.phase, time: f.time, ...measured });
+      writeFileSync(join(artifacts, `setup-${speed}-${firstValid}.png`), f.buf);
+      firstValid++;
+    }
+    assert(setup.firstValidFrame, `${speed}: both fiducials must be captured before gestures (5 s timeout)`);
     for (const [direction, yDistance] of [["down", -320], ["up", 320]]) {
       phase = direction;
       await cdp.send("Input.synthesizeScrollGesture", { x: 1100, y: 600, yDistance, speed, gestureSourceType: "mouse" });
@@ -165,7 +191,11 @@ try {
     await cdp.send("Page.stopScreencast");
     cdp.off("Page.screencastFrame", capture);
     const samples = [];
-    for (const f of frames) samples.push({ phase: f.phase, time: f.time, ...await lines(f.buf) });
+    for (let index = firstValid; index < frames.length; index++) {
+      const f = frames[index];
+      samples.push({ phase: f.phase, time: f.time,
+        ...requireLines(await lines(f.buf), f.buf, { speed, index, phase: f.phase, time: f.time }) });
+    }
     result.raw.push({ speed, samples });
     await page.screenshot({ path: join(artifacts, `speed-${speed}.png`) });
     for (const direction of ["down", "up"]) {
