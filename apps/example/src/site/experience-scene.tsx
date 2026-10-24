@@ -1,4 +1,12 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   useFrame,
   useThree,
@@ -322,6 +330,26 @@ export default function ExperienceScene({
   onReady,
   onSettled,
 }: Props) {
+  const [started, setStarted] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const ready = useCallback(() => {
+    setStarted(true);
+    onReady();
+  }, [onReady]);
+  useEffect(() => {
+    if (!started || !control.eventSource) return;
+    // Finish the initial frame before pausing, even when the page opens below
+    // the stage. The margin includes the mark's fully pried overhang.
+    const observer = new IntersectionObserver(
+      ([entry]) => setVisible(entry.isIntersecting),
+      {
+        root: control.eventSource.closest("#threegpu-site-scroll"),
+        rootMargin: "144px 0px 64px",
+      },
+    );
+    observer.observe(control.eventSource);
+    return () => observer.disconnect();
+  }, [started, control.eventSource]);
   // This page owns the device; it is not a library-wide device manager.
   const gl = useMemo(() => {
     let device: Promise<GPUDevice>;
@@ -375,7 +403,7 @@ export default function ExperienceScene({
           orthographic
           camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
           dpr={[1, 1.25]}
-          frameloop={active ? "always" : "never"}
+          frameloop={active && visible ? "always" : "never"}
           style={{ backgroundColor: "transparent" }}
           onCreated={({ gl, setEvents }) => {
             gl.toneMapping = THREE.NeutralToneMapping;
@@ -401,7 +429,7 @@ export default function ExperienceScene({
           <Suspense fallback={null}>
             <Journey
               control={control}
-              onReady={onReady}
+              onReady={ready}
               onSettled={onSettled}
             />
           </Suspense>
