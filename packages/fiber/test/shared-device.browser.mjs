@@ -39,6 +39,19 @@ try {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.evaluateOnNewDocument(() => {
     window.deviceRequests = 0;
+    // Cadence-independent cost. Frame intervals snap between 120 and 60 Hz on ProMotion
+    // whenever work nears the vsync budget, so they cannot judge a small cost.
+    window.__work = [];
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => raf((t) => { const a = performance.now(); cb(t); window.__work.push(performance.now() - a); });
+    window.__done = [];
+    const submit = GPUQueue.prototype.submit;
+    let submits = 0;
+    GPUQueue.prototype.submit = function (...args) {
+      const r = submit.apply(this, args);
+      if (++submits % 6 === 0) { const a = performance.now(); this.onSubmittedWorkDone().then(() => window.__done.push(performance.now() - a)); }
+      return r;
+    };
     window.gpuErrors = [];
     window.deviceLosses = [];
     const request = GPUAdapter.prototype.requestDevice;
@@ -71,11 +84,19 @@ try {
     assert.equal(mismatches, 0, `${name}: wrong or empty pixels (T3 if second canvas flickers)`);
   };
   await pixels("one", [[0, [255, 0, 0]]]);
+  const cost = () => page.evaluate(() => {
+    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] ?? 0; };
+    return { busyMsPerSec: window.__work.reduce((a, b) => a + b, 0) / 3, gpuDoneMedianMs: median(window.__done), gpuSamples: window.__done.length };
+  });
+  await page.evaluate(() => { window.__work = []; window.__done = []; });
   result.one = summarize(await page.evaluate(() => window.sharedProbe.sample()));
+  result.oneCost = await cost();
   await page.evaluate(() => window.sharedProbe.mountSecond());
   await page.waitForFunction(() => window.sharedProbe.state.frames[1] >= 30);
   result.devices = await page.evaluate(() => window.deviceRequests);
+  await page.evaluate(() => { window.__work = []; window.__done = []; });
   result.two = summarize(await page.evaluate(() => window.sharedProbe.sample()));
+  result.twoCost = await cost();
   // Sample actual presented pixels repeatedly; frame counters alone can pass on a blank canvas.
   for (let i = 0; i < 10; i++) {
     await pixels(`two-${i}`, [[0, [255, 0, 0]], [1, [0, 255, 0]]]);
@@ -94,14 +115,18 @@ try {
     gpuErrors: window.gpuErrors,
     deviceLosses: window.deviceLosses,
   }));
-  console.table([{ canvases: 1, ...result.one }, { canvases: 2, ...result.two }]);
+  console.table([{ canvases: 1, ...result.one, ...result.oneCost }, { canvases: 2, ...result.two, ...result.twoCost }]);
   console.log(JSON.stringify({ devices: result.devices, ...result.state, errors }));
   assert.deepEqual(result.state.webgpu, [true, true], "Both canvases must use WebGPU");
   assert.deepEqual(errors, [], "No console errors");
   assert.deepEqual(result.state.gpuErrors, [], "No uncaptured GPU errors");
   assert.equal(result.devices, 1, "Both canvases must share exactly one requestDevice call");
   assert.deepEqual(result.state.deviceLosses, [], "Disposing one renderer must not lose the shared device");
-  assert(result.two.median - result.one.median <= 2 && result.two.p95 - result.one.p95 <= 2, "T3: second canvas raises idle median or p95 by more than 2 ms; STOP");
+  // T3, on cost not cadence: the second canvas may add at most 30 ms of main-thread work per second
+  // (3%) and 1 ms to GPU completion latency. Frame intervals above are informational only.
+  assert(result.oneCost.gpuSamples >= 20 && result.twoCost.gpuSamples >= 20, "T3: too few GPU completion samples");
+  assert(result.twoCost.busyMsPerSec - result.oneCost.busyMsPerSec <= 30, `T3: second canvas adds ${(result.twoCost.busyMsPerSec - result.oneCost.busyMsPerSec).toFixed(1)} ms/s main-thread work; STOP`);
+  assert(result.twoCost.gpuDoneMedianMs - result.oneCost.gpuDoneMedianMs <= 1, "T3: second canvas raises GPU completion latency by more than 1 ms; STOP");
   console.log("PASS: two Canvas roots, one device, correct pixels, survivor renders after disposal");
 } finally {
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ ...result, errors }, null, 2));
