@@ -8,7 +8,8 @@ import {
 import { Canvas, Effects, MorphPoints, useGLTF } from "@threegpu/fiber";
 import { D3, type GpuElement } from "@threegpu/d3";
 import * as THREE from "three/webgpu";
-import { vertexColor } from "three/tsl";
+import { max, pass, vec4, vertexColor } from "three/tsl";
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js";
 import {
   createPry,
@@ -32,7 +33,7 @@ import {
 
 import { Globe } from "./globe";
 import { Atmosphere } from "./atmosphere";
-import { stagePlacement, type StageRegion } from "./viewport";
+import { stageViewport } from "./viewport";
 
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
 export type JourneyControl = {
@@ -41,7 +42,6 @@ export type JourneyControl = {
   highlight: number;
   pointer: { x: number; y: number };
   scroll: number;
-  region: StageRegion;
   eventSource?: HTMLElement;
 };
 type Props = {
@@ -57,11 +57,9 @@ const smooth = (a: number, b: number, x: number) => {
 
 function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   const { scene } = useGLTF(MARK);
-  const anchor = useRef<THREE.Group>(null);
   const group = useRef<THREE.Group>(null);
   const floor = useRef<THREE.Group>(null);
   const root = useRef<GpuElement | null>(null);
-  const chartPlacement = useMemo(() => ({ current: { x: 0, y: 0, scale: 1 } }), []);
   const progress = useMemo(() => ({ value: 0 }), []);
   const pointOpacity = useMemo(() => ({ value: 0 }), []);
   const pry = useMemo(createPry, []);
@@ -70,6 +68,7 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   const settled = useRef(0);
   const previousHighlight = useRef(-1);
   const { size, camera } = useThree();
+  const view = useMemo(() => stageViewport(size), [size.width, size.height]);
   const mark = useMemo(() => {
     const model = scene.clone(true);
     const material = new THREE.MeshPhysicalNodeMaterial({
@@ -124,21 +123,21 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
     });
     return { from, to, via, colors, targetColors };
   }, [scene]);
-  const chart = useMemo(() => (svg: GpuElement) => drawChart(svg, root), []);
+  const chart = useMemo(
+    () => (svg: GpuElement) => {
+      const cleanup = drawChart(svg, root);
+      svg.setAttribute("viewBox", view.viewBox.join(" "));
+      return cleanup;
+    },
+    [view],
+  );
   useLayoutEffect(() => {
-    camera.zoom = size.width / WORLD_WIDTH;
+    camera.zoom = view.zoom;
+    camera.position.y = view.cameraY;
     camera.updateProjectionMatrix();
-  }, [camera, size.width]);
+  }, [camera, view]);
 
   useFrame(({ clock, internal }, dt) => {
-    const region = control.region;
-    const placement = stagePlacement(region, size);
-    const visible = region.top + region.height > 0 && region.top < size.height;
-    if (anchor.current) {
-      anchor.current.position.set(placement.x, placement.y, 0);
-      anchor.current.scale.setScalar(placement.scale);
-      anchor.current.visible = visible;
-    }
     const p = control.progress;
     const next =
       p +
@@ -165,17 +164,9 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
       group.current.visible = next < 0.2;
     }
     if (root.current) {
-      root.current.setAttribute("viewBox", `0 0 ${size.width} ${size.height}`);
-      // Placement moves the chart without editing its document, which would
-      // re-read every mark on each scroll frame.
-      chartPlacement.current.x = region.left;
-      chartPlacement.current.y = region.top;
-      chartPlacement.current.scale = Math.max(region.width / CHART_WIDTH, 1e-4);
       root.current.setAttribute(
         "opacity",
-        String(
-          visible ? smooth(0.65, 0.95, next) * (1 - smooth(1, 1.15, next)) : 0,
-        ),
+        String(smooth(0.65, 0.95, next) * (1 - smooth(1, 1.15, next))),
       );
       root.current
         .querySelector(".chart-dots")
@@ -213,7 +204,7 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   };
   return (
     <>
-      <group ref={anchor} name="StageAnchor">
+      <group name="StageAnchor">
         <group
           name="ImpossibleMark"
           ref={group}
@@ -225,10 +216,10 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
               event.pointerId,
               ((event.pointer.x - origin.current.x) * size.width) /
                 2 /
-                Math.min(control.region.width, control.region.height),
+                Math.min(view.width, view.height),
               ((event.pointer.y - origin.current.y) * size.height) /
                 2 /
-                Math.min(control.region.width, control.region.height),
+                Math.min(view.width, view.height),
             )
           }
           onPointerUp={(event) => release(pry, event.pointerId)}
@@ -256,12 +247,7 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
           ))}
         </group>
       </group>
-      <D3
-        width={size.width}
-        height={size.height}
-        draw={chart}
-        placement={chartPlacement}
-      />
+      <D3 width={size.width} height={size.height} draw={chart} />
     </>
   );
 }
@@ -292,37 +278,136 @@ function PointerLight({ control }: { control: JourneyControl }) {
   );
 }
 
+function StageBloom() {
+  const { gl, scene, camera } = useThree();
+  const pipeline = useRef<THREE.RenderPipeline | null>(null);
+  useLayoutEffect(() => {
+    const render = new THREE.RenderPipeline(
+      gl as unknown as THREE.WebGPURenderer,
+    );
+    const scenePass = pass(scene, camera);
+    const color = scenePass.getTextureNode();
+    const glow = bloom(color, 0.36, 0.32, 0.7);
+    // Bloom's blur has opaque alpha. Derive coverage from its light instead,
+    // so the atmosphere remains visible through the stage's empty pixels.
+    const coverage = max(glow.r, max(glow.g, glow.b)).clamp(0, 1);
+    render.outputNode = vec4(
+      color.rgb.add(glow.rgb),
+      color.a.add(coverage).clamp(0, 1),
+    );
+    pipeline.current = render;
+    return () => {
+      pipeline.current = null;
+      glow.dispose();
+      scenePass.dispose();
+      render.dispose();
+    };
+  }, [gl, scene, camera]);
+  useFrame(() => pipeline.current?.render(), 1);
+  return null;
+}
+
+function BackgroundCamera() {
+  const { camera, size } = useThree();
+  useLayoutEffect(() => {
+    camera.zoom = size.width / WORLD_WIDTH;
+    camera.updateProjectionMatrix();
+  }, [camera, size.width]);
+  return null;
+}
+
 export default function ExperienceScene({
   control,
   active,
   onReady,
   onSettled,
 }: Props) {
-  const webEvents: Pick<WebCanvasProps, "eventSource" | "eventPrefix"> = {
+  // This page owns the device; it is not a library-wide device manager.
+  const gl = useMemo(() => {
+    let device: Promise<GPUDevice>;
+    const sharedDevice = () =>
+      (device ??= (async () => {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) throw new Error("WebGPU adapter unavailable");
+        return adapter.requestDevice({
+          requiredFeatures: [...adapter.features] as GPUFeatureName[],
+        });
+      })());
+    return async (
+      props: ConstructorParameters<typeof THREE.WebGPURenderer>[0],
+    ) => {
+      const renderer = new THREE.WebGPURenderer({
+        ...props,
+        antialias: true,
+        device: await sharedDevice(),
+      });
+      await renderer.init();
+      return renderer;
+    };
+  }, []);
+  const webEvents: Pick<WebCanvasProps, "eventSource"> = {
     eventSource: control.eventSource,
-    eventPrefix: "client",
   };
   return (
-    <Canvas
-      {...webEvents}
-      orthographic
-      camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
-      dpr={[1, 1.25]}
-      frameloop={active ? "always" : "never"}
-      style={{ backgroundColor: "transparent" }}
-      onCreated={({ gl }) => {
-        gl.toneMapping = THREE.NeutralToneMapping;
-      }}
-    >
-      <color attach="background" args={["#06080e"]} />
-      <ambientLight intensity={0.75} />
-      <PointerLight control={control} />
-      <directionalLight position={[4, -2, 4]} intensity={1.4} color="#c38aff" />
-      <Atmosphere control={control} />
-      <Suspense fallback={null}>
-        <Journey control={control} onReady={onReady} onSettled={onSettled} />
-      </Suspense>
-      <Effects strength={0.36} radius={0.32} threshold={0.7} />
-    </Canvas>
+    <>
+      <div className="tg-canvas">
+        <Canvas
+          style={{ pointerEvents: "none" }}
+          gl={gl}
+          orthographic
+          camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
+          dpr={[1, 1.25]}
+          frameloop={active ? "always" : "never"}
+          onCreated={({ gl }) => {
+            gl.toneMapping = THREE.NeutralToneMapping;
+          }}
+        >
+          <color attach="background" args={["#06080e"]} />
+          <BackgroundCamera />
+          <Atmosphere control={control} />
+          <Effects strength={0.36} radius={0.32} threshold={0.7} />
+        </Canvas>
+      </div>
+      <div className="tg-stage-canvas">
+        <Canvas
+          {...webEvents}
+          gl={gl}
+          orthographic
+          camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
+          dpr={[1, 1.25]}
+          frameloop={active ? "always" : "never"}
+          style={{ backgroundColor: "transparent" }}
+          onCreated={({ gl, setEvents }) => {
+            gl.toneMapping = THREE.NeutralToneMapping;
+            setEvents({
+              compute: (event, state) => {
+                const box = state.gl.domElement.getBoundingClientRect();
+                state.pointer.set(
+                  ((event.clientX - box.left) / box.width) * 2 - 1,
+                  1 - ((event.clientY - box.top) / box.height) * 2,
+                );
+                state.raycaster.setFromCamera(state.pointer, state.camera);
+              },
+            });
+          }}
+        >
+          <ambientLight intensity={0.75} />
+          <PointerLight control={control} />
+          <directionalLight
+            position={[4, -2, 4]}
+            intensity={1.4}
+            color="#c38aff"
+          />
+          <Suspense fallback={null}>
+            <Journey
+              control={control}
+              onReady={onReady}
+              onSettled={onSettled}
+            />
+          </Suspense>
+          <StageBloom />
+        </Canvas>
+      </div>
+    </>
   );
 }

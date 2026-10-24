@@ -209,23 +209,36 @@ html {
   pointer-events: none;
   z-index: -1;
 }
-.tg-canvas {
-  position: fixed;
+.tg-canvases {
+  display: contents;
+}
+.tg-canvas,
+.tg-stage-canvas {
   z-index: 0;
   pointer-events: none;
-  inset: 0;
   opacity: 0;
   transition: opacity 0.7s;
   touch-action: pan-y;
 }
-.tg-canvas-ready {
+.tg-canvas {
+  position: fixed;
+  inset: 0;
+}
+.tg-stage-canvas {
+  position: absolute;
+  inset: -64px -5% -144px;
+}
+.tg-canvases-ready .tg-canvas,
+.tg-canvases-ready .tg-stage-canvas {
   opacity: 1;
 }
-.tg-canvas > div {
+.tg-canvas > div,
+.tg-stage-canvas > div {
   height: 100% !important;
   touch-action: pan-y !important;
 }
-.tg-canvas canvas {
+.tg-canvas canvas,
+.tg-stage-canvas canvas {
   touch-action: pan-y !important;
 }
 .tg-poster {

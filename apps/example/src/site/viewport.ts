@@ -1,21 +1,19 @@
-import { WORLD_WIDTH } from "./chart";
+import { CHART_WIDTH, WORLD_WIDTH } from "./chart";
 
-export type StageRegion = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-};
-
-/** Keep scene coordinates aligned with an HTML stage inside a fixed viewport canvas. */
-export function stagePlacement(
-  region: StageRegion,
-  viewport: { width: number; height: number },
-) {
-  const unit = WORLD_WIDTH / viewport.width;
+/** The stage has 5% horizontal padding and 64 px above and 144 px below it for a fully pried mark. */
+export function stageViewport(canvas: { width: number; height: number }) {
+  const width = canvas.width / 1.1;
+  const zoom = width / WORLD_WIDTH;
   return {
-    x: (region.left + region.width / 2 - viewport.width / 2) * unit,
-    y: (viewport.height / 2 - region.top - region.height / 2) * unit,
-    scale: region.width / viewport.width,
+    width,
+    height: canvas.height - 208,
+    zoom,
+    cameraY: -40 / zoom,
+    viewBox: [
+      -CHART_WIDTH * 0.05,
+      (-64 * CHART_WIDTH) / width,
+      CHART_WIDTH * 1.1,
+      (canvas.height * CHART_WIDTH) / width,
+    ],
   };
 }
