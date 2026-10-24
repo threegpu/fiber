@@ -139,6 +139,10 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
     },
     [view],
   );
+  // D3 runs `draw` once at mount, so a resize must re-derive the chart's viewBox here.
+  useLayoutEffect(() => {
+    root.current?.setAttribute("viewBox", view.viewBox.join(" "));
+  }, [view]);
   useLayoutEffect(() => {
     camera.zoom = view.zoom;
     camera.position.y = view.cameraY;
