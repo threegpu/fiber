@@ -68,6 +68,8 @@ try {
   await page.bringToFront();
   await page.waitForSelector('.tg-stage[data-status="live"]', { timeout: 40000 });
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector(".tg-poster")).opacity) === 0);
+  // Browser scroll restoration must not change the idle comparison's viewport.
+  await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
   await pause(1500);
   await page.evaluate(() => { window.__measure = true; });
   await pause(3000);
