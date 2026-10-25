@@ -1,4 +1,4 @@
-import type { ForceNode } from "../src/force-gpu/state";
+import type { ForceNode, ForceLink } from "../src/force-gpu/state";
 
 // Test oracle only. Never imported by the production simulation.
 export function referenceStep(input: readonly ForceNode[], alpha: number, controls: {
@@ -39,4 +39,42 @@ export function referenceRepulsion(nodes: readonly ForceNode[], alpha: number, o
     });
     return { x: vx, y: vy };
   });
+}
+
+export function referenceLinks(nodes: readonly ForceNode[], links: readonly ForceLink[], alpha: number, seed = 0) {
+  const degree = nodes.map(() => 0), delta = nodes.map(() => ({ x: 0, y: 0 }));
+  links.forEach(({ source, target }) => { degree[source]++; degree[target]++; });
+  for (const link of links) {
+    const a = nodes[link.source], b = nodes[link.target];
+    const dx = b.x + (b.vx ?? 0) - a.x - (a.vx ?? 0) || pairJitter(link.source, link.target, 0, seed);
+    const dy = b.y + (b.vy ?? 0) - a.y - (a.vy ?? 0) || pairJitter(link.source, link.target, 1, seed);
+    const length = Math.hypot(dx, dy);
+    const strength = Math.fround(link.strength ?? 1 / Math.min(degree[link.source], degree[link.target]));
+    const bias = Math.fround(degree[link.source] / (degree[link.source] + degree[link.target]));
+    const k = (length - Math.fround(link.distance ?? 30)) / length * alpha * strength;
+    delta[link.source].x += dx * k * (1 - bias); delta[link.source].y += dy * k * (1 - bias);
+    delta[link.target].x -= dx * k * bias; delta[link.target].y -= dy * k * bias;
+  }
+  return delta;
+}
+
+// Diagnostic oracle: round each shader operation and each stored result to f32.
+export function referenceLinksF32(nodes: readonly ForceNode[], links: readonly ForceLink[], alpha: number, seed = 0) {
+  const f = Math.fround, degree = nodes.map(() => 0), delta = nodes.map(() => ({ x: 0, y: 0 }));
+  links.forEach(({ source, target }) => { degree[source]++; degree[target]++; });
+  for (const link of links) {
+    const a = nodes[link.source], b = nodes[link.target];
+    const dx = f(f(b.x + (b.vx ?? 0)) - f(a.x + (a.vx ?? 0))) || f(pairJitter(link.source, link.target, 0, seed));
+    const dy = f(f(b.y + (b.vy ?? 0)) - f(a.y + (a.vy ?? 0))) || f(pairJitter(link.source, link.target, 1, seed));
+    const length = f(Math.sqrt(f(f(dx * dx) + f(dy * dy))));
+    const bias = f(degree[link.source] / (degree[link.source] + degree[link.target]));
+    const strength = f(link.strength ?? 1 / Math.min(degree[link.source], degree[link.target]));
+    const correction = f(f(f(f(length - f(link.distance ?? 30)) / length) * f(alpha)) * strength);
+    const source = f(correction * f(1 - bias)), target = f(correction * bias);
+    delta[link.source].x = f(delta[link.source].x + f(dx * source));
+    delta[link.source].y = f(delta[link.source].y + f(dy * source));
+    delta[link.target].x = f(delta[link.target].x + f(-dx * target));
+    delta[link.target].y = f(delta[link.target].y + f(-dy * target));
+  }
+  return delta;
 }

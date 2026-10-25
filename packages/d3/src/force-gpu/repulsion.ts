@@ -1,7 +1,8 @@
 import type { ForceState } from "./state";
 import type { ComputeNode } from "three/webgpu";
-import { Fn, If, Loop, float, instanceIndex, localId, select, storage, uint, vec2, vec4,
+import { Fn, If, Loop, instanceIndex, localId, storage, uint, vec2, vec4,
   workgroupArray, workgroupBarrier } from "three/tsl";
+import { pairJitterNode } from "./pair-jitter";
 
 export interface RepulsionOptions { distanceMin?: number; distanceMax?: number; seed?: number }
 export function createRepulsion(state: ForceState, options: RepulsionOptions = {}): ComputeNode {
@@ -38,16 +39,8 @@ export function createRepulsion(state: ForceState, options: RepulsionOptions = {
           const delta = tileData.element(lane).xy.sub(position).toVar();
           const originalDistance = delta.dot(delta);
           If(originalDistance.lessThan(distanceMax * distanceMax), () => {
-            const ordered = instanceIndex.lessThan(other);
-            const lo = select(ordered, instanceIndex, other), hi = select(ordered, other, instanceIndex);
-            const jitter = (axis: number) => {
-              const h = lo.add(uint(1)).mul(uint(1664525)).add(hi.add(uint(1)).mul(uint(1013904223)))
-                .add(uint(seed)).add(uint(axis * 374761393));
-              return float(h.bitAnd(uint(65535))).add(0.5).div(65536).sub(0.5).mul(1e-6)
-                .mul(select(instanceIndex.lessThan(other), 1, -1));
-            };
-            If(delta.x.equal(0), () => { delta.x.assign(jitter(0)); });
-            If(delta.y.equal(0), () => { delta.y.assign(jitter(1)); });
+            If(delta.x.equal(0), () => { delta.x.assign(pairJitterNode(instanceIndex, other, 0, seed)); });
+            If(delta.y.equal(0), () => { delta.y.assign(pairJitterNode(instanceIndex, other, 1, seed)); });
             const d2 = delta.dot(delta);
             const denominator = d2.max(d2.sqrt().mul(distanceMin));
             total.addAssign(delta.mul(tileData.element(lane).z).mul(alpha.element(0)).div(denominator));

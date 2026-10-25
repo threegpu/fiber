@@ -3,6 +3,8 @@ import { createForceState, type ForceNode } from "../src/force-gpu/state";
 import { createForceIntegrator } from "../src/force-gpu/integrator";
 import { referenceStep } from "./force-reference";
 import { proveRepulsion } from "./force-repulsion-proof";
+import { proveLinks } from "./force-links-proof";
+import { observeLinkStability } from "./force-links-stability";
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 const renderer = new WebGPURenderer({ canvas: document.querySelector("canvas")!, antialias: false });
@@ -67,7 +69,7 @@ async function runCase(count: number, retention: number) {
   } finally { integrator.dispose(); state.dispose(); }
 }
 
-async function proof() {
+async function proof(includeLinks = false, includeStability = false, linkKernelOnly = false) {
   const results = [];
   device.pushErrorScope("validation");
   try {
@@ -75,15 +77,18 @@ async function proof() {
       results.push(await runCase(count, retention));
     }
     const repulsion = await proveRepulsion(renderer);
+    const links = includeLinks ? await proveLinks(renderer, linkKernelOnly) : [];
+    const stability = includeStability ? await observeLinkStability(renderer) : null;
     await device.queue.onSubmittedWorkDone();
     const validation = await device.popErrorScope();
     check(!validation, validation?.message ?? "validation failure");
     check(errors.length === 0, errors.join("; "));
     const info = device.adapterInfo;
-    return { kind: "force-integrator-correctness", backend: "webgpu", adapter: {
+    return { kind: linkKernelOnly ? "force-link-kernel-correctness" : "force-integrator-correctness", backend: "webgpu", adapter: {
       vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,
       isFallbackAdapter: info.isFallbackAdapter,
-    }, results, repulsion, errors, speedClaim: false };
+    }, results, repulsion, links, stability, linksRequested: includeLinks, linkKernelOnly,
+      trajectoryAgreementSupported: false, errors, speedClaim: false };
   } finally { renderer.dispose(); }
 }
 (window as unknown as { forceIntegratorProof: typeof proof }).forceIntegratorProof = proof;
