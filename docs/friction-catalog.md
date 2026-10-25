@@ -382,6 +382,17 @@ upstream, not yet reproduced here.
     the real plugin and calls each worklet from its code string with only its
     closure, as the UI runtime does.
 
+70. **[V→FIXED in decoders] Android library codegen can include React Native's
+    own specs from development dependencies.** Leaving `jsRootDir` at the
+    package root generated RN-core classes inside the Nitro decoder module.
+    Release packaging failed at `mergeDexRelease` because
+    `ActivityIndicatorViewManagerDelegate` also came from `react-android`.
+    Set `react.jsRootDir = file("../src/")` in
+    `packages/decoders/android/build.gradle`, as NitroModules does. The decoder
+    uses Nitro bindings, so its React codegen schema is empty. Verified with
+    the regenerated schema, absent duplicate delegate, decoder typecheck and
+    successful ARM64 release APK packaging on React Native 0.86.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web

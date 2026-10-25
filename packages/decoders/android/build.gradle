@@ -25,6 +25,10 @@ apply from: "./fix-prefab.gradle"
 
 if (isNewArchitectureEnabled()) {
   apply plugin: "com.facebook.react"
+  react {
+    // Avoid generating React Native's own specs from development dependencies.
+    jsRootDir = file("../src/")
+  }
 }
 
 def getExtOrDefault(name) {
