@@ -37,9 +37,11 @@ try {
     browser: await browser.version(), capturedAt: new Date().toISOString() }, null, 2));
   assert.deepEqual(errors, []);
   assert.equal(result.results.length, 18);
+  assert.equal(result.repulsion.length, 13);
   assert.equal(result.adapter.isFallbackAdapter, false, "hardware execution requires a nonfallback adapter");
   assert.equal(result.speedClaim, false);
-  console.log(JSON.stringify({ artifacts, cases: result.results.length, adapter: result.adapter,
+  console.log(JSON.stringify({ artifacts, cases: result.results.length, repulsionCases: result.repulsion.length, adapter: result.adapter,
+    maxRepulsionError: Math.max(...result.repulsion.flatMap((r) => r.checkpoints.map((c) => c.maxError))),
     maxError: Math.max(...result.results.flatMap((r) => r.checkpoints.map((c) => c.maxError))) }));
 } catch (error) {
   writeFileSync(resolve(artifacts, "failure.json"), JSON.stringify({ errors, error: String(error) }, null, 2));

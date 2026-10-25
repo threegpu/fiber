@@ -15,3 +15,28 @@ export function referenceStep(input: readonly ForceNode[], alpha: number, contro
     return { ...n, x, y, vx, vy };
   }) };
 }
+
+export function pairJitter(i: number, j: number, axis: number, seed = 0) {
+  const h = ((Math.min(i, j) + 1) * 1664525 + (Math.max(i, j) + 1) * 1013904223 + seed + axis * 374761393) >>> 0;
+  return (((h & 65535) + 0.5) / 65536 - 0.5) * 1e-6 * (i < j ? 1 : -1);
+}
+
+export function referenceRepulsion(nodes: readonly ForceNode[], alpha: number, options: {
+  distanceMin?: number; distanceMax?: number; seed?: number;
+} = {}) {
+  const min = options.distanceMin ?? 1, max = options.distanceMax ?? 10000;
+  return nodes.map((node, i) => {
+    let vx = 0, vy = 0;
+    nodes.forEach((other, j) => {
+      if (i === j) return;
+      let dx = other.x - node.x, dy = other.y - node.y;
+      if (dx * dx + dy * dy >= max * max) return;
+      if (dx === 0) dx = pairJitter(i, j, 0, options.seed);
+      if (dy === 0) dy = pairJitter(i, j, 1, options.seed);
+      const d2 = dx * dx + dy * dy;
+      const strength = (other.charge ?? -30) * alpha / Math.max(d2, min * Math.sqrt(d2));
+      vx += dx * strength; vy += dy * strength;
+    });
+    return { x: vx, y: vy };
+  });
+}

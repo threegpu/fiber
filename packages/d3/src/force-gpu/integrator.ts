@@ -1,11 +1,12 @@
 import type { ForceState } from "./state";
 import { Fn, If, instanceIndex, storage, uniform, vec4 } from "three/tsl";
+import type { ComputeNode } from "three/webgpu";
 
 export interface ForceControls {
   alphaTarget?: number; alphaDecay?: number; retention?: number;
   targetX?: number; targetY?: number; strengthX?: number; strengthY?: number; paused?: boolean;
 }
-export function createForceIntegrator(state: ForceState, controls: ForceControls = {}): {
+export function createForceIntegrator(state: ForceState, controls: ForceControls = {}, forcePasses: readonly ComputeNode[] = []): {
   step(): void; setControls(patch: ForceControls): void;
   setPin(index: number, pin: { fx?: number; fy?: number }): void;
   reheat(alpha?: number): void; dispose(): void;
@@ -55,7 +56,7 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     nodes.element(instanceIndex).assign(vec4(x, y, vx, vy));
     forces.element(instanceIndex).assign(vec4(0));
   })().compute(Math.max(1, state.count), [64]).setName("ForceIntegrate");
-  const passes = [cooling, integrate];
+  const passes = [cooling, ...forcePasses, integrate];
   return {
     step() { alive(); if (state.count && !config.paused) state.renderer.compute(passes); },
     setControls(patch) {

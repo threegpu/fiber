@@ -2,6 +2,7 @@ import { WebGPURenderer } from "three/webgpu";
 import { createForceState, type ForceNode } from "../src/force-gpu/state";
 import { createForceIntegrator } from "../src/force-gpu/integrator";
 import { referenceStep } from "./force-reference";
+import { proveRepulsion } from "./force-repulsion-proof";
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 const renderer = new WebGPURenderer({ canvas: document.querySelector("canvas")!, antialias: false });
@@ -73,6 +74,7 @@ async function proof() {
     for (const count of [0, 1, 63, 64, 65, 1024]) for (const retention of [0, 0.6, 1]) {
       results.push(await runCase(count, retention));
     }
+    const repulsion = await proveRepulsion(renderer);
     await device.queue.onSubmittedWorkDone();
     const validation = await device.popErrorScope();
     check(!validation, validation?.message ?? "validation failure");
@@ -81,7 +83,7 @@ async function proof() {
     return { kind: "force-integrator-correctness", backend: "webgpu", adapter: {
       vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,
       isFallbackAdapter: info.isFallbackAdapter,
-    }, results, errors, speedClaim: false };
+    }, results, repulsion, errors, speedClaim: false };
   } finally { renderer.dispose(); }
 }
 (window as unknown as { forceIntegratorProof: typeof proof }).forceIntegratorProof = proof;
