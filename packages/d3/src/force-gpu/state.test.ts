@@ -48,6 +48,7 @@ describe("private GPU force state", () => {
       links: [{ source: 0, target: 1 }, { source: 0, target: 2 }, { source: 0, target: 1, distance: 4, strength: 0.5 }],
     });
     expect([...state.buffers.offsets.array]).toEqual([0, 3, 5, 6]);
+    expect([...state.buffers.endpoints.array]).toEqual([0, 1, 0, 2, 0, 1]);
     expect([...state.buffers.incidence.array]).toEqual([
       1, 0, 1, 0, 2, 1, 1, 0, 1, 2, 1, 0,
       0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0,
@@ -139,9 +140,10 @@ describe("private GPU force state", () => {
 
   it("tries all releases when one fails, without double-disposal", () => {
     const o = owner(); const state = createForceState(o.gl, { nodes: [] });
+    const count = Object.values(state.buffers).length;
     o.release.mockImplementationOnce(() => { throw new Error("release failed"); });
     expect(() => state.dispose()).toThrow(/release/);
-    expect(o.release).toHaveBeenCalledTimes(8);
-    state.dispose(); expect(o.release).toHaveBeenCalledTimes(8);
+    expect(o.release).toHaveBeenCalledTimes(count);
+    state.dispose(); expect(o.release).toHaveBeenCalledTimes(count);
   });
 });

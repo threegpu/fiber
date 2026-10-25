@@ -10,7 +10,7 @@ export interface ForceNode {
 }
 export interface ForceLink { source: number; target: number; distance?: number; strength?: number }
 export interface ForceGraph { nodes: readonly ForceNode[]; links?: readonly ForceLink[] }
-type BufferName = "nodes" | "pins" | "forces" | "charge" | "alpha" | "offsets" | "incidence" | "links";
+type BufferName = "nodes" | "pins" | "forces" | "charge" | "alpha" | "offsets" | "incidence" | "links" | "endpoints";
 export interface ForceState {
   readonly renderer: WebGPURenderer;
   readonly count: number;
@@ -90,6 +90,7 @@ export function createForceState(
     forces: [Math.max(1, count), 4], charge: [Math.max(1, count), 1], alpha: [1, 1],
     offsets: [count + 1, 1, true], incidence: [Math.max(1, links.length * 2), 4, true],
     links: [Math.max(1, links.length), 4],
+    endpoints: [Math.max(1, links.length), 2, true],
   };
   let byteLength = 0;
   for (const [length, size] of Object.values(sizes)) {
@@ -128,6 +129,7 @@ export function createForceState(
     for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + degree[i];
     const cursor = new Uint32Array(offsets.slice(0, count));
     links.forEach((edge, i) => {
+      buffers.endpoints.array.set([edge.source, edge.target], i * 2);
       const bias = degree[edge.source] / (degree[edge.source] + degree[edge.target]);
       buffers.links.array.set([edge.distance, edge.strength ?? 1 / Math.min(degree[edge.source], degree[edge.target]), bias, 0], i * 4);
       buffers.incidence.array.set([edge.target, i, 1, 0], cursor[edge.source]++ * 4);
