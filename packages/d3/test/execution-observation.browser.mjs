@@ -78,6 +78,7 @@ try {
     worktreeDirty: execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).trim() !== "",
     sourceDirty: execFileSync("git", ["status", "--porcelain", "--", "packages/d3/src", "packages/fiber/src",
       "packages/d3/test/execution-observation-entry.ts", "packages/d3/test/execution-observation.html",
+      "packages/d3/test/execution-observation-core.ts",
       "packages/d3/test/execution-observation.browser.mjs"], { cwd: repo, encoding: "utf8" }).trim() !== "",
     productionBundle: files,
   };
