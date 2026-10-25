@@ -10,7 +10,11 @@ for (const [variant, result] of [["before", before], ["after", after]]) {
   assert.equal(result.devices, 1, `${variant}: expected one shared device`);
   assert.deepEqual(result.errors, [], `${variant}: browser errors`);
   assert.deepEqual(result.gpuErrors, [], `${variant}: GPU errors`);
-  assert.deepEqual(result.rows.map((row) => row.speed), [300, 1200, 3000]);
+  assert.equal(result.schema, "real-content-v1", `${variant}: old proxy measurements are not real-content evidence`);
+  const expected = [1440,1000].flatMap(width => [300,1200,3000].flatMap(speed => [
+    `${width}/mark/${speed}/mark-tip`, `${width}/chart/${speed}/chart-left-labels`, `${width}/chart/${speed}/chart-right-labels`,
+  ])).sort();
+  assert.deepEqual(result.rows.map(row=>`${row.width}/${row.mode}/${row.speed}/${row.feature}`).sort(),expected);
   for (const row of result.rows) {
     assert(Number.isFinite(row.maxOffset) && row.frames >= 10, `${variant}: real frame samples required`);
     rows.push({ variant, ...row });
@@ -24,8 +28,10 @@ console.table([
   { variant: "before", canvases: 1, ...before.cost },
   { variant: "after", canvases: 2, ...after.cost },
 ]);
-assert(before.rows[2].maxOffset > 1 && before.rows[2].maxOffset > before.rows[0].maxOffset,
-  "Negative control must show speed-correlated overlay lag");
+for (const width of [1440,1000]) for (const mode of ["mark","chart"]) {
+  const at = speed => Math.max(...before.rows.filter(row=>row.width===width&&row.mode===mode&&row.speed===speed).map(row=>row.maxOffset));
+  assert(at(3000)>1 && at(3000)>at(300), `${width}/${mode}: old overlay must show speed-correlated real-content lag`);
+}
 for (const row of after.rows)
   assert(row.maxOffset <= 1, `after/${row.speed}: ${row.maxOffset} px exceeds 1 px`);
 const busyDelta = after.cost.busyMsPerSec - before.cost.busyMsPerSec;

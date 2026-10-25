@@ -1,5 +1,6 @@
-// Production landing gate. Test-only fiducials share the mark's actual scene parent.
-// Both rows come from ONE compositor frame, never a concurrent DOM rect read.
+// Real mark/chart displacement relative to HTML, all read from ONE compositor image.
+// Only poseMark's time argument is held constant. This proves captured scrolling
+// stability relative to the first rest frame, not absolute placement correctness.
 // Run from the repo root: node apps/example/scripts/site-anchor.browser.mjs <export> <artifacts>
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -7,6 +8,7 @@ import { resolve, join } from "node:path";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 import { serve } from "./web-smoke.mjs";
+import { rewriteSceneModule, instrumentScene } from "./site-scene-test.mjs";
 
 const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
@@ -14,9 +16,13 @@ const server = await serve(resolve(process.argv[2]));
 const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const result = { rows: [], raw: [], setup: [], errors: [] };
-const width = 1440, height = 1050;
+const result = { schema: "real-content-v1", claim: "Captured visible frames retain initial HTML-relative placement; mark time held constant", rows: [], raw: [], setup: [], errors: [] };
+const height = 1050;
+const negative = process.argv.includes("--shift-mark") ? "mark" : process.argv.includes("--shift-chart") ? "chart" : null;
+const overlay = process.argv.includes("--overlay-control");
+await page.emulateFocusedPage(true);
 try {
+  let width = 1440;
   const cdp = await page.createCDPSession();
   const { windowId } = await cdp.send("Browser.getWindowForTarget");
   const chrome = await page.evaluate(() => ({ width: outerWidth - innerWidth, height: outerHeight - innerHeight }));
@@ -86,135 +92,174 @@ try {
   result.devices = await page.evaluate(() => window.__devices);
   assert.equal(result.devices, 1, "Landing must request exactly one device");
   assert(result.cost.gpuSamples >= 20 && result.cost.frames >= 60, "Cost sample must observe real rendering");
-  // Use constructors from the real scene, without importing a second copy of three.
-  // The line is a sibling of the animated mark, so idle sway cannot masquerade as lag.
-  const columns = await page.evaluate(() => {
+
+  // Measure cost above on the unmodified scene. Reload with only test observation
+  // and the mark's fixed time input; keep the browser clock and render loop live.
+  const instrumentation = await rewriteSceneModule(page, source => instrumentScene(source, { holdMarkTime: true }));
+  await page.setCacheEnabled(false);
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector('.tg-stage[data-status="live"]', { timeout: 40000 });
+  await page.waitForFunction(() => window.__chartRoot && window.__scenes.some(s => s.getObjectByName("ImpossibleMark")));
+  assert.equal(Boolean(await page.$(".tg-stage-canvas canvas")), !overlay, "Explicitly select the old overlay control; never silently fall back");
+  await page.addStyleTag({ content: "*{visibility:hidden!important} #threegpu-site-scroll,.tg-canvas,.tg-canvas *,.tg-stage-canvas,.tg-stage-canvas *,.anchor-reference{visibility:visible!important}" });
+  await page.evaluate(() => {
     const stage = document.querySelector(".tg-stage");
-    const box = stage.getBoundingClientRect();
-    const anchor = window.__scenes.map((s) => s.getObjectByName("StageAnchor")).find(Boolean);
-    if (!anchor?.getObjectByName("ImpossibleMark")) throw new Error("Real mark anchor missing");
-    let source;
-    anchor.traverse((o) => { if (o.isMesh && o.material.type === "MeshBasicMaterial") source = o; });
-    if (!source) throw new Error("Real floor mesh missing");
-    const line = source.clone();
-    line.geometry = source.geometry.clone();
-    line.geometry.setIndex(null);
-    for (const key of Object.keys(line.geometry.attributes)) line.geometry.deleteAttribute(key);
-    const unit = 8 / box.width;
-    const x0 = -4 + 100 * unit, x1 = -4 + 160 * unit;
-    const y0 = -box.height * unit / 2 + unit, y1 = y0 + unit;
-    line.geometry.setAttribute("position", new source.geometry.attributes.position.constructor(
-      new Float32Array([x0,y0,0, x1,y0,0, x0,y1,0, x0,y1,0, x1,y0,0, x1,y1,0]), 3));
-    line.geometry.computeBoundingSphere();
-    line.material = source.material.clone();
-    line.material.color.set("#ff00ff");
-    line.material.opacity = 1;
-    line.material.transparent = false;
-    line.material.depthTest = false;
-    line.material.toneMapped = false;
-    line.position.set(0, 0, 1);
-    line.rotation.set(0, 0, 0);
-    line.scale.setScalar(1);
-    line.name = "AnchorFiducial";
-    anchor.add(line);
-    const html = document.createElement("div");
-    html.style.cssText = "position:absolute;left:20px;width:60px;bottom:0;height:1px;background:#00ffff;z-index:5;pointer-events:none";
-    stage.append(html);
-    return { html: [box.left + 25, box.left + 75], gpu: [box.left + 105, box.left + 155] };
+    const ref = document.createElement("div");
+    ref.className = "anchor-reference";
+    ref.style.cssText = "position:absolute;left:-34px;bottom:0;height:2px;width:24px;z-index:5;pointer-events:none";
+    stage.append(ref);
+    const scene = window.__scenes.find(s => s.getObjectByName("ImpossibleMark"));
+    const before = scene.onBeforeRender;
+    scene.onBeforeRender = function (renderer, scene, camera, ...args) {
+      window.__anchorZoom = camera.zoom;
+      before.call(this, renderer, scene, camera, ...args);
+    };
   });
-  async function lines(buf) {
-    const { data, info } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    assert.equal(info.width, width, "Screencast must preserve CSS pixels");
-    assert.equal(info.height, height);
-    const row = (range, magenta) => {
-      let weight = 0, moment = 0;
-      for (let y = 0; y < height; y++) {
-        let count = 0, intensity = 0;
-        for (let x = Math.ceil(range[0]); x < range[1]; x++) {
-          const at = (y * width + x) * info.channels;
-          const r = data[at], g = data[at + 1], b = data[at + 2];
-          if (b > 60 && (magenta ? r > g + 60 && b > g + 60 : g > r + 60 && b > r + 60)) { count++; intensity += b; }
+  let caseIndex = 0;
+  for (width of (negative ? [1440] : [1440, 1000])) {
+    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: width + chrome.width, height: height + chrome.height } });
+    await page.setViewport({ width, height, deviceScaleFactor: 1 });
+    for (const mode of (negative ? [negative] : ["mark", "chart"])) {
+      // Mode controls remain real; temporarily reveal them for Puppeteer's click.
+      await page.addStyleTag({ content: '[data-testid="show-mark"],[data-testid="show-chart"]{visibility:visible!important}' });
+      await page.click(`[data-testid="show-${mode}"]`);
+      if (mode === "chart") await page.waitForSelector('.tg-stage[data-scene-state="chart"]');
+      else await page.waitForSelector('.tg-stage[data-scene-state="mark"]');
+      await page.addStyleTag({ content: '[data-testid="show-mark"],[data-testid="show-chart"]{visibility:hidden!important}' });
+      await page.mouse.move(width - 20, 50);
+      await pause(1500);
+      for (const speed of (negative ? [1200] : [300, 1200, 3000])) {
+        const color = Array(3).fill(120 + 10 * caseIndex++);
+        const box = await page.evaluate((color) => {
+          window.__anchorOffset = 0;
+          window.__chartRoot.querySelector(".chart-content").setAttribute("transform", "translate(0,0)");
+          const scroll = document.getElementById("threegpu-site-scroll");
+          const stage = document.querySelector(".tg-stage");
+          scroll.scrollTop += stage.getBoundingClientRect().top - 160;
+          document.querySelector(".anchor-reference").style.background = `rgb(${color.join(",")})`;
+          return stage.getBoundingClientRect().toJSON();
+        }, color);
+        await pause(400);
+        const paintColor = color; // Neutral grey is invariant under display gamut conversion.
+        async function pixels(buf) {
+          const { data, info } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+          assert.equal(info.width, width, "Screencast must preserve CSS pixels");
+          assert.equal(info.height, height);
+          const at = (x, y) => (y * width + x) * info.channels;
+          let referenceWeight = 0, referenceMoment = 0, fullColor = 0;
+          for (let y = 0; y < height; y++) for (let x = Math.ceil(box.left - 30); x < box.left - 14; x++) {
+            const k = at(x,y);
+            if (paintColor.every((v,i)=>Math.abs(data[k+i]-v)<3)) fullColor++;
+            if (data[k+2]>60 && paintColor.every((v,i)=>Math.abs(data[k+i]/data[k+2]-v/paintColor[2])<0.16)) {
+              referenceWeight+=data[k+2]; referenceMoment+=(y+0.5)*data[k+2];
+            }
+          }
+          if (fullColor < 12 || referenceWeight < 2000) return null; // Initial image may predate the painted handshake.
+          const html = referenceMoment / referenceWeight;
+          const features = {};
+          const ranges = mode === "mark" ? [["mark-tip", 0.25, 0.75]] : [["chart-left-labels", 0.14, 0.47], ["chart-right-labels", 0.5, 0.79]];
+          for (const [name, x0, x1] of ranges) {
+            const expected = mode === "mark" ? html : html - 52 * box.width / 928;
+            const rows = [];
+            for (let y = Math.max(0, Math.floor(expected - (mode === "mark" ? 180 : 65))); y < Math.min(height, expected + (mode === "mark" ? 100 : 65)); y++) {
+              let ink = 0;
+              for (let x = Math.ceil(box.left + x0 * box.width); x < box.left + x1 * box.width; x++) {
+                const k = at(x,y), hi = Math.max(data[k],data[k+1],data[k+2]), lo = Math.min(data[k],data[k+1],data[k+2]);
+                if (mode === "mark" ? hi > 110 && hi-lo > 60 : hi > 55 && hi-lo < hi * 0.28) ink += mode === "mark" ? 1 : hi/128;
+              }
+              if (ink >= (mode === "mark" ? 4 : 0.4)) rows.push({ y: y+0.5, ink });
+            }
+            assert(rows.length >= 3, `${mode}/${name}: actual rendered feature must be present`);
+            const selected = mode === "mark" ? rows.filter(row => row.y > rows.at(-1).y - 10) : rows;
+            const weight = selected.reduce((a,r) => a+r.ink, 0);
+            assert(weight >= (mode === "mark" ? 15 : 8), `${name}: enough real content pixels required`);
+            features[name] = selected.reduce((a,r) => a+r.y*r.ink,0)/weight - html;
+          }
+          return { html, features };
         }
-        if (count > 40) { weight += intensity; moment += y * intensity; }
+        const frames = [];
+        let phase = "rest";
+        const capture = frame => {
+          frames.push({ phase, time: frame.metadata.timestamp, buf: Buffer.from(frame.data,"base64") });
+          void cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
+        };
+        cdp.on("Page.screencastFrame", capture);
+        await cdp.send("Page.startScreencast", { format:"png", everyNthFrame:1, maxWidth:width, maxHeight:height });
+        let first = 0, reference;
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline) {
+          if (!frames[first]) { await pause(10); continue; }
+          reference = await pixels(frames[first].buf);
+          if (reference) break;
+          first++;
+        }
+        if (!reference) {
+          result.failedSetup = { box, color, frames: frames.length, first };
+          if (frames[0]) writeFileSync(join(artifacts,"setup-failed.png"),frames[0].buf);
+          await page.screenshot({path:join(artifacts,"setup-page.png")});
+        }
+        assert(reference, "Painted HTML reference and real content required before gestures");
+        writeFileSync(join(artifacts,`rest-${width}-${mode}-${speed}.png`), frames[first].buf);
+        result.setup.push({ width, mode, speed, discardedBeforeGesture:first, reference });
+        if (negative) {
+          await page.evaluate((mode) => {
+            if (mode === "mark") window.__anchorOffset = 3;
+            else {
+              const root = window.__chartRoot;
+              const viewBox = root.getAttribute("viewBox").split(/\s+/).map(Number);
+              const canvas = document.querySelector(".tg-stage-canvas canvas");
+              root.querySelector(".chart-content").setAttribute("transform", `translate(0,${3*viewBox[3]/canvas.clientHeight})`);
+            }
+          }, negative);
+          phase = "shift";
+          await pause(250);
+        }
+        for (const [direction, yDistance] of [["down",-320],["up",320]]) {
+          phase = direction;
+          await cdp.send("Input.synthesizeScrollGesture", { x:box.right-50, y:800, yDistance, speed, gestureSourceType:"mouse" });
+        }
+        phase = "stop";
+        await pause(250);
+        await cdp.send("Page.stopScreencast");
+        cdp.off("Page.screencastFrame",capture);
+        const samples = [];
+        for (let index = first; index < frames.length; index++) {
+          const frame = frames[index];
+          let measured;
+          try { measured = await pixels(frame.buf); } catch (error) { writeFileSync(join(artifacts,"missing-content.png"),frame.buf); throw error; }
+          if (!measured) writeFileSync(join(artifacts,"missing-content.png"),frame.buf);
+          assert(measured, `Never discard missing content after the reference (${mode}/${speed}/${index})`);
+          samples.push({ phase:frame.phase, time:frame.time, html:measured.html,
+            errors:Object.fromEntries(Object.entries(measured.features).map(([name,value]) => [name,value-reference.features[name]])) });
+        }
+        result.raw.push({ width,mode,speed,samples });
+        for (const direction of ["down","up"]) {
+          const positions = samples.filter(s=>s.phase===direction).map(s=>s.html);
+          assert(positions.length >= 3 && Math.max(...positions)-Math.min(...positions)>150, `${direction}: real captured scrolling required`);
+        }
+        assert(samples.some(s=>s.phase==="stop"), "Stopped frames required");
+        for (const feature of Object.keys(reference.features)) {
+          const maxOffset = Math.max(...samples.map(s=>Math.abs(s.errors[feature])));
+          result.rows.push({ width,mode,speed,feature,maxOffset,frames:samples.length });
+        }
+        await page.screenshot({ path:join(artifacts,`stop-${width}-${mode}-${speed}.png`) });
       }
-      return weight > 40 * 100 ? moment / weight : null;
-    };
-    const htmlRow = row(columns.html, false), canvasRow = row(columns.gpu, true);
-    return { htmlRow, canvasRow, offset: htmlRow === null || canvasRow === null ? null : canvasRow - htmlRow };
+    }
   }
-  function requireLines(measured, buf, context) {
-    if (measured.htmlRow === null || measured.canvasRow === null) {
-      writeFileSync(join(artifacts, "missing-line.png"), buf);
-      result.missingFrame = { ...context, ...measured };
-    }
-    assert(measured.htmlRow !== null && measured.canvasRow !== null,
-      `Both fiducials must be drawn; blank canvas cannot pass (${JSON.stringify(context)})`);
-    return measured;
-  }
-  for (const speed of [300, 1200, 3000]) {
-    await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
-    await pause(400);
-    const frames = [];
-    let phase = "rest";
-    const capture = (f) => {
-      frames.push({ phase, time: f.metadata.timestamp, buf: Buffer.from(f.data, "base64") });
-      cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
-    };
-    cdp.on("Page.screencastFrame", capture);
-    await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: width, maxHeight: height });
-    // The initial compositor image can predate the fiducials. Do not start a
-    // gesture until BOTH are visible in one captured frame, then retain every frame.
-    const setup = { speed, unpainted: [], firstValidFrame: null };
-    result.setup.push(setup);
-    const deadline = Date.now() + 5000;
-    let firstValid = 0;
-    while (Date.now() < deadline) {
-      const f = frames[firstValid];
-      if (!f) { await pause(10); continue; }
-      const measured = await lines(f.buf);
-      if (measured.htmlRow !== null && measured.canvasRow !== null) {
-        setup.firstValidFrame = { index: firstValid, phase: f.phase, time: f.time, ...measured };
-        writeFileSync(join(artifacts, `rest-${speed}.png`), f.buf);
-        break;
-      }
-      setup.unpainted.push({ index: firstValid, phase: f.phase, time: f.time, ...measured });
-      writeFileSync(join(artifacts, `setup-${speed}-${firstValid}.png`), f.buf);
-      firstValid++;
-    }
-    assert(setup.firstValidFrame, `${speed}: both fiducials must be captured before gestures (5 s timeout)`);
-    for (const [direction, yDistance] of [["down", -320], ["up", 320]]) {
-      phase = direction;
-      await cdp.send("Input.synthesizeScrollGesture", { x: 1100, y: 600, yDistance, speed, gestureSourceType: "mouse" });
-    }
-    phase = "stop";
-    await pause(250);
-    await cdp.send("Page.stopScreencast");
-    cdp.off("Page.screencastFrame", capture);
-    const samples = [];
-    for (let index = firstValid; index < frames.length; index++) {
-      const f = frames[index];
-      samples.push({ phase: f.phase, time: f.time,
-        ...requireLines(await lines(f.buf), f.buf, { speed, index, phase: f.phase, time: f.time }) });
-    }
-    result.raw.push({ speed, samples });
-    await page.screenshot({ path: join(artifacts, `speed-${speed}.png`) });
-    for (const direction of ["down", "up"]) {
-      const positions = samples.filter((s) => s.phase === direction).map((s) => s.htmlRow);
-      assert(positions.length >= 3 && Math.max(...positions) - Math.min(...positions) > 150, `${speed}/${direction}: actual scroll required`);
-    }
-    assert(samples.some((s) => s.phase === "stop"), "Stopped frame required");
-    result.rows.push({ speed, maxOffset: Math.max(...samples.map((s) => Math.abs(s.offset))), frames: samples.length });
-  }
-  result.gpuErrors = await page.evaluate(() => window.__gpuErrors);
+  result.instrumentation = instrumentation;
+  assert.deepEqual(instrumentation.errors,[]);
+  assert.equal(instrumentation.applied,1);
+  result.gpuErrors = await page.evaluate(()=>window.__gpuErrors);
   console.table(result.rows);
-  console.log(JSON.stringify({ devices: result.devices, cost: result.cost }));
-  assert.deepEqual(result.errors, []);
-  assert.deepEqual(result.gpuErrors, []);
-  for (const row of result.rows) assert(row.maxOffset <= 1, `${row.speed}: ${row.maxOffset.toFixed(3)} px exceeds 1 px`);
-  console.log("PASS: real landing stage stays within 1 px at every speed");
+  console.log(JSON.stringify({ devices:result.devices,cost:result.cost }));
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.gpuErrors,[]);
+  if (negative) for (const row of result.rows) assert(row.maxOffset > 2 && row.maxOffset < 4, "Fault must move the observed real content approximately3 CSS px");
+  for (const row of result.rows) assert(row.maxOffset <= 1, `${row.width}/${row.mode}/${row.speed}/${row.feature}: ${row.maxOffset.toFixed(3)}px exceeds1px`);
+  console.log("PASS: captured real content retains initial HTML-relative placement within1 CSS px");
 } finally {
-  writeFileSync(join(artifacts, "result.json"), JSON.stringify(result, null, 2));
+  writeFileSync(join(artifacts,"result.json"),JSON.stringify(result,null,2));
   await page.close();
   browser.disconnect();
-  await new Promise((done) => server.close(done));
+  await new Promise(done=>server.close(done));
 }
