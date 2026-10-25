@@ -81,7 +81,7 @@ try {
   result.visible = await sample();
   const box = await page.$eval(".tg-stage", (node) => {
     const marker = document.createElement("div");
-    marker.style.cssText = "position:absolute;left:0;top:0;width:12px;height:12px;background:#00ffff;z-index:5";
+    marker.style.cssText = "position:absolute;left:0;top:0;width:12px;height:12px;background:#ffffff;z-index:5";
     node.append(marker);
     return node.getBoundingClientRect().toJSON();
   });
@@ -110,14 +110,15 @@ try {
     const { data, info } = await sharp(frame).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     assert.equal(info.width, 1440);
     assert.equal(info.height, 1050);
-    let cyan = 0;
+    // Neutral white survives display gamut conversion in untagged screencast PNGs.
+    let marker = 0;
     for (let y = Math.round(box.y + 3); y <= Math.round(box.y + 7); y++) {
       for (let x = Math.round(box.x + 3); x <= Math.round(box.x + 7); x++) {
         const k = (y * info.width + x) * info.channels;
-        if (data[k] < 100 && data[k + 1] > 180 && data[k + 2] > 180) cyan++;
+        if (Math.min(data[k], data[k + 1], data[k + 2]) > 220) marker++;
       }
     }
-    if (cyan !== 25) continue;
+    if (marker !== 25) continue;
     let colorful = 0;
     for (let y = Math.ceil(box.y + box.height * 0.15); y < box.y + box.height * 0.8; y++) {
       for (let x = Math.ceil(box.x + box.width * 0.25); x < box.x + box.width * 0.7; x++) {
