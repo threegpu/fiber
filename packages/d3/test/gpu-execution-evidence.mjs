@@ -78,6 +78,10 @@ export function validateExecutionEvidence(report, contract) {
         for (const key of COUNTS) count(sample?.[key], `${label} ${key}`);
         assert.ok(sample.totalMs > 0, `${label} totalMs must include completed work`);
         assert.ok(sample.frameMs > 0, `${label} frameMs`);
+        // Stages may overlap; each duration must still fit inside the completed
+        // total interval. Cadence (frameMs) describes a separate interval.
+        for (const key of ["setupMs", "uploadMs", "computeMs", "renderMs"])
+          assert.ok(sample[key] <= sample.totalMs, `${label} ${key} exceeds totalMs`);
         if (gpu) assert.ok(sample.gpuBytes > 0, `${label} gpuBytes must describe GPU residency`);
       }
       const observed = trial.observed;

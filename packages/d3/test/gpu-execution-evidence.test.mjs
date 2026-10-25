@@ -115,3 +115,22 @@ test("uses the frozen tolerance and accepts values at its boundary", () => {
   report.trials[1].output.values[0] += 0.001;
   assert.throws(() => validateExecutionEvidence(report, contract), /output/);
 });
+
+test("rejects a component longer than completed total time for every permitted clock", () => {
+  for (const [variant, clock] of [["cpu", "cpu-wall"], ["gpu", "completed-wall"], ["gpu", "gpu-timestamp"]]) {
+    for (const stage of ["setupMs", "uploadMs", "computeMs", "renderMs"]) {
+      const { contract, report } = fixture();
+      const trial = report.trials.find((t) => t.variant === variant);
+      trial.timing.clock = clock;
+      assert.doesNotThrow(() => validateExecutionEvidence(report, contract));
+      trial.samples[0][stage] = 1000;
+      assert.throws(() => validateExecutionEvidence(report, contract), /exceeds totalMs/, `${clock} ${stage}`);
+    }
+  }
+});
+
+test("overlapping stages need not sum to total completion time", () => {
+  const { contract, report } = fixture();
+  Object.assign(report.trials[1].samples[0], { setupMs: 2, uploadMs: 2, computeMs: 2, renderMs: 2, totalMs: 3 });
+  assert.doesNotThrow(() => validateExecutionEvidence(report, contract));
+});
