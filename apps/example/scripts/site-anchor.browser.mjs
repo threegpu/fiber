@@ -76,6 +76,7 @@ try {
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector(".tg-poster")).opacity) === 0);
   // Browser scroll restoration must not change the idle comparison's viewport.
   await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
+  if (!process.argv.includes("--pixels-only")) {
   await pause(1500);
   await page.evaluate(() => { window.__measure = true; });
   await pause(3000);
@@ -89,11 +90,13 @@ try {
       frames: window.__intervals.length,
     };
   });
+  }
   result.devices = await page.evaluate(() => window.__devices);
   assert.equal(result.devices, 1, "Landing must request exactly one device");
-  assert(result.cost.gpuSamples >= 20 && result.cost.frames >= 60, "Cost sample must observe real rendering");
+  result.performanceMeasured = !process.argv.includes("--pixels-only");
+  if (result.performanceMeasured) assert(result.cost.gpuSamples >= 20 && result.cost.frames >= 60, "Cost sample must observe real rendering");
 
-  // Measure cost above on the unmodified scene. Reload with only test observation
+  // Optional performance sampling above uses the unmodified scene. Reload with test observation
   // and the mark's fixed time input; keep the browser clock and render loop live.
   const instrumentation = await rewriteSceneModule(page, source => instrumentScene(source, { holdMarkTime: true }));
   await page.setCacheEnabled(false);
@@ -155,24 +158,39 @@ try {
           }
           if (fullColor < 12 || referenceWeight < 2000) return null; // Initial image may predate the painted handshake.
           const html = referenceMoment / referenceWeight;
-          const features = {};
+          const features = {}, rowSets = {};
           const ranges = mode === "mark" ? [["mark-tip", 0.25, 0.75]] : [["chart-left-labels", 0.14, 0.47], ["chart-right-labels", 0.5, 0.79]];
           for (const [name, x0, x1] of ranges) {
-            const expected = mode === "mark" ? html : html - 52 * box.width / 928;
             const rows = [];
-            for (let y = Math.max(0, Math.floor(expected - (mode === "mark" ? 180 : 65))); y < Math.min(height, expected + (mode === "mark" ? 100 : 65)); y++) {
+            for (let y = 0; y < height; y++) {
               let ink = 0;
               for (let x = Math.ceil(box.left + x0 * box.width); x < box.left + x1 * box.width; x++) {
                 const k = at(x,y), hi = Math.max(data[k],data[k+1],data[k+2]), lo = Math.min(data[k],data[k+1],data[k+2]);
-                if (mode === "mark" ? hi > 110 && hi-lo > 60 : hi > 55 && hi-lo < hi * 0.28) ink += mode === "mark" ? 1 : hi/128;
+                if (mode === "mark" ? hi > 180 && hi-lo > 70 : hi > 55 && hi-lo < hi * 0.28) ink += mode === "mark" ? 1 : hi/128;
               }
               if (ink >= (mode === "mark" ? 4 : 0.4)) rows.push({ y: y+0.5, ink });
             }
             assert(rows.length >= 3, `${mode}/${name}: actual rendered feature must be present`);
-            const selected = mode === "mark" ? rows.filter(row => row.y > rows.at(-1).y - 10) : rows;
-            const weight = selected.reduce((a,r) => a+r.ink, 0);
+            rowSets[name] = rows;
+          }
+          let labelBottom;
+          if (mode === "chart") {
+            const [left, right] = Object.values(rowSets);
+            const rightInk = new Map(right.map(row => [row.y, row.ink]));
+            const common = left.filter(row => row.ink >= 2.5 && (rightInk.get(row.y) ?? 0) >= 2.5);
+            assert(common.length >= 2, "Both real x-axis label regions must share rendered rows");
+            labelBottom = common.at(-1).y;
+          }
+          for (const [name, rows] of Object.entries(rowSets)) {
+            // Locate visible content across the whole frame, so a badly lagging
+            // overlay cannot escape a search band derived from the HTML reference.
+            // Solid mark ink excludes translucent rings; the lowest shared text
+            // rows identify the two x-axis regions without including EXPRESSION.
+            const selected = mode === "mark" ? rows.filter(row => row.y > rows.at(-1).y - 10) :
+              rows.filter(row => row.y >= labelBottom - 16 * box.width / 928 && row.y <= labelBottom + 2);
+            const weight = selected.reduce((sum, row) => sum + row.ink, 0);
             assert(weight >= (mode === "mark" ? 15 : 8), `${name}: enough real content pixels required`);
-            features[name] = selected.reduce((a,r) => a+r.y*r.ink,0)/weight - html;
+            features[name] = selected.reduce((sum, row) => sum + row.y * row.ink, 0) / weight - html;
           }
           return { html, features };
         }
