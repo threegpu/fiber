@@ -3,6 +3,7 @@
 // stability relative to the first rest frame, not absolute placement correctness.
 // Run from the repo root: node apps/example/scripts/site-anchor.browser.mjs <export> <artifacts>
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -26,10 +27,7 @@ await page.emulateFocusedPage(true);
 try {
   let width = 1440;
   const cdp = await page.createCDPSession();
-  const { windowId } = await cdp.send("Browser.getWindowForTarget");
-  const chrome = await page.evaluate(() => ({ width: outerWidth - innerWidth, height: outerHeight - innerHeight }));
-  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: width + chrome.width, height: height + chrome.height } });
-  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  await setSiteViewport(page, { width, height, deviceScaleFactor: 1 });
   page.on("pageerror", (e) => result.errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") result.errors.push(m.text()); });
   await page.evaluateOnNewDocument(() => {
@@ -119,8 +117,7 @@ try {
   });
   let caseIndex = 0;
   for (width of (negative ? [1440] : [1440, 1000])) {
-    await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: width + chrome.width, height: height + chrome.height } });
-    await page.setViewport({ width, height, deviceScaleFactor: 1 });
+    await setSiteViewport(page, { width, height, deviceScaleFactor: 1 });
     for (const mode of (negative ? [negative] : ["mark", "chart"])) {
       // Mode controls remain real; temporarily reveal them for Puppeteer's click.
       await page.addStyleTag({ content: '[data-testid="show-mark"],[data-testid="show-chart"]{visibility:visible!important}' });

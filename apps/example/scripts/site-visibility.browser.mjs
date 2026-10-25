@@ -2,6 +2,7 @@
 // The policy check overrides document.hidden and sends visibilitychange; a separate
 // RAF heartbeat proves that browser throttling cannot supply its zero-frame result.
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -41,10 +42,7 @@ page.on("pageerror", (e) => result.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") result.errors.push(m.text()); });
 try {
   const cdp = await page.createCDPSession();
-  const { windowId } = await cdp.send("Browser.getWindowForTarget");
-  const chrome = await page.evaluate(() => ({ width: outerWidth - innerWidth, height: outerHeight - innerHeight }));
-  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: 1440 + chrome.width, height: height + chrome.height } });
-  await page.setViewport({ width: 1440, height, deviceScaleFactor: 1 });
+  await setSiteViewport(page, { width: 1440, height, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
     window.__visibilityHeartbeats = 0;
     const heartbeat = () => { window.__visibilityHeartbeats++; requestAnimationFrame(heartbeat); };

@@ -1,6 +1,7 @@
 // Targeted production proof for the landing experience. Uses the real, visible Chrome GPU.
 // Run: node scripts/site-experience.browser.mjs <static-export> [artifact-dir]
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -41,7 +42,7 @@ const problems = [];
 async function pageAt(width, height) {
   const page = await browser.newPage();
   pages.push(page);
-  await page.setViewport({
+  await setSiteViewport(page, {
     width,
     height,
     deviceScaleFactor: 1,

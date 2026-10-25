@@ -2,6 +2,7 @@
 // a viewBox that is not re-derived on resize leaves axes, labels and dots off the morph points.
 // Run from the repo root: node apps/example/scripts/site-resize.browser.mjs <export> <artifacts>
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -19,7 +20,7 @@ const FINAL = { width: 1000, height: 900 };
 async function open(width, height) {
   const page = await browser.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  await setSiteViewport(page, { width, height, deviceScaleFactor: 1 });
   await page.goto(url, { waitUntil: "load" });
   await page.bringToFront();
   await page.waitForSelector('.tg-stage[data-status="live"]', { timeout: 40000 });
@@ -55,7 +56,7 @@ try {
   const control = await chartPixels(again, "fresh-again");
   await again.close();
   const resized = await open(1440, 1050);
-  await resized.setViewport({ ...FINAL, deviceScaleFactor: 1 });
+  await setSiteViewport(resized, { ...FINAL, deviceScaleFactor: 1 });
   await pause(1500);
   const actual = await chartPixels(resized, "resized");
   await resized.close();

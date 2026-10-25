@@ -1,5 +1,6 @@
 // Stage composition and extreme drag bounds on the real production landing page.
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -9,7 +10,7 @@ import { serve } from "./web-smoke.mjs";
 const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
-const browser = await puppeteer.connect({ browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222", defaultViewport: null });
+const browser = await puppeteer.connect({ browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222", defaultViewport: null, protocolTimeout: 30000 });
 const page = await browser.newPage();
 // Keep rendering active for this visual gate; visibility policy has its own check.
 await page.emulateFocusedPage(true);
@@ -92,7 +93,7 @@ async function checkStacking(width) {
 }
 try {
   for (const [width, height] of [[1440, Number(process.env.SITE_VIEWPORT_HEIGHT ?? 1050)], [390, 844]]) {
-    await page.setViewport({ width, height, deviceScaleFactor: 1 });
+    await setSiteViewport(page, { width, height, deviceScaleFactor: 1 });
     await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: "load" });
     await page.bringToFront();
     await page.waitForSelector('.tg-stage[data-status="live"]', { timeout: 40000 });
@@ -120,7 +121,7 @@ try {
     const shown = await sharp(await page.screenshot({ clip, captureBeyondViewport: false })).removeAlpha().raw().toBuffer();
     await page.$eval(".tg-stage-canvas", (node) => { node.style.visibility = "hidden"; });
     const hidden = await sharp(await page.screenshot({ clip, captureBeyondViewport: false })).removeAlpha().raw().toBuffer();
-    await page.screenshot({path: join(artifacts, "transparency-control.png")});
+    await page.screenshot({captureBeyondViewport: false, path: join(artifacts, "transparency-control.png")});
     await page.$eval(".tg-stage-canvas", (node) => { node.style.visibility = ""; });
     await page.$eval("#transparency-probe", (node) => node.remove());
     assert(hidden[0] > 200 && hidden[1] > 40, "Transparency control patch must actually be visible");
@@ -136,8 +137,19 @@ try {
         const x = b.x + b.width * 0.4, y = b.y + b.height * 0.7;
         await page.mouse.move(x, y);
         await page.mouse.down();
-        await page.mouse.move(x + dx * b.height, y + dy * b.height, { steps: 12 });
+        if (mode === "mark") await page.waitForFunction(
+          () => document.querySelector(".tg-stage")?.hasPointerCapture(1),
+          { polling: 50, timeout: 3000 },
+        );
+        // 0.45 of the shorter side exceeds the full-pry clamps (0.4 turn,
+        // 1/3 pull), while keeping mouse-up inside even the phone viewport.
+        const end = { x: x + dx * b.height * 0.45, y: y + dy * b.height * 0.45 };
+        assert(end.x > 0 && end.x < width && end.y > 0 && end.y < height,
+          "The driver must deliver the entire gesture inside the viewport");
+        await page.mouse.move(end.x, end.y, { steps: 12 });
         await pause(450);
+        if (mode === "mark") assert(await page.$eval(".tg-stage", node => node.hasPointerCapture(1)),
+          "The actual mark drag must retain pointer capture through the gesture");
         const bounds = await page.evaluate(() => {
           const scene = window.__scenes.find((s) => s.getObjectByName("ImpossibleMark"));
           const mark = scene.getObjectByName("ImpossibleMark");
@@ -177,7 +189,7 @@ try {
           if (dy) assert(Math.abs(bounds.pitch) > 0.98, "Vertical drag must reach its clamp");
           if (!(bounds.left > -1 && bounds.right < 1 && bounds.top > -1 && bounds.bottom < 1)) result.clipping.push({ width, direction, ...bounds });
         } else assert.equal(bounds.visible, false, "Hidden mark must stay hidden during other modes' drag");
-        await page.screenshot({ path: join(artifacts, `${width}-${mode}-${direction}.png`) });
+        await page.screenshot({ captureBeyondViewport: false, path: join(artifacts, `${width}-${mode}-${direction}.png`) });
         await page.mouse.up();
         if (mode === "mark") await page.waitForFunction(() => window.__scenes.some((scene) => {
           const mark = scene.getObjectByName("ImpossibleMark");
@@ -208,7 +220,7 @@ try {
     assert.equal(await failed.$("canvas"), null, "Failure must remove both canvases");
     assert(await failed.$eval(".tg-poster img", (img) => img.complete && img.naturalWidth > 0));
     assert.equal(await failed.$eval(".tg-poster", (node) => getComputedStyle(node).opacity), "1");
-    await failed.screenshot({ path: join(artifacts, "failed-poster.png") });
+    await failed.screenshot({ captureBeyondViewport: false, path: join(artifacts, "failed-poster.png") });
     result.failedPoster = true;
   } finally { await failed.close(); }
   }

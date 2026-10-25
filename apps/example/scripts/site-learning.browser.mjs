@@ -1,5 +1,6 @@
 // Focused production proof for the two learning paths and their new live examples.
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -40,7 +41,7 @@ async function page(width = 1440, unsupported = false, reduced = false) {
   const p = await browser.newPage();
   pages.push(p);
   p.setDefaultTimeout(15000);
-  await p.setViewport({
+  await setSiteViewport(p, {
     width,
     height: width < 600 ? 844 : 1050,
     deviceScaleFactor: 1,
