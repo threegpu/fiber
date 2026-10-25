@@ -226,7 +226,8 @@ html {
 }
 .tg-stage-canvas {
   position: absolute;
-  inset: -64px -5% -144px;
+  inset: calc(-1 * var(--tg-stage-top)) calc(-1 * var(--tg-stage-side))
+    calc(-1 * var(--tg-stage-bottom));
 }
 .tg-canvases-ready .tg-canvas,
 .tg-canvases-ready .tg-stage-canvas {

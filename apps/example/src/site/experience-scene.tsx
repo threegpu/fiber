@@ -1,5 +1,6 @@
 import {
   Suspense,
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -41,7 +42,7 @@ import {
 
 import { Globe } from "./globe";
 import { Atmosphere } from "./atmosphere";
-import { stageViewport } from "./viewport";
+import { STAGE_PADDING, stageViewport } from "./viewport";
 
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
 export type JourneyControl = {
@@ -348,7 +349,7 @@ export default function ExperienceScene({
       ([entry]) => setVisible(entry.isIntersecting),
       {
         root: control.eventSource.closest("#threegpu-site-scroll"),
-        rootMargin: "144px 0px 64px",
+        rootMargin: `${STAGE_PADDING.bottom}px 0px ${STAGE_PADDING.top}px`,
       },
     );
     observer.observe(control.eventSource);
@@ -400,7 +401,14 @@ export default function ExperienceScene({
           <Effects strength={0.36} radius={0.32} threshold={0.7} />
         </Canvas>
       </div>
-      <div className="tg-stage-canvas">
+      <div
+        className="tg-stage-canvas"
+        style={{
+          "--tg-stage-top": `${STAGE_PADDING.top}px`,
+          "--tg-stage-bottom": `${STAGE_PADDING.bottom}px`,
+          "--tg-stage-side": `${STAGE_PADDING.side * 100}%`,
+        } as CSSProperties}
+      >
         <Canvas
           {...webEvents}
           gl={gl}
