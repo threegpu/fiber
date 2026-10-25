@@ -1,21 +1,42 @@
-// Count actual swapchain textures, not RAF callbacks that can run without drawing.
+// Count actual swapchain textures. Focus emulation keeps the browser RAF running.
+// The policy check overrides document.hidden and sends visibilitychange; a separate
+// RAF heartbeat proves that browser throttling cannot supply its zero-frame result.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
 import { serve } from "./web-smoke.mjs";
+import ts from "typescript";
+import { rewriteSceneModule } from "./site-scene-test.mjs";
 
 const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
 const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
+await page.emulateFocusedPage(true);
+const mutation = process.argv.includes("--ignore-document-visibility") ? await rewriteSceneModule(page, (source) => {
+  const tree = ts.createSourceFile("scene.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const loops = [];
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node) && node.name.getText(tree) === "frameloop") loops.push(node.initializer);
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  assert.equal(loops.length, 2, "Negative control must find both real Canvas loops");
+  assert(loops.every(ts.isConditionalExpression));
+  const background = loops.find((node) => ts.isIdentifier(node.condition));
+  const stage = loops.find((node) => ts.isBinaryExpression(node.condition) && node.condition.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
+  assert(background && stage && stage.condition.left.getText(tree) === background.condition.getText(tree), "Both loops must share the real active input");
+  const edits = [[background.condition, "true"], [stage.condition, stage.condition.right.getText(tree)]];
+  for (const [node, text] of edits.sort((a, b) => b[0].getStart(tree) - a[0].getStart(tree))) source = source.slice(0, node.getStart(tree)) + text + source.slice(node.end);
+  return source;
+}) : null;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const result = { errors: [] };
 page.on("pageerror", (e) => result.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") result.errors.push(m.text()); });
-let other;
 try {
   const cdp = await page.createCDPSession();
   const { windowId } = await cdp.send("Browser.getWindowForTarget");
@@ -23,6 +44,9 @@ try {
   await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: 1440 + chrome.width, height: 1050 + chrome.height } });
   await page.setViewport({ width: 1440, height: 1050, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
+    window.__visibilityHeartbeats = 0;
+    const heartbeat = () => { window.__visibilityHeartbeats++; requestAnimationFrame(heartbeat); };
+    requestAnimationFrame(heartbeat);
     window.__draws = new Map();
     const seen = new WeakSet();
     const current = GPUCanvasContext.prototype.getCurrentTexture;
@@ -46,12 +70,13 @@ try {
   const counts = () => page.evaluate(() => ({
     stage: window.__draws.get(document.querySelector(".tg-stage-canvas canvas")) ?? 0,
     background: window.__draws.get(document.querySelector(".tg-canvas canvas")) ?? 0,
+    heartbeat: window.__visibilityHeartbeats,
   }));
   const sample = async () => {
     const before = await counts();
     await pause(1000);
     const after = await counts();
-    return { stage: after.stage - before.stage, background: after.background - before.background };
+    return { stage: after.stage - before.stage, background: after.background - before.background, heartbeat: after.heartbeat - before.heartbeat };
   };
   result.visible = await sample();
   const box = await page.$eval(".tg-stage", (node) => {
@@ -113,24 +138,36 @@ try {
   result.resumed = await sample();
   assert(await page.evaluate((original) => original === document.querySelector(".tg-stage-canvas canvas"), canvas), "Resume must retain the canvas");
 
-  other = await browser.newPage();
-  await other.bringToFront();
-  await page.waitForFunction(() => document.hidden);
+  if (mutation) {
+    assert.deepEqual(mutation.errors, []);
+    assert.equal(mutation.applied, 1, "Negative control must change the loaded scene module");
+    result.mutation = mutation;
+  }
+  assert(await page.evaluate(() => document.visibilityState === "visible"), "Policy check requires a focused browser page");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await pause(200);
-  result.hidden = await sample();
-  await page.bringToFront();
-  await page.waitForFunction(() => !document.hidden);
+  result.policyHidden = await sample();
+  assert(result.policyHidden.heartbeat >= 40, "Browser RAF must remain live while the application pauses");
+  console.log(JSON.stringify({ policyHidden: result.policyHidden, mutation }));
+  assert(result.policyHidden.stage <= 1 && result.policyHidden.background <= 1,
+    "Application visibility policy must pause both canvases while browser RAF remains live");
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await pause(200);
-  result.foreground = await sample();
+  result.policyVisible = await sample();
   console.log(JSON.stringify(result));
-  for (const name of ["visible", "resumed", "foreground"]) {
+  for (const name of ["visible", "resumed", "policyVisible"]) {
     assert(result[name].stage >= 40 && result[name].stage <= 150, `${name}: stage must really render at display cadence`);
     assert(result[name].background >= 40, `${name}: atmosphere must render`);
   }
   assert(result.overhang.stage >= 40, "The stage must keep rendering while its padded overhang is in view");
   assert(result.offscreen.background >= 40, "Offscreen stage must not stop the atmosphere");
   assert(result.offscreen.stage <= 1, `Offscreen stage rendered ${result.offscreen.stage} frames in 1 s`);
-  assert(result.hidden.stage <= 1 && result.hidden.background <= 1, "Document visibility must pause both canvases");
   // Hold the model download so the stage is already offscreen when it first
   // becomes renderable. Readiness must still reveal the atmosphere and poster state.
   await page.setCacheEnabled(false);
@@ -155,10 +192,9 @@ try {
   assert(result.initialOffscreen.stage <= 1 && result.initialOffscreen.background >= 40, "Initial offscreen load must become ready, then pause only the stage");
   assert.deepEqual(result.errors, []);
   console.log(JSON.stringify({ initialOffscreen: result.initialOffscreen }));
-  console.log("PASS: offscreen stage pauses, first resumed frame draws, document visibility and initial offscreen readiness work");
+  console.log("PASS: offscreen stage pauses, first resumed frame draws, application visibility policy and initial offscreen readiness work");
 } finally {
   writeFileSync(join(artifacts, "result.json"), JSON.stringify(result, null, 2));
-  await other?.close();
   await page.close();
   browser.disconnect();
   await new Promise((done) => server.close(done));
