@@ -9,7 +9,7 @@ import { serve } from "./web-smoke.mjs";
 const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
-const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
+const browser = await puppeteer.connect({ browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
 // Keep rendering active for this visual gate; visibility policy has its own check.
 await page.emulateFocusedPage(true);
@@ -91,7 +91,7 @@ async function checkStacking(width) {
   }
 }
 try {
-  for (const [width, height] of [[1440, 1050], [390, 844]]) {
+  for (const [width, height] of [[1440, Number(process.env.SITE_VIEWPORT_HEIGHT ?? 1050)], [390, 844]]) {
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
     await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: "load" });
     await page.bringToFront();

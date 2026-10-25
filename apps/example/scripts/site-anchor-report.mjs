@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 
 const before = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const after = JSON.parse(readFileSync(process.argv[3], "utf8"));
+assert.equal(before.viewportHeight, after.viewportHeight, "Cost comparison requires the same viewport height");
 const rows = [];
 for (const [variant, result] of [["before", before], ["after", after]]) {
   assert.equal(result.devices, 1, `${variant}: expected one shared device`);

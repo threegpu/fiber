@@ -10,10 +10,12 @@ import { serve } from "./web-smoke.mjs";
 import ts from "typescript";
 import { rewriteSceneModule } from "./site-scene-test.mjs";
 
+const height = Number(process.env.SITE_VIEWPORT_HEIGHT ?? 1050);
+assert(height >= 850 && height <= 1050, "Supported desktop viewport height:850..1050 CSS px");
 const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
-const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
+const browser = await puppeteer.connect({ browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
 await page.emulateFocusedPage(true);
 const mutation = process.argv.includes("--ignore-document-visibility") ? await rewriteSceneModule(page, (source) => {
@@ -41,8 +43,8 @@ try {
   const cdp = await page.createCDPSession();
   const { windowId } = await cdp.send("Browser.getWindowForTarget");
   const chrome = await page.evaluate(() => ({ width: outerWidth - innerWidth, height: outerHeight - innerHeight }));
-  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: 1440 + chrome.width, height: 1050 + chrome.height } });
-  await page.setViewport({ width: 1440, height: 1050, deviceScaleFactor: 1 });
+  await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: 1440 + chrome.width, height: height + chrome.height } });
+  await page.setViewport({ width: 1440, height, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(() => {
     window.__visibilityHeartbeats = 0;
     const heartbeat = () => { window.__visibilityHeartbeats++; requestAnimationFrame(heartbeat); };
@@ -101,7 +103,7 @@ try {
     frames.push(Buffer.from(f.data, "base64"));
     cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
   });
-  await cdp.send("Page.startScreencast", { format: "png", maxWidth: 1440, maxHeight: 1050, everyNthFrame: 1 });
+  await cdp.send("Page.startScreencast", { format: "png", maxWidth: 1440, maxHeight: height, everyNthFrame: 1 });
   await pause(100);
   await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
   await pause(500);
@@ -109,7 +111,7 @@ try {
   for (const frame of frames) {
     const { data, info } = await sharp(frame).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     assert.equal(info.width, 1440);
-    assert.equal(info.height, 1050);
+    assert.equal(info.height, height);
     // Neutral white survives display gamut conversion in untagged screencast PNGs.
     let marker = 0;
     for (let y = Math.round(box.y + 3); y <= Math.round(box.y + 7); y++) {

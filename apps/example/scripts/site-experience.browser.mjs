@@ -33,7 +33,7 @@ for (const text of [
 const server = await serve(dist);
 const url = `http://127.0.0.1:${server.address().port}`;
 const browser = await puppeteer.connect({
-  browserURL: "http://localhost:9222",
+  browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222",
   defaultViewport: null,
 });
 const pages = [];

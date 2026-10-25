@@ -12,7 +12,7 @@ const artifacts = resolve(process.argv[3]);
 mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
 const url = `http://127.0.0.1:${server.address().port}`;
-const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
+const browser = await puppeteer.connect({ browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222", defaultViewport: null });
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 const FINAL = { width: 1000, height: 900 };
