@@ -37,7 +37,8 @@ const mutation = process.argv.includes("--ignore-document-visibility") ? await r
   return source;
 }) : null;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const result = { errors: [] };
+const correctnessOnly = process.argv.includes("--correctness-only");
+const result = { errors: [], correctnessOnly };
 page.on("pageerror", (e) => result.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") result.errors.push(m.text()); });
 try {
@@ -151,7 +152,7 @@ try {
   });
   await pause(200);
   result.policyHidden = await sample();
-  assert(result.policyHidden.heartbeat >= 40, "Browser RAF must remain live while the application pauses");
+  assert(result.policyHidden.heartbeat >= (correctnessOnly ? 5 : 40), "Browser RAF must remain live while the application pauses");
   console.log(JSON.stringify({ policyHidden: result.policyHidden, mutation }));
   assert(result.policyHidden.stage <= 1 && result.policyHidden.background <= 1,
     "Application visibility policy must pause both canvases while browser RAF remains live");
@@ -162,12 +163,19 @@ try {
   await pause(200);
   result.policyVisible = await sample();
   console.log(JSON.stringify(result));
-  for (const name of ["visible", "resumed", "policyVisible"]) {
-    assert(result[name].stage >= 40 && result[name].stage <= 150, `${name}: stage must really render at display cadence`);
-    assert(result[name].background >= 40, `${name}: atmosphere must render`);
-  }
-  assert(result.overhang.stage >= 40, "The stage must keep rendering while its padded overhang is in view");
-  assert(result.offscreen.background >= 40, "Offscreen stage must not stop the atmosphere");
+  const drawing = (sample, name, canvases) => {
+    if (correctnessOnly) {
+      assert(sample.heartbeat >= 5, `${name}: enough live browser frames are required`);
+      for (const canvas of canvases) assert(Math.abs(sample[canvas] - sample.heartbeat) <= 2,
+        `${name}: ${canvas} must draw with the live browser clock`);
+    } else {
+      for (const canvas of canvases) assert(sample[canvas] >= 40 && sample[canvas] <= 150,
+        `${name}: ${canvas} must render at display cadence`);
+    }
+  };
+  for (const name of ["visible", "resumed", "policyVisible"]) drawing(result[name], name, ["stage", "background"]);
+  drawing(result.overhang, "overhang", ["stage", "background"]);
+  drawing(result.offscreen, "offscreen", ["background"]);
   assert(result.offscreen.stage <= 1, `Offscreen stage rendered ${result.offscreen.stage} frames in 1 s`);
   // Hold the model download so the stage is already offscreen when it first
   // becomes renderable. Readiness must still reveal the atmosphere and poster state.
@@ -190,7 +198,8 @@ try {
   await page.waitForSelector('.tg-stage[data-status="live"]', { timeout: 40000 });
   await pause(500);
   result.initialOffscreen = await sample();
-  assert(result.initialOffscreen.stage <= 1 && result.initialOffscreen.background >= 40, "Initial offscreen load must become ready, then pause only the stage");
+  drawing(result.initialOffscreen, "initialOffscreen", ["background"]);
+  assert(result.initialOffscreen.stage <= 1, "Initial offscreen load must become ready, then pause only the stage");
   assert.deepEqual(result.errors, []);
   console.log(JSON.stringify({ initialOffscreen: result.initialOffscreen }));
   console.log("PASS: offscreen stage pauses, first resumed frame draws, application visibility policy and initial offscreen readiness work");
