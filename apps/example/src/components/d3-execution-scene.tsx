@@ -51,7 +51,9 @@ export default function D3ExecutionScene() {
     const abort = new AbortController();
     controller.current = abort;
     setRunning(true); setFiles([]); setStatus("Capturing. Keep this screen open.");
-    const timeout = setTimeout(() => abort.abort(), 180_000);
+    // Native queue completion plus frame pacing exceeded three minutes on the
+    // physical iPhone. Bound the run without reducing its frozen sample count.
+    const timeout = setTimeout(() => abort.abort(), 600_000);
     const tag = "threegpu-d3-capture";
     try {
       await activateKeepAwakeAsync(tag);
