@@ -28,9 +28,11 @@ const CaptureCanvas = memo(function CaptureCanvas({ ready }: { ready: (renderer:
 export default function D3ExecutionScene() {
   const slot = useRef<Renderer | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const exportPending = useRef(false);
   const mounted = useRef(true);
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("Ready when Canvas finishes initializing.");
   const [files, setFiles] = useState<{ name: string; uri: string }[]>([]);
   const register = useCallback((renderer: Renderer | null) => {
@@ -47,13 +49,13 @@ export default function D3ExecutionScene() {
 
   const run = async () => {
     const renderer = slot.current;
-    if (!renderer || controller.current || !native) return;
+    if (!renderer || controller.current || exportPending.current || !native) return;
     const abort = new AbortController();
     controller.current = abort;
     setRunning(true); setFiles([]); setStatus("Capturing. Keep this screen open.");
-    // Native queue completion plus frame pacing exceeded three minutes on the
-    // physical iPhone. Bound the run without reducing its frozen sample count.
-    const timeout = setTimeout(() => abort.abort(), 600_000);
+    // Physical iPhone needed more than three minutes; Android exceeded ten.
+    // Bound the run without reducing its frozen sample count.
+    const timeout = setTimeout(() => abort.abort(), Platform.OS === "android" ? 1_800_000 : 600_000);
     const tag = "threegpu-d3-capture";
     try {
       await activateKeepAwakeAsync(tag);
@@ -95,6 +97,42 @@ export default function D3ExecutionScene() {
     try { await Share.share({ url: uri, message: await new File(uri).text() }); }
     catch (error) { if (mounted.current) setStatus(String(error)); }
   };
+  const exportSaved = async () => {
+    if (Platform.OS !== "android" || controller.current || exportPending.current) return;
+    exportPending.current = true;
+    setExporting(true);
+    try {
+      const saved = new Directory(Paths.document, "gpu-audit");
+      const runs = saved.exists ? saved.list()
+        .filter((entry): entry is Directory => entry instanceof Directory && /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/.test(entry.name))
+        .map((directory) => ({ directory, cases: directory.list()
+          .filter((entry): entry is File => entry instanceof File && /^(32|1024|16384)-(static|changed)\.json$/.test(entry.name)) }))
+        .filter((run) => run.cases.length > 0) : [];
+      if (!runs.length) { setStatus("No saved case files to export."); return; }
+      const parent = await Directory.pickDirectoryAsync();
+      if (!mounted.current) return;
+      const destination = parent.createDirectory(`threegpu-gpu-audit-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+      let count = 0;
+      for (const run of runs) {
+        if (!mounted.current) return;
+        const directory = destination.createDirectory(run.directory.name);
+        for (const file of run.cases) {
+          const text = await file.text();
+          if (!mounted.current) return;
+          const copy = directory.createFile(file.name, "application/json");
+          copy.write(text);
+          if (await copy.text() !== text) throw new Error(`Export verification failed: ${file.name}`);
+          count++;
+        }
+      }
+      if (mounted.current) setStatus(`Exported ${count} case files.`);
+    } catch (error) {
+      if (mounted.current) setStatus(`Export did not finish: ${String(error)}`);
+    } finally {
+      exportPending.current = false;
+      if (mounted.current) setExporting(false);
+    }
+  };
   return <ScrollView style={{ flex: 1, backgroundColor: "#080d18" }} contentContainerStyle={{ padding: 16, gap: 12 }}>
     <Text style={{ color: "white", fontSize: 22 }}>D3 execution observation</Text>
     <Text style={{ color: "#b7c5df" }}>Current CPU mark updates and WebGPU drawing. GPU-only time is unmeasured.</Text>
@@ -102,9 +140,12 @@ export default function D3ExecutionScene() {
     {!native && <Text style={{ color: "white" }}>Use the native app for this route. Desktop capture uses execution-observation.browser.mjs.</Text>}
     <CaptureCanvas ready={register} />
     <View style={{ flexDirection: "row", gap: 16 }}>
-      <Pressable disabled={!ready || running || !native} onPress={run}><Text style={{ color: ready && !running ? "#6ee7ff" : "#687387" }}>Run six cases</Text></Pressable>
+      <Pressable disabled={!ready || running || exporting || !native} onPress={run}><Text style={{ color: ready && !running && !exporting ? "#6ee7ff" : "#687387" }}>Run six cases</Text></Pressable>
       <Pressable disabled={!running} onPress={() => controller.current?.abort()}><Text style={{ color: "#f6aa8b" }}>Cancel</Text></Pressable>
     </View>
+    {Platform.OS === "android" && <Pressable disabled={running || exporting} onPress={exportSaved}>
+      <Text style={{ color: running || exporting ? "#687387" : "#6ee7ff" }}>{exporting ? "Exporting…" : "Export saved cases"}</Text>
+    </Pressable>}
     <Text style={{ color: "white" }}>{status}</Text>
     {files.map((file) => <Pressable key={file.uri} onPress={() => share(file.uri)}><Text style={{ color: "#6ee7ff" }}>Share {file.name}</Text></Pressable>)}
   </ScrollView>;

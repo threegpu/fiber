@@ -393,6 +393,17 @@ upstream, not yet reproduced here.
     the regenerated schema, absent duplicate delegate, decoder typecheck and
     successful ARM64 release APK packaging on React Native 0.86.
 
+71. **[V→FIXED in example] ADB cannot read release-app measurement files.**
+    `run-as com.scalabletechnology.fiberexample` refuses a non-debuggable APK.
+    Keep the capture in Release and use the diagnostic's Android-only
+    **Export saved cases** control. It reads only known case filenames under
+    the private `gpu-audit` run folders, asks for a destination with the system
+    folder picker, creates a fresh export folder and checks each copied text.
+    Export also works after reinstalling the app without deleting its data.
+    Verified on a physical Samsung SM-S931U1, Android 16: five saved cases
+    exported, pulled over USB and independently validated, 600 samples each.
+    That partial transfer does not count as a complete six-case capture.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
