@@ -11,8 +11,12 @@ mkdirSync(artifacts, { recursive: true });
 const server = await serve(resolve(process.argv[2]));
 const browser = await puppeteer.connect({ browserURL: "http://localhost:9222", defaultViewport: null });
 const page = await browser.newPage();
+// Keep rendering active for this visual gate; visibility policy has its own check.
+await page.emulateFocusedPage(true);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-const result = { bounds: [], clipping: [], errors: [] };
+const result = { bounds: [], clipping: [], stacking: [], errors: [] };
+const stackingOnly = process.argv.includes("--stacking-only");
+const aboveToolbar = process.argv.includes("--stack-above-toolbar");
 page.on("pageerror", (e) => result.errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") result.errors.push(m.text()); });
 await page.evaluateOnNewDocument(() => {
@@ -25,6 +29,67 @@ await page.evaluateOnNewDocument(() => {
     scene.onBeforeRender = (renderer, _, camera) => { scene.userData.camera = camera; };
   });
 });
+async function checkStacking(width) {
+  const button = await (await page.$('[data-testid="show-mark"]')).boundingBox();
+  const clip = { x: Math.round(button.x + button.width / 2 - 20), y: Math.round(button.y + button.height / 2 - 5), width: 40, height: 10 };
+  await page.evaluate((clip) => {
+    const scene = window.__scenes.find((s) => s.getObjectByName("ImpossibleMark"));
+    const camera = scene.userData.camera;
+    let source;
+    scene.traverse((o) => { if (o.isMesh && o.material.type === "MeshBasicMaterial") source = o; });
+    if (!source || !camera) throw new Error("A real rendered stage is required");
+    const box = document.querySelector(".tg-stage-canvas canvas").getBoundingClientRect();
+    const left = clip.x - 4, right = clip.x + clip.width + 4;
+    const top = clip.y - 4, bottom = clip.y + clip.height + 4;
+    const points = [[left, top], [left, bottom], [right, top], [left, bottom], [right, bottom], [right, top]];
+    const positions = points.flatMap(([x, y]) => source.position.clone().set((x - box.left) / box.width * 2 - 1, 1 - (y - box.top) / box.height * 2, 0).unproject(camera).toArray());
+    const marker = source.clone();
+    marker.geometry = source.geometry.clone();
+    marker.geometry.setIndex(null);
+    for (const name of Object.keys(marker.geometry.attributes)) marker.geometry.deleteAttribute(name);
+    marker.geometry.setAttribute("position", new source.geometry.attributes.position.constructor(new Float32Array(positions), 3));
+    marker.geometry.computeBoundingSphere();
+    marker.material = source.material.clone();
+    marker.material.color.set("#ff00ff");
+    Object.assign(marker.material, { opacity: 1, transparent: false, depthTest: false, depthWrite: false, toneMapped: false });
+    marker.position.set(0, 0, 0); marker.rotation.set(0, 0, 0); marker.scale.setScalar(1);
+    marker.renderOrder = 1000;
+    marker.name = "ToolbarPixelProbe";
+    scene.add(marker);
+  }, clip);
+  const original = await page.$eval(".tg-stage-canvas", (node) => node.style.zIndex);
+  const capture = async (name) => {
+    await pause(150);
+    const bytes = await page.screenshot({ clip, captureBeyondViewport: false });
+    writeFileSync(join(artifacts, `${width}-tabs-${name}.png`), bytes);
+    return sharp(bytes).removeAlpha().raw().toBuffer();
+  };
+  const difference = (a, b) => a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / a.length;
+  try {
+    await page.$eval(".tg-stage-canvas", (node) => { node.style.zIndex = "4"; });
+    const exposed = await capture("exposed");
+    await page.$eval(".tg-stage-canvas", (node, z) => { node.style.zIndex = z; }, aboveToolbar ? "4" : original);
+    const shown = await capture("shown");
+    await page.$eval(".tg-stage-canvas", (node) => { node.style.visibility = "hidden"; });
+    const hidden = await capture("hidden");
+    const legacyHitTest = await page.$eval('[data-testid="show-mark"]', (node) => {
+      const r = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    const row = { width, legacyHitTest, exposedDifference: difference(exposed, hidden), shownDifference: difference(shown, hidden) };
+    result.stacking.push(row);
+    console.log(JSON.stringify({ stacking: row }));
+    assert(row.exposedDifference > 50, "The real canvas marker must visibly cover the tab in the positive control");
+    assert(row.shownDifference < 3, `Stage canvas covers the tabs: mean pixel difference ${row.shownDifference}`);
+  } finally {
+    await page.$eval(".tg-stage-canvas", (node, z) => { node.style.visibility = ""; node.style.zIndex = z; }, original);
+    await page.evaluate(() => {
+      const scene = window.__scenes.find((s) => s.getObjectByName("ImpossibleMark"));
+      const marker = scene.getObjectByName("ToolbarPixelProbe");
+      marker.removeFromParent(); marker.geometry.dispose(); marker.material.dispose();
+    });
+  }
+}
 try {
   for (const [width, height] of [[1440, 1050], [390, 844]]) {
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
@@ -40,6 +105,8 @@ try {
     assert(Math.abs(canvas.x - (box.x - box.width * 0.05)) <= 1);
     assert(Math.abs(canvas.width - box.width * 1.1) <= 1);
     assert(Math.abs(canvas.height - box.height - 208) <= 1);
+    await checkStacking(width);
+    if (stackingOnly) continue;
     // An empty corner must show the same background with or without the stage canvas.
     // This fails if postprocessing silently makes the transparent canvas opaque.
     const clip = { x: Math.ceil(canvas.x + 8), y: Math.ceil(canvas.y + 8), width: 12, height: 12 };
@@ -119,14 +186,11 @@ try {
         await page.evaluate(() => window.getSelection()?.removeAllRanges());
       }
     }
-    // The toolbar must still win hit testing over the stage overhang.
-    assert(await page.$eval('[data-testid="show-mark"]', (node) => {
-      const r = node.getBoundingClientRect();
-      return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    }), "Stage canvas covers the tabs");
+
   }
   assert.deepEqual(result.clipping, [], "T4: extreme mark geometry must fit inside the padded canvas");
   assert.deepEqual(result.errors, []);
+  if (!stackingOnly) {
   const failed = await browser.newPage();
   try {
     let blockedModel = false;
@@ -147,7 +211,8 @@ try {
     await failed.screenshot({ path: join(artifacts, "failed-poster.png") });
     result.failedPoster = true;
   } finally { await failed.close(); }
-  console.log("PASS: transparent stage, two viewports, all modes, extreme drags and sway, toolbar stacking, failed poster");
+  }
+  console.log(stackingOnly ? "PASS: toolbar pixels occlude the real stage canvas at both viewports" : "PASS: transparent stage, two viewports, all modes, extreme drags and sway, toolbar stacking, failed poster");
 } finally {
   writeFileSync(join(artifacts, "result.json"), JSON.stringify(result, null, 2));
   await page.close();
