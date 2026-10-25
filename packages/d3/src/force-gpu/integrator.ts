@@ -1,0 +1,84 @@
+import type { ForceState } from "./state";
+import { Fn, If, instanceIndex, storage, uniform, vec4 } from "three/tsl";
+
+export interface ForceControls {
+  alphaTarget?: number; alphaDecay?: number; retention?: number;
+  targetX?: number; targetY?: number; strengthX?: number; strengthY?: number; paused?: boolean;
+}
+export function createForceIntegrator(state: ForceState, controls: ForceControls = {}): {
+  step(): void; setControls(patch: ForceControls): void;
+  setPin(index: number, pin: { fx?: number; fy?: number }): void;
+  reheat(alpha?: number): void; dispose(): void;
+} {
+  let disposed = false;
+  function alive() { if (disposed || state.disposed) throw new Error("GPU force integrator is disposed"); }
+  alive();
+  const defaults = { alphaTarget: 0, alphaDecay: Math.fround(1 - 0.001 ** (1 / 300)),
+    retention: 0.6, targetX: 0, targetY: 0, strengthX: 0.1, strengthY: 0.1, paused: false };
+  let config = { ...defaults };
+  function validated(patch: ForceControls) {
+    const result = { ...config, ...patch };
+    for (const key of ["alphaTarget", "alphaDecay", "retention", "strengthX", "strengthY", "targetX", "targetY"] as const) {
+      const value = result[key]; const coordinate = key === "targetX" || key === "targetY";
+      if (!Number.isFinite(value) || value < (coordinate ? -10000 : 0) || value > (coordinate ? 10000 : 1)) {
+        throw new RangeError(`GPU force invalid ${key}`);
+      }
+    }
+    if (typeof result.paused !== "boolean") throw new TypeError("GPU force paused must be boolean");
+    return result;
+  }
+  config = validated(controls);
+  const u = {
+    alphaTarget: uniform(config.alphaTarget), alphaDecay: uniform(config.alphaDecay),
+    retention: uniform(config.retention), targetX: uniform(config.targetX), targetY: uniform(config.targetY),
+    strengthX: uniform(config.strengthX), strengthY: uniform(config.strengthY),
+  };
+  const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
+  const pins = storage(state.buffers.pins, "vec4", Math.max(1, state.count));
+  const forces = storage(state.buffers.forces, "vec4", Math.max(1, state.count));
+  const alpha = storage(state.buffers.alpha, "float", 1);
+  const cooling = Fn(() => {
+    const a = alpha.element(0);
+    a.addAssign(u.alphaTarget.sub(a).mul(u.alphaDecay));
+  })().compute(1, [1]).setName("ForceCooling");
+  const integrate = Fn(() => {
+    const node = nodes.element(instanceIndex).toVar();
+    const pin = pins.element(instanceIndex);
+    const a = alpha.element(0);
+    const vx = node.z.add(forces.element(instanceIndex).x)
+      .add(u.targetX.sub(node.x).mul(u.strengthX).mul(a)).mul(u.retention).toVar();
+    const vy = node.w.add(forces.element(instanceIndex).y)
+      .add(u.targetY.sub(node.y).mul(u.strengthY).mul(a)).mul(u.retention).toVar();
+    const x = node.x.add(vx).toVar(), y = node.y.add(vy).toVar();
+    If(pin.z.greaterThan(0), () => { x.assign(pin.x); vx.assign(0); });
+    If(pin.w.greaterThan(0), () => { y.assign(pin.y); vy.assign(0); });
+    nodes.element(instanceIndex).assign(vec4(x, y, vx, vy));
+    forces.element(instanceIndex).assign(vec4(0));
+  })().compute(Math.max(1, state.count), [64]).setName("ForceIntegrate");
+  const passes = [cooling, integrate];
+  return {
+    step() { alive(); if (state.count && !config.paused) state.renderer.compute(passes); },
+    setControls(patch) {
+      alive(); const next = validated(patch);
+      for (const key of Object.keys(u) as (keyof typeof u)[]) u[key].value = next[key];
+      config = next;
+    },
+    setPin(index, pin) {
+      alive();
+      if (!Number.isInteger(index) || index < 0 || index >= state.count) throw new RangeError("GPU force pin index out of range");
+      const { fx, fy } = pin;
+      for (const value of [fx, fy]) if (value !== undefined && (!Number.isFinite(value) || Math.abs(value) > 10000)) {
+        throw new RangeError("GPU force pin must be finite within +/-10000");
+      }
+      state.buffers.pins.array.set([fx ?? 0, fy ?? 0, Number(fx !== undefined), Number(fy !== undefined)], index * 4);
+      state.buffers.pins.addUpdateRange(index * 4, 4);
+      state.buffers.pins.needsUpdate = true;
+    },
+    reheat(alpha = 1) {
+      alive();
+      if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) throw new RangeError("GPU force alpha must be within [0,1]");
+      state.buffers.alpha.array[0] = alpha; state.buffers.alpha.needsUpdate = true;
+    },
+    dispose() { if (!disposed) { disposed = true; cooling.dispose(); integrate.dispose(); } },
+  };
+}

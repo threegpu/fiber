@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build, preview } from "vite";
+import puppeteer from "puppeteer-core";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
+const repo = resolve(root, "../../..");
+const artifacts = process.argv.find((a) => a.startsWith("--artifacts="))?.slice(12)
+  ?? mkdtempSync(resolve(tmpdir(), "threegpu-force-integrator-"));
+mkdirSync(artifacts, { recursive: true });
+const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome"].find((p) => p && existsSync(p));
+assert.ok(chrome, "Set CHROME_PATH to WebGPU Chrome");
+let server, browser, watchdog;
+const errors = [];
+try {
+  await build({ configFile: false, root, logLevel: "warn", resolve: { alias: [
+    { find: "three/webgpu", replacement: resolve(repo, "node_modules/three/build/three.webgpu.js") },
+    { find: "three/tsl", replacement: resolve(repo, "node_modules/three/build/three.tsl.js") },
+  ] }, build: { target: "esnext", outDir: resolve(artifacts, "bundle"), emptyOutDir: true,
+    rollupOptions: { input: resolve(root, "force-integrator.html") } } });
+  server = await preview({ configFile: false, root, build: { outDir: resolve(artifacts, "bundle") },
+    preview: { host: "127.0.0.1", port: 8096, strictPort: true } });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: false, args: ["--enable-unsafe-webgpu"] });
+  const page = await browser.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(`${server.resolvedUrls.local[0]}force-integrator.html`);
+  await page.waitForFunction(() => window.forceIntegratorProof, { timeout: 30000 });
+  const result = await Promise.race([
+    page.evaluate(() => window.forceIntegratorProof()),
+    new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error("GPU numerical proof exceeded 120 seconds")), 120000); }),
+  ]);
+  writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ ...result, errors,
+    browser: await browser.version(), capturedAt: new Date().toISOString() }, null, 2));
+  assert.deepEqual(errors, []);
+  assert.equal(result.results.length, 18);
+  assert.equal(result.adapter.isFallbackAdapter, false, "hardware execution requires a nonfallback adapter");
+  assert.equal(result.speedClaim, false);
+  console.log(JSON.stringify({ artifacts, cases: result.results.length, adapter: result.adapter,
+    maxError: Math.max(...result.results.flatMap((r) => r.checkpoints.map((c) => c.maxError))) }));
+} catch (error) {
+  writeFileSync(resolve(artifacts, "failure.json"), JSON.stringify({ errors, error: String(error) }, null, 2));
+  throw error;
+} finally { clearTimeout(watchdog); await browser?.close(); await server?.httpServer.close(); }
