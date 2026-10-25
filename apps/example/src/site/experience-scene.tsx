@@ -245,7 +245,8 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
         size={(WORLD_WIDTH * 5) / CHART_WIDTH}
       />
       <Globe control={control} />
-      <group ref={floor} position={[0, -2.25, -0.6]} rotation={[1.27, 0, 0]}>
+      {/* Orthographic depth keeps the same ellipse while all arcs stay behind the pried mark. */}
+      <group ref={floor} position={[0, -2.25, -10]} rotation={[1.27, 0, 0]}>
         {[1.65, 1.95, 2.6].map((radius, i) => (
           <mesh key={radius}>
             <torusGeometry args={[radius, 0.005, 4, 96]} />
