@@ -139,7 +139,7 @@ try {
         await page.mouse.move(x + dx * b.height, y + dy * b.height, { steps: 12 });
         await pause(450);
         const bounds = await page.evaluate(() => {
-          const scene = window.__scenes.find((s) => s.getObjectByName("StageAnchor"));
+          const scene = window.__scenes.find((s) => s.getObjectByName("ImpossibleMark"));
           const mark = scene.getObjectByName("ImpossibleMark");
           const camera = scene.userData.camera;
           if (!camera) throw new Error("No real render reached the stage camera");

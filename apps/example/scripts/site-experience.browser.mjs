@@ -514,7 +514,7 @@ try {
         .evaluate(() => ({
           status: { ...document.querySelector(".tg-stage")?.dataset },
           hidden: document.hidden,
-          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["StageAnchor", "ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
+          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
           text: document.body.innerText.slice(0, 200),
         }))
         .catch(() => null),

@@ -217,48 +217,46 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
   };
   return (
     <>
-      <group name="StageAnchor">
-        <group
-          name="ImpossibleMark"
-          ref={group}
-          scale={1.17}
-          onPointerDown={down}
-          onPointerMove={(event) =>
-            drag(
-              pry,
-              event.pointerId,
-              ((event.pointer.x - origin.current.x) * size.width) /
-                2 /
-                Math.min(view.width, view.height),
-              ((event.pointer.y - origin.current.y) * size.height) /
-                2 /
-                Math.min(view.width, view.height),
-            )
-          }
-          onPointerUp={(event) => release(pry, event.pointerId)}
-        >
-          <primitive object={mark.model} />
-        </group>
-        <MorphPoints
-          {...samples}
-          progress={progress}
-          opacity={pointOpacity}
-          size={(WORLD_WIDTH * 5) / CHART_WIDTH}
-        />
-        <Globe control={control} />
-        <group ref={floor} position={[0, -2.25, -0.6]} rotation={[1.27, 0, 0]}>
-          {[1.65, 1.95, 2.6].map((radius, i) => (
-            <mesh key={radius}>
-              <torusGeometry args={[radius, 0.005, 4, 96]} />
-              <meshBasicMaterial
-                color={i === 1 ? "#9572ea" : "#4dc8e0"}
-                transparent
-                opacity={0.2}
-                toneMapped={false}
-              />
-            </mesh>
-          ))}
-        </group>
+      <group
+        name="ImpossibleMark"
+        ref={group}
+        scale={1.17}
+        onPointerDown={down}
+        onPointerMove={(event) =>
+          drag(
+            pry,
+            event.pointerId,
+            ((event.pointer.x - origin.current.x) * size.width) /
+              2 /
+              Math.min(view.width, view.height),
+            ((event.pointer.y - origin.current.y) * size.height) /
+              2 /
+              Math.min(view.width, view.height),
+          )
+        }
+        onPointerUp={(event) => release(pry, event.pointerId)}
+      >
+        <primitive object={mark.model} />
+      </group>
+      <MorphPoints
+        {...samples}
+        progress={progress}
+        opacity={pointOpacity}
+        size={(WORLD_WIDTH * 5) / CHART_WIDTH}
+      />
+      <Globe control={control} />
+      <group ref={floor} position={[0, -2.25, -0.6]} rotation={[1.27, 0, 0]}>
+        {[1.65, 1.95, 2.6].map((radius, i) => (
+          <mesh key={radius}>
+            <torusGeometry args={[radius, 0.005, 4, 96]} />
+            <meshBasicMaterial
+              color={i === 1 ? "#9572ea" : "#4dc8e0"}
+              transparent
+              opacity={0.2}
+              toneMapped={false}
+            />
+          </mesh>
+        ))}
       </group>
       <D3 width={size.width} height={size.height} draw={chart} />
     </>
