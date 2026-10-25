@@ -1,21 +1,20 @@
-import { WORLD_WIDTH } from "./chart";
+import { CHART_WIDTH, WORLD_WIDTH } from "./chart";
 
-export type StageRegion = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-};
-
-/** Keep scene coordinates aligned with an HTML stage inside a fixed viewport canvas. */
-export function stagePlacement(
-  region: StageRegion,
-  viewport: { width: number; height: number },
-) {
-  const unit = WORLD_WIDTH / viewport.width;
+/** CSS bounds, camera, D3 viewBox and visibility use the same measured overhang. */
+export const STAGE_PADDING = { top: 64, bottom: 144, side: 0.05 } as const;
+export function stageViewport(canvas: { width: number; height: number }) {
+  const width = canvas.width / (1 + 2 * STAGE_PADDING.side);
+  const zoom = width / WORLD_WIDTH;
   return {
-    x: (region.left + region.width / 2 - viewport.width / 2) * unit,
-    y: (viewport.height / 2 - region.top - region.height / 2) * unit,
-    scale: region.width / viewport.width,
+    width,
+    height: canvas.height - STAGE_PADDING.top - STAGE_PADDING.bottom,
+    zoom,
+    cameraY: (STAGE_PADDING.top - STAGE_PADDING.bottom) / 2 / zoom,
+    viewBox: [
+      -CHART_WIDTH * STAGE_PADDING.side,
+      (-STAGE_PADDING.top * CHART_WIDTH) / width,
+      CHART_WIDTH * (1 + 2 * STAGE_PADDING.side),
+      (canvas.height * CHART_WIDTH) / width,
+    ],
   };
 }

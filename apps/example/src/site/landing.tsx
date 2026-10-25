@@ -45,7 +45,6 @@ function Stage() {
     highlight: -1,
     pointer: { x: 0, y: 0 },
     scroll: 0,
-    region: { left: 0, top: 0, width: 1, height: 1 },
   });
   const container = useRef<HTMLDivElement>(null);
   const allowed = useRef(false);
@@ -109,15 +108,7 @@ function Stage() {
   useEffect(() => {
     const update = () => setActive(!document.hidden);
     const measure = () => {
-      const region = container.current?.getBoundingClientRect();
       const page = container.current?.closest(".tg-page");
-      if (region)
-        control.current.region = {
-          left: region.left,
-          top: region.top,
-          width: region.width,
-          height: region.height,
-        };
       if (page) {
         const box = page.getBoundingClientRect();
         control.current.scroll = Math.max(
@@ -241,7 +232,7 @@ function Stage() {
           />
         </div>
         <div
-          className={`tg-canvas ${status === "live" ? "tg-canvas-ready" : ""}`}
+          className={`tg-canvases ${status === "live" ? "tg-canvases-ready" : ""}`}
           aria-hidden="true"
         >
           {enabled && (

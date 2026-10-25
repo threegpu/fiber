@@ -1,6 +1,7 @@
 // Targeted production proof for the landing experience. Uses the real, visible Chrome GPU.
 // Run: node scripts/site-experience.browser.mjs <static-export> [artifact-dir]
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -33,7 +34,7 @@ for (const text of [
 const server = await serve(dist);
 const url = `http://127.0.0.1:${server.address().port}`;
 const browser = await puppeteer.connect({
-  browserURL: "http://localhost:9222",
+  browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222",
   defaultViewport: null,
 });
 const pages = [];
@@ -41,7 +42,7 @@ const problems = [];
 async function pageAt(width, height) {
   const page = await browser.newPage();
   pages.push(page);
-  await page.setViewport({
+  await setSiteViewport(page, {
     width,
     height,
     deviceScaleFactor: 1,
@@ -514,7 +515,7 @@ try {
         .evaluate(() => ({
           status: { ...document.querySelector(".tg-stage")?.dataset },
           hidden: document.hidden,
-          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["StageAnchor", "ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
+          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
           text: document.body.innerText.slice(0, 200),
         }))
         .catch(() => null),

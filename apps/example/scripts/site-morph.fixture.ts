@@ -16,7 +16,7 @@ import {
   yScale,
 } from "../src/site/chart";
 
-import { stagePlacement } from "../src/site/viewport";
+import { stageViewport } from "../src/site/viewport";
 
 const document = new GpuDocument();
 const handle = { current: null };
@@ -53,59 +53,33 @@ console.log(
   `site morph: ${DATA.length} real D3 marks match their GPU endpoints; cleanup passed`,
 );
 
-for (const [viewport, region] of [
-  [
-    { width: 1440, height: 1050 },
-    {
-      left: 580,
-      top: 180,
-      width: 760,
-      height: (760 * CHART_HEIGHT) / CHART_WIDTH,
-    },
-  ],
-  [
-    { width: 390, height: 844 },
-    {
-      left: 20,
-      top: 420,
-      width: 350,
-      height: (350 * CHART_HEIGHT) / CHART_WIDTH,
-    },
-  ],
-  [
-    { width: 1440, height: 1050 },
-    {
-      left: 580,
-      top: -200,
-      width: 760,
-      height: (760 * CHART_HEIGHT) / CHART_WIDTH,
-    },
-  ],
-]) {
-  const anchor = stagePlacement(region, viewport);
+for (const width of [800, 350]) {
+  const height = (width * CHART_HEIGHT) / CHART_WIDTH;
+  const canvas = { width: width * 1.1, height: height + 208 };
+  const view = stageViewport(canvas);
+  assert.equal(view.width, width);
+  assert.ok(Math.abs(view.height - height) < 1e-9);
+  const [left, top, chartWidth, chartHeight] = view.viewBox;
   for (const datum of DATA) {
     const [x, y] = chartPosition(datum);
-    const pixelX =
-      ((anchor.x + x * anchor.scale) * viewport.width) / WORLD_WIDTH +
-      viewport.width / 2;
-    const pixelY =
-      viewport.height / 2 -
-      ((anchor.y + y * anchor.scale) * viewport.width) / WORLD_WIDTH;
+    const pixelX = canvas.width / 2 + x * view.zoom;
+    const pixelY = canvas.height / 2 - (y - view.cameraY) * view.zoom;
+    const chartX = ((xScale(datum.x) - left) * canvas.width) / chartWidth;
+    const chartY = ((yScale(datum.y) - top) * canvas.height) / chartHeight;
+    assert.ok(Math.abs(pixelX - chartX) < 1e-9);
+    assert.ok(Math.abs(pixelY - chartY) < 1e-9);
     assert.ok(
       Math.abs(
-        pixelX - (region.left + (xScale(datum.x) * region.width) / CHART_WIDTH),
+        pixelX - (width * 0.05 + (xScale(datum.x) * width) / CHART_WIDTH),
       ) < 1e-9,
     );
     assert.ok(
-      Math.abs(
-        pixelY -
-          (region.top + (yScale(datum.y) * region.height) / CHART_HEIGHT),
-      ) < 1e-9,
+      Math.abs(pixelY - (64 + (yScale(datum.y) * width) / CHART_WIDTH)) < 1e-9,
     );
   }
 }
 console.log(
-  "fixed viewport: all 768 GPU endpoints align with D3 on desktop, phone and after scroll",
+  "padded stage: all 768 GPU endpoints align with D3 on desktop and phone",
 );
 
 const globe = DATA.map((_, index) => globePosition(index, DATA.length));

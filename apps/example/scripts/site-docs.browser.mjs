@@ -1,5 +1,6 @@
 // Targeted proof of the public example → source → guide → API journey in visible Chrome.
 import assert from "node:assert/strict";
+import { setSiteViewport } from "./site-browser.mjs";
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -31,7 +32,7 @@ for (const [file, heading] of [
 const server = await serve(dist);
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await puppeteer.connect({
-  browserURL: "http://localhost:9222",
+  browserURL: process.env.SITE_CHROME_URL ?? "http://localhost:9222",
   defaultViewport: null,
 });
 const pages = [],
@@ -39,7 +40,7 @@ const pages = [],
 async function newPage(width = 1440) {
   const page = await browser.newPage();
   pages.push(page);
-  await page.setViewport({
+  await setSiteViewport(page, {
     width,
     height: width < 600 ? 844 : 1050,
     deviceScaleFactor: 1,
