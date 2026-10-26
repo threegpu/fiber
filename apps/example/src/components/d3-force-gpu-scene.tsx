@@ -125,11 +125,11 @@ export default function ForceGpuScene() {
     if (controls.job || !controls.current || !controls.reset) return;
     const captureToken = forceCaptureJournal.begin();
     const job = new AbortController(), lifetime = controls.lifetime, errors = controls.errors, observer = controls.observer;
-    controls.job = job; controls.running = false; controls.releases.length = 0; controls.request?.(); setBusy(true); status("Checking ten graph lifetimes");
+    controls.job = job; controls.running = false; controls.releases.length = 0; controls.request?.(); setBusy(true); status("Checking ten graph lifetimes; Home cancels");
     const own = () => mounted.current && controls.lifetime === lifetime && controls.job === job;
     try {
       const report = await captureForceLifecycle({ reset: (count) => controls.reset!(count), current: () => controls.current,
-        frame: () => { controls.request?.(); return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))); },
+        frame: () => { controls.request?.(); return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 500)))); },
         releases: () => controls.releases }, { signal: job.signal });
       const constants = Platform.constants as unknown as { Model?: string };
       const resultStatus: typeof report.status = errors.length ? "failed" : report.status;
@@ -178,7 +178,7 @@ export default function ForceGpuScene() {
         <Button title="Run lifecycle check" disabled={busy || unavailable} action={() => void capture()} />
         {busy && <Button title="Cancel" action={() => controls.job?.abort()} />}
         {Platform.OS === "android" && <Button title="Export last JSON" disabled={busy || !lastCheck} action={() => void exportLast()} />}
-      </View><Text style={styles.note}>GPU motion and drawing experiment. Solver quality and speed remain under test.</Text>
+      </View><Text style={styles.note}>Lifecycle checks pause between steps for the Home test. Solver quality and speed remain under test.</Text>
     </View>
   </View>;
 }
