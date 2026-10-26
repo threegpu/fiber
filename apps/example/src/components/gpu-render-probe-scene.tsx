@@ -1,16 +1,20 @@
 import * as React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { useThree } from "@react-three/fiber";
+import { extend, useThree } from "@react-three/fiber";
 import { Canvas } from "@threegpu/fiber";
 import * as T from "three/webgpu";
 import { positionLocal, select, uint, vec2, vec4, vertexIndex } from "three/tsl";
 
-type Mode = "clear" | "attribute" | "index" | "cube" | "offscreen";
+type Mode = "clear" | "attribute" | "index" | "cube" | "offscreen" | "raw" | "root-camera" | "root-scene" | "root";
 interface Control { run: ((mode: Mode) => void) | null }
+const ProbeMaterial = extend(T.MeshBasicNodeMaterial);
 
 function Probe({ control, report }: { control: Control; report(value: string): void }) {
   const renderer = useThree((s) => s.gl) as unknown as T.WebGPURenderer;
   const size = useThree((s) => s.size);
+  const rootScene = useThree((s) => s.scene) as T.Scene;
+  const rootCamera = useThree((s) => s.camera) as T.Camera;
+  const rootCube = React.useRef<T.Mesh>(null);
   React.useEffect(() => {
     let active = true, busy = false, released = false;
     const errors: string[] = [];
@@ -19,6 +23,7 @@ function Probe({ control, report }: { control: Control; report(value: string): v
     const onError = (error: { message?: string }) => { errors.push(String(error.message)); original.call(renderer, error); };
     diagnostic.onError = onError;
     const scene = new T.Scene(); scene.background = new T.Color("#220044");
+    const previousBackground = rootScene.background; rootScene.background = scene.background;
     const camera = new T.PerspectiveCamera(45, size.width / size.height, 0.1, 100);
     camera.position.z = 4; camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
     const geometry = new T.BufferGeometry();
@@ -37,6 +42,7 @@ function Probe({ control, report }: { control: Control; report(value: string): v
     function release() {
       if (released) return; released = true;
       scene.clear(); geometry.dispose(); attribute.material.dispose(); generated.material.dispose(); cube.geometry.dispose(); cube.material.dispose();
+      if (rootScene.background === scene.background) rootScene.background = previousBackground;
       if (diagnostic.onError === onError) diagnostic.onError = original;
     }
     async function bounded<A>(operation: () => Promise<A>): Promise<A> {
@@ -52,19 +58,38 @@ function Probe({ control, report }: { control: Control; report(value: string): v
       if (busy || !active) return;
       busy = true; errors.length = 0; report("Running " + mode);
       void (async () => {
+        const origin = { source: process.env.EXPO_PUBLIC_FORCE_SOURCE ?? "worktree", dev: __DEV__, platform: Platform.OS, backend: "webgpu" };
         const previousTarget = renderer.getRenderTarget(), previousReset = renderer.info.autoReset;
         let target: T.RenderTarget | undefined;
         try {
-          attribute.visible = mode === "attribute"; generated.visible = mode === "index" || mode === "offscreen"; cube.visible = mode === "cube";
+          const useRootScene = mode === "root-scene" || mode === "root";
+          const renderScene = useRootScene ? rootScene : scene;
+          const renderCamera = mode === "root-camera" || mode === "root" ? rootCamera : camera;
+          const rootFacts = () => {
+            const object = rootCube.current;
+            const chain: boolean[] = [];
+            for (let parent: T.Object3D | null = object; parent; parent = parent.parent) chain.push(parent.visible);
+            const material = object && !Array.isArray(object.material) ? object.material : null;
+            return { camera: { type: rootCamera.type, position: rootCamera.position.toArray(), worldZ: rootCamera.matrixWorld.elements[14],
+              inverseZ: rootCamera.matrixWorldInverse.elements[14], coordinateSystem: rootCamera.coordinateSystem,
+              auto: rootCamera.matrixAutoUpdate, worldAuto: rootCamera.matrixWorldAutoUpdate, parent: rootCamera.parent?.type ?? null,
+              finite: [...rootCamera.projectionMatrix.elements, ...rootCamera.matrixWorldInverse.elements].every(Number.isFinite) },
+              mesh: object ? { visible: object.visible, chain, materialVisible: material?.visible,
+                layers: object.layers.test(rootCamera.layers), positions: object.geometry.getAttribute("position").count,
+                indices: object.geometry.index?.count, range: String(object.geometry.drawRange.count) } : null };
+          };
+          const before = rootFacts();
+          attribute.visible = mode === "attribute"; generated.visible = mode === "index" || mode === "offscreen";
+          cube.visible = mode === "cube" || mode === "raw" || mode === "root-camera";
           scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
           const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), T.WebGPUCoordinateSystem);
           if (mode === "offscreen") {
             target = new T.RenderTarget(32, 32, { type: T.HalfFloatType, samples: renderer.samples, depthBuffer: false });
             renderer.setRenderTarget(target);
           } else renderer.setRenderTarget(null);
-          await bounded(() => renderer.compileAsync(scene, camera)); valid();
+          if (mode !== "raw") await bounded(() => renderer.compileAsync(renderScene, renderCamera)); valid();
           renderer.info.autoReset = false; renderer.info.reset();
-          renderer.render(scene, camera);
+          renderer.render(renderScene, renderCamera);
           const draw = { calls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles };
           let pixels: object | null = null;
           if (target) {
@@ -81,11 +106,11 @@ function Probe({ control, report }: { control: Control; report(value: string): v
               corner: Array.from(data.slice(0, 4), channel), center: Array.from(data.slice((16 * 32 + 16) * 4, (16 * 32 + 16) * 4 + 4), channel) };
           }
           valid();
-          report(JSON.stringify({ mode, source: process.env.EXPO_PUBLIC_FORCE_SOURCE ?? "worktree", dev: __DEV__, platform: Platform.OS,
-            backend: "webgpu", draw, pixels, errors: [...errors], samples: renderer.samples, opaque: renderer.opaque, transparent: renderer.transparent,
+          report(JSON.stringify({ mode, ...origin, draw, pixels, errors: [...errors], samples: renderer.samples, opaque: renderer.opaque, transparent: renderer.transparent,
+            rootBefore: before, rootAfter: rootFacts(),
             cube: { visible: cube.visible, layers: cube.layers.test(camera.layers), inFrustum: frustum.intersectsObject(cube),
               finite: [...camera.projectionMatrix.elements, ...camera.matrixWorldInverse.elements, ...cube.matrixWorld.elements].every(Number.isFinite) }, speedClaim: false }));
-        } catch (error) { if (active) report(JSON.stringify({ mode, error: String(error), errors: [...errors], speedClaim: false })); }
+        } catch (error) { if (active) report(JSON.stringify({ mode, ...origin, error: String(error), errors: [...errors], speedClaim: false })); }
         finally {
           if (active) { renderer.setRenderTarget(previousTarget); renderer.info.autoReset = previousReset; }
           target?.dispose(); busy = false; if (!active) release();
@@ -94,8 +119,8 @@ function Probe({ control, report }: { control: Control; report(value: string): v
     };
     report("Probe ready");
     return () => { active = false; control.run = null; if (!busy) release(); };
-  }, [renderer, size.width, size.height, control, report]);
-  return null;
+  }, [renderer, size.width, size.height, rootScene, rootCamera, control, report]);
+  return <mesh ref={rootCube} name="JSX probe cube"><boxGeometry args={[2, 2, 2]} /><ProbeMaterial color="#00ff00" toneMapped={false} /></mesh>;
 }
 
 const ProbeCanvas = React.memo(function ProbeCanvas(props: { control: Control; report(value: string): void }) {
@@ -107,9 +132,9 @@ export default function NativeRenderProbe() {
   const report = React.useCallback((value: string) => { setResult(value); console.log("NATIVE_RENDER_PROBE " + value); }, []);
   return <View style={styles.root}><ProbeCanvas control={control} report={report} />
     <View style={styles.panel}><Text style={styles.title}>Native render probe</Text>
-      <View style={styles.buttons}>{(["clear", "attribute", "index", "cube", "offscreen"] as Mode[]).map((mode) =>
+      <View style={styles.buttons}>{(["clear", "attribute", "index", "cube", "offscreen", "raw", "root-camera", "root-scene", "root"] as Mode[]).map((mode) =>
         <Pressable key={mode} style={styles.button} onPress={() => control.run?.(mode)}><Text style={styles.text}>{mode}</Text></Pressable>)}</View>
-      <Text selectable style={styles.text}>{result}</Text>
+      <Text selectable accessibilityLabel={result} numberOfLines={6} style={styles.text}>{result}</Text>
     </View>
   </View>;
 }
