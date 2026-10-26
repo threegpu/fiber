@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Group, type WebGPURenderer } from "three/webgpu";
+import { Group, OrthographicCamera, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount } from "./system";
 
 function owner(bindings = 8) {
@@ -16,6 +16,46 @@ function owner(bindings = 8) {
 const graph = { nodes: [{ x: -10, y: -5 }, { x: 10, y: 5 }], links: [{ source: 0, target: 1 }] };
 
 describe("private force system lifetime", () => {
+  it("opts into same-state interaction and permits paused input without stepping the solver", () => {
+    const o = owner(), plain = createForceSystem(o.renderer, graph);
+    expect(plain.input).toBeUndefined(); expect(plain.interaction).toBeUndefined(); plain.dispose();
+    const system = createForceSystem(o.renderer, graph, undefined, { interactive: true });
+    expect(system.interaction?.state).toBe(system.state);
+    expect(system.interaction?.state.renderer).toBe(o.renderer);
+    const camera = new OrthographicCamera(-100, 100, 100, -100, 0.1, 100); camera.position.z = 10;
+    camera.updateMatrixWorld(true); system.configure(camera, 200, 200);
+    system.setPaused(true); const input = system.input!;
+    input.down(input.generation, 1, 90, 105, true); input.move(input.generation, 1, 110, 110); input.up(input.generation, 1);
+    system.tick();
+    expect(o.compute.mock.calls.map(([p]) => Array.isArray(p) ? p.map((n) => n.name) : p.name))
+      .toEqual([["ForcePick", "ForceBeginDrag"], "ForceMoveDrag", "ForceEndDrag"]);
+    expect(system.state.buffers.nodes.version).toBe(0);
+    system.dispose(); expect(o.release).toHaveBeenCalledTimes(21);
+    const calls = o.compute.mock.calls.length;
+    input.down(input.generation, 1, 1, 2, true); expect(o.compute).toHaveBeenCalledTimes(calls);
+  });
+  it("clears on background and submits no input or cleanup after device loss", async () => {
+    const o = owner(), system = createForceSystem(o.renderer, graph, undefined, { interactive: true });
+    const camera = new OrthographicCamera(); camera.updateMatrixWorld(true); system.configure(camera, 200, 200);
+    const input = system.input!, g = input.generation;
+    input.down(g, 1, 1, 2, true); system.setForeground(false);
+    expect(o.compute.mock.calls.slice(-2).map(([p]) => p.name)).toEqual(["ForceEndDrag", "ForceClearSelection"]);
+    const count = o.compute.mock.calls.length;
+    input.down(input.generation, 2, 3, 4, true); input.move(g, 1, 3, 4); expect(o.compute).toHaveBeenCalledTimes(count);
+    system.setForeground(true); input.down(input.generation, 3, 5, 6, true);
+    o.lose({ reason: "unknown", message: "test loss" }); await Promise.resolve();
+    const afterLoss = o.compute.mock.calls.length;
+    input.move(input.generation, 3, 7, 8); input.cancel(); system.setForeground(true); system.tick(); system.dispose();
+    expect(o.compute).toHaveBeenCalledTimes(afterLoss); expect(o.release).toHaveBeenCalledTimes(12);
+  });
+  it("releases an interactive partial construction and continues cleanup after errors", () => {
+    const o = owner(5);
+    expect(() => createForceSystem(o.renderer, graph, undefined, { interactive: true })).toThrow(/6 storage/);
+    expect(o.release).toHaveBeenCalledTimes(12);
+    const next = owner(), system = createForceSystem(next.renderer, graph, undefined, { interactive: true });
+    next.release.mockImplementationOnce(() => { throw new Error("destroy failed"); });
+    expect(() => system.dispose()).toThrow(/release/); expect(next.release).toHaveBeenCalledTimes(12);
+  });
   it("owns the same state for all ordered kernels and both draw batches", () => {
     const o = owner(), system = createForceSystem(o.renderer, graph);
     expect(system.group.children).toHaveLength(2);

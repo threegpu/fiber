@@ -1,5 +1,6 @@
 import * as React from "react";
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions,
+  type GestureResponderEvent } from "react-native";
 import { useFocusEffect } from "expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -8,12 +9,15 @@ import { Group, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount, type ForceSystem } from "../../../../packages/d3/src/force-gpu/system";
 import { captureForceLifecycle, type ForceMemory, type ForceProbe } from "../lib/force-lifecycle-capture";
 import { forceCaptureJournal } from "../lib/force-capture-journal";
+import { attachForceWebInput, createForceNativeInput } from "../lib/force-input";
 
 interface Controls {
   running: boolean; focused: boolean; foreground: boolean; pinned: boolean; lifetime: number;
   current: ForceProbe | null; reset: ((count: number) => void) | null;
   reheat: (() => void) | null; pin: (() => void) | null; request: (() => void) | null;
   releases: ForceMemory[]; errors: string[]; observer: boolean; job: AbortController | null;
+  nativeInput: ReturnType<typeof createForceNativeInput> | null;
+  cancel: (() => void) | null; syncInput: (() => boolean) | null;
 }
 const graph = (count: number) => ({ nodes: Array.from({ length: count }, (_, i) => ({
   x: i % 8 * 8 - 28, y: Math.floor(i / 8) * 8 - 28,
@@ -22,14 +26,18 @@ const graph = (count: number) => ({ nodes: Array.from({ length: count }, (_, i) 
 function ForceScene({ controls, status }: { controls: Controls; status(message: string): void }) {
   const renderer = useThree((s) => s.gl) as unknown as WebGPURenderer;
   const invalidate = useThree((s) => s.invalidate), group = React.useRef<Group>(null);
+  const camera = useThree((s) => s.camera), size = useThree((s) => s.size), dpr = useThree((s) => s.viewport.dpr);
+  const viewport = React.useRef({ camera, size }); viewport.current = { camera, size };
   const live = React.useRef<ForceSystem | null>(null);
   React.useLayoutEffect(() => {
     const token = { active: true }; controls.lifetime++; controls.errors = []; controls.releases = [];
+    let detach: ReturnType<typeof attachForceWebInput> | undefined;
     const diagnostic = renderer as unknown as { onError(error: { message?: string }): void };
     const originalError = diagnostic.onError;
     if (typeof originalError !== "function") { status("GPU error observer unavailable"); return; }
     const onError = (error: { message?: string }) => {
       controls.errors.push(String(error.message ?? "GPU validation error")); controls.running = false;
+      live.current?.input?.dispose(false);
       controls.job?.abort(); status("GPU error: " + controls.errors.at(-1)); originalError.call(renderer, error);
     };
     diagnostic.onError = onError; controls.observer = true;
@@ -39,6 +47,7 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
     };
     const reset = (count: number) => {
       if (!token.active) throw new Error("Force scene is no longer active");
+      detach?.(); detach = undefined; controls.nativeInput?.cancel(); controls.nativeInput = null;
       const old = live.current;
       if (old) { live.current = null; controls.current = null; old.dispose(); controls.releases.push(memory()); }
       controls.reheat = null; controls.pin = null;
@@ -46,8 +55,21 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       const next = createForceSystem(renderer, graph(count), (message) => {
         if (!token.active) return;
         controls.running = false; controls.errors.push(message); controls.job?.abort(); status(message);
-      });
+      }, { interactive: true });
       live.current = next; group.current!.add(next.group);
+      const { camera, size } = viewport.current;
+      camera.updateMatrixWorld(true); next.configure(camera, size.width, size.height);
+      const enabled = () => {
+        const active = token.active && live.current === next && !next.disposed && !next.lost
+          && controls.focused && controls.foreground && !controls.job && controls.errors.length === 0;
+        if (!next.disposed) next.setForeground(active);
+        return active;
+      };
+      controls.syncInput = enabled;
+      controls.nativeInput = createForceNativeInput(next.input!, invalidate, enabled);
+      if (Platform.OS === "web") detach = attachForceWebInput(renderer.domElement, next.input!, invalidate, enabled);
+      controls.cancel = () => { detach?.cancel(); controls.nativeInput?.cancel(); enabled(); };
+      enabled();
       next.setPaused(!controls.running || !controls.focused || !controls.foreground);
       const probe: ForceProbe = {
         count, pause: (value) => next.setPaused(value), step: () => next.tick(),
@@ -74,11 +96,17 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
     catch (error) { controls.running = false; controls.errors.push(String(error)); status(String(error)); }
     return () => {
       token.active = false; controls.job?.abort(); controls.current = null; controls.reset = null;
+      detach?.(); controls.nativeInput?.cancel(); controls.nativeInput = null; controls.cancel = null; controls.syncInput = null;
       controls.pin = null; controls.reheat = null; controls.request = null; controls.observer = false;
       const old = live.current; live.current = null;
       try { old?.dispose(); } finally { if (diagnostic.onError === onError) diagnostic.onError = originalError; }
     };
   }, [renderer, invalidate, controls, status]);
+  React.useLayoutEffect(() => {
+    const system = live.current;
+    if (!system || system.disposed || system.lost || size.width <= 0 || size.height <= 0) return;
+    controls.cancel?.(); camera.updateMatrixWorld(true); system.configure(camera, size.width, size.height); invalidate();
+  }, [camera, size.width, size.height, dpr, controls, invalidate]);
   useFrame(() => {
     const system = live.current;
     if (!system || system.disposed) return;
@@ -93,29 +121,55 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
 }
 const ForceCanvas = React.memo(function ForceCanvas({ controls, status }: { controls: Controls; status(message: string): void }) {
   return <Canvas transparent orthographic camera={{ position: [0, 0, 10], near: 0.1, far: 100, zoom: 1 }}
-    frameloop="demand" style={styles.canvas}>
+    frameloop="demand" events={rawForceEvents} {...(Platform.OS === "web" ? {} : { pointerEvents: "none" as const })} style={styles.canvas}>
     <color attach="background" args={["#08101d"]} /><ForceScene controls={controls} status={status} />
   </Canvas>;
 });
+// No R3F event handlers are connected, so these raw contacts never enter its raycaster.
+const rawForceEvents = () => ({ enabled: false, priority: 0 });
 function Button({ title, action, disabled = false }: { title: string; action(): void; disabled?: boolean }) {
   return <Pressable disabled={disabled} onPress={action} style={[styles.button, disabled && styles.disabled]}><Text style={styles.buttonText}>{title}</Text></Pressable>;
 }
 export default function ForceGpuScene() {
   const controls = React.useRef<Controls>({ running: true, focused: true, foreground: AppState.currentState === "active",
     pinned: false, lifetime: 0, current: null, reset: null, reheat: null, pin: null, request: null,
-    releases: [], errors: [], observer: false, job: null }).current;
+    releases: [], errors: [], observer: false, job: null, nativeInput: null, cancel: null, syncInput: null }).current;
+  const rawView = React.useRef<View>(null), panel = React.useRef<View>(null);
+  const bounds = React.useRef({ canvas: null as Rect | null, panel: null as Rect | null });
+  const dimensions = useWindowDimensions();
+  const measure = React.useCallback(() => {
+    controls.cancel?.();
+    rawView.current?.measureInWindow((x, y, width, height) => { bounds.current.canvas = { x, y, width, height }; });
+    panel.current?.measureInWindow((x, y, width, height) => { bounds.current.panel = { x, y, width, height }; });
+  }, [controls]);
+  React.useEffect(measure, [measure, dimensions.width, dimensions.height, dimensions.scale]);
+  const responder = React.useMemo(() => {
+    const start = (e: GestureResponderEvent) => controls.nativeInput?.start(e.nativeEvent.changedTouches, (t) =>
+      contains(bounds.current.canvas, t.pageX, t.pageY) && !contains(bounds.current.panel, t.pageX, t.pageY));
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => false,
+      onPanResponderGrant: start, onPanResponderStart: start,
+      onPanResponderMove: (e) => controls.nativeInput?.move(e.nativeEvent.touches),
+      onPanResponderEnd: (e) => controls.nativeInput?.end(e.nativeEvent.changedTouches, e.nativeEvent.touches),
+      onPanResponderRelease: (e) => controls.nativeInput?.end(e.nativeEvent.changedTouches, e.nativeEvent.touches),
+      onPanResponderTerminationRequest: () => true,
+      onPanResponderTerminate: () => controls.cancel?.(), onPanResponderReject: () => controls.cancel?.(),
+    });
+  }, [controls]);
   const lastCheck = React.useSyncExternalStore(forceCaptureJournal.subscribe, forceCaptureJournal.getSnapshot, forceCaptureJournal.getSnapshot);
   const mounted = React.useRef(true), [message, setMessage] = React.useState("Preparing GPU"), [busy, setBusy] = React.useState(false);
   const [, redraw] = React.useReducer((n) => n + 1, 0);
   const status = React.useCallback((text: string) => { if (mounted.current) setMessage(text); }, []);
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useFocusEffect(React.useCallback(() => {
-    controls.focused = true; controls.request?.();
-    return () => { controls.focused = false; controls.job?.abort(); controls.current?.pause(true); };
+    controls.focused = true; controls.syncInput?.(); controls.request?.();
+    return () => { controls.focused = false; controls.cancel?.(); controls.job?.abort(); controls.current?.pause(true); };
   }, [controls]));
   React.useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       controls.foreground = state === "active";
+      controls.cancel?.(); controls.syncInput?.();
       if (!controls.foreground) { controls.job?.abort(); controls.current?.pause(true); }
       else controls.request?.();
     });
@@ -125,7 +179,9 @@ export default function ForceGpuScene() {
     if (controls.job || !controls.current || !controls.reset) return;
     const captureToken = forceCaptureJournal.begin();
     const job = new AbortController(), lifetime = controls.lifetime, errors = controls.errors, observer = controls.observer;
+    controls.cancel?.();
     controls.job = job; controls.running = false; controls.releases.length = 0; controls.request?.(); setBusy(true); status("Checking ten graph lifetimes; Home cancels");
+    controls.syncInput?.();
     const own = () => mounted.current && controls.lifetime === lifetime && controls.job === job;
     try {
       const report = await captureForceLifecycle({ reset: (count) => controls.reset!(count), current: () => controls.current,
@@ -150,6 +206,7 @@ export default function ForceGpuScene() {
     finally {
       if (controls.job === job) {
         controls.job = null;
+        controls.syncInput?.(); controls.request?.();
         if (mounted.current) { setBusy(false); redraw(); }
       }
     }
@@ -167,8 +224,10 @@ export default function ForceGpuScene() {
     } catch (error) { status(String(error)); }
   };
   const unavailable = !controls.current || controls.errors.length > 0;
-  return <View style={styles.root}><ForceCanvas controls={controls} status={status} />
-    <View style={styles.panel}><Text style={styles.title}>Experimental GPU force graph</Text><Text style={styles.status}>{message}</Text>
+  return <View style={styles.root}><View ref={rawView} onLayout={measure} style={styles.canvas}
+    {...(Platform.OS === "web" ? {} : { ...responder.panHandlers, pointerEvents: "box-only" as const })}>
+    <ForceCanvas controls={controls} status={status} /></View>
+    <View ref={panel} onLayout={measure} testID="force-panel" style={styles.panel}><Text style={styles.title}>Experimental GPU force graph</Text><Text style={styles.status}>{message}</Text>
       {lastCheck && <Text style={styles.status}>Last check: {lastCheck.status === "complete" ? "Complete" : lastCheck.status === "cancelled" ? "Cancelled" : "Failed"}</Text>}
       <View style={styles.buttons}>
         <Button title={controls.running ? "Pause" : "Resume"} disabled={busy || unavailable} action={() => { controls.running = !controls.running; controls.request?.(); redraw(); }} />
@@ -182,6 +241,9 @@ export default function ForceGpuScene() {
     </View>
   </View>;
 }
+type Rect = { x: number; y: number; width: number; height: number };
+const contains = (rect: Rect | null, x: number, y: number) => !!rect && x >= rect.x && y >= rect.y
+  && x < rect.x + rect.width && y < rect.y + rect.height;
 const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: "#08101d" }, canvas: { flex: 1 },
   panel: { position: "absolute", bottom: 18, left: 12, right: 12, padding: 12, borderRadius: 12, backgroundColor: "rgba(8,16,29,0.94)" },
   title: { color: "white", fontSize: 17, fontWeight: "600" }, status: { color: "#b9d4e6", fontSize: 12, marginVertical: 8 },

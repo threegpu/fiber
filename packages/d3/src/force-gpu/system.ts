@@ -1,10 +1,12 @@
-import { Group, type WebGPURenderer } from "three/webgpu";
+import { Group, type Camera, type WebGPURenderer } from "three/webgpu";
 import { createForceState, type ForceGraph } from "./state";
 import { createForceIntegrator } from "./integrator";
 import { createRepulsion } from "./repulsion";
 import { createLinkForce } from "./links";
 import { createForceNodeMesh } from "./node-renderer";
 import { createForceEdgeMesh } from "./edge-renderer";
+import { createForceInteraction } from "./interaction";
+import { createForceInput } from "./input";
 
 type LossRecord = { listeners: Set<(message: string) => void>; message: string | null };
 const deviceLosses = new WeakMap<GPUDevice, LossRecord>();
@@ -34,7 +36,8 @@ function watchDeviceLoss(renderer: WebGPURenderer, listener: (message: string) =
 }
 
 /** Private pipeline owner. No device, renderer or CPU simulation is created. */
-export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, onLost?: (message: string) => void) {
+export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, onLost?: (message: string) => void,
+  options: { interactive?: boolean } = {}) {
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(resource: T): T => { owned.push(resource); return resource; };
   function release() {
@@ -46,21 +49,27 @@ export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, o
   }
   try {
     const state = own(createForceState(renderer, graph));
+    const interaction = options.interactive ? own(createForceInteraction(state)) : undefined;
+    const input = interaction ? own(createForceInput(interaction)) : undefined;
     const repulsion = own(createRepulsion(state)), links = own(createLinkForce(state));
-    const integrator = own(createForceIntegrator(state, { retention: 0.6, strengthX: 0, strengthY: 0 }, [repulsion, links]));
-    const nodes = own(createForceNodeMesh(state, { radius: 2.5, color: "#66ddff" }));
-    const edges = own(createForceEdgeMesh(state, "#668899"));
+    const integrator = own(createForceIntegrator(state, { retention: 0.6, strengthX: 0, strengthY: 0 }, [repulsion, links], interaction?.resources));
+    const nodes = own(createForceNodeMesh(state, { radius: 2.5, color: "#66ddff", interaction }));
+    const edges = own(createForceEdgeMesh(state, "#668899", interaction));
     const group = new Group(); group.name = "Experimental GPU force graph";
     group.add(edges.mesh, nodes.mesh);
     let disposed = false, lost = false, paused = false;
     function alive() { if (disposed) throw new Error("GPU force system is disposed"); }
     const unsubscribe = watchDeviceLoss(renderer, (message) => {
       if (disposed) return;
-      lost = true; paused = true; integrator.setControls({ paused: true }); onLost?.(message);
+      lost = true; paused = true; input?.dispose(false); integrator.setControls({ paused: true }); onLost?.(message);
     });
     own({ dispose: unsubscribe });
     return {
-      group, state,
+      group, state, interaction, input,
+      configure(camera: Camera, width: number, height: number) {
+        alive(); if (!lost) interaction?.configure(camera, width, height);
+      },
+      setForeground(value: boolean) { alive(); if (!lost) input?.setForeground(value); },
       get disposed() { return disposed; }, get lost() { return lost; }, get paused() { return paused; },
       tick() { alive(); if (!lost) integrator.step(); },
       setPaused(value: boolean) {
