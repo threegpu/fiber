@@ -71,3 +71,8 @@ declare global { interface Window { d3PathReady: boolean; d3PathProof: {
   update: () => Promise<{ initial: string; moved: string; empty: string; textures: number; afterTextures: number }>;
   dispose: () => Promise<{ textures: number; baselineTextures: number }>;
 } } }
+
+window.d3PlacementProof = async (kind) => {
+  const { placementProof } = await import("./placement-proof.ts");
+  return placementProof(renderer, async () => { root.render(null); await new Promise((done) => setTimeout(done, 250)); }, kind);
+};

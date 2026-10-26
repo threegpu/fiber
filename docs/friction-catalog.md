@@ -381,6 +381,18 @@ upstream, not yet reproduced here.
     this; `apps/example/scripts/thread-stall-worklets.fixture.mjs` compiles with
     the real plugin and calls each worklet from its code string with only its
     closure, as the UI runtime does.
+70. **[V→FIXED in @threegpu/d3] Moving a `<D3>` chart by editing its document
+    re-syncs every mark.** Writing the root `transform` each scroll frame (to
+    follow an HTML region) changes the document revision, so `ShapeBatch.sync`
+    re-reads every mark and the renderer rebuilds draw resources, and three.js
+    rebuilds render objects and shaders. Chrome trace, hero scroll, 2026-10-23:
+    animation-frame JS 0.6 ms idle, 4-7.5 ms mean and ~22 ms max while scrolling,
+    all 43 slow frames within 40 ms of a scroll event, for a chart at opacity 0.
+    Fix: `<D3 placement={ref}>` (`{ current: { x, y, scale } }`, read each frame)
+    moves the marks with a second camera and leaves the document and its
+    resources alone. Pixel-exact against a baked transform for rect/circle,
+    path, text and isolated-opacity passes (`pnpm test:overlay`, `test:paths`,
+    `test:text`, `test:compositing`). Do not move a chart by editing its document.
 
 ## What "done" looks like
 

@@ -81,6 +81,26 @@ function scheduled(node: GpuElement): boolean {
 }
 
 describe("D3 draw lifecycle", () => {
+  it("passes live placement through without redrawing or replacing the overlay", () => {
+    const compose = vi.spyOn(ShapeRenderer.prototype, "compose");
+    const draw = vi.fn((svg: GpuElement) => { select(svg as unknown as Element).append("rect").attr("width", 20).attr("height", 10); });
+    const placement = { current: { x: 4, y: 8, scale: 1 } };
+    act(() => { renderer = create(<D3 width={100} height={100} draw={draw} placement={placement} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    const resource = compose.mock.instances[0] as unknown as { placement: typeof placement };
+    expect(resource.placement.current).toEqual(placement.current);
+    const registered = fiber.registered.length;
+    placement.current = { x: 12, y: 16, scale: 1.5 };
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(resource.placement.current).toEqual(placement.current);
+    const replacement = { current: { x: -3, y: 7, scale: 0.75 } };
+    act(() => { renderer!.update(<D3 width={100} height={100} draw={draw} placement={replacement} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(resource.placement.current).toEqual(replacement.current);
+    expect(fiber.registered).toHaveLength(registered);
+    expect(draw).toHaveBeenCalledOnce();
+  });
+
   it("ignores a returned SVG node during Strict Mode replay and unmount", () => {
     const draw = vi.fn((svg: GpuElement) => {
       select(svg as unknown as Element).append("circle").attr("r", 5);

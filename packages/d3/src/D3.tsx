@@ -13,6 +13,8 @@ export type D3Props = {
   height: number;
   /** Optional MSDF font for text marks. Overrides the bundled Roboto font. */
   font?: FontSource;
+  /** Experimental: live translation in document pixels (y down), and positive uniform scale about top-left. */
+  placement?: { readonly current: { x: number; y: number; scale: number } };
   /**
    * Runs after mount commits. Return cleanup for transitions, timers, and listeners.
    * Returned SVG nodes are ignored; only functions run during cleanup.
@@ -23,7 +25,7 @@ export type D3Props = {
 };
 
 /** Renders d3's SVG-shaped DOM into the active R3F canvas. */
-export function D3({ width, height, draw, font }: D3Props) {
+export function D3({ width, height, draw, font, placement }: D3Props) {
   const [batch, setBatch] = React.useState<ShapeBatch | null>(null);
   const [hasText, setHasText] = React.useState(false);
   // The overlay registers once, at mount, and reads the atlas from this slot.
@@ -52,7 +54,7 @@ export function D3({ width, height, draw, font }: D3Props) {
 
   if (!batch) return null;
   return <>
-    <D3Overlay batch={batch} width={width} height={height} text={text} />
+    <D3Overlay batch={batch} width={width} height={height} text={text} placement={placement} />
     {/* The atlas load suspends here, not at the Canvas root or the overlay, so shapes and the scene keep drawing. */}
     {hasText && <React.Suspense fallback={null}><D3Font font={font ?? defaultFont()} text={text} /></React.Suspense>}
   </>;
@@ -76,14 +78,21 @@ function D3Font({ font, text }: { font: FontSource; text: TextFontSlot }) {
   return null;
 }
 
-function D3Overlay({ batch, width, height, text }: { batch: ShapeBatch; width: number; height: number; text: TextFontSlot }) {
+function D3Overlay({ batch, width, height, text, placement }: { batch: ShapeBatch; width: number; height: number; text: TextFontSlot; placement?: D3Props["placement"] }) {
+  const slot = React.useRef(placement);
+  const renderer = React.useRef<ShapeRenderer | null>(null);
+  React.useLayoutEffect(() => {
+    slot.current = placement;
+    if (renderer.current) renderer.current.placement = placement;
+  }, [placement]);
   // Stable, so a parent re-render keeps the overlay and its GPU resources.
   const overlay = React.useMemo<CanvasOverlay>(() => ({
     order: 0,
     create(context) {
       // Register the container before allocating its children, so Canvas also
       // releases partially built resources if construction fails.
-      const resource = context.own(new ShapeRenderer(batch, width, height, context, text));
+      const resource = context.own(new ShapeRenderer(batch, width, height, context, text, slot.current));
+      renderer.current = resource;
       return { compose: (input) => resource.compose(input) };
     },
   }), [batch, width, height, text]);

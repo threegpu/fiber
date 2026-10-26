@@ -1,3 +1,4 @@
+import { checkPlacement } from "./placement-proof.mjs";
 // SVG source-over proof. Controls are exact; other covered interiors allow
 // only the one-byte quantization demonstrated by the independent layer test.
 // Curved edges are separate because analytic GPU coverage is not browser AA.
@@ -155,6 +156,7 @@ try {
     results.push({ mutation, mismatches });
   }
   assert.deepEqual(errors, []);
+  await checkPlacement(page, "opacity", artifacts);
   await page.evaluate(() => window.d3OverlayProof.dispose());
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, quantizationProof, errors }, null, 2));
   console.log(JSON.stringify({ cases: 60, exactControls: 12, transparentRGBA: 3, mutations: 3, maxOpaqueInteriorBrowser: Math.max(...results.filter((row) => !row.transparent).map((row) => row.interiorMax ?? 0)), maxMathRGBA: Math.max(...results.map((row) => row.rawMathMax ?? 0)), maxBrowserPremultipliedRGBA: Math.max(...results.map((row) => row.browserPremultipliedMax ?? 0)), quantizationProof, errors, artifacts }));

@@ -278,15 +278,19 @@ window.d3OverlayProof = {
     renderer.render(state!.scene, state!.camera);
     return { first, second: canvas.toDataURL() };
   },
-  async dispose() {
+  async dispose(final = true) {
     const activeTextures = renderer.info.memory.textures;
     root.render(null);
     for (let i = 0; i < 8; i++) await tick();
     renderer.render(state!.scene, state!.camera);
     const textures = renderer.info.memory.textures;
-    root.unmount();
-    renderer.dispose();
+    if (final) { root.unmount(); renderer.dispose(); }
     return { textures, baselineTextures, releasedTextures: activeTextures - textures };
   },
 };
 window.d3OverlayReady = true;
+
+window.d3PlacementProof = async (kind) => {
+  const { placementProof } = await import("./placement-proof.ts");
+  return placementProof(renderer, async () => { root.render(null); await new Promise((done) => setTimeout(done, 250)); }, kind);
+};

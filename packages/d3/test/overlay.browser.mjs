@@ -1,3 +1,4 @@
+import { checkPlacement } from "./placement-proof.mjs";
 // Bounded C3 proof. Uses primary opaque colors to isolate ordering, transforms,
 // nested alpha, and orientation. The strict composition gate checks interiors
 // against SVG and independent math, and reports edge coverage separately.
@@ -90,9 +91,11 @@ try {
   const after = await pixels(update.second);
   checkProbe(probe(after, 160, 30, 32), [0, 0, 0], "retained old position");
   checkProbe(probe(after, 160, 30, 76), [32, 32, 32], "retained new position");
-  const cleanup = await page.evaluate(() => window.d3OverlayProof.dispose());
+  const cleanup = await page.evaluate(() => window.d3OverlayProof.dispose(false));
   assert.equal(cleanup.textures, cleanup.baselineTextures, "overlay textures leaked after unmount");
   assert.ok(cleanup.releasedTextures >= 5, "root, group, and composition targets were not released");
+  await checkPlacement(page, "run", artifacts);
+  await page.evaluate(() => window.d3OverlayProof.dispose());
   assert.deepEqual(errors, []);
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify({ results, cleanup, errors }, null, 2));
   console.log(JSON.stringify({ cases: 8, mutations: 5, retained: true, cleanup, errors, artifacts }));
