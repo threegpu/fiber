@@ -1,18 +1,20 @@
 import type { ForceState } from "./state";
 import { Fn, If, instanceIndex, storage, uniform, vec4 } from "three/tsl";
 import type { ComputeNode } from "three/webgpu";
+import type { ForceInteractionState } from "./interaction-state";
 
 export interface ForceControls {
   alphaTarget?: number; alphaDecay?: number; retention?: number;
   targetX?: number; targetY?: number; strengthX?: number; strengthY?: number; paused?: boolean;
 }
-export function createForceIntegrator(state: ForceState, controls: ForceControls = {}, forcePasses: readonly ComputeNode[] = []): {
+export function createForceIntegrator(state: ForceState, controls: ForceControls = {}, forcePasses: readonly ComputeNode[] = [], interaction?: ForceInteractionState): {
   step(): void; setControls(patch: ForceControls): void;
   setPin(index: number, pin: { fx?: number; fy?: number }): void;
   reheat(alpha?: number): void; dispose(): void;
 } {
   let disposed = false;
-  function alive() { if (disposed || state.disposed) throw new Error("GPU force integrator is disposed"); }
+  function alive() { if (disposed || state.disposed || interaction?.disposed) throw new Error("GPU force integrator is disposed"); }
+  if (interaction && interaction.state !== state) throw new Error("GPU drag constraints must use their owning state");
   alive();
   const defaults = { alphaTarget: 0, alphaDecay: Math.fround(1 - 0.001 ** (1 / 300)),
     retention: 0.6, targetX: 0, targetY: 0, strengthX: 0.1, strengthY: 0.1, paused: false };
@@ -38,6 +40,8 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
   const pins = storage(state.buffers.pins, "vec4", Math.max(1, state.count));
   const forces = storage(state.buffers.forces, "vec4", Math.max(1, state.count));
   const alpha = storage(state.buffers.alpha, "float", 1);
+  const selected = interaction ? storage(interaction.buffers.selection, "uvec4", 1).toReadOnly() : null;
+  const drag = interaction ? storage(interaction.buffers.drag, "vec4", 1).toReadOnly() : null;
   const cooling = Fn(() => {
     const a = alpha.element(0);
     a.addAssign(u.alphaTarget.sub(a).mul(u.alphaDecay));
@@ -53,6 +57,9 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     const x = node.x.add(vx).toVar(), y = node.y.add(vy).toVar();
     If(pin.z.greaterThan(0), () => { x.assign(pin.x); vx.assign(0); });
     If(pin.w.greaterThan(0), () => { y.assign(pin.y); vy.assign(0); });
+    if (selected && drag) If(selected.element(0).x.equal(instanceIndex).and(selected.element(0).y.equal(1)), () => {
+      x.assign(drag.element(0).z); y.assign(drag.element(0).w); vx.assign(0); vy.assign(0);
+    });
     nodes.element(instanceIndex).assign(vec4(x, y, vx, vy));
     forces.element(instanceIndex).assign(vec4(0));
   })().compute(Math.max(1, state.count), [64]).setName("ForceIntegrate");

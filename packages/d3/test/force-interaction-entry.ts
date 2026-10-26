@@ -29,7 +29,7 @@ const readSelection = async (interaction: ForceInteraction) => new Uint32Array(a
 const memory = () => ({ storage: renderer.info.memory.storageAttributes, bytes: renderer.info.memory.storageAttributesSize });
 
 async function proof() {
-  const rows = [], images: { name: string; image: string; point: number[]; dpr: number }[] = [];
+  const rows = [], dragChecks = [], images: { name: string; image: string; point: number[]; dpr: number }[] = [];
   renderer.render(scene, camera); await device.queue.onSubmittedWorkDone(); const baseline = memory();
   try {
     for (const count of [1, 64, 65, 1024]) {
@@ -37,7 +37,7 @@ async function proof() {
       const state = createForceState(renderer, { nodes: Array.from({ length: count }, (_, i) =>
         i === 0 ? { x: 40, y: 50, vx: 80 } : i === count - 1 ? { x: 200, y: 100 } : { x: 1000 + i, y: 1000 }) });
       const interaction = createForceInteraction(state), view = createForceNodeMesh(state, { interaction });
-      const integrator = createForceIntegrator(state, { alphaDecay: 0, retention: 1, strengthX: 0, strengthY: 0 });
+      const integrator = createForceIntegrator(state, { alphaDecay: 0, retention: 1, strengthX: 0, strengthY: 0 }, [], interaction.resources);
       const initial = [...state.buffers.nodes.array]; scene.add(view.mesh);
       interaction.configure(camera, 256, 256); interaction.pick(-100, -100); renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
       const protectedBuffers = new Set([state.buffers.nodes, interaction.resources.buffers.selection].map((a) => backend.get(a).buffer));
@@ -86,6 +86,18 @@ async function proof() {
           view.mesh.position.set(0, 0, 0); view.mesh.updateMatrixWorld(true);
           await selected(208, 103, 0, perspective);
           images.push({ name: "perspective", image: canvas.toDataURL(), point: [208, 103], dpr: 2 });
+          interaction.configure(camera, 256, 256);
+          await guarded(() => { interaction.begin(166, 52); interaction.move(200, 100); });
+          const dragged = [...new Float32Array(await renderer.getArrayBufferAsync(state.buffers.nodes))];
+          check(Math.abs(dragged[0] - 137) < 0.001 && Math.abs(dragged[1] - 74) < 0.001, "Drag lost its graph-space grab offset");
+          images.push({ name: "dragged", image: canvas.toDataURL(), point: [194, 98], dpr: 2 });
+          integrator.setControls({ strengthX: 0.1 }); await guarded(() => integrator.step());
+          const held = [...new Float32Array(await renderer.getArrayBufferAsync(state.buffers.nodes))];
+          check(Math.abs(held[0] - 137) < 0.001 && held[2] === 0, "Simulation displaced dragged node");
+          await guarded(() => { interaction.end(); integrator.step(); });
+          const released = [...new Float32Array(await renderer.getArrayBufferAsync(state.buffers.nodes))];
+          check(Math.abs(released[0] - 123.3) < 0.001 && released[2] < 0, "Release did not restore simulation motion");
+          dragChecks.push({ dragged, held, released });
         }
         await guarded(() => interaction.clear());
         check(await readSelection(interaction) === FORCE_NO_SELECTION, "GPU clear failed");
@@ -104,9 +116,26 @@ async function proof() {
       interaction.pick(256, 80);
       check(await readSelection(interaction) === FORCE_NO_SELECTION, "offscreen center picked");
     } finally { interaction.dispose(); state.dispose(); }
+    const pinned = createForceState(renderer, { nodes: [{ x: 100, y: 80, fx: 100, fy: 80 }, { x: 200, y: 100, vx: 5 }] });
+    const controller = createForceInteraction(pinned);
+    const dynamics = createForceIntegrator(pinned, { alphaDecay: 0, retention: 1, strengthX: 0, strengthY: 0 }, [], controller.resources);
+    const originalPins = [...pinned.buffers.pins.array];
+    try {
+      controller.configure(camera, 256, 256); controller.begin(100, 80); controller.move(150, 120); dynamics.step();
+      const held = [...new Float32Array(await renderer.getArrayBufferAsync(pinned.buffers.nodes))];
+      check(held[0] === 150 && held[1] === 120 && held[4] === 205, "Drag override or unrelated motion failed");
+      controller.end(); dynamics.step();
+      const released = [...new Float32Array(await renderer.getArrayBufferAsync(pinned.buffers.nodes))];
+      check(released[0] === 100 && released[1] === 80 && released[4] === 210, "Manual pin was not preserved after drag");
+      controller.begin(100, 80); controller.move(160, 130); controller.clear(); dynamics.step();
+      const cancelled = [...new Float32Array(await renderer.getArrayBufferAsync(pinned.buffers.nodes))];
+      check(cancelled[0] === 100 && cancelled[1] === 80, "Cancelled drag retained a temporary pin");
+      check(originalPins.every((v, i) => pinned.buffers.pins.array[i] === v) && pinned.buffers.pins.version === 0, "Drag changed CPU manual pins");
+      dragChecks.push({ manualPinHeld: held, manualPinReleased: released, cancelled });
+    } finally { dynamics.dispose(); controller.dispose(); pinned.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
-    return { kind: "force-interaction-correctness", rows, images, baseline, released: memory(), hits, deviceRequests,
+    return { kind: "force-interaction-correctness", rows, dragChecks, images, baseline, released: memory(), hits, deviceRequests,
       adapter: { vendor: device.adapterInfo.vendor, architecture: device.adapterInfo.architecture, isFallbackAdapter: device.adapterInfo.isFallbackAdapter }, errors, speedClaim: false };
   } finally { output.dispose(); renderer.dispose(); navigator.gpu.requestAdapter = requestAdapter; }
 }

@@ -42,7 +42,7 @@ try {
     pixels.push({ name, point, dpr, rgb });
   }
   assert.equal(result.kind, "force-interaction-correctness"); assert.deepEqual(result.rows.map((r) => r.count), [1, 64, 65, 1024]);
-  assert.equal(pixels.length, 4); assert.equal(result.deviceRequests, 1); assert.equal(result.adapter.isFallbackAdapter, false);
+  assert.equal(pixels.length, 5); assert.equal(result.dragChecks.length, 2); assert.equal(result.deviceRequests, 1); assert.equal(result.adapter.isFallbackAdapter, false);
   assert.deepEqual(result.released, result.baseline); assert.deepEqual(result.errors, []); assert.deepEqual(errors, []);
   assert.ok(Object.values(result.hits).every((n) => n === 0)); assert.equal(result.speedClaim, false);
   const { images, ...metadata } = result;

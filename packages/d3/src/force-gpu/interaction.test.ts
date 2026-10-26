@@ -3,6 +3,7 @@ import { OrthographicCamera, type WebGPURenderer } from "three/webgpu";
 import { createForceState } from "./state";
 import { createForceInteraction } from "./interaction";
 import { createForceNodeMesh } from "./node-renderer";
+import { createForceIntegrator } from "./integrator";
 
 function setup() {
   const compute = vi.fn(), release = vi.fn();
@@ -34,5 +35,16 @@ describe("GPU pick controls", () => {
     view.dispose(); a.interaction.dispose();
     expect(() => createForceNodeMesh(a.state, { interaction: a.interaction })).toThrow(/live/);
     a.state.dispose(); b.interaction.dispose(); b.state.dispose();
+  });
+  it("dispatches drag controls on its owner and rejects stale drag constraints", () => {
+    const a = setup(), b = setup(), camera = new OrthographicCamera(-100, 100, 100, -100);
+    a.interaction.configure(camera, 100, 100);
+    a.interaction.begin(20, 30); a.interaction.move(30, 40); a.interaction.end();
+    expect(a.compute.mock.calls.map(([node]) => Array.isArray(node) ? node.map((n) => n.name) : node.name))
+      .toEqual([["ForcePick", "ForceBeginDrag"], "ForceMoveDrag", "ForceEndDrag"]);
+    expect(() => createForceIntegrator(a.state, {}, [], b.interaction.resources)).toThrow(/owning/);
+    const integrator = createForceIntegrator(a.state, {}, [], a.interaction.resources);
+    a.interaction.dispose(); expect(() => integrator.step()).toThrow(/disposed/);
+    integrator.dispose(); a.state.dispose(); b.interaction.dispose(); b.state.dispose();
   });
 });
