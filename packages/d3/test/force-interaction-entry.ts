@@ -1,0 +1,113 @@
+import { WebGPURenderer, Scene, OrthographicCamera, PerspectiveCamera, Color, Matrix4, WebGPUCoordinateSystem, type Camera } from "three/webgpu";
+import { Fn, storage, vec4 } from "three/tsl";
+import { ownCanvasOutput } from "../../fiber/src/canvas-output";
+import { createForceState } from "../src/force-gpu/state";
+import { createForceInteraction, type ForceInteraction } from "../src/force-gpu/interaction";
+import { FORCE_NO_SELECTION } from "../src/force-gpu/interaction-state";
+import { createForceIntegrator } from "../src/force-gpu/integrator";
+import { createForceNodeMesh } from "../src/force-gpu/node-renderer";
+
+function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
+let deviceRequests = 0;
+const requestAdapter = navigator.gpu.requestAdapter.bind(navigator.gpu);
+navigator.gpu.requestAdapter = async (...args) => {
+  const adapter = await requestAdapter(...args);
+  if (adapter) { const request = adapter.requestDevice.bind(adapter); adapter.requestDevice = (...args) => { deviceRequests++; return request(...args); }; }
+  return adapter;
+};
+const canvas = document.querySelector("canvas")!, renderer = new WebGPURenderer({ canvas, antialias: false });
+await renderer.init();
+const backend = renderer.backend as unknown as { device: GPUDevice; get(key: object): { buffer: GPUBuffer } }, device = backend.device;
+const output = ownCanvasOutput(renderer, () => {}), scene = new Scene(); scene.background = new Color(0);
+const errors: string[] = [];
+device.addEventListener("uncapturederror", (event: GPUUncapturedErrorEvent) => errors.push(event.error.message));
+const camera = new OrthographicCamera(0, 256, 0, 256, 0.1, 100); camera.position.z = 10;
+camera.coordinateSystem = WebGPUCoordinateSystem; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+const snapshots = renderer.getArrayBufferAsync, encoderFactory = device.createCommandEncoder.bind(device), writeBuffer = device.queue.writeBuffer.bind(device.queue);
+const hits = { snapshots: 0, copies: 0, writes: 0 };
+const readSelection = async (interaction: ForceInteraction) => new Uint32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.selection))[0];
+const memory = () => ({ storage: renderer.info.memory.storageAttributes, bytes: renderer.info.memory.storageAttributesSize });
+
+async function proof() {
+  const rows = [], images: { name: string; image: string; point: number[]; dpr: number }[] = [];
+  renderer.render(scene, camera); await device.queue.onSubmittedWorkDone(); const baseline = memory();
+  try {
+    for (const count of [1, 64, 65, 1024]) {
+      renderer.setPixelRatio(1); renderer.setSize(256, 256, false);
+      const state = createForceState(renderer, { nodes: Array.from({ length: count }, (_, i) =>
+        i === 0 ? { x: 40, y: 50, vx: 80 } : i === count - 1 ? { x: 200, y: 100 } : { x: 1000 + i, y: 1000 }) });
+      const interaction = createForceInteraction(state), view = createForceNodeMesh(state, { interaction });
+      const integrator = createForceIntegrator(state, { alphaDecay: 0, retention: 1, strengthX: 0, strengthY: 0 });
+      const initial = [...state.buffers.nodes.array]; scene.add(view.mesh);
+      interaction.configure(camera, 256, 256); interaction.pick(-100, -100); renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      const protectedBuffers = new Set([state.buffers.nodes, interaction.resources.buffers.selection].map((a) => backend.get(a).buffer));
+      const guarded = async (action: () => void, activeCamera: Camera = camera) => {
+        renderer.getArrayBufferAsync = () => { hits.snapshots++; throw new Error("Production interaction readback"); };
+        device.createCommandEncoder = (...args) => {
+          const encoder = encoderFactory(...args), copy = encoder.copyBufferToBuffer.bind(encoder);
+          encoder.copyBufferToBuffer = ((...args: unknown[]) => {
+            if (protectedBuffers.has(args[0] as GPUBuffer)) { hits.copies++; throw new Error("Production position/selection copy"); }
+            return Reflect.apply(copy, encoder, args);
+          }) as GPUCommandEncoder["copyBufferToBuffer"]; return encoder;
+        };
+        device.queue.writeBuffer = (...args: Parameters<GPUQueue["writeBuffer"]>) => {
+          if (protectedBuffers.has(args[0])) { hits.writes++; throw new Error("CPU position/selection upload"); }
+          return writeBuffer(...args);
+        };
+        try { action(); renderer.render(scene, activeCamera); await device.queue.onSubmittedWorkDone(); }
+        finally { renderer.getArrayBufferAsync = snapshots; device.createCommandEncoder = encoderFactory; device.queue.writeBuffer = writeBuffer; }
+      };
+      const selected = async (x: number, y: number, expected: number, activeCamera: Camera = camera) => {
+        await guarded(() => interaction.pick(x, y), activeCamera);
+        const id = await readSelection(interaction);
+        check(id === expected, `pick ${count}/${x}/${y}: ${id} != ${expected}`); return id;
+      };
+      try {
+        await selected(40, 50, 0); await selected(62, 50, 0); await selected(63, 50, FORCE_NO_SELECTION);
+        await selected(-1, 50, FORCE_NO_SELECTION);
+        if (count > 1) await selected(200, 100, count - 1);
+        await guarded(() => integrator.step());
+        await selected(40, 50, FORCE_NO_SELECTION); await selected(120, 50, 0);
+        if (count === 1) {
+          images.push({ name: "selected-moved", image: canvas.toDataURL(), point: [120, 50], dpr: 1 });
+          const transform = storage(interaction.resources.buffers.view, "vec4", 1);
+          const changeView = Fn(() => { transform.element(0).assign(vec4(2, -80, -50, 0)); })().compute(1, [1]);
+          try { await guarded(() => renderer.compute(changeView)); } finally { changeView.dispose(); }
+          renderer.setPixelRatio(2); interaction.configure(camera, 256, 256);
+          await selected(120, 50, FORCE_NO_SELECTION); await selected(160, 50, 0);
+          images.push({ name: "view-dpr", image: canvas.toDataURL(), point: [160, 50], dpr: 2 });
+          view.mesh.position.set(10, 20, 0); view.mesh.updateMatrixWorld(true);
+          interaction.configure(camera, 256, 256, view.mesh.matrixWorld); await selected(170, 70, 0);
+          images.push({ name: "model", image: canvas.toDataURL(), point: [170, 70], dpr: 2 });
+          const perspective = new PerspectiveCamera(90, 1, 0.1, 1000); perspective.position.z = 256;
+          perspective.coordinateSystem = WebGPUCoordinateSystem; perspective.updateProjectionMatrix(); perspective.updateMatrixWorld(true);
+          interaction.configure(perspective, 256, 256, new Matrix4());
+          // View maps the live node to(160,50); perspective maps to(208,103).
+          view.mesh.position.set(0, 0, 0); view.mesh.updateMatrixWorld(true);
+          await selected(208, 103, 0, perspective);
+          images.push({ name: "perspective", image: canvas.toDataURL(), point: [208, 103], dpr: 2 });
+        }
+        await guarded(() => interaction.clear());
+        check(await readSelection(interaction) === FORCE_NO_SELECTION, "GPU clear failed");
+        check(state.buffers.nodes.version === 0 && initial.every((v, i) => state.buffers.nodes.array[i] === v), "CPU seed changed");
+        rows.push({ count, gpuMoved: true, cpuSeedUnchanged: true });
+      } finally { scene.remove(view.mesh); view.dispose(); integrator.dispose(); interaction.dispose(); state.dispose(); }
+      check(memory().storage === baseline.storage && memory().bytes === baseline.bytes, "Interaction storage leak");
+    }
+    const state = createForceState(renderer, { nodes: [{ x: 100, y: 80 }, { x: 144, y: 80 }, { x: 300, y: 80 }] });
+    const interaction = createForceInteraction(state);
+    try {
+      interaction.configure(camera, 256, 256); interaction.pick(122, 80);
+      check(await readSelection(interaction) === 0, "tie must choose lowest index");
+      interaction.pick(122.25, 80);
+      check(await readSelection(interaction) === 1, "nearest must beat lower index");
+      interaction.pick(256, 80);
+      check(await readSelection(interaction) === FORCE_NO_SELECTION, "offscreen center picked");
+    } finally { interaction.dispose(); state.dispose(); }
+    check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
+    check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
+    return { kind: "force-interaction-correctness", rows, images, baseline, released: memory(), hits, deviceRequests,
+      adapter: { vendor: device.adapterInfo.vendor, architecture: device.adapterInfo.architecture, isFallbackAdapter: device.adapterInfo.isFallbackAdapter }, errors, speedClaim: false };
+  } finally { output.dispose(); renderer.dispose(); navigator.gpu.requestAdapter = requestAdapter; }
+}
+(window as unknown as { forceInteractionProof: typeof proof }).forceInteractionProof = proof;

@@ -2,14 +2,16 @@ import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import { CircleGeometry, DoubleSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial,
   type ColorRepresentation } from "three/webgpu";
-import { instanceIndex, positionLocal, storage, vec3 } from "three/tsl";
+import { color as colorNode, instanceIndex, positionLocal, select, storage, vec3 } from "three/tsl";
 import type { ForceState } from "./state";
+import type { ForceInteraction } from "./interaction";
 
-interface NodeOptions { radius?: number; color?: ColorRepresentation }
+interface NodeOptions { radius?: number; color?: ColorRepresentation; interaction?: ForceInteraction }
 
 /** Private experimental scene primitive; it does not change SVG mark rendering. */
-export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#00ff00" }: NodeOptions = {}) {
+export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#00ff00", interaction }: NodeOptions = {}) {
   if (state.disposed) throw new Error("GPU force state is disposed");
+  if (interaction && (interaction.state !== state || interaction.disposed)) throw new Error("GPU node interaction must be live on the same state");
   if (!Number.isFinite(radius) || radius <= 0 || radius > 10000) throw new RangeError("GPU force node radius must be in (0,10000]");
   const circle = new CircleGeometry(radius, 16);
   const geometry = new InstancedBufferGeometry();
@@ -19,7 +21,13 @@ export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#0
   const positions = storage(state.buffers.nodes, "vec4", Math.max(1, state.count)).toReadOnly();
   // Chart cameras can flip the y axis. A flat node is visible from either side.
   const material = new MeshBasicNodeMaterial({ color, toneMapped: false, side: DoubleSide });
-  material.positionNode = positionLocal.add(vec3(positions.element(instanceIndex).xy, 0));
+  const position = positions.element(instanceIndex).xy;
+  if (interaction) {
+    const view = storage(interaction.resources.buffers.view, "vec4", 1).toReadOnly().element(0);
+    const selected = storage(interaction.resources.buffers.selection, "uvec4", 1).toReadOnly().element(0).x;
+    material.positionNode = positionLocal.mul(view.x).add(vec3(position.mul(view.x).add(view.yz), 0));
+    material.colorNode = select(selected.equal(instanceIndex), colorNode("#ffbf00"), colorNode(material.color));
+  } else material.positionNode = positionLocal.add(vec3(position, 0));
   const mesh = new Mesh(geometry, material);
   mesh.name = "GPU force nodes";
   // CPU geometry bounds contain only the prototype circle. Positions live on GPU.
@@ -31,15 +39,15 @@ export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#0
 }
 
 /** Attach to the current Canvas; each effect lifetime gets new draw resources. */
-export function ForceNodes({ state, radius = 3, color = "#00ff00" }: { state: ForceState } & NodeOptions) {
+export function ForceNodes({ state, radius = 3, color = "#00ff00", interaction }: { state: ForceState } & NodeOptions) {
   const renderer = useThree((root) => root.gl);
   const group = React.useRef<Group>(null);
   React.useLayoutEffect(() => {
     if ((renderer as unknown) !== state.renderer) throw new Error("GPU force nodes must use their owning Canvas");
-    const view = createForceNodeMesh(state, { radius, color });
+    const view = createForceNodeMesh(state, { radius, color, interaction });
     const parent = group.current!;
     parent.add(view.mesh);
     return () => { parent.remove(view.mesh); view.dispose(); };
-  }, [renderer, state, radius, color]);
+  }, [renderer, state, radius, color, interaction]);
   return <group ref={group} />;
 }

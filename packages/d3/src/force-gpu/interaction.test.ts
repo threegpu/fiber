@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from "vitest";
+import { OrthographicCamera, type WebGPURenderer } from "three/webgpu";
+import { createForceState } from "./state";
+import { createForceInteraction } from "./interaction";
+import { createForceNodeMesh } from "./node-renderer";
+
+function setup() {
+  const compute = vi.fn(), release = vi.fn();
+  const renderer = { compute, isWebGPURenderer: true, hasInitialized: () => true,
+    backend: { isWebGPUBackend: true, device: { limits: { maxBufferSize: 1 << 20, maxStorageBufferBindingSize: 1 << 20 } } },
+    _attributes: { delete: release } } as unknown as WebGPURenderer;
+  const state = createForceState(renderer, { nodes: [{ x: 1, y: 2 }] });
+  return { compute, release, state, interaction: createForceInteraction(state) };
+}
+describe("GPU pick controls", () => {
+  it("requires valid viewport/pointer controls and only submits the GPU query", () => {
+    const o = setup(), camera = new OrthographicCamera(-100, 100, 100, -100);
+    expect(() => o.interaction.pick(1, 2)).toThrow(/viewport/);
+    expect(() => o.interaction.configure(camera, 0, 100)).toThrow(/viewport/);
+    o.interaction.configure(camera, 100, 100);
+    for (const value of [NaN, Infinity, 1e7]) expect(() => o.interaction.pick(value, 1)).toThrow(/pointer/);
+    expect(o.compute).not.toHaveBeenCalled();
+    o.interaction.pick(20, 30); o.interaction.clear();
+    expect(o.compute.mock.calls.map(([node]) => node.name)).toEqual(["ForcePick", "ForceClearSelection"]);
+    expect(o.state.buffers.nodes.version).toBe(0);
+    o.interaction.dispose(); o.interaction.dispose(); expect(o.release).toHaveBeenCalledTimes(3);
+    expect(() => o.interaction.pick(20, 30)).toThrow(/disposed/); o.state.dispose();
+  });
+  it("binds highlighting only to its matching live state", () => {
+    const a = setup(), b = setup();
+    expect(() => createForceNodeMesh(a.state, { interaction: b.interaction })).toThrow(/same state/);
+    const view = createForceNodeMesh(a.state, { interaction: a.interaction });
+    expect(view.positionAttribute).toBe(a.state.buffers.nodes); expect(view.mesh.material.colorNode).toBeTruthy();
+    view.dispose(); a.interaction.dispose();
+    expect(() => createForceNodeMesh(a.state, { interaction: a.interaction })).toThrow(/live/);
+    a.state.dispose(); b.interaction.dispose(); b.state.dispose();
+  });
+});
