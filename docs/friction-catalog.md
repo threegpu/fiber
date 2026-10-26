@@ -403,6 +403,16 @@ upstream, not yet reproduced here.
     the patch. Clang's include trace confirms the selected header before and
     after the fix. No Promise runtime behavior changes.
 
+72. **[V→FIXED by regenerating Pods] Stale iOS Release settings can compile
+    React debug headers against production binaries.** After recompiling native
+    dependencies, the app failed to link `Sealable` and `ShadowNode` debug
+    methods. Generated Release compiler arguments lacked `-DNDEBUG`.
+    React Native 0.86's `react_native_post_install` adds that flag, so run
+    `pod install --no-repo-update` after updating native dependencies. The
+    regenerated arguments include `-DNDEBUG`; a complete physical iPhone
+    Release build then links and installs. Do not treat cached object files as
+    proof that the current generated settings can rebuild successfully.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
