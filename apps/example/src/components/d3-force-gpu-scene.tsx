@@ -7,13 +7,13 @@ import { Canvas } from "@threegpu/fiber";
 import { Group, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount, type ForceSystem } from "../../../../packages/d3/src/force-gpu/system";
 import { captureForceLifecycle, type ForceMemory, type ForceProbe } from "../lib/force-lifecycle-capture";
+import { forceCaptureJournal } from "../lib/force-capture-journal";
 
 interface Controls {
   running: boolean; focused: boolean; foreground: boolean; pinned: boolean; lifetime: number;
   current: ForceProbe | null; reset: ((count: number) => void) | null;
   reheat: (() => void) | null; pin: (() => void) | null; request: (() => void) | null;
   releases: ForceMemory[]; errors: string[]; observer: boolean; job: AbortController | null;
-  lastText: string; lastName: string;
 }
 const graph = (count: number) => ({ nodes: Array.from({ length: count }, (_, i) => ({
   x: i % 8 * 8 - 28, y: Math.floor(i / 8) * 8 - 28,
@@ -103,7 +103,8 @@ function Button({ title, action, disabled = false }: { title: string; action(): 
 export default function ForceGpuScene() {
   const controls = React.useRef<Controls>({ running: true, focused: true, foreground: AppState.currentState === "active",
     pinned: false, lifetime: 0, current: null, reset: null, reheat: null, pin: null, request: null,
-    releases: [], errors: [], observer: false, job: null, lastText: "", lastName: "" }).current;
+    releases: [], errors: [], observer: false, job: null }).current;
+  const lastCheck = React.useSyncExternalStore(forceCaptureJournal.subscribe, forceCaptureJournal.getSnapshot, forceCaptureJournal.getSnapshot);
   const mounted = React.useRef(true), [message, setMessage] = React.useState("Preparing GPU"), [busy, setBusy] = React.useState(false);
   const [, redraw] = React.useReducer((n) => n + 1, 0);
   const status = React.useCallback((text: string) => { if (mounted.current) setMessage(text); }, []);
@@ -122,6 +123,7 @@ export default function ForceGpuScene() {
   }, [controls]);
   const capture = async () => {
     if (controls.job || !controls.current || !controls.reset) return;
+    const captureToken = forceCaptureJournal.begin();
     const job = new AbortController(), lifetime = controls.lifetime, errors = controls.errors, observer = controls.observer;
     controls.job = job; controls.running = false; controls.releases.length = 0; controls.request?.(); setBusy(true); status("Checking ten graph lifetimes");
     const own = () => mounted.current && controls.lifetime === lifetime && controls.job === job;
@@ -130,12 +132,13 @@ export default function ForceGpuScene() {
         frame: () => { controls.request?.(); return new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))); },
         releases: () => controls.releases }, { signal: job.signal });
       const constants = Platform.constants as unknown as { Model?: string };
-      const record = { ...report, status: errors.length ? "failed" : report.status,
+      const resultStatus: typeof report.status = errors.length ? "failed" : report.status;
+      const record = { ...report, status: resultStatus,
         error: errors.length ? errors.join("; ") : report.error, meta: { platform: Platform.OS, os: Platform.Version, model: constants.Model ?? null,
         source: process.env.EXPO_PUBLIC_FORCE_SOURCE ?? "worktree", dev: __DEV__, backend: "webgpu",
         errorObserverInstalled: observer, errors: [...errors], trajectoryAgreementSupported: false } };
       const text = JSON.stringify(record), name = `force-lifecycle-${Date.now()}.json`;
-      if (own()) { controls.lastText = text; controls.lastName = name; }
+      forceCaptureJournal.finish(captureToken, { status: record.status, text, name });
       if (Platform.OS !== "web") {
         if (!FileSystem.documentDirectory) throw new Error("No diagnostic document directory");
         const directory = FileSystem.documentDirectory + "gpu-force/";
@@ -144,22 +147,29 @@ export default function ForceGpuScene() {
       }
       if (own()) status(record.status === "cancelled" ? "Cancelled" : record.status === "failed" ? record.error! : "Complete: ten lifetimes saved; graph paused");
     } catch (error) { if (own()) status(String(error)); }
-    finally { if (controls.job === job) controls.job = null; if (mounted.current) { setBusy(false); redraw(); } }
+    finally {
+      if (controls.job === job) {
+        controls.job = null;
+        if (mounted.current) { setBusy(false); redraw(); }
+      }
+    }
   };
   const exportLast = async () => {
-    if (Platform.OS !== "android" || !controls.lastText) return;
+    const result = forceCaptureJournal.getSnapshot();
+    if (Platform.OS !== "android" || !result) return;
     try {
       const saf = FileSystem.StorageAccessFramework, folder = await saf.requestDirectoryPermissionsAsync();
       if (!folder.granted) { status("Export cancelled"); return; }
-      const uri = await saf.createFileAsync(folder.directoryUri, controls.lastName, "application/json");
-      await FileSystem.writeAsStringAsync(uri, controls.lastText);
-      if (await FileSystem.readAsStringAsync(uri) !== controls.lastText) throw new Error("Export verification failed");
+      const uri = await saf.createFileAsync(folder.directoryUri, result.name, "application/json");
+      await FileSystem.writeAsStringAsync(uri, result.text);
+      if (await FileSystem.readAsStringAsync(uri) !== result.text) throw new Error("Export verification failed");
       status("JSON exported");
     } catch (error) { status(String(error)); }
   };
   const unavailable = !controls.current || controls.errors.length > 0;
   return <View style={styles.root}><ForceCanvas controls={controls} status={status} />
     <View style={styles.panel}><Text style={styles.title}>Experimental GPU force graph</Text><Text style={styles.status}>{message}</Text>
+      {lastCheck && <Text style={styles.status}>Last check: {lastCheck.status === "complete" ? "Complete" : lastCheck.status === "cancelled" ? "Cancelled" : "Failed"}</Text>}
       <View style={styles.buttons}>
         <Button title={controls.running ? "Pause" : "Resume"} disabled={busy || unavailable} action={() => { controls.running = !controls.running; controls.request?.(); redraw(); }} />
         <Button title="Reheat" disabled={busy || unavailable} action={() => controls.reheat?.()} />
@@ -167,7 +177,7 @@ export default function ForceGpuScene() {
         <Button title="Reset" disabled={busy || unavailable} action={() => { controls.pinned = false; controls.reset?.(64); }} />
         <Button title="Run lifecycle check" disabled={busy || unavailable} action={() => void capture()} />
         {busy && <Button title="Cancel" action={() => controls.job?.abort()} />}
-        {Platform.OS === "android" && <Button title="Export last JSON" disabled={busy || !controls.lastText} action={() => void exportLast()} />}
+        {Platform.OS === "android" && <Button title="Export last JSON" disabled={busy || !lastCheck} action={() => void exportLast()} />}
       </View><Text style={styles.note}>GPU motion and drawing experiment. Solver quality and speed remain under test.</Text>
     </View>
   </View>;
