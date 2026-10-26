@@ -16,6 +16,7 @@ export interface ForceState {
   readonly count: number;
   readonly linkCount: number;
   readonly byteLength: number;
+  readonly byteBudget: number;
   readonly buffers: Readonly<Record<BufferName, StorageBufferAttribute>>;
   readonly disposed: boolean;
   dispose(): void;
@@ -141,7 +142,7 @@ export function createForceState(
   }
   let disposed = false;
   return {
-    renderer, count, linkCount: links.length, byteLength, buffers: Object.freeze(buffers),
+    renderer, count, linkCount: links.length, byteLength, byteBudget: maxBytes, buffers: Object.freeze(buffers),
     get disposed() { return disposed; },
     dispose() { if (!disposed) { disposed = true; release(); } },
   };
