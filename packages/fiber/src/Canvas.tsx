@@ -30,6 +30,7 @@ import { FiberProvider, useContextBridge } from "its-fine";
 import { CanvasShim } from "./canvas-shim";
 import type { CanvasOutput } from "./canvas-output";
 import { createRendererSlot } from "./renderer-per-root";
+import { createRootUpdateQueue } from "./root-update-queue";
 import {
   configureColorPipeline,
   createCanvasRenderer,
@@ -123,6 +124,7 @@ function CanvasImpl({
   const contextRef = React.useRef<RNCanvasContext | null>(null);
   const shimRef = React.useRef<CanvasShim | null>(null);
   const root = React.useRef<ReconcilerRoot<HTMLCanvasElement>>(null!);
+  const [updateRoot] = React.useState(() => createRootUpdateQueue(() => root.current));
   const outputRef = React.useRef<CanvasOutput | null>(null);
   // One renderer per root, however many configures ask while it initializes
   // (see renderer-per-root.ts). The adopted renderer's output is the one
@@ -214,10 +216,10 @@ function CanvasImpl({
   // configure is idempotent and this is how size/prop changes propagate.
   React.useLayoutEffect(() => {
     if (shim && root.current && width > 0 && height > 0) {
-      shim.setLayoutSize(width, height);
       const currentRoot = root.current;
       const context = contextRef.current!;
-      (async () => {
+      updateRoot(currentRoot, async () => {
+        shim.setLayoutSize(width, height);
         await currentRoot.configure({
           gl: async () =>
             (
@@ -258,11 +260,9 @@ function CanvasImpl({
             </ErrorBoundary>
           </Bridge>,
         );
-      })().catch((error: unknown) => {
-        // A failed renderer (or configure) is thrown once, into the nearest
-        // error boundary: every configure waiting on it rejects with the same
-        // error, and React drops the repeated setError. The slot keeps no
-        // failure, so a remounted Canvas creates its renderer afresh.
+      }).catch((error: unknown) => {
+        // Send renderer/configure failures to the nearest error boundary.
+        // The slot keeps no failure, so a remounted Canvas creates afresh.
         if (root.current === currentRoot) setError(error as Error);
       });
     }

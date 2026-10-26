@@ -185,7 +185,14 @@ upstream, not yet reproduced here.
     visit to a D3 chart). The old pnpm patch for R3F 9.6.1 is gone. Fix: both
     Canvas entries route the factory through `createRendererSlot`
     (`src/renderer-per-root.ts`), one renderer per root; native disposes a
-    renderer that lands after unmount.
+    renderer that lands after unmount. Sharing the renderer alone does not
+    serialize native `configure()`: each call snapshots the old store before
+    awaiting the factory. A later call can replace the resized camera without
+    another layout change, leaving perspective aspect 0 or orthographic bounds
+    0 and a nonfinite projection. Verified on Samsung Release with the
+    `/reentrant` cube and real R3F regression tests for both camera types.
+    Native Canvas also queues configure/render updates in commit order and
+    skips queued work after unmount (`src/root-update-queue.ts`).
 38. **[V] GLSL `ShaderMaterial` renders BLANK on WebGPU, non-fatally:**
     `THREE.NodeBuilder: Material "ShaderMaterial" is not compatible` and three
     substitutes an empty NodeMaterial — drei `<Sky>` becomes a black box,
