@@ -393,6 +393,16 @@ upstream, not yet reproduced here.
     the regenerated schema, absent duplicate delegate, decoder typecheck and
     successful ARM64 release APK packaging on React Native 0.86.
 
+71. **[V→FIXED by pinned dependency patch] WebGPU's unqualified `Promise.h`
+    can resolve React's bridging header on iOS.** With prebuilt React Native
+    0.86 headers, `AsyncTaskHandle.cpp` includes React's `Promise.h` and leaves
+    `rnwgpu::Promise` incomplete. Clang reports five member-access errors.
+    `patches/react-native-webgpu@0.5.16.patch` selects the WebGPU definition with
+    `../../jsi/Promise.h`; pnpm applies the patch through the workspace and
+    lockfile. The exact failed translation unit passes a syntax check after
+    the patch. Clang's include trace confirms the selected header before and
+    after the fix. No Promise runtime behavior changes.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
