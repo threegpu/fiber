@@ -33,16 +33,22 @@ try {
     watchdog = setTimeout(() => reject(new Error("GPU interaction proof exceeded60seconds")), 60000);
   })]);
   const pixels = [];
-  for (const { name, image, point, dpr } of result.images) {
+  for (const { name, image, point, dpr, rgb: expected = [255, 191, 0], radius = 0, empty } of result.images) {
     const png = Buffer.from(image.split(",")[1], "base64"); writeFileSync(resolve(artifacts, `${name}.png`), png);
     const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    const i = (Math.round(point[1] * dpr) * info.width + Math.round(point[0] * dpr)) * info.channels;
-    const rgb = [...data.subarray(i, i + 3)];
-    assert.ok(rgb[0] > 250 && rgb[1] >= 185 && rgb[1] <= 195 && rgb[2] < 5, `${name}: selected marker missing: ${rgb}`);
+    const pixel = (x, y) => { const i = (Math.round(y) * info.width + Math.round(x)) * info.channels; return [...data.subarray(i, i + 3)]; };
+    let rgb = pixel(point[0] * dpr, point[1] * dpr), found = false;
+    for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      const sample = pixel(point[0] * dpr + dx, point[1] * dpr + dy);
+      if (sample.length === 3 && sample.every((c, i) => c === expected[i])) { rgb = sample; found = true; }
+    }
+    assert.ok(found, `${name}: expected graphic missing: ${rgb}`);
+    if (empty) assert.deepEqual(pixel(empty[0] * dpr, empty[1] * dpr), [0, 0, 0], `${name}: stale graphic`);
     pixels.push({ name, point, dpr, rgb });
   }
   assert.equal(result.kind, "force-interaction-correctness"); assert.deepEqual(result.rows.map((r) => r.count), [1, 64, 65, 1024]);
-  assert.equal(pixels.length, 5); assert.equal(result.dragChecks.length, 2); assert.equal(result.deviceRequests, 1); assert.equal(result.adapter.isFallbackAdapter, false);
+  assert.equal(pixels.length, 7); assert.equal(result.dragChecks.length, 2); assert.equal(result.panChecks.length, 1);
+  assert.equal(result.deviceRequests, 1); assert.equal(result.adapter.isFallbackAdapter, false);
   assert.deepEqual(result.released, result.baseline); assert.deepEqual(result.errors, []); assert.deepEqual(errors, []);
   assert.ok(Object.values(result.hits).every((n) => n === 0)); assert.equal(result.speedClaim, false);
   const { images, ...metadata } = result;

@@ -6,6 +6,7 @@ import { createForceInteraction, type ForceInteraction } from "../src/force-gpu/
 import { FORCE_NO_SELECTION } from "../src/force-gpu/interaction-state";
 import { createForceIntegrator } from "../src/force-gpu/integrator";
 import { createForceNodeMesh } from "../src/force-gpu/node-renderer";
+import { createForceEdgeMesh } from "../src/force-gpu/edge-renderer";
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 let deviceRequests = 0;
@@ -29,7 +30,7 @@ const readSelection = async (interaction: ForceInteraction) => new Uint32Array(a
 const memory = () => ({ storage: renderer.info.memory.storageAttributes, bytes: renderer.info.memory.storageAttributesSize });
 
 async function proof() {
-  const rows = [], dragChecks = [], images: { name: string; image: string; point: number[]; dpr: number }[] = [];
+  const rows = [], dragChecks = [], panChecks = [], images: { name: string; image: string; point: number[]; dpr: number; rgb?: number[]; radius?: number; empty?: number[] }[] = [];
   renderer.render(scene, camera); await device.queue.onSubmittedWorkDone(); const baseline = memory();
   try {
     for (const count of [1, 64, 65, 1024]) {
@@ -98,6 +99,29 @@ async function proof() {
           const released = [...new Float32Array(await renderer.getArrayBufferAsync(state.buffers.nodes))];
           check(Math.abs(released[0] - 123.3) < 0.001 && released[2] < 0, "Release did not restore simulation motion");
           dragChecks.push({ dragged, held, released });
+          await guarded(() => { interaction.pan(10, 10); interaction.move(30, 50); interaction.end(); });
+          const panned = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
+          check(panned[0] === 2 && panned[1] === -60 && panned[2] === -10, "GPU pan changed the wrong transform");
+          await selected(186.6, 138, 0);
+          await guarded(() => { interaction.pinchBegin(100, 100, 200, 100); interaction.pinchMove(50, 120, 250, 120); });
+          const pinched = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
+          check(pinched[0] === 4 && Math.abs(pinched[1] + 270) < 0.001 && Math.abs(pinched[2] + 100) < 0.001, "Pinch midpoint anchor moved");
+          await guarded(() => interaction.pinchMove(150, 120, 150, 120));
+          const zero = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
+          check(zero.every((v, i) => v === pinched[i]), "Zero-distance active pinch changed the view");
+          await selected(223.2, 196, 0);
+          images.push({ name: "pinched", image: canvas.toDataURL(), point: [223.2, 196], dpr: 2 });
+          await guarded(() => { interaction.pan(40, 40); interaction.move(40, 40); interaction.end();
+            interaction.pinchBegin(150, 120, 150, 120); interaction.pinchMove(145, 120, 155, 120); });
+          const unchanged = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
+          check(unchanged.every((v, i) => Math.abs(v - pinched[i]) < 0.001), "Handoff or zero-distance pinch jumped");
+          await guarded(() => { interaction.pinchBegin(100, 100, 200, 100); interaction.pinchMove(0, 100, 10000, 100); });
+          check(new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))[0] === 8, "Zoom maximum failed");
+          await guarded(() => { interaction.pinchBegin(0, 100, 10000, 100); interaction.pinchMove(149.5, 100, 150.5, 100); });
+          check(new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))[0] === 0.25, "Zoom minimum failed");
+          const afterView = [...new Float32Array(await renderer.getArrayBufferAsync(state.buffers.nodes))];
+          check(afterView.every((v, i) => v === released[i]), "Pan/pinch changed simulation positions");
+          panChecks.push({ panned, pinched, unchanged, simulationUnchanged: true });
         }
         await guarded(() => interaction.clear());
         check(await readSelection(interaction) === FORCE_NO_SELECTION, "GPU clear failed");
@@ -133,9 +157,17 @@ async function proof() {
       check(originalPins.every((v, i) => pinned.buffers.pins.array[i] === v) && pinned.buffers.pins.version === 0, "Drag changed CPU manual pins");
       dragChecks.push({ manualPinHeld: held, manualPinReleased: released, cancelled });
     } finally { dynamics.dispose(); controller.dispose(); pinned.dispose(); }
+    const linked = createForceState(renderer, { nodes: [{ x: 50, y: 100 }, { x: 150, y: 100 }], links: [{ source: 0, target: 1 }] });
+    const input = createForceInteraction(linked), points = createForceNodeMesh(linked, { interaction: input });
+    const edges = createForceEdgeMesh(linked, "#00ffff", input); scene.add(points.mesh, edges.mesh);
+    try {
+      input.configure(camera, 256, 256); input.begin(5, 5); input.move(25, 15); input.end();
+      renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "panned-link", image: canvas.toDataURL(), point: [120, 110], dpr: 1, rgb: [0, 255, 255], radius: 2, empty: [100, 100] });
+    } finally { scene.remove(points.mesh, edges.mesh); points.dispose(); edges.dispose(); input.dispose(); linked.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
-    return { kind: "force-interaction-correctness", rows, dragChecks, images, baseline, released: memory(), hits, deviceRequests,
+    return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,
       adapter: { vendor: device.adapterInfo.vendor, architecture: device.adapterInfo.architecture, isFallbackAdapter: device.adapterInfo.isFallbackAdapter }, errors, speedClaim: false };
   } finally { output.dispose(); renderer.dispose(); navigator.gpu.requestAdapter = requestAdapter; }
 }

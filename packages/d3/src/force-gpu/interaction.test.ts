@@ -47,4 +47,13 @@ describe("GPU pick controls", () => {
     a.interaction.dispose(); expect(() => integrator.step()).toThrow(/disposed/);
     integrator.dispose(); a.state.dispose(); b.interaction.dispose(); b.state.dispose();
   });
+  it("keeps pan/pinch controls bounded and dispatches them without CPU graph work", () => {
+    const o = setup(), camera = new OrthographicCamera(-100, 100, 100, -100);
+    o.interaction.configure(camera, 100, 100);
+    expect(() => o.interaction.pinchBegin(1, 2, NaN, 3)).toThrow(/pointers/);
+    expect(o.compute).not.toHaveBeenCalled();
+    o.interaction.pan(10, 20); o.interaction.pinchBegin(10, 20, 30, 40); o.interaction.pinchMove(20, 30, 40, 50);
+    expect(o.compute.mock.calls.map(([node]) => node.name)).toEqual(["ForceBeginPan", "ForceBeginPinch", "ForceMovePinch"]);
+    expect(o.state.buffers.nodes.version).toBe(0); o.interaction.dispose(); o.state.dispose();
+  });
 });

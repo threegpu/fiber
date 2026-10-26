@@ -8,13 +8,13 @@ export function createForceInteraction(state: ForceState) {
   const resources = createForceInteractionState(state);
   const identity = new Matrix4();
   const projection = uniform(new Matrix4()), cameraView = uniform(new Matrix4()), model = uniform(new Matrix4());
-  const size = uniform(new Vector2(1, 1)), pointer = uniform(new Vector2()), minDepth = uniform(0);
+  const size = uniform(new Vector2(1, 1)), pointer = uniform(new Vector2()), second = uniform(new Vector2()), minDepth = uniform(0);
   const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
-  const view = storage(resources.buffers.view, "vec4", 1).toReadOnly();
+  const view = storage(resources.buffers.view, "vec4", 1);
   const selection = storage(resources.buffers.selection, "uvec4", 1);
   const drag = storage(resources.buffers.drag, "vec4", 1), alpha = storage(state.buffers.alpha, "float", 1);
-  const planePoint = () => {
-    const ndc = vec2(pointer.x.div(size.x).mul(2).sub(1), float(1).sub(pointer.y.div(size.y).mul(2)));
+  const planePoint = (point: Node<"vec2"> = pointer) => {
+    const ndc = vec2(point.x.div(size.x).mul(2).sub(1), float(1).sub(point.y.div(size.y).mul(2)));
     const inverse = model.inverse().mul(cameraView.inverse()).mul(projection.inverse());
     const near = inverse.mul(vec4(ndc, minDepth, 1)).toVar(), far = inverse.mul(vec4(ndc, 1, 1)).toVar();
     const a = near.xyz.div(near.w), delta = far.xyz.div(far.w).sub(a);
@@ -22,6 +22,13 @@ export function createForceInteraction(state: ForceState) {
   };
   const graphPoint = () => planePoint().sub(view.element(0).yz).div(view.element(0).x);
   const bounded = (point: Node<"vec2">) => point.x.abs().lessThanEqual(10000).and(point.y.abs().lessThanEqual(10000));
+  const startPan = () => {
+    const point = planePoint().toVar();
+    If(bounded(point), () => {
+      selection.element(0).assign(uvec4(uint(FORCE_NO_SELECTION), uint(2), uint(0), uint(0)));
+      drag.element(0).assign(vec4(view.element(0).yz, point));
+    });
+  };
   const query = Fn(() => {
     const best = float(22 * 22).toVar(), chosen = uint(FORCE_NO_SELECTION).toVar();
     const inside = pointer.x.greaterThanEqual(0).and(pointer.y.greaterThanEqual(0))
@@ -51,8 +58,9 @@ export function createForceInteraction(state: ForceState) {
         drag.element(0).assign(vec4(node.xy.sub(point), node.xy));
         selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
       });
-    });
+    }).Else(startPan);
   })().compute(1, [1]).setName("ForceBeginDrag");
+  const pan = Fn(startPan)().compute(1, [1]).setName("ForceBeginPan");
   const move = Fn(() => {
     If(selection.element(0).y.equal(uint(1)).and(selection.element(0).x.lessThan(uint(state.count))), () => {
       const target = graphPoint().add(drag.element(0).xy).toVar();
@@ -61,7 +69,34 @@ export function createForceInteraction(state: ForceState) {
         alpha.element(0).assign(alpha.element(0).max(0.3));
       });
     });
+    If(selection.element(0).y.equal(uint(2)), () => {
+      const point = planePoint().toVar();
+      If(bounded(point), () => { view.element(0).yz.assign(drag.element(0).xy.add(point).sub(drag.element(0).zw).clamp(-10000, 10000)); });
+    });
   })().compute(1, [1]).setName("ForceMoveDrag");
+  const pinchValues = () => {
+    const delta = pointer.sub(second), distance = delta.dot(delta).sqrt().toVar();
+    const centre = planePoint(pointer.add(second).mul(0.5)).toVar();
+    return { distance, centre };
+  };
+  const pinchBegin = Fn(() => {
+    selection.element(0).assign(uvec4(uint(FORCE_NO_SELECTION), uint(0), uint(0), uint(0)));
+    const { distance, centre } = pinchValues();
+    If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
+      const current = view.element(0);
+      drag.element(0).assign(vec4(centre.sub(current.yz).div(current.x), distance, current.x));
+      selection.element(0).y.assign(uint(3));
+    });
+  })().compute(1, [1]).setName("ForceBeginPinch");
+  const pinchMove = Fn(() => {
+    If(selection.element(0).y.equal(uint(3)), () => {
+      const { distance, centre } = pinchValues();
+      If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
+        const start = drag.element(0), scale = start.w.mul(distance).div(start.z).clamp(0.25, 8).toVar();
+        view.element(0).assign(vec4(scale, centre.sub(start.xy.mul(scale)).clamp(-10000, 10000), 0));
+      });
+    });
+  })().compute(1, [1]).setName("ForceMovePinch");
   const end = Fn(() => { selection.element(0).y.assign(uint(0)); })().compute(1, [1]).setName("ForceEndDrag");
   let configured = false, disposed = false;
   function alive() { if (disposed || state.disposed) throw new Error("GPU force interaction is disposed"); }
@@ -69,6 +104,11 @@ export function createForceInteraction(state: ForceState) {
     alive(); if (!configured) throw new Error("GPU interaction viewport is not configured");
     if (![x, y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) throw new RangeError("Invalid GPU interaction pointer");
     pointer.value.set(x, y);
+  }
+  function pair(x: number, y: number, x2: number, y2: number) {
+    alive(); if (!configured) throw new Error("GPU interaction viewport is not configured");
+    if (![x, y, x2, y2].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) throw new RangeError("Invalid GPU interaction pointers");
+    pointer.value.set(x, y); second.value.set(x2, y2);
   }
   return {
     state, resources,
@@ -87,12 +127,15 @@ export function createForceInteraction(state: ForceState) {
     },
     begin(x: number, y: number) { point(x, y); state.renderer.compute([query, begin]); },
     move(x: number, y: number) { point(x, y); state.renderer.compute(move); },
+    pan(x: number, y: number) { point(x, y); state.renderer.compute(pan); },
+    pinchBegin(x: number, y: number, x2: number, y2: number) { pair(x, y, x2, y2); state.renderer.compute(pinchBegin); },
+    pinchMove(x: number, y: number, x2: number, y2: number) { pair(x, y, x2, y2); state.renderer.compute(pinchMove); },
     end() { alive(); state.renderer.compute(end); },
     clear() { alive(); state.renderer.compute(clear); },
     dispose() {
       if (disposed) return; disposed = true;
       const errors: unknown[] = [];
-      for (const resource of [query, clear, begin, move, end, resources]) { try { resource.dispose(); } catch (error) { errors.push(error); } }
+      for (const resource of [query, clear, begin, move, pan, pinchBegin, pinchMove, end, resources]) { try { resource.dispose(); } catch (error) { errors.push(error); } }
       if (errors.length) throw new AggregateError(errors, "GPU interaction release failed");
     },
   };
