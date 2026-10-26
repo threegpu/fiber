@@ -5,6 +5,7 @@ import { referenceStep } from "./force-reference";
 import { proveRepulsion } from "./force-repulsion-proof";
 import { proveLinks } from "./force-links-proof";
 import { observeLinkStability } from "./force-links-stability";
+import { observeCombinedQuality } from "./force-combined-quality";
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 const renderer = new WebGPURenderer({ canvas: document.querySelector("canvas")!, antialias: false });
@@ -69,26 +70,31 @@ async function runCase(count: number, retention: number) {
   } finally { integrator.dispose(); state.dispose(); }
 }
 
-async function proof(includeLinks = false, includeStability = false, linkKernelOnly = false) {
+async function proof(includeLinks = false, includeStability = false, linkKernelOnly = false, includeCombined = false) {
   const results = [];
+  const cancellation = new AbortController();
+  const controls = window as unknown as { cancelForceQuality?: () => void };
+  const cancel = () => cancellation.abort();
+  if (includeCombined) controls.cancelForceQuality = cancel;
   device.pushErrorScope("validation");
   try {
-    for (const count of [0, 1, 63, 64, 65, 1024]) for (const retention of [0, 0.6, 1]) {
+    for (const count of includeCombined ? [] : [0, 1, 63, 64, 65, 1024]) for (const retention of [0, 0.6, 1]) {
       results.push(await runCase(count, retention));
     }
-    const repulsion = await proveRepulsion(renderer);
+    const repulsion = includeCombined ? [] : await proveRepulsion(renderer);
     const links = includeLinks ? await proveLinks(renderer, linkKernelOnly) : [];
     const stability = includeStability ? await observeLinkStability(renderer) : null;
+    const combined = includeCombined ? await observeCombinedQuality(renderer, cancellation.signal) : null;
     await device.queue.onSubmittedWorkDone();
     const validation = await device.popErrorScope();
     check(!validation, validation?.message ?? "validation failure");
     check(errors.length === 0, errors.join("; "));
     const info = device.adapterInfo;
-    return { kind: linkKernelOnly ? "force-link-kernel-correctness" : "force-integrator-correctness", backend: "webgpu", adapter: {
+    return { kind: includeCombined ? "force-combined-quality-comparison" : linkKernelOnly ? "force-link-kernel-correctness" : "force-integrator-correctness", backend: "webgpu", adapter: {
       vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,
       isFallbackAdapter: info.isFallbackAdapter,
-    }, results, repulsion, links, stability, linksRequested: includeLinks, linkKernelOnly,
+    }, results, repulsion, links, stability, combined, linksRequested: includeLinks, linkKernelOnly,
       trajectoryAgreementSupported: false, errors, speedClaim: false };
-  } finally { renderer.dispose(); }
+  } finally { if (controls.cancelForceQuality === cancel) delete controls.cancelForceQuality; renderer.dispose(); }
 }
 (window as unknown as { forceIntegratorProof: typeof proof }).forceIntegratorProof = proof;

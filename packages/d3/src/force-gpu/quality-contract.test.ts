@@ -1,7 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { qualityInput, positiveF32Step, sensitivityInput, qualityMetrics, compareQuality } from "../../test/force-quality-contract";
+import { observeCombinedQuality, stepCombinedReference } from "../../test/force-combined-quality";
 
 describe("frozen combined-force comparison", () => {
+  it("stops a cancelled experiment before allocating or dispatching", async () => {
+    const controller = new AbortController(); controller.abort();
+    const renderer = { compute: vi.fn() };
+    await expect(observeCombinedQuality(renderer as never, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(renderer.compute).not.toHaveBeenCalled();
+  });
+  it("adds repulsion and snapshot links before retaining velocity", () => {
+    const input = [{ x: 0, y: 0, vx: 0.5, vy: 0 }, { x: 60, y: 0, vx: 0.5, vy: 0 }];
+    const result = stepCombinedReference(input, [{ source: 0, target: 1 }], 1);
+    // At distance60: repulsion=-0.5, link=+15, so (0.5-0.5+15)*0.6=9.
+    expect(result[0].vx).toBeCloseTo(9, 12); expect(result[0].x).toBeCloseTo(9, 12);
+    expect(result[1].vx).toBeCloseTo(-8.4, 12); expect(result[1].x).toBeCloseTo(51.6, 12);
+    expect(input[0]).toEqual({ x: 0, y: 0, vx: 0.5, vy: 0 });
+  });
   it("keeps the seed0 grid and both fixed topologies", () => {
     const dense = qualityInput("dense32", 0), chain = qualityInput("chain1024", 0);
     expect(dense.nodes).toHaveLength(32); expect(dense.links).toHaveLength(256);
