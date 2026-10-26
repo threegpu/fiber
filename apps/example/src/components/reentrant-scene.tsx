@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import * as THREE from "three/webgpu";
 import { Canvas, makeWebGPURenderer } from "@threegpu/fiber";
 import { PerformanceHud, StatsProbe } from "./performance-hud";
+import { NativeDrawObservation } from "./native-draw-observation";
 
 // Repro harness for friction catalog #37: R3F's async configure() is
 // re-entrant. A re-render of the Canvas owner while the async gl factory is
@@ -74,6 +75,7 @@ export default function ReentrantScene() {
   return (
     <PerformanceHud>
       <Canvas gl={glFactory as never} camera={{ position: [0, 0, 4] }}>
+        <NativeDrawObservation label="reentrant" />
         <StatsProbe />
         <color attach="background" args={["#ff00aa"]} />
         <ambientLight intensity={0.6} />

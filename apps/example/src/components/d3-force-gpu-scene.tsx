@@ -8,6 +8,7 @@ import { Group, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount, type ForceSystem } from "../../../../packages/d3/src/force-gpu/system";
 import { captureForceLifecycle, type ForceMemory, type ForceProbe } from "../lib/force-lifecycle-capture";
 import { forceCaptureJournal } from "../lib/force-capture-journal";
+import { NativeDrawObservation } from "./native-draw-observation";
 
 interface Controls {
   running: boolean; focused: boolean; foreground: boolean; pinned: boolean; lifetime: number;
@@ -94,6 +95,7 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
 const ForceCanvas = React.memo(function ForceCanvas({ controls, status }: { controls: Controls; status(message: string): void }) {
   return <Canvas transparent orthographic camera={{ position: [0, 0, 10], near: 0.1, far: 100, zoom: 1 }}
     frameloop="demand" style={styles.canvas}>
+    <NativeDrawObservation label="force" />
     <color attach="background" args={["#08101d"]} /><ForceScene controls={controls} status={status} />
   </Canvas>;
 });
