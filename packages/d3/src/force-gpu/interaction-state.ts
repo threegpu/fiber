@@ -15,7 +15,7 @@ const live = new WeakSet<ForceState>();
 export function createForceInteractionState(state: ForceState): ForceInteractionState {
   if (state.disposed) throw new Error("GPU force state is disposed");
   if (live.has(state)) throw new Error("GPU force state already has an interaction owner");
-  if (state.byteLength + 48 > state.byteBudget) throw new RangeError("GPU interaction aggregate budget exceeded");
+  if (state.byteLength + 64 > state.byteBudget) throw new RangeError("GPU interaction aggregate budget exceeded");
   const backend = state.renderer.backend as unknown as { device: { limits: { maxBufferSize: number; maxStorageBufferBindingSize: number } } };
   const attributes = (state.renderer as unknown as { _attributes: { delete(attribute: BufferAttribute): unknown } })._attributes;
   if (!attributes || typeof attributes.delete !== "function") throw new Error("GPU interaction cannot release storage");
@@ -35,7 +35,7 @@ export function createForceInteractionState(state: ForceState): ForceInteraction
   try {
     buffers = Object.freeze({
       selection: allocate(new Uint32Array([FORCE_NO_SELECTION, 0, 0, 0])),
-      view: allocate(new Float32Array([1, 0, 0, 0])),
+      view: allocate(new Float32Array([1, 0, 0, 0, 0, 0, 0, 1])),
       drag: allocate(new Float32Array(4)),
     });
   } catch (error) {
@@ -44,7 +44,7 @@ export function createForceInteractionState(state: ForceState): ForceInteraction
     throw error;
   }
   let disposed = false;
-  return { state, byteLength: 48, buffers,
+  return { state, byteLength: 64, buffers,
     get disposed() { return disposed; },
     dispose() { if (!disposed) { disposed = true; release(); live.delete(state); } },
   };

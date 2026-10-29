@@ -23,12 +23,12 @@ function owner() {
   return { renderer, release };
 }
 describe("GPU force interaction storage", () => {
-  it("owns only48extra bytes and leaves node seeds unchanged", () => {
+  it("owns only64extra bytes and leaves node seeds unchanged", () => {
     const o = owner(), state = createForceState(o.renderer, { nodes: [{ x: 2, y: 3 }] });
     const input = [...state.buffers.nodes.array], interaction = createForceInteractionState(state);
-    expect(interaction.state).toBe(state); expect(interaction.byteLength).toBe(48);
+    expect(interaction.state).toBe(state); expect(interaction.byteLength).toBe(64);
     expect([...interaction.buffers.selection.array]).toEqual([FORCE_NO_SELECTION, 0, 0, 0]);
-    expect([...interaction.buffers.view.array]).toEqual([1, 0, 0, 0]);
+    expect([...interaction.buffers.view.array]).toEqual([1, 0, 0, 0, 0, 0, 0, 1]);
     expect([...interaction.buffers.drag.array]).toEqual([0, 0, 0, 0]);
     expect([...state.buffers.nodes.array]).toEqual(input); expect(state.buffers.nodes.version).toBe(0);
     interaction.dispose(); state.dispose();
@@ -36,9 +36,9 @@ describe("GPU force interaction storage", () => {
   it("respects the caller's original aggregate budget", () => {
     const o = owner(), graph = { nodes: [{ x: 0, y: 0 }] };
     const measured = createForceState(o.renderer, graph); const bytes = measured.byteLength; measured.dispose();
-    const tight = createForceState(o.renderer, graph, { maxBytes: bytes + 47 });
+    const tight = createForceState(o.renderer, graph, { maxBytes: bytes + 63 });
     expect(() => createForceInteractionState(tight)).toThrow(/budget/); tight.dispose();
-    const enough = createForceState(o.renderer, graph, { maxBytes: bytes + 48 });
+    const enough = createForceState(o.renderer, graph, { maxBytes: bytes + 64 });
     const interaction = createForceInteractionState(enough); interaction.dispose(); enough.dispose();
   });
   it("allows one live interaction per state and fresh handles after disposal", () => {

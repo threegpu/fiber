@@ -5,6 +5,7 @@ import { CircleGeometry, DoubleSide, Group, InstancedBufferGeometry, Mesh, MeshB
 import { color as colorNode, instanceIndex, positionLocal, select, storage, vec3 } from "three/tsl";
 import type { ForceState } from "./state";
 import type { ForceInteraction } from "./interaction";
+import { forceViewTransform } from "./view";
 
 interface NodeOptions { radius?: number; color?: ColorRepresentation; interaction?: ForceInteraction }
 
@@ -23,9 +24,11 @@ export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#0
   const material = new MeshBasicNodeMaterial({ color, toneMapped: false, side: DoubleSide });
   const position = positions.element(instanceIndex).xy;
   if (interaction) {
-    const view = storage(interaction.resources.buffers.view, "vec4", 1).toReadOnly().element(0);
+    const buffer = storage(interaction.resources.buffers.view, "vec4", 2).toReadOnly();
+    const view = forceViewTransform(buffer.element(0), buffer.element(1));
     const selected = storage(interaction.resources.buffers.selection, "uvec4", 1).toReadOnly().element(0).x;
-    material.positionNode = positionLocal.mul(view.x).add(vec3(position.mul(view.x).add(view.yz), 0));
+    // The disc stays in the screen plane, so a turned graph never hides its nodes.
+    material.positionNode = positionLocal.mul(view.scale).add(view.world(position));
     material.colorNode = select(selected.equal(instanceIndex), colorNode("#ffbf00"), colorNode(material.color));
   } else material.positionNode = positionLocal.add(vec3(position, 0));
   const mesh = new Mesh(geometry, material);

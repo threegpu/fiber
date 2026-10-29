@@ -1,5 +1,6 @@
 import type { ForceState } from "./state";
 import type { ForceInteraction } from "./interaction";
+import { forceViewTransform } from "./view";
 import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import { BufferAttribute, Group, InstancedBufferGeometry, LineBasicNodeMaterial, LineSegments,
@@ -20,8 +21,8 @@ export function createForceEdgeMesh(state: ForceState, color: ColorRepresentatio
   const material = new LineBasicNodeMaterial({ color, toneMapped: false, depthWrite: false, depthTest: false });
   const position = positions.element(index).xy;
   if (interaction) {
-    const view = storage(interaction.resources.buffers.view, "vec4", 1).toReadOnly().element(0);
-    material.positionNode = vec3(position.mul(view.x).add(view.yz), 0);
+    const buffer = storage(interaction.resources.buffers.view, "vec4", 2).toReadOnly();
+    material.positionNode = forceViewTransform(buffer.element(0), buffer.element(1)).world(position);
   } else material.positionNode = vec3(position, 0);
   const mesh = new LineSegments(geometry, material);
   mesh.name = "GPU force links"; mesh.frustumCulled = false; mesh.renderOrder = -1;

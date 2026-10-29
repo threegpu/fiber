@@ -1,7 +1,8 @@
 import { Matrix4, Vector2, WebGPUCoordinateSystem, type Camera, type Node } from "three/webgpu";
-import { Fn, If, Loop, float, storage, uint, uniform, uvec4, vec2, vec4 } from "three/tsl";
+import { Fn, If, Loop, float, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
 import type { ForceState } from "./state";
 import { createForceInteractionState, FORCE_NO_SELECTION } from "./interaction-state";
+import { forceViewTransform } from "./view";
 
 /** Private GPU interaction owner. Inputs are bounded controls, never node data. */
 export function createForceInteraction(state: ForceState) {
@@ -10,7 +11,7 @@ export function createForceInteraction(state: ForceState) {
   const projection = uniform(new Matrix4()), cameraView = uniform(new Matrix4()), model = uniform(new Matrix4());
   const size = uniform(new Vector2(1, 1)), pointer = uniform(new Vector2()), second = uniform(new Vector2()), minDepth = uniform(0);
   const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
-  const view = storage(resources.buffers.view, "vec4", 1);
+  const view = storage(resources.buffers.view, "vec4", 2), placed = forceViewTransform(view.element(0), view.element(1));
   const selection = storage(resources.buffers.selection, "uvec4", 1);
   const drag = storage(resources.buffers.drag, "vec4", 1), alpha = storage(state.buffers.alpha, "float", 1);
   const planePoint = (point: Node<"vec2"> = pointer) => {
@@ -35,9 +36,7 @@ export function createForceInteraction(state: ForceState) {
       .and(pointer.x.lessThanEqual(size.x)).and(pointer.y.lessThanEqual(size.y));
     If(inside, () => {
       Loop({ start: uint(0), end: uint(state.count), type: "uint" }, ({ i }) => {
-        const transform = view.element(0);
-        const xy = nodes.element(i).xy.mul(transform.x).add(transform.yz);
-        const clip = projection.mul(cameraView.mul(model.mul(vec4(xy, 0, 1)))).toVar();
+        const clip = projection.mul(cameraView.mul(model.mul(vec4(placed.world(nodes.element(i).xy), 1)))).toVar();
         If(clip.w.greaterThan(0).and(clip.z.greaterThanEqual(clip.w.mul(minDepth))).and(clip.z.lessThanEqual(clip.w))
           .and(clip.x.abs().lessThanEqual(clip.w)).and(clip.y.abs().lessThanEqual(clip.w)), () => {
           const screen = vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).mul(size);
@@ -93,7 +92,7 @@ export function createForceInteraction(state: ForceState) {
       const { distance, centre } = pinchValues();
       If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
         const start = drag.element(0), scale = start.w.mul(distance).div(start.z).clamp(0.25, 8).toVar();
-        view.element(0).assign(vec4(scale, centre.sub(start.xy.mul(scale)).clamp(-10000, 10000), 0));
+        view.element(0).xyz.assign(vec3(scale, centre.sub(start.xy.mul(scale)).clamp(-10000, 10000)));
       });
     });
   })().compute(1, [1]).setName("ForceMovePinch");

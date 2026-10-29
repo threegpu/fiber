@@ -167,6 +167,24 @@ async function proof() {
       renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
       images.push({ name: "panned-link", image: canvas.toDataURL(), point: [120, 110], dpr: 1, rgb: [0, 255, 255], radius: 2, empty: [100, 100] });
     } finally { scene.remove(points.mesh, edges.mesh); points.dispose(); edges.dispose(); input.dispose(); linked.dispose(); }
+    const tilted = createForceState(renderer, { nodes: [{ x: 20, y: 30 }, { x: 60, y: 30 }], links: [{ source: 0, target: 1 }] });
+    const orbit = createForceInteraction(tilted), discs = createForceNodeMesh(tilted, { interaction: orbit });
+    const lines = createForceEdgeMesh(tilted, "#00ffff", orbit); scene.add(discs.mesh, lines.mesh);
+    // 60 degrees about y: graph x halves and moves into depth, so nodes land at x 138 and 158, not 148 and 188.
+    const turn = storage(orbit.resources.buffers.view, "vec4", 2);
+    const seedTurn = Fn(() => {
+      turn.element(0).assign(vec4(1, 128, 128, -20)); turn.element(1).assign(vec4(0, Math.sin(Math.PI / 6), 0, Math.cos(Math.PI / 6)));
+    })().compute(1, [1]);
+    try {
+      orbit.configure(camera, 256, 256); renderer.compute(seedTurn);
+      // Without the turn, node 0 (x 148) would be nearest here; with it, node 1 (x 158) is.
+      orbit.pick(165, 158); check(await readSelection(orbit) === 1, "Pick ignored the view rotation");
+      orbit.pick(138, 158); check(await readSelection(orbit) === 0, "Pick missed the rotated node");
+      renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "orbit-node", image: canvas.toDataURL(), point: [138, 158], dpr: 1 });
+      // The turned link spans x 138..158; an unturned one would start at 148.
+      images.push({ name: "orbit-link", image: canvas.toDataURL(), point: [145, 158], dpr: 1, rgb: [0, 255, 255], radius: 1 });
+    } finally { seedTurn.dispose(); scene.remove(discs.mesh, lines.mesh); discs.dispose(); lines.dispose(); orbit.dispose(); tilted.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,
