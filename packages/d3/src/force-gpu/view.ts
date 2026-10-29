@@ -19,5 +19,7 @@ export function forceViewTransform(transform: ViewElement, orientation: ViewElem
   return {
     scale: transform.x,
     world: (xy: Node<"vec2">) => forceRotate(orientation, vec3(xy.mul(transform.x), 0)).add(transform.yzw),
+    /** The same map for a 3D node. */
+    world3: (xyz: Node<"vec3">) => forceRotate(orientation, xyz.mul(transform.x)).add(transform.yzw),
   };
 }

@@ -2,7 +2,7 @@ import * as React from "react";
 import { useThree } from "@react-three/fiber";
 import { CircleGeometry, DoubleSide, Group, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial,
   type ColorRepresentation } from "three/webgpu";
-import { color as colorNode, instanceIndex, positionLocal, select, storage, vec3 } from "three/tsl";
+import { color as colorNode, float, instanceIndex, positionGeometry, positionLocal, select, storage, vec3 } from "three/tsl";
 import type { ForceState } from "./state";
 import type { ForceInteraction } from "./interaction";
 import { forceViewTransform } from "./view";
@@ -23,14 +23,22 @@ export function createForceNodeMesh(state: ForceState, { radius = 3, color = "#0
   // Chart cameras can flip the y axis. A flat node is visible from either side.
   const material = new MeshBasicNodeMaterial({ color, toneMapped: false, side: DoubleSide });
   const position = positions.element(instanceIndex).xy;
+  const depth = state.dimensions === 3 ? storage(state.buffers.depth!, "vec4", Math.max(1, state.count)).toReadOnly() : null;
+  const point = depth ? vec3(position, depth.element(instanceIndex).x) : vec3(position, 0);
+  // 3D discs are shaded as spheres lit from the camera, full colour at the centre.
+  const shade = depth ? float(0.35).add(float(0.65).mul(float(1).sub(positionGeometry.xy.div(radius).dot(positionGeometry.xy.div(radius))).max(0).sqrt())) : null;
   if (interaction) {
     const buffer = storage(interaction.resources.buffers.view, "vec4", 2).toReadOnly();
     const view = forceViewTransform(buffer.element(0), buffer.element(1));
     const selected = storage(interaction.resources.buffers.selection, "uvec4", 1).toReadOnly().element(0).x;
     // The disc stays in the screen plane, so a turned graph never hides its nodes.
-    material.positionNode = positionLocal.mul(view.scale).add(view.world(position));
-    material.colorNode = select(selected.equal(instanceIndex), colorNode("#ffbf00"), colorNode(material.color));
-  } else material.positionNode = positionLocal.add(vec3(position, 0));
+    material.positionNode = positionLocal.mul(view.scale).add(depth ? view.world3(point) : view.world(position));
+    const base = select(selected.equal(instanceIndex), colorNode("#ffbf00"), colorNode(material.color));
+    material.colorNode = shade ? base.mul(shade) : base;
+  } else {
+    material.positionNode = positionLocal.add(point);
+    if (shade) material.colorNode = colorNode(material.color).mul(shade);
+  }
   const mesh = new Mesh(geometry, material);
   mesh.name = "GPU force nodes";
   // CPU geometry bounds contain only the prototype circle. Positions live on GPU.

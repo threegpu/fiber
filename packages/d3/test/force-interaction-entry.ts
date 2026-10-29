@@ -30,7 +30,7 @@ const readSelection = async (interaction: ForceInteraction) => new Uint32Array(a
 const memory = () => ({ storage: renderer.info.memory.storageAttributes, bytes: renderer.info.memory.storageAttributesSize });
 
 async function proof() {
-  const rows = [], dragChecks = [], panChecks = [], images: { name: string; image: string; point: number[]; dpr: number; rgb?: number[]; radius?: number; empty?: number[] }[] = [];
+  const rows = [], dragChecks = [], panChecks = [], images: { name: string; image: string; point: number[]; dpr: number; rgb?: number[]; radius?: number; empty?: number[]; tolerance?: number }[] = [];
   renderer.render(scene, camera); await device.queue.onSubmittedWorkDone(); const baseline = memory();
   try {
     for (const count of [1, 64, 65, 1024]) {
@@ -271,6 +271,29 @@ async function proof() {
       const home = await readView(); check([1, 0, 0, 0, 0, 0, 0, 1].every((v, i) => home[i] === v), `Reset view left ${home}`);
       check(await readSelection(twist) === 1, "Reset view cleared the selected node");
     } finally { seedTwist.dispose(); scene.remove(twistNodes.mesh, twistLinks.mesh); twistNodes.dispose(); twistLinks.dispose(); twist.dispose(); twisted.dispose(); }
+    // 3D in perspective: a 90-degree camera at z 256 puts (x, y, z) at screen x 128 + 128x/(256 - z).
+    const lens = new PerspectiveCamera(90, 1, 0.1, 1000); lens.position.z = 256;
+    lens.coordinateSystem = WebGPUCoordinateSystem; lens.updateProjectionMatrix(); lens.updateMatrixWorld(true);
+    const cloud = createForceState(renderer, { nodes: [
+      { x: 40, y: 0, z: 0 }, { x: 40, y: 0, z: 128 }, { x: 10, y: 0, z: 128 }, { x: 20, y: 0, z: 0 },
+    ], links: [{ source: 0, target: 1 }] }, { dimensions: 3 });
+    const sight = createForceInteraction(cloud), balls = createForceNodeMesh(cloud, { interaction: sight, radius: 6 });
+    const strands = createForceEdgeMesh(cloud, "#00ffff", sight); scene.add(balls.mesh, strands.mesh);
+    // Node 2 (near) and node 3 (far) land on x 138; node 2 is drawn first, so it shows only through the depth test.
+    const near = storage(sight.resources.buffers.selection, "uvec4", 1);
+    const selectNear = Fn(() => { near.element(0).x.assign(2); })().compute(1, [1]);
+    try {
+      sight.configure(lens, 256, 256); renderer.compute(selectNear);
+      renderer.render(scene, lens); await device.queue.onSubmittedWorkDone();
+      const frame = canvas.toDataURL();
+      // Shaded discs: a pixel centre sits half a pixel from the disc centre, so allow a few levels.
+      images.push({ name: "deep-far", image: frame, point: [148, 128], dpr: 1, rgb: [0, 255, 0], tolerance: 6 });
+      images.push({ name: "deep-near", image: frame, point: [168, 128], dpr: 1, rgb: [0, 255, 0], tolerance: 6 });
+      images.push({ name: "deep-link", image: frame, point: [158, 128], dpr: 1, rgb: [0, 255, 255], radius: 1 });
+      images.push({ name: "deep-occlusion", image: frame, point: [138, 128], dpr: 1, tolerance: 6 });
+      // Off-centre the sphere shade is lit but darker than full: green 150..240 (unshaded is 255, broken is 0).
+      images.push({ name: "deep-shade", image: frame, point: [172, 128], dpr: 1, rgb: [0, 195, 0], tolerance: 45 });
+    } finally { selectNear.dispose(); scene.remove(balls.mesh, strands.mesh); balls.dispose(); strands.dispose(); sight.dispose(); cloud.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,

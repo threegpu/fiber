@@ -20,10 +20,12 @@ export function createForceEdgeMesh(state: ForceState, color: ColorRepresentatio
   const index = select(vertexIndex.equal(uint(0)), edge.x, edge.y);
   const material = new LineBasicNodeMaterial({ color, toneMapped: false, depthWrite: false, depthTest: false });
   const position = positions.element(index).xy;
+  const depth = state.dimensions === 3 ? storage(state.buffers.depth!, "vec4", Math.max(1, state.count)).toReadOnly() : null;
+  const point = depth ? vec3(position, depth.element(index).x) : vec3(position, 0);
   if (interaction) {
-    const buffer = storage(interaction.resources.buffers.view, "vec4", 2).toReadOnly();
-    material.positionNode = forceViewTransform(buffer.element(0), buffer.element(1)).world(position);
-  } else material.positionNode = vec3(position, 0);
+    const buffer = storage(interaction.resources.buffers.view, "vec4", 2).toReadOnly(), view = forceViewTransform(buffer.element(0), buffer.element(1));
+    material.positionNode = depth ? view.world3(point) : view.world(position);
+  } else material.positionNode = point;
   const mesh = new LineSegments(geometry, material);
   mesh.name = "GPU force links"; mesh.frustumCulled = false; mesh.renderOrder = -1;
   let disposed = false;
