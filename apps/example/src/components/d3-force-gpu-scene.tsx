@@ -5,7 +5,7 @@ import { useFocusEffect } from "expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Canvas } from "@threegpu/fiber";
-import { Group, PerspectiveCamera, type WebGPURenderer } from "three/webgpu";
+import { Group, PerspectiveCamera, type OrthographicCamera, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount, type ForceSystem } from "../../../../packages/d3/src/force-gpu/system";
 import { captureForceLifecycle, type ForceMemory, type ForceProbe } from "../lib/force-lifecycle-capture";
 import { forceCaptureJournal } from "../lib/force-capture-journal";
@@ -96,14 +96,23 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       };
       controls.current = probe;
       controls.reheat = () => { next.reheat(); invalidate(); };
-      controls.pin = () => { next.setPin(0, controls.pinned ? { fx: 0, fy: 0 } : {}); next.reheat(); invalidate(); };
+      controls.pin = () => {
+        next.setPin(0, controls.pinned ? { fx: 0, fy: 0, ...(controls.dimensions === 3 ? { fz: 0 } : {}) } : {}); next.reheat(); invalidate();
+      };
       controls.resetView = () => { next.interaction!.resetView(); invalidate(); };
       invalidate();
     };
     controls.reset = reset; controls.request = invalidate;
     const ready = () => { if (!controls.errors.length) status(`Ready: experimental GPU graph (${controls.dimensions}D)`); };
     controls.setDimensions = (value) => {
-      controls.dimensions = value; set({ camera: value === 3 ? deep : flat.current }); reset(64); ready();
+      // R3F only resizes the active camera, so refresh the parked 2D frustum before it comes back.
+      const { size } = viewport.current, orthographic = flat.current as OrthographicCamera;
+      if (value === 2) {
+        orthographic.left = size.width / -2; orthographic.right = size.width / 2;
+        orthographic.top = size.height / 2; orthographic.bottom = size.height / -2; orthographic.updateProjectionMatrix();
+      }
+      controls.dimensions = value; set({ camera: value === 3 ? deep : flat.current });
+      try { reset(64); ready(); } catch (error) { controls.running = false; controls.errors.push(String(error)); status(String(error)); }
     };
     try { if (controls.dimensions === 3) set({ camera: deep }); reset(64); ready(); }
     catch (error) { controls.running = false; controls.errors.push(String(error)); status(String(error)); }

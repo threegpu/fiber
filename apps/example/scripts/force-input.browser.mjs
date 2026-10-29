@@ -52,6 +52,8 @@ try {
   };
   const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   // The route opens in 3D. The 2D checks run first on the same renderer, then the 3D ones.
+  // Resizing while 3D is shown must not leave the parked 2D camera with the old frustum.
+  await page.setViewport({ width: 1180, height: 860, deviceScaleFactor: 2 }); await frames();
   await button("Show 2D"); await page.waitForFunction(() => document.body.textContent.includes("(2D)"), { timeout: 30000 });
   await button("Pause"); await frames();
   const initial = await page.evaluate(async () => {
@@ -108,6 +110,10 @@ try {
     p.seed = [...p.nodes.array]; p.memory = () => ({ storage: r.info.memory.storageAttributes, bytes: r.info.memory.storageAttributesSize });
     const rect = r.domElement.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) throw new Error("Canvas has no logical size");
+    const lens = p.root.camera;
+    if (Math.abs(lens.right - lens.left - rect.width) > 0.5 || Math.abs(lens.top - lens.bottom - rect.height) > 0.5) {
+      throw new Error(`2D camera frustum is stale: ${[lens.left, lens.right, lens.top, lens.bottom]} for ${rect.width}x${rect.height}`);
+    }
     return { ...(await p.read()), baseline: p.baseline, memory: p.memory(), eventsEnabled: p.root.events.enabled,
       canvas: { width: rect.width, height: rect.height, dpr: devicePixelRatio },
       adapter: { vendor: device.adapterInfo.vendor, architecture: device.adapterInfo.architecture, isFallbackAdapter: device.adapterInfo.isFallbackAdapter } };
