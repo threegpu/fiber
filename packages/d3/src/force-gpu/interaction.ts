@@ -11,6 +11,7 @@ export function createForceInteraction(state: ForceState, { radius = 3 }: { radi
   const identity = new Matrix4();
   const projection = uniform(new Matrix4()), cameraView = uniform(new Matrix4()), model = uniform(new Matrix4());
   const size = uniform(new Vector2(1, 1)), pointer = uniform(new Vector2()), second = uniform(new Vector2()), minDepth = uniform(0);
+  const perspective = uniform(0);
   const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
   const view = storage(resources.buffers.view, "vec4", 2), placed = forceViewTransform(view.element(0), view.element(1));
   const selection = storage(resources.buffers.selection, "uvec4", 1);
@@ -47,6 +48,12 @@ export function createForceInteraction(state: ForceState, { radius = 3 }: { radi
   const pivotOn = (line: ReturnType<typeof ray>) => {
     const { hit, valid } = planeHit(line), along = line.direction.normalize();
     return select(valid, hit, line.origin.add(along.mul(view.element(0).yzw.sub(line.origin).dot(along)))).toVar();
+  };
+  // 3D pivots on a ray at the cloud centre's depth, but at least one link length (30 graph units) ahead,
+  // so a pinch keeps flying you through the centre instead of creeping up on it.
+  const pivot3 = (line: ReturnType<typeof ray>) => {
+    const along = line.direction.normalize(), reach = view.element(0).yzw.sub(line.origin);
+    return line.origin.add(along.mul(reach.dot(along).max(reach.length().mul(0.2)).max(view.element(0).x.mul(30)))).toVar();
   };
   const bounded = (point: Node<"vec2">) => point.x.abs().lessThanEqual(10000).and(point.y.abs().lessThanEqual(10000));
   const startPan = () => {
@@ -141,7 +148,7 @@ export function createForceInteraction(state: ForceState, { radius = 3 }: { radi
       If(travel.greaterThan(0).and(motion.dot(motion).greaterThan(1e-12)), () => {
         const half = travel.mul(Math.PI / 2).div(size.x.min(size.y));
         const turn = vec4(toward.cross(motion).normalize().mul(half.sin()), half.cos()).toVar();
-        const t = view.element(0).yzw.toVar(), pivot = pivotOn(centre);
+        const t = view.element(0).yzw.toVar(), pivot = depth ? pivot3(centre) : pivotOn(centre);
         view.element(0).yzw.assign(pivot.add(forceRotate(turn, t.sub(pivot))).clamp(-10000, 10000));
         view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
       });
@@ -165,9 +172,19 @@ export function createForceInteraction(state: ForceState, { radius = 3 }: { radi
       const scale = current.x.mul(pointer.sub(second).length().div(b.sub(a).length())).clamp(0.25, 8).toVar();
       const half = atan(toward.dot(was.cross(now)), was.dot(now)).mul(0.5);
       const turn = vec4(toward.mul(half.sin()), half.cos()).toVar();
-      const t = current.yzw.toVar(), pivot = pivotOn(before);
-      const anchor = pivot.add(after.origin.sub(before.origin));
-      view.element(0).assign(vec4(scale, anchor.add(forceRotate(turn, t.sub(pivot).mul(scale.div(current.x)))).clamp(-10000, 10000)));
+      const t = current.yzw.toVar();
+      if (depth) {
+        // In perspective a pinch dollies: the pivot comes k times closer instead of the view scaling.
+        const pivot = pivot3(before), grow = pointer.sub(second).length().div(b.sub(a).length());
+        const closer = select(perspective.greaterThan(0.5), pivot.sub(before.origin).div(grow).add(before.origin), pivot).toVar();
+        const kept = select(perspective.greaterThan(0.5), current.x, scale).toVar(), forward = before.direction.normalize();
+        // The pivot lands on the new midpoint ray at its own depth, so what is between the fingers stays there.
+        const anchor = after.origin.add(after.direction.mul(closer.sub(after.origin).dot(forward).div(after.direction.dot(forward))));
+        view.element(0).assign(vec4(kept, anchor.add(forceRotate(turn, t.sub(pivot).mul(kept.div(current.x)))).clamp(-10000, 10000)));
+      } else {
+        const pivot = pivotOn(before), anchor = pivot.add(after.origin.sub(before.origin));
+        view.element(0).assign(vec4(scale, anchor.add(forceRotate(turn, t.sub(pivot).mul(scale.div(current.x)))).clamp(-10000, 10000)));
+      }
       view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
       drag.element(0).assign(vec4(pointer, second));
     });
@@ -197,6 +214,7 @@ export function createForceInteraction(state: ForceState, { radius = 3 }: { radi
           .every((v) => Number.isFinite(v) && Number.isFinite(Math.fround(v)))) throw new RangeError("Invalid GPU interaction viewport");
       projection.value.copy(camera.projectionMatrix); cameraView.value.copy(camera.matrixWorldInverse); model.value.copy(matrix);
       minDepth.value = camera.coordinateSystem === WebGPUCoordinateSystem ? 0 : -1;
+      perspective.value = (camera as Camera & { isPerspectiveCamera?: boolean }).isPerspectiveCamera ? 1 : 0;
       size.value.set(width, height); configured = true;
     },
     pick(x: number, y: number) {

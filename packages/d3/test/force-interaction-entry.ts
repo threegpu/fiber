@@ -311,6 +311,42 @@ async function proof() {
       images.push({ name: "deep-held", image: canvas.toDataURL(), point: [158, 138], dpr: 1, tolerance: 6 });
       grip.end(); check(new Uint32Array(await renderer.getArrayBufferAsync(grip.resources.buffers.selection))[1] === 0, "3D drag did not release");
     } finally { scene.remove(stackNodes.mesh); stackNodes.dispose(); grip.dispose(); stack.dispose(); }
+    // Fly: in 3D with a perspective camera a pinch dollies toward the point between the fingers.
+    const field = createForceState(renderer, { nodes: [{ x: 20, y: 0, z: 0 }, { x: -40, y: 30, z: -60 }] }, { dimensions: 3 });
+    const pilot = createForceInteraction(field, { radius: 6 }), fieldNodes = createForceNodeMesh(field, { interaction: pilot, radius: 6 });
+    const viewOf = async () => [...new Float32Array(await renderer.getArrayBufferAsync(pilot.resources.buffers.view))];
+    scene.add(fieldNodes.mesh);
+    try {
+      pilot.configure(lens, 256, 256);
+      // Twice the finger distance at the centre: the pivot (the origin, 255.9 ahead) comes twice as close.
+      pilot.pinchBegin(108, 128, 148, 128); pilot.pinchMove(88, 128, 168, 128); pilot.end();
+      const dolly = await viewOf();
+      check(dolly[0] === 1 && Math.abs(dolly[1]) < 1e-3 && Math.abs(dolly[2]) < 1e-3 && Math.abs(dolly[3] - 127.95) < 1e-2, `Pinch did not dolly: ${dolly}`);
+      renderer.render(scene, lens); await device.queue.onSubmittedWorkDone();
+      // Node 0 was 10 px right of centre; twice as close it is 20 px right.
+      images.push({ name: "deep-dolly", image: canvas.toDataURL(), point: [148, 128], dpr: 1, rgb: [0, 255, 0], tolerance: 6 });
+      // Orbit with the cloud centre on the screen-centre ray turns about it in place.
+      pilot.begin(128, 40); pilot.move(168, 40); pilot.end();
+      const turned = await viewOf();
+      check(turned.slice(1, 4).every((v, i) => Math.abs(v - dolly[i + 1]) < 1e-2) && turned[7] < 0.999, `3D orbit moved the centre: ${turned}`);
+      // Keep pinching in: fly through the centre and out past it without NaN or a flip.
+      for (let i = 0; i < 40; i++) { pilot.pinchBegin(118, 128, 138, 128); pilot.pinchMove(115, 128, 141, 128); pilot.end(); }
+      const through = await viewOf(), eye = [...through.slice(1, 4)];
+      check(through.every(Number.isFinite) && Math.abs(Math.hypot(...through.slice(4)) - 1) < 1e-5, `Fly-through broke the view: ${through}`);
+      // The cloud centre is now behind the camera (z 256 looking down -z) in the turned frame.
+      check(Math.hypot(eye[0], eye[1], eye[2] - 256) > 0 && eye[2] > 256, `Fly-through stopped short of the centre: ${through}`);
+      // Past the centre, orbit turns about a point ahead of the camera (>= 30 units), never one behind it:
+      // T keeps its distance to that pivot. The centre ray starts at the near plane (0,0,255.9) and looks down -z.
+      // A two-finger pan first moves the cloud centre off the centre ray, where a sheet pivot would differ.
+      pilot.pinchBegin(60, 128, 80, 128); pilot.pinchMove(60, 150, 80, 150); pilot.end();
+      const panned = await viewOf(), centre = panned.slice(1, 4);
+      check(Math.hypot(centre[0], centre[1]) > 1, `Pan left the centre on the ray: ${panned}`);
+      const reach = [centre[0], centre[1], centre[2] - 255.9], ahead = Math.max(-reach[2], 0.2 * Math.hypot(...reach), 30 * panned[0]);
+      const pivot = [0, 0, 255.9 - ahead], span = (t: number[]) => Math.hypot(t[0] - pivot[0], t[1] - pivot[1], t[2] - pivot[2]);
+      pilot.begin(128, 40); pilot.move(168, 60); pilot.end();
+      const after = await viewOf();
+      check(Math.abs(span(after.slice(1, 4)) - span(centre)) < 1e-2 && after[7] !== panned[7], `Orbit past the centre left its pivot: ${after}`);
+    } finally { scene.remove(fieldNodes.mesh); fieldNodes.dispose(); pilot.dispose(); field.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,
