@@ -124,6 +124,8 @@ export function createForceInteraction(state: ForceState) {
     });
   })().compute(1, [1]).setName("ForceMovePinch");
   const end = Fn(() => { selection.element(0).y.assign(uint(0)); })().compute(1, [1]).setName("ForceEndDrag");
+  const resetView = Fn(() => { view.element(0).assign(vec4(1, 0, 0, 0)); view.element(1).assign(vec4(0, 0, 0, 1)); })()
+    .compute(1, [1]).setName("ForceResetView");
   let configured = false, disposed = false;
   function alive() { if (disposed || state.disposed) throw new Error("GPU force interaction is disposed"); }
   function point(x: number, y: number) {
@@ -157,11 +159,12 @@ export function createForceInteraction(state: ForceState) {
     pinchBegin(x: number, y: number, x2: number, y2: number) { pair(x, y, x2, y2); state.renderer.compute(pinchBegin); },
     pinchMove(x: number, y: number, x2: number, y2: number) { pair(x, y, x2, y2); state.renderer.compute(pinchMove); },
     end() { alive(); state.renderer.compute(end); },
+    resetView() { alive(); state.renderer.compute(resetView); },
     clear() { alive(); state.renderer.compute(clear); },
     dispose() {
       if (disposed) return; disposed = true;
       const errors: unknown[] = [];
-      for (const resource of [query, clear, begin, move, pan, pinchBegin, pinchMove, end, resources]) { try { resource.dispose(); } catch (error) { errors.push(error); } }
+      for (const resource of [query, clear, begin, move, pan, pinchBegin, pinchMove, end, resetView, resources]) { try { resource.dispose(); } catch (error) { errors.push(error); } }
       if (errors.length) throw new AggregateError(errors, "GPU interaction release failed");
     },
   };

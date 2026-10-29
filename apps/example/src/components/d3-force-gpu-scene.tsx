@@ -17,7 +17,7 @@ interface Controls {
   reheat: (() => void) | null; pin: (() => void) | null; request: (() => void) | null;
   releases: ForceMemory[]; errors: string[]; observer: boolean; job: AbortController | null;
   nativeInput: ReturnType<typeof createForceNativeInput> | null;
-  cancel: (() => void) | null; syncInput: (() => boolean) | null;
+  cancel: (() => void) | null; syncInput: (() => boolean) | null; resetView: (() => void) | null;
 }
 const graph = (count: number) => ({ nodes: Array.from({ length: count }, (_, i) => ({
   x: i % 8 * 8 - 28, y: Math.floor(i / 8) * 8 - 28,
@@ -50,7 +50,7 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       detach?.(); detach = undefined; controls.nativeInput?.cancel(); controls.nativeInput = null;
       const old = live.current;
       if (old) { live.current = null; controls.current = null; old.dispose(); controls.releases.push(memory()); }
-      controls.reheat = null; controls.pin = null;
+      controls.reheat = null; controls.pin = null; controls.resetView = null;
       if (controls.releases.length > 32) controls.releases.shift();
       const next = createForceSystem(renderer, graph(count), (message) => {
         if (!token.active) return;
@@ -89,6 +89,7 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       controls.current = probe;
       controls.reheat = () => { next.reheat(); invalidate(); };
       controls.pin = () => { next.setPin(0, controls.pinned ? { fx: 0, fy: 0 } : {}); next.reheat(); invalidate(); };
+      controls.resetView = () => { next.interaction!.resetView(); invalidate(); };
       invalidate();
     };
     controls.reset = reset; controls.request = invalidate;
@@ -97,7 +98,7 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
     return () => {
       token.active = false; controls.job?.abort(); controls.current = null; controls.reset = null;
       detach?.(); controls.nativeInput?.cancel(); controls.nativeInput = null; controls.cancel = null; controls.syncInput = null;
-      controls.pin = null; controls.reheat = null; controls.request = null; controls.observer = false;
+      controls.pin = null; controls.reheat = null; controls.resetView = null; controls.request = null; controls.observer = false;
       const old = live.current; live.current = null;
       try { old?.dispose(); } finally { if (diagnostic.onError === onError) diagnostic.onError = originalError; }
     };
@@ -134,7 +135,7 @@ function Button({ title, action, disabled = false }: { title: string; action(): 
 export default function ForceGpuScene() {
   const controls = React.useRef<Controls>({ running: true, focused: true, foreground: AppState.currentState === "active",
     pinned: false, lifetime: 0, current: null, reset: null, reheat: null, pin: null, request: null,
-    releases: [], errors: [], observer: false, job: null, nativeInput: null, cancel: null, syncInput: null }).current;
+    releases: [], errors: [], observer: false, job: null, nativeInput: null, cancel: null, syncInput: null, resetView: null }).current;
   const rawView = React.useRef<View>(null), panel = React.useRef<View>(null);
   const bounds = React.useRef({ canvas: null as Rect | null, panel: null as Rect | null });
   const dimensions = useWindowDimensions();
@@ -235,10 +236,11 @@ export default function ForceGpuScene() {
         <Button title="Reheat" disabled={busy || unavailable} action={() => controls.reheat?.()} />
         <Button title={controls.pinned ? "Unpin first" : "Pin first"} disabled={busy || unavailable} action={() => { controls.pinned = !controls.pinned; controls.pin?.(); redraw(); }} />
         <Button title="Reset" disabled={busy || unavailable} action={() => { controls.pinned = false; controls.reset?.(64); }} />
+        <Button title="Reset view" disabled={busy || unavailable} action={() => controls.resetView?.()} />
         <Button title="Run lifecycle check" disabled={busy || unavailable} action={() => void capture()} />
         {busy && <Button title="Cancel" action={() => controls.job?.abort()} />}
         {Platform.OS === "android" && <Button title="Export last JSON" disabled={busy || !lastCheck} action={() => void exportLast()} />}
-      </View><Text style={styles.note}>Lifecycle checks pause between steps for the Home test. Solver quality and speed remain under test.</Text>
+      </View><Text style={styles.note}>Drag empty space to orbit; two fingers twist, pinch and pan. Lifecycle checks pause between steps for the Home test. Solver quality and speed remain under test.</Text>
     </View>
   </View>;
 }

@@ -21,7 +21,10 @@ try {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.evaluateOnNewDocument(() => {
     const proof = window.forceInputProof = { scenes: [], renderer: null, baseline: null, deviceRequests: 0,
-      errors: [], hits: { snapshots: 0, copies: 0, writes: 0, raycasts: 0 } };
+      errors: [], hits: { snapshots: 0, copies: 0, writes: 0, raycasts: 0 }, events: [] };
+    const note = (e) => proof.events.push([e.type, Math.round(performance.now()), document.visibilityState]);
+    for (const type of ["visibilitychange", "pointercancel", "lostpointercapture"]) document.addEventListener(type, note, true);
+    for (const type of ["blur", "focus"]) window.addEventListener(type, note, true);
     const requestAdapter = navigator.gpu.requestAdapter.bind(navigator.gpu);
     navigator.gpu.requestAdapter = async (...args) => {
       const adapter = await requestAdapter(...args);
@@ -115,9 +118,9 @@ try {
   await page.mouse.move(point.x, point.y); await page.mouse.down();
   let snapshot = await read(); assert.equal(snapshot.selection[0], point.id); assert.equal(snapshot.selection[1], 1);
   await page.mouse.move(point.x + 55, point.y - 35, { steps: 6 });
-  const dragged = await read();
-  assert.ok(Math.abs(dragged.nodes[point.id * 4] - initial.nodes[point.id * 4] - 55) < .01, "Picked node did not follow x");
-  assert.ok(Math.abs(dragged.nodes[point.id * 4 + 1] - initial.nodes[point.id * 4 + 1] - 35) < .01, "Picked node did not follow y");
+  const dragged = await read(); dragged.events = await page.evaluate(() => window.forceInputProof.events);
+  assert.ok(Math.abs(dragged.nodes[point.id * 4] - initial.nodes[point.id * 4] - 55) < .01, `Picked node did not follow x: ${dragged.nodes[point.id * 4] - initial.nodes[point.id * 4]} selection ${dragged.selection} events ${JSON.stringify(dragged.events)}`);
+  assert.ok(Math.abs(dragged.nodes[point.id * 4 + 1] - initial.nodes[point.id * 4 + 1] - 35) < .01, `Picked node did not follow y: ${dragged.nodes[point.id * 4 + 1] - initial.nodes[point.id * 4 + 1]}`);
   await page.screenshot({ path: resolve(artifacts, "drag.png") });
   await page.mouse.up(); snapshot = await read(); assert.equal(snapshot.selection[1], 0);
   await page.mouse.move(80, 150); await page.mouse.down(); await page.mouse.move(120, 180, { steps: 5 }); await page.mouse.up();
@@ -131,6 +134,15 @@ try {
   await touch("touchEnd", [{ id: 11, x: 300, y: 270 }]);
   const handoff = await read(); assert.deepEqual(handoff.view, pinched.view, "Two-to-one handoff jumped");
   await touch("touchEnd", []);
+  // A real finger pair turning a quarter about a fixed midpoint twists the view 90 degrees about the camera axis.
+  await touch("touchStart", [{ id: 44, x: 500, y: 300 }, { id: 55, x: 600, y: 300 }]);
+  await touch("touchMove", [{ id: 44, x: 550, y: 250 }, { id: 55, x: 550, y: 350 }]); await touch("touchEnd", []);
+  const twisted = await read(), [ax, ay, az, aw] = twisted.view.slice(4), [bx, by, bz, bw] = handoff.view.slice(4);
+  const turn = [aw * -bx + ax * bw + ay * -bz - az * -by, aw * -by - ax * -bz + ay * bw + az * -bx,
+    aw * -bz + ax * -by - ay * -bx + az * bw, aw * bw + ax * bx + ay * by + az * bz];
+  assert.ok(Math.abs(Math.abs(turn[2]) - Math.SQRT1_2) < .01 && Math.abs(Math.abs(turn[3]) - Math.SQRT1_2) < .01, `Two real pointers did not twist: ${turn}`);
+  await button("Reset view"); const home = await read();
+  assert.deepEqual(home.view, [1, 0, 0, 0, 0, 0, 0, 1], "Reset view did not return home");
   const panelBox = await (await page.waitForSelector("::-p-text(Reheat)")).boundingBox();
   assert.ok(panelBox, "The real panel button must exist");
   const panelPoint = { x: panelBox.x + panelBox.width / 2, y: panelBox.y + panelBox.height / 2 };
@@ -158,9 +170,9 @@ try {
   const released = await page.evaluate(() => window.forceInputProof.memory());
   assert.deepEqual(await page.evaluate(() => window.forceInputProof.errors), []); assert.deepEqual(errors, []);
   const report = { source, trackedChanges, capturedAt: new Date().toISOString(), browser: await browser.version(),
-    initial, dragged, panned, pinched, handoff, beforePanel, afterPanel, resumed, final, released, errors };
+    initial, dragged, panned, pinched, handoff, twisted, home, beforePanel, afterPanel, resumed, final, released, errors };
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "orbit", "pinch", "handoff", "panel", "unmount"] }));
+  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "orbit", "pinch", "handoff", "twist", "reset-view", "panel", "unmount"] }));
 } catch (error) {
   writeFileSync(resolve(artifacts, "failure.json"), JSON.stringify({ error: String(error), errors }, null, 2));
   console.error(artifacts); throw error;

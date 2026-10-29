@@ -246,7 +246,9 @@ async function proof() {
       const spread = await readView(), expectSpread = [2, 138, 88, -20, 0, 0, Math.SQRT1_2, Math.SQRT1_2];
       check(spread.every((v, i) => Math.abs(v - expectSpread[i]) < 1e-3), `Twist zoom/pan view ${spread}`);
       twist.pinchMove(138, 128, 138, 128); check((await readView()).every((v, i) => v === spread[i]), "Zero-distance twist changed the view");
-      twist.end();
+      twist.end(); twist.resetView();
+      const home = await readView(); check([1, 0, 0, 0, 0, 0, 0, 1].every((v, i) => home[i] === v), `Reset view left ${home}`);
+      check(await readSelection(twist) === 1, "Reset view cleared the selected node");
     } finally { seedTwist.dispose(); scene.remove(twistNodes.mesh, twistLinks.mesh); twistNodes.dispose(); twistLinks.dispose(); twist.dispose(); twisted.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
