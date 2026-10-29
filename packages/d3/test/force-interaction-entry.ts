@@ -208,6 +208,7 @@ async function proof() {
     const seedPlace = Fn(() => { place.element(0).assign(vec4(1, 108, 128, -20)); })().compute(1, [1]);
     try {
       spin.configure(camera, 256, 256); renderer.compute(seedPlace);
+      const readSpin = async () => [...new Float32Array(await renderer.getArrayBufferAsync(spin.resources.buffers.view))];
       const viewBuffer = backend.get(spin.resources.buffers.view).buffer; let viewWrites = 0;
       device.queue.writeBuffer = (...args: Parameters<GPUQueue["writeBuffer"]>) => { if (args[0] === viewBuffer) viewWrites++; return writeBuffer(...args); };
       // A third of the 256 px view turns 60 degrees about the camera's up axis through the screen centre.
@@ -220,6 +221,26 @@ async function proof() {
       spin.end(); spin.pick(148, 158); check(await readSelection(spin) === 1, "Pick did not follow the orbit");
       renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
       images.push({ name: "orbit-drag", image: canvas.toDataURL(), point: [148, 158], dpr: 1, empty: [168, 158] });
+      // Tilted 60 degrees with the graph origin off the centre ray: the graph point under the screen centre must stay there.
+      const tilt = Fn(() => { place.element(0).assign(vec4(1, 108, 128, -20)); })().compute(1, [1]);
+      const tiltTurn = storage(spin.resources.buffers.view, "vec4", 2);
+      const tiltOrient = Fn(() => { tiltTurn.element(1).assign(vec4(0, 0.5, 0, Math.sqrt(3) / 2)); })().compute(1, [1]);
+      try { renderer.compute([tilt, tiltOrient]); } finally { tilt.dispose(); tiltOrient.dispose(); }
+      const rotate = (q: number[], v: number[]) => {
+        const [x, y, z, w] = q, c = [y * v[2] - z * v[1] + w * v[0], z * v[0] - x * v[2] + w * v[1], x * v[1] - y * v[0] + w * v[2]];
+        return [v[0] + 2 * (y * c[2] - z * c[1]), v[1] + 2 * (z * c[0] - x * c[2]), v[2] + 2 * (x * c[1] - y * c[0])];
+      };
+      const centreGraph = (v: number[]) => { // centre ray (128,128,z) meets the plane through T with normal R*z
+        const n = rotate(v.slice(4), [0, 0, 1]), z = v[3] - ((128 - v[1]) * n[0] + (128 - v[2]) * n[1]) / n[2];
+        const local = rotate([-v[4], -v[5], -v[6], v[7]], [128 - v[1], 128 - v[2], z - v[3]]);
+        return [local[0] / v[0], local[1] / v[0]];
+      };
+      for (const [dx, dy] of [[0, 40], [40, 0]]) {
+        const before = await readSpin(), g = centreGraph(before);
+        spin.begin(128, 60); spin.move(128 + dx, 60 + dy); spin.end();
+        const after = await readSpin(), w = rotate(after.slice(4), [g[0] * after[0], g[1] * after[0], 0]);
+        check(Math.abs(w[0] + after[1] - 128) < 1e-2 && Math.abs(w[1] + after[2] - 128) < 1e-2, `Orbit slid the centre point ${g} to ${[w[0] + after[1], w[1] + after[2]]}`);
+      }
       spin.begin(128, 60); for (let i = 0; i < 1000; i++) spin.move(128 + (i % 7) * 30, 60 + (i % 5) * 20); spin.end();
       const long = [...new Float32Array(await renderer.getArrayBufferAsync(spin.resources.buffers.view))];
       check(long.every(Number.isFinite) && Math.abs(Math.hypot(...long.slice(4)) - 1) < 1e-5, `Long orbit drifted: ${long}`);

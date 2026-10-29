@@ -1,5 +1,5 @@
 import { Matrix4, Vector2, WebGPUCoordinateSystem, type Camera, type Node } from "three/webgpu";
-import { Fn, If, Loop, atan, float, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, If, Loop, atan, float, select, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
 import type { ForceState } from "./state";
 import { createForceInteractionState, FORCE_NO_SELECTION } from "./interaction-state";
 import { forceCompose, forceRotate, forceViewTransform } from "./view";
@@ -25,13 +25,21 @@ export function createForceInteraction(state: ForceState) {
     const { origin: a, direction: delta } = ray(point);
     return a.xy.sub(delta.xy.mul(a.z).div(delta.z));
   };
-  // The finger on the turned graph plane, in graph units. A ray within ~3 degrees of the plane is refused.
-  const graphPoint = () => {
-    const { origin, direction } = ray(), q = view.element(1), t = view.element(0).yzw;
-    const normal = forceRotate(q, vec3(0, 0, 1)), facing = direction.dot(normal).toVar();
-    const hit = origin.add(direction.mul(t.sub(origin).dot(normal).div(facing)));
-    return { point: forceRotate(vec4(q.xyz.negate(), q.w), hit.sub(t)).xy.div(view.element(0).x),
+  // Where a ray meets the turned graph plane. A ray within ~3 degrees of the plane does not count.
+  const planeHit = ({ origin, direction }: ReturnType<typeof ray>) => {
+    const t = view.element(0).yzw, normal = forceRotate(view.element(1), vec3(0, 0, 1)), facing = direction.dot(normal).toVar();
+    return { hit: origin.add(direction.mul(t.sub(origin).dot(normal).div(facing))),
       valid: facing.abs().greaterThan(direction.length().mul(0.05)) };
+  };
+  // The finger on the turned graph plane, in graph units.
+  const graphPoint = () => {
+    const q = view.element(1), { hit, valid } = planeHit(ray());
+    return { point: forceRotate(vec4(q.xyz.negate(), q.w), hit.sub(view.element(0).yzw)).xy.div(view.element(0).x), valid };
+  };
+  // Orbit and pinch turn about the graph point on a ray, so what is under it stays; edge-on, the ray point at the graph's depth.
+  const pivotOn = (line: ReturnType<typeof ray>) => {
+    const { hit, valid } = planeHit(line), along = line.direction.normalize();
+    return select(valid, hit, line.origin.add(along.mul(view.element(0).yzw.sub(line.origin).dot(along)))).toVar();
   };
   const bounded = (point: Node<"vec2">) => point.x.abs().lessThanEqual(10000).and(point.y.abs().lessThanEqual(10000));
   const startPan = () => {
@@ -92,7 +100,7 @@ export function createForceInteraction(state: ForceState) {
       If(travel.greaterThan(0).and(motion.dot(motion).greaterThan(1e-12)), () => {
         const half = travel.mul(Math.PI / 2).div(size.x.min(size.y));
         const turn = vec4(toward.cross(motion).normalize().mul(half.sin()), half.cos()).toVar();
-        const t = view.element(0).yzw.toVar(), pivot = centre.origin.add(toward.mul(t.sub(centre.origin).dot(toward))).toVar();
+        const t = view.element(0).yzw.toVar(), pivot = pivotOn(centre);
         view.element(0).yzw.assign(pivot.add(forceRotate(turn, t.sub(pivot))).clamp(-10000, 10000));
         view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
       });
@@ -116,7 +124,7 @@ export function createForceInteraction(state: ForceState) {
       const scale = current.x.mul(pointer.sub(second).length().div(b.sub(a).length())).clamp(0.25, 8).toVar();
       const half = atan(toward.dot(was.cross(now)), was.dot(now)).mul(0.5);
       const turn = vec4(toward.mul(half.sin()), half.cos()).toVar();
-      const t = current.yzw.toVar(), pivot = before.origin.add(toward.mul(t.sub(before.origin).dot(toward))).toVar();
+      const t = current.yzw.toVar(), pivot = pivotOn(before);
       const anchor = pivot.add(after.origin.sub(before.origin));
       view.element(0).assign(vec4(scale, anchor.add(forceRotate(turn, t.sub(pivot).mul(scale.div(current.x)))).clamp(-10000, 10000)));
       view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
