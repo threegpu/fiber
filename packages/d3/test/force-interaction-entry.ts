@@ -106,6 +106,7 @@ async function proof() {
           await guarded(() => { interaction.pinchBegin(100, 100, 200, 100); interaction.pinchMove(50, 120, 250, 120); });
           const pinched = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
           check(pinched[0] === 4 && Math.abs(pinched[1] + 270) < 0.001 && Math.abs(pinched[2] + 100) < 0.001, "Pinch midpoint anchor moved");
+          check(await readSelection(interaction) === 0, "Pinch cleared the selected node");
           await guarded(() => interaction.pinchMove(150, 120, 150, 120));
           const zero = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
           check(zero.every((v, i) => v === pinched[i]), "Zero-distance active pinch changed the view");
@@ -114,6 +115,7 @@ async function proof() {
           await guarded(() => { interaction.pan(40, 40); interaction.move(40, 40); interaction.end();
             interaction.pinchBegin(150, 120, 150, 120); interaction.pinchMove(145, 120, 155, 120); });
           const unchanged = [...new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))];
+          check(await readSelection(interaction) === 0, "Pan handoff cleared the selected node");
           check(unchanged.every((v, i) => Math.abs(v - pinched[i]) < 0.001), "Handoff or zero-distance pinch jumped");
           await guarded(() => { interaction.pinchBegin(100, 100, 200, 100); interaction.pinchMove(0, 100, 10000, 100); });
           check(new Float32Array(await renderer.getArrayBufferAsync(interaction.resources.buffers.view))[0] === 8, "Zoom maximum failed");

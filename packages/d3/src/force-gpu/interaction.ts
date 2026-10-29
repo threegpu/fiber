@@ -25,7 +25,7 @@ export function createForceInteraction(state: ForceState) {
   const startPan = () => {
     const point = planePoint().toVar();
     If(bounded(point), () => {
-      selection.element(0).assign(uvec4(uint(FORCE_NO_SELECTION), uint(2), uint(0), uint(0)));
+      selection.element(0).y.assign(uint(2));
       drag.element(0).assign(vec4(view.element(0).yz, point));
     });
   };
@@ -80,7 +80,7 @@ export function createForceInteraction(state: ForceState) {
     return { distance, centre };
   };
   const pinchBegin = Fn(() => {
-    selection.element(0).assign(uvec4(uint(FORCE_NO_SELECTION), uint(0), uint(0), uint(0)));
+    selection.element(0).y.assign(uint(0));
     const { distance, centre } = pinchValues();
     If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
       const current = view.element(0);
