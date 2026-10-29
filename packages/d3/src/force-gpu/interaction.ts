@@ -1,5 +1,5 @@
 import { Matrix4, Vector2, WebGPUCoordinateSystem, type Camera, type Node } from "three/webgpu";
-import { Fn, If, Loop, float, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, If, Loop, atan, float, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
 import type { ForceState } from "./state";
 import { createForceInteractionState, FORCE_NO_SELECTION } from "./interaction-state";
 import { forceCompose, forceRotate, forceViewTransform } from "./view";
@@ -99,27 +99,28 @@ export function createForceInteraction(state: ForceState) {
       drag.element(0).xy.assign(pointer);
     });
   })().compute(1, [1]).setName("ForceMoveDrag");
-  const pinchValues = () => {
-    const delta = pointer.sub(second), distance = delta.dot(delta).sqrt().toVar();
-    const centre = planePoint(pointer.add(second).mul(0.5)).toVar();
-    return { distance, centre };
-  };
   const pinchBegin = Fn(() => {
     selection.element(0).y.assign(uint(0));
-    const { distance, centre } = pinchValues();
-    If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
-      const current = view.element(0);
-      drag.element(0).assign(vec4(centre.sub(current.yz).div(current.x), distance, current.x));
-      selection.element(0).y.assign(uint(3));
+    If(pointer.sub(second).length().greaterThanEqual(1), () => {
+      drag.element(0).assign(vec4(pointer, second)); selection.element(0).y.assign(uint(3));
     });
   })().compute(1, [1]).setName("ForceBeginPinch");
+  // Each step from the last finger pair: zoom by the screen distance ratio, twist by the world-space finger
+  // angle about the camera axis, and pan by the midpoint, all about the midpoint ray at the graph's depth.
   const pinchMove = Fn(() => {
-    If(selection.element(0).y.equal(uint(3)), () => {
-      const { distance, centre } = pinchValues();
-      If(distance.greaterThanEqual(1).and(bounded(centre)), () => {
-        const start = drag.element(0), scale = start.w.mul(distance).div(start.z).clamp(0.25, 8).toVar();
-        view.element(0).xyz.assign(vec3(scale, centre.sub(start.xy.mul(scale)).clamp(-10000, 10000)));
-      });
+    If(selection.element(0).y.equal(uint(3)).and(pointer.sub(second).length().greaterThanEqual(1)), () => {
+      const a = drag.element(0).xy, b = drag.element(0).zw;
+      const before = ray(a.add(b).mul(0.5)), after = ray(pointer.add(second).mul(0.5));
+      const was = ray(b).origin.sub(ray(a).origin).toVar(), now = ray(second).origin.sub(ray().origin).toVar();
+      const toward = before.direction.normalize().negate().toVar(), current = view.element(0);
+      const scale = current.x.mul(pointer.sub(second).length().div(b.sub(a).length())).clamp(0.25, 8).toVar();
+      const half = atan(toward.dot(was.cross(now)), was.dot(now)).mul(0.5);
+      const turn = vec4(toward.mul(half.sin()), half.cos()).toVar();
+      const t = current.yzw.toVar(), pivot = before.origin.add(toward.mul(t.sub(before.origin).dot(toward))).toVar();
+      const anchor = pivot.add(after.origin.sub(before.origin));
+      view.element(0).assign(vec4(scale, anchor.add(forceRotate(turn, t.sub(pivot).mul(scale.div(current.x)))).clamp(-10000, 10000)));
+      view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
+      drag.element(0).assign(vec4(pointer, second));
     });
   })().compute(1, [1]).setName("ForceMovePinch");
   const end = Fn(() => { selection.element(0).y.assign(uint(0)); })().compute(1, [1]).setName("ForceEndDrag");

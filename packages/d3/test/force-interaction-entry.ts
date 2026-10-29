@@ -224,6 +224,30 @@ async function proof() {
       const long = [...new Float32Array(await renderer.getArrayBufferAsync(spin.resources.buffers.view))];
       check(long.every(Number.isFinite) && Math.abs(Math.hypot(...long.slice(4)) - 1) < 1e-5, `Long orbit drifted: ${long}`);
     } finally { seedPlace.dispose(); scene.remove(spunNodes.mesh, spunLinks.mesh); spunNodes.dispose(); spunLinks.dispose(); spin.dispose(); spun.dispose(); }
+    const twisted = createForceState(renderer, { nodes: [{ x: 20, y: 30 }, { x: 60, y: 30 }], links: [{ source: 0, target: 1 }] });
+    const twist = createForceInteraction(twisted), twistNodes = createForceNodeMesh(twisted, { interaction: twist });
+    const twistLinks = createForceEdgeMesh(twisted, "#00ffff", twist); scene.add(twistNodes.mesh, twistLinks.mesh);
+    const placeTwist = storage(twist.resources.buffers.view, "vec4", 1);
+    const seedTwist = Fn(() => { placeTwist.element(0).assign(vec4(1, 108, 128, -20)); })().compute(1, [1]);
+    const readView = async () => [...new Float32Array(await renderer.getArrayBufferAsync(twist.resources.buffers.view))];
+    try {
+      twist.configure(camera, 256, 256); renderer.compute(seedTwist); twist.pick(128, 158);
+      // The finger pair turns a quarter about its midpoint (128,128): the graph turns with it.
+      twist.pinchBegin(108, 128, 148, 128); twist.pinchMove(128, 108, 128, 148);
+      const quarter = await readView(), expectQuarter = [1, 128, 108, -20, 0, 0, Math.SQRT1_2, Math.SQRT1_2];
+      check(quarter.every((v, i) => Math.abs(v - expectQuarter[i]) < 1e-3), `Twist view ${quarter}`);
+      check(await readSelection(twist) === 0, "Twist cleared the selected node");
+      // Unturned, nothing is within reach here; turned, node 1 sits on it.
+      twist.pick(98, 168); check(await readSelection(twist) === 1, "Pick did not follow the twist");
+      renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "twisted", image: canvas.toDataURL(), point: [98, 168], dpr: 1, empty: [168, 158] });
+      // Spread to twice the distance while the midpoint slides 10 px: zoom and pan about the moving midpoint.
+      twist.pinchMove(138, 88, 138, 168);
+      const spread = await readView(), expectSpread = [2, 138, 88, -20, 0, 0, Math.SQRT1_2, Math.SQRT1_2];
+      check(spread.every((v, i) => Math.abs(v - expectSpread[i]) < 1e-3), `Twist zoom/pan view ${spread}`);
+      twist.pinchMove(138, 128, 138, 128); check((await readView()).every((v, i) => v === spread[i]), "Zero-distance twist changed the view");
+      twist.end();
+    } finally { seedTwist.dispose(); scene.remove(twistNodes.mesh, twistLinks.mesh); twistNodes.dispose(); twistLinks.dispose(); twist.dispose(); twisted.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,
