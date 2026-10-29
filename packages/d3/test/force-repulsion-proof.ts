@@ -56,5 +56,38 @@ export async function proveRepulsion(renderer: WebGPURenderer) {
       results.push({ name: fixture.name, count: state.count, checkpoints });
     } finally { integrator.dispose(); pass.dispose(); state.dispose(); }
   }
+  // 3D: one pass on a fresh state. Forces start at zero, so the forces buffer is the repulsion.
+  const deep: typeof fixtures = [];
+  for (const count of [1, 63, 64, 65, 1024]) deep.push({ name: `grid3-${count}`, nodes: Array.from({ length: count }, (_, i) => ({
+    x: i % 32 * 3 + i * 0.0001, y: Math.floor(i / 32) * 3 + i * 0.001, z: i % 7 * 2.5 + i * 0.0003, charge: (i % 3 - 1) * 0.03 })) });
+  deep.push(
+    { name: "analytical-3d", nodes: [{ x: 0, y: 0, z: 0 }, { x: 3, y: 4, z: 12 }] },
+    { name: "coincident-3d", nodes: Array.from({ length: 65 }, (_, i) => ({ x: 0, y: 0, z: 0, charge: (i % 3 - 1) * 0.1 })), options: { seed: 123 } },
+    { name: "z-only", nodes: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 5 }] },
+    { name: "clamp-3d", nodes: [{ x: 0, y: 0, z: 0 }, { x: 0.001, y: 0.002, z: 0.003 }], options: { distanceMin: 10 } },
+    // Distance 13 only counts z: in 2D the pair (distance 5) would repel.
+    { name: "cutoff-3d", nodes: [{ x: 0, y: 0, z: 0 }, { x: 3, y: 4, z: 12 }], options: { distanceMax: 13 } },
+  );
+  for (const fixture of deep) {
+    const reference = fixture.nodes.map((n) => ({ ...n, x: Math.fround(n.x), y: Math.fround(n.y), z: Math.fround(n.z!),
+      charge: Math.fround(n.charge ?? -30) }));
+    const state = createForceState(renderer, { nodes: fixture.nodes }, { dimensions: 3 });
+    const pass = createRepulsion(state, fixture.options);
+    try {
+      renderer.compute(pass);
+      const actual = new Float32Array(await renderer.getArrayBufferAsync(state.buffers.forces));
+      let maxError = 0;
+      referenceRepulsion(reference, 1, fixture.options).forEach((force, i) => {
+        for (const [component, key] of (["x", "y", "z"] as const).entries()) {
+          const expected = force[key]!, observed = actual[i * 4 + component], error = Math.abs(observed - expected);
+          if (!Number.isFinite(observed) || error > 0.001 + 0.0001 * Math.abs(expected)) {
+            throw new Error(`3D repulsion mismatch ${fixture.name}/${i}/${key}: ${observed} != ${expected}`);
+          }
+          maxError = Math.max(maxError, error);
+        }
+      });
+      results.push({ name: fixture.name, count: state.count, checkpoints: [{ step: 1, maxError }] });
+    } finally { pass.dispose(); state.dispose(); }
+  }
   return results;
 }

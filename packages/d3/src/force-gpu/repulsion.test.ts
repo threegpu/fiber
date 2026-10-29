@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import type { WebGPURenderer } from "three/webgpu";
 // @ts-expect-error The installed test-only d3-force has no declarations.
 import { forceSimulation, forceManyBody } from "d3-force";
+// @ts-expect-error The installed test-only d3-force-3d has no declarations.
+import { forceSimulation as forceSimulation3d, forceManyBody as forceManyBody3d } from "d3-force-3d";
 import { createForceState } from "./state";
 import { createRepulsion } from "./repulsion";
 import { createForceIntegrator } from "./integrator";
@@ -49,6 +51,20 @@ describe("independent charge reference", () => {
       .force("charge", forceManyBody().theta(0)); stock.tick();
     const result = referenceRepulsion(input, 1);
     result.forEach((d, i) => { expect(d.x).toBeCloseTo(stock.nodes()[i].vx, 10); expect(d.y).toBeCloseTo(stock.nodes()[i].vy, 10); });
+  });
+  it("matches a 3D analytical pair: 30 (3,4,12)/169", () => {
+    const [a, b] = referenceRepulsion([{ x: 0, y: 0, z: 0 }, { x: 3, y: 4, z: 12 }], 1);
+    for (const [key, d] of [["x", 3], ["y", 4], ["z", 12]] as const) { expect(a[key]).toBeCloseTo(-30 * d / 169, 12); expect(b[key]).toBeCloseTo(30 * d / 169, 12); }
+  });
+  it("matches exact stock d3-force-3d in 3D without axis-zero jitter", () => {
+    const input = [{ x: -4, y: -3, z: 2 }, { x: 2, y: 5, z: -1 }, { x: 8, y: 1, z: 6 }];
+    const stock = forceSimulation3d(input.map((n) => ({ ...n })), 3).stop().alphaDecay(0).velocityDecay(0)
+      .force("charge", forceManyBody3d().theta(0)); stock.tick();
+    const result = referenceRepulsion(input, 1);
+    result.forEach((d, i) => {
+      const n = stock.nodes()[i];
+      expect(d.x).toBeCloseTo(n.vx, 10); expect(d.y).toBeCloseTo(n.vy, 10); expect(d.z).toBeCloseTo(n.vz, 10);
+    });
   });
   it("has finite, deterministic, opposite jitter for coincident pairs", () => {
     for (let i = 0; i < 65; i++) for (let j = i + 1; j < 65; j++) for (let axis = 0; axis < 2; axis++) {

@@ -64,7 +64,7 @@ try {
     browser: await browser.version(), capturedAt: new Date().toISOString(), correctnessOnly: true, gpuElapsedMs: null }));
   assert.deepEqual(errors, []);
   assert.equal(result.results.length, includeCombined ? 0 : 18);
-  assert.equal(result.repulsion.length, includeCombined ? 0 : 13);
+  assert.equal(result.repulsion.length, includeCombined ? 0 : 23);
   assert.equal(result.linksRequested, includeLinks);
   assert.equal(result.links.length, includeLinks ? 13 : 0);
   assert.equal(result.linkKernelOnly, linkKernelOnly);

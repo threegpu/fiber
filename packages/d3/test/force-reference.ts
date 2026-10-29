@@ -25,19 +25,22 @@ export function referenceRepulsion(nodes: readonly ForceNode[], alpha: number, o
   distanceMin?: number; distanceMax?: number; seed?: number;
 } = {}) {
   const min = options.distanceMin ?? 1, max = options.distanceMax ?? 10000;
+  // 3D when the nodes carry z: the same law in xyz, with jitter axis 2 for a zero z delta.
+  const deep = nodes.some((n) => n.z !== undefined);
   return nodes.map((node, i) => {
-    let vx = 0, vy = 0;
+    let vx = 0, vy = 0, vz = 0;
     nodes.forEach((other, j) => {
       if (i === j) return;
-      let dx = other.x - node.x, dy = other.y - node.y;
-      if (dx * dx + dy * dy >= max * max) return;
+      let dx = other.x - node.x, dy = other.y - node.y, dz = deep ? (other.z ?? 0) - (node.z ?? 0) : 0;
+      if (dx * dx + dy * dy + dz * dz >= max * max) return;
       if (dx === 0) dx = pairJitter(i, j, 0, options.seed);
       if (dy === 0) dy = pairJitter(i, j, 1, options.seed);
-      const d2 = dx * dx + dy * dy;
+      if (deep && dz === 0) dz = pairJitter(i, j, 2, options.seed);
+      const d2 = dx * dx + dy * dy + dz * dz;
       const strength = (other.charge ?? -30) * alpha / Math.max(d2, min * Math.sqrt(d2));
-      vx += dx * strength; vy += dy * strength;
+      vx += dx * strength; vy += dy * strength; vz += dz * strength;
     });
-    return { x: vx, y: vy };
+    return deep ? { x: vx, y: vy, z: vz } : { x: vx, y: vy };
   });
 }
 
