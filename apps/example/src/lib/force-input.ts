@@ -5,7 +5,7 @@ export type ForceTouch = { identifier: number | string; locationX: number; locat
 /** Raw RN contacts, including when another finger started on a sibling panel. */
 export function createForceNativeInput(input: ForceInput, request: () => void, enabled = () => true) {
   const captured = new Map<number, number>();
-  return {
+  const native = {
     start<T extends ForceTouch>(changed: readonly T[], canvasOrigin: (touch: T) => boolean) {
       if (!enabled()) return;
       for (const t of changed) {
@@ -35,8 +35,15 @@ export function createForceNativeInput(input: ForceInput, request: () => void, e
         captured.delete(Number(t.identifier)); input.up(generation, Number(t.identifier)); request();
       }
     },
+    /** RN reports nothing more once it releases the responder, even for a contact it still lists. */
+    release(changed: readonly ForceTouch[], remaining: readonly ForceTouch[] = []) {
+      native.end(changed, remaining);
+      for (const [id, generation] of captured) { captured.delete(id); input.up(generation, id); }
+      request();
+    },
     cancel() { captured.clear(); input.reset(); request(); },
   };
+  return native;
 }
 
 /** Listen on the canvas itself so sibling UI never authorizes a graph gesture. */

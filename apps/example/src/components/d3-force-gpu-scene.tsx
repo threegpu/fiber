@@ -152,7 +152,7 @@ export default function ForceGpuScene() {
       onPanResponderGrant: start, onPanResponderStart: start,
       onPanResponderMove: (e) => controls.nativeInput?.move(e.nativeEvent.touches),
       onPanResponderEnd: (e) => controls.nativeInput?.end(e.nativeEvent.changedTouches, e.nativeEvent.touches),
-      onPanResponderRelease: (e) => controls.nativeInput?.end(e.nativeEvent.changedTouches, e.nativeEvent.touches),
+      onPanResponderRelease: (e) => controls.nativeInput?.release(e.nativeEvent.changedTouches, e.nativeEvent.touches),
       onPanResponderTerminationRequest: () => true,
       onPanResponderTerminate: () => controls.cancel?.(), onPanResponderReject: () => controls.cancel?.(),
     });

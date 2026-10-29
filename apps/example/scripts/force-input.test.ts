@@ -39,6 +39,18 @@ test("native numeric-string IDs preserve identity and handoff uses the survivor'
   adapter.end([b], [{ ...a, locationX: 12, locationY: 24 }]);
   assert.deepEqual(f.calls, [["pinchMove", 12, 24, 50, 60], ["end"], ["pan", 12, 24]]);
 });
+test("native responder release ends survivors React Native will no longer report", () => {
+  const f = fixture(), adapter = createForceNativeInput(f.input, f.request);
+  const a = { identifier: 0, locationX: 10, locationY: 20 }, b = { identifier: 1, locationX: 50, locationY: 60 };
+  // Device trace: one pinch finger lifts, then RN fires onResponderEnd and onResponderRelease while the other is listed.
+  for (let round = 0; round < 2; round++) {
+    adapter.start([a], () => true); adapter.start([b], () => true);
+    adapter.end([b], [a]); adapter.release([b], [a]);
+  }
+  assert.ok(!f.calls.some(([name]) => name === "clear"), "release must keep the selection");
+  f.calls.length = 0; adapter.start([b], () => true);
+  assert.deepEqual(f.calls, [["begin", 50, 60]]);
+});
 test("native disabled input drops new contacts and a third contact never changes the graph", () => {
   const f = fixture(); let enabled = false;
   const adapter = createForceNativeInput(f.input, f.request, () => enabled);
