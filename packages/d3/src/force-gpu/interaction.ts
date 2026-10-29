@@ -5,7 +5,8 @@ import { createForceInteractionState, FORCE_NO_SELECTION } from "./interaction-s
 import { forceCompose, forceRotate, forceViewTransform } from "./view";
 
 /** Private GPU interaction owner. Inputs are bounded controls, never node data. */
-export function createForceInteraction(state: ForceState) {
+export function createForceInteraction(state: ForceState, { radius = 3 }: { radius?: number } = {}) {
+  if (!Number.isFinite(radius) || radius <= 0 || radius > 10000) throw new RangeError("GPU interaction node radius must be in (0,10000]");
   const resources = createForceInteractionState(state);
   const identity = new Matrix4();
   const projection = uniform(new Matrix4()), cameraView = uniform(new Matrix4()), model = uniform(new Matrix4());
@@ -13,7 +14,13 @@ export function createForceInteraction(state: ForceState) {
   const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
   const view = storage(resources.buffers.view, "vec4", 2), placed = forceViewTransform(view.element(0), view.element(1));
   const selection = storage(resources.buffers.selection, "uvec4", 1);
-  const drag = storage(resources.buffers.drag, "vec4", 1), alpha = storage(state.buffers.alpha, "float", 1);
+  // 3D: node depth, and a second drag vec4 whose x is the grab offset in z. One binding per buffer per dispatch.
+  const depth = state.dimensions === 3 ? storage(state.buffers.depth!, "vec4", Math.max(1, state.count)) : null;
+  const drag = storage(resources.buffers.drag, "vec4", depth ? 2 : 1), alpha = storage(state.buffers.alpha, "float", 1);
+  const dragDepth = depth ? drag.element(1) : null;
+  const centreOf = (i: Node<"uint">) => depth ? placed.world3(vec3(nodes.element(i).xy, depth.element(i).x)) : placed.world(nodes.element(i).xy);
+  const clipOf = (world: Node<"vec3">) => projection.mul(cameraView.mul(model.mul(vec4(world, 1))));
+  const screenOf = (clip: Node<"vec4">) => vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).mul(size);
   const ray = (point: Node<"vec2"> = pointer) => {
     const ndc = vec2(point.x.div(size.x).mul(2).sub(1), float(1).sub(point.y.div(size.y).mul(2)));
     const inverse = model.inverse().mul(cameraView.inverse()).mul(projection.inverse());
@@ -50,43 +57,77 @@ export function createForceInteraction(state: ForceState) {
     });
   };
   const startOrbit = () => { selection.element(0).y.assign(uint(4)); drag.element(0).xy.assign(pointer); };
+  // 3D drag moves in the screen-parallel plane through the node: the finger's point there, in graph units.
+  const deepPoint = (world: Node<"vec3">) => {
+    const finger = ray(), forward = ray(size.mul(0.5)).direction, q = view.element(1);
+    const hit = finger.origin.add(finger.direction.mul(world.sub(finger.origin).dot(forward).div(finger.direction.dot(forward))));
+    return forceRotate(vec4(q.xyz.negate(), q.w), hit.sub(view.element(0).yzw)).div(view.element(0).x);
+  };
+  const deepBounded = (point: Node<"vec3">) => bounded(point.xy).and(point.z.abs().lessThanEqual(10000));
   const query = Fn(() => {
     const best = float(22 * 22).toVar(), chosen = uint(FORCE_NO_SELECTION).toVar();
+    // 3D: the front-most node whose drawn disc holds the finger wins; else the nearest centre, as in 2D.
+    const front = float(3).toVar(), cover = uint(FORCE_NO_SELECTION).toVar();
     const inside = pointer.x.greaterThanEqual(0).and(pointer.y.greaterThanEqual(0))
       .and(pointer.x.lessThanEqual(size.x)).and(pointer.y.lessThanEqual(size.y));
     If(inside, () => {
       Loop({ start: uint(0), end: uint(state.count), type: "uint" }, ({ i }) => {
-        const clip = projection.mul(cameraView.mul(model.mul(vec4(placed.world(nodes.element(i).xy), 1)))).toVar();
+        const centre = centreOf(i).toVar(), clip = clipOf(centre).toVar();
         If(clip.w.greaterThan(0).and(clip.z.greaterThanEqual(clip.w.mul(minDepth))).and(clip.z.lessThanEqual(clip.w))
           .and(clip.x.abs().lessThanEqual(clip.w)).and(clip.y.abs().lessThanEqual(clip.w)), () => {
-          const screen = vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).mul(size);
+          const screen = screenOf(clip).toVar();
           const delta = screen.sub(pointer), distance = delta.dot(delta);
           If(distance.lessThan(best).or(distance.equal(best).and(i.lessThan(chosen))), () => { best.assign(distance); chosen.assign(i); });
+          if (depth) {
+            const reach = screenOf(clipOf(centre.add(vec3(placed.scale.mul(radius), 0, 0)))).sub(screen), near = clip.z.div(clip.w);
+            If(distance.lessThanEqual(reach.dot(reach)).and(near.lessThan(front).or(near.equal(front).and(i.lessThan(cover)))), () => {
+              front.assign(near); cover.assign(i);
+            });
+          }
         });
       });
     });
-    selection.element(0).x.assign(chosen);
+    selection.element(0).x.assign(depth ? select(cover.lessThan(uint(state.count)), cover, chosen) : chosen);
   })().compute(1, [1]).setName("ForcePick");
   const clear = Fn(() => { selection.element(0).assign(uvec4(uint(FORCE_NO_SELECTION), uint(0), uint(0), uint(0))); })()
     .compute(1, [1]).setName("ForceClearSelection");
   const begin = Fn(() => {
     selection.element(0).y.assign(uint(0));
     If(selection.element(0).x.lessThan(uint(state.count)), () => {
-      const grab = graphPoint(), point = grab.point.toVar(), node = nodes.element(selection.element(0).x);
-      If(grab.valid.and(bounded(point)), () => {
-        drag.element(0).assign(vec4(node.xy.sub(point), node.xy));
-        selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
-      });
+      const node = nodes.element(selection.element(0).x);
+      if (depth && dragDepth) {
+        const held = vec3(node.xy, depth.element(selection.element(0).x).x).toVar(), point = deepPoint(placed.world3(held)).toVar();
+        If(deepBounded(point), () => {
+          const offset = held.sub(point);
+          drag.element(0).assign(vec4(offset.xy, held.xy)); dragDepth.x.assign(offset.z);
+          selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
+        });
+      } else {
+        const grab = graphPoint(), point = grab.point.toVar();
+        If(grab.valid.and(bounded(point)), () => {
+          drag.element(0).assign(vec4(node.xy.sub(point), node.xy));
+          selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
+        });
+      }
     }).Else(startOrbit);
   })().compute(1, [1]).setName("ForceBeginDrag");
   const pan = Fn(startPan)().compute(1, [1]).setName("ForceBeginPan");
   const move = Fn(() => {
     If(selection.element(0).y.equal(uint(1)).and(selection.element(0).x.lessThan(uint(state.count))), () => {
-      const finger = graphPoint(), target = finger.point.add(drag.element(0).xy).toVar();
-      If(finger.valid.and(bounded(target)), () => {
-        drag.element(0).zw.assign(target); nodes.element(selection.element(0).x).assign(vec4(target, 0, 0));
-        alpha.element(0).assign(alpha.element(0).max(0.3));
-      });
+      if (depth && dragDepth) {
+        const index = selection.element(0).x, held = vec3(drag.element(0).zw, depth.element(index).x);
+        const target = deepPoint(placed.world3(held)).add(vec3(drag.element(0).xy, dragDepth.x)).toVar();
+        If(deepBounded(target), () => {
+          drag.element(0).zw.assign(target.xy); nodes.element(index).assign(vec4(target.xy, 0, 0));
+          depth.element(index).xy.assign(vec2(target.z, 0)); alpha.element(0).assign(alpha.element(0).max(0.3));
+        });
+      } else {
+        const finger = graphPoint(), target = finger.point.add(drag.element(0).xy).toVar();
+        If(finger.valid.and(bounded(target)), () => {
+          drag.element(0).zw.assign(target); nodes.element(selection.element(0).x).assign(vec4(target, 0, 0));
+          alpha.element(0).assign(alpha.element(0).max(0.3));
+        });
+      }
     });
     If(selection.element(0).y.equal(uint(2)), () => {
       const point = planePoint().toVar();

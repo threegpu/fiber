@@ -294,6 +294,23 @@ async function proof() {
       // Off-centre the sphere shade is lit but darker than full: green 150..240 (unshaded is 255, broken is 0).
       images.push({ name: "deep-shade", image: frame, point: [172, 128], dpr: 1, rgb: [0, 195, 0], tolerance: 45 });
     } finally { selectNear.dispose(); scene.remove(balls.mesh, strands.mesh); balls.dispose(); strands.dispose(); sight.dispose(); cloud.dispose(); }
+    // 3D pick and drag. Three nodes on screen x 138: lowest-index would pick 0, last-checked 2, front-most 1.
+    const stack = createForceState(renderer, { nodes: [{ x: 20, y: 0, z: 0 }, { x: 10, y: 0, z: 128 }, { x: 30, y: 0, z: -128 }] }, { dimensions: 3 });
+    const grip = createForceInteraction(stack, { radius: 6 }), stackNodes = createForceNodeMesh(stack, { interaction: grip, radius: 6 });
+    scene.add(stackNodes.mesh);
+    try {
+      grip.configure(lens, 256, 256);
+      grip.pick(138, 128); check(await readSelection(grip) === 1, "3D pick missed the front node");
+      // Outside every disc it falls back to the nearest centre within 22 px (a tie: lowest index).
+      grip.pick(138, 145); check(await readSelection(grip) === 0, "3D pick lost the nearest-centre fallback");
+      // Drag in the screen-parallel plane at z 128: screen (158,138) is (30,-10,128).
+      grip.begin(138, 128); grip.move(158, 138);
+      const flat = new Float32Array(await renderer.getArrayBufferAsync(stack.buffers.nodes)), deep = new Float32Array(await renderer.getArrayBufferAsync(stack.buffers.depth!));
+      check(Math.abs(flat[4] - 30) < 1e-2 && Math.abs(flat[5] + 10) < 1e-2 && Math.abs(deep[4] - 128) < 1e-2, `3D drag left the finger: ${[flat[4], flat[5], deep[4]]}`);
+      renderer.render(scene, lens); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "deep-held", image: canvas.toDataURL(), point: [158, 138], dpr: 1, tolerance: 6 });
+      grip.end(); check(new Uint32Array(await renderer.getArrayBufferAsync(grip.resources.buffers.selection))[1] === 0, "3D drag did not release");
+    } finally { scene.remove(stackNodes.mesh); stackNodes.dispose(); grip.dispose(); stack.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,

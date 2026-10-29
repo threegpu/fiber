@@ -41,6 +41,12 @@ describe("GPU force interaction storage", () => {
     const enough = createForceState(o.renderer, graph, { maxBytes: bytes + 64 });
     const interaction = createForceInteractionState(enough); interaction.dispose(); enough.dispose();
   });
+  it("adds a second drag vec4 only in 3D", () => {
+    const o = owner(), state = createForceState(o.renderer, { nodes: [{ x: 1, y: 2, z: 3 }] }, { dimensions: 3 });
+    const interaction = createForceInteractionState(state);
+    expect(interaction.byteLength).toBe(80); expect([...interaction.buffers.drag.array]).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    interaction.dispose(); state.dispose();
+  });
   it("allows one live interaction per state and fresh handles after disposal", () => {
     const o = owner(), state = createForceState(o.renderer, { nodes: [] });
     const first = createForceInteractionState(state);

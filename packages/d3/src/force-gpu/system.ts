@@ -49,7 +49,7 @@ export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, o
   }
   try {
     const state = own(createForceState(renderer, graph));
-    const interaction = options.interactive ? own(createForceInteraction(state)) : undefined;
+    const interaction = options.interactive ? own(createForceInteraction(state, { radius: 2.5 })) : undefined;
     const input = interaction ? own(createForceInput(interaction)) : undefined;
     const repulsion = own(createRepulsion(state)), links = own(createLinkForce(state));
     const integrator = own(createForceIntegrator(state, { retention: 0.6, strengthX: 0, strengthY: 0 }, [repulsion, links], interaction?.resources));
