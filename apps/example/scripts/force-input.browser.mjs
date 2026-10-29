@@ -58,7 +58,7 @@ try {
       if (node.isStorageBufferNode) attrs.add(node.value);
     });
     p.nodes = [...attrs].find((a) => a.array instanceof Float32Array && a.array.length === 64 * 4);
-    p.view = [...attrs].find((a) => a.array instanceof Float32Array && a.array.length === 4);
+    p.view = [...attrs].find((a) => a.array instanceof Float32Array && a.array.length === 8);
     p.selection = [...attrs].find((a) => a.array instanceof Uint32Array && a.array.length === 4);
     if (!p.nodes || !p.view || !p.selection) throw new Error("Diagnostic failed to find actual GPU storage");
     p.root = scene.__r3f.root.getState();
@@ -121,7 +121,8 @@ try {
   await page.screenshot({ path: resolve(artifacts, "drag.png") });
   await page.mouse.up(); snapshot = await read(); assert.equal(snapshot.selection[1], 0);
   await page.mouse.move(80, 150); await page.mouse.down(); await page.mouse.move(120, 180, { steps: 5 }); await page.mouse.up();
-  const panned = await read(); assert.ok(Math.abs(panned.view[1] - 40) < .01 && Math.abs(panned.view[2] + 30) < .01, "Empty-space pan did not change GPU view");
+  const panned = await read(); assert.equal(panned.view[0], snapshot.view[0], "Orbit changed zoom");
+  assert.ok(panned.view[7] < 0.999 && Math.abs(Math.hypot(...panned.view.slice(4)) - 1) < 1e-5, "Empty-space drag did not orbit the GPU view");
   const cdp = await page.createCDPSession();
   const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   await touch("touchStart", [{ id: 11, x: 400, y: 250 }, { id: 22, x: 600, y: 250 }]);
@@ -159,7 +160,7 @@ try {
   const report = { source, trackedChanges, capturedAt: new Date().toISOString(), browser: await browser.version(),
     initial, dragged, panned, pinched, handoff, beforePanel, afterPanel, resumed, final, released, errors };
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "pan", "pinch", "handoff", "panel", "unmount"] }));
+  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "orbit", "pinch", "handoff", "panel", "unmount"] }));
 } catch (error) {
   writeFileSync(resolve(artifacts, "failure.json"), JSON.stringify({ error: String(error), errors }, null, 2));
   console.error(artifacts); throw error;

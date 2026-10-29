@@ -163,7 +163,7 @@ async function proof() {
     const input = createForceInteraction(linked), points = createForceNodeMesh(linked, { interaction: input });
     const edges = createForceEdgeMesh(linked, "#00ffff", input); scene.add(points.mesh, edges.mesh);
     try {
-      input.configure(camera, 256, 256); input.begin(5, 5); input.move(25, 15); input.end();
+      input.configure(camera, 256, 256); input.pan(5, 5); input.move(25, 15); input.end();
       renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
       images.push({ name: "panned-link", image: canvas.toDataURL(), point: [120, 110], dpr: 1, rgb: [0, 255, 255], radius: 2, empty: [100, 100] });
     } finally { scene.remove(points.mesh, edges.mesh); points.dispose(); edges.dispose(); input.dispose(); linked.dispose(); }
@@ -185,6 +185,29 @@ async function proof() {
       // The turned link spans x 138..158; an unturned one would start at 148.
       images.push({ name: "orbit-link", image: canvas.toDataURL(), point: [145, 158], dpr: 1, rgb: [0, 255, 255], radius: 1 });
     } finally { seedTurn.dispose(); scene.remove(discs.mesh, lines.mesh); discs.dispose(); lines.dispose(); orbit.dispose(); tilted.dispose(); }
+    const spun = createForceState(renderer, { nodes: [{ x: 20, y: 30 }, { x: 60, y: 30 }], links: [{ source: 0, target: 1 }] });
+    const spin = createForceInteraction(spun), spunNodes = createForceNodeMesh(spun, { interaction: spin });
+    const spunLinks = createForceEdgeMesh(spun, "#00ffff", spin); scene.add(spunNodes.mesh, spunLinks.mesh);
+    const place = storage(spin.resources.buffers.view, "vec4", 1);
+    const seedPlace = Fn(() => { place.element(0).assign(vec4(1, 108, 128, -20)); })().compute(1, [1]);
+    try {
+      spin.configure(camera, 256, 256); renderer.compute(seedPlace);
+      const viewBuffer = backend.get(spin.resources.buffers.view).buffer; let viewWrites = 0;
+      device.queue.writeBuffer = (...args: Parameters<GPUQueue["writeBuffer"]>) => { if (args[0] === viewBuffer) viewWrites++; return writeBuffer(...args); };
+      // A third of the 256 px view turns 60 degrees about the camera's up axis through the screen centre.
+      try { spin.begin(128, 60); spin.move(128 + 256 / 3, 60); } finally { device.queue.writeBuffer = writeBuffer; }
+      check(viewWrites === 0, "CPU wrote the GPU view");
+      const turned = [...new Float32Array(await renderer.getArrayBufferAsync(spin.resources.buffers.view))];
+      const expected = [1, 118, 128, -20 + 10 * Math.sqrt(3), 0, 0.5, 0, Math.sqrt(3) / 2];
+      check(turned.every((v, i) => Math.abs(v - expected[i]) < 1e-3), `Orbit view ${turned}`);
+      // Unturned, nodes 0 and 1 tie here (x 128 and 168); turned, node 1 sits on it.
+      spin.end(); spin.pick(148, 158); check(await readSelection(spin) === 1, "Pick did not follow the orbit");
+      renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "orbit-drag", image: canvas.toDataURL(), point: [148, 158], dpr: 1, empty: [168, 158] });
+      spin.begin(128, 60); for (let i = 0; i < 1000; i++) spin.move(128 + (i % 7) * 30, 60 + (i % 5) * 20); spin.end();
+      const long = [...new Float32Array(await renderer.getArrayBufferAsync(spin.resources.buffers.view))];
+      check(long.every(Number.isFinite) && Math.abs(Math.hypot(...long.slice(4)) - 1) < 1e-5, `Long orbit drifted: ${long}`);
+    } finally { seedPlace.dispose(); scene.remove(spunNodes.mesh, spunLinks.mesh); spunNodes.dispose(); spunLinks.dispose(); spin.dispose(); spun.dispose(); }
     check(errors.length === 0, errors.join("; ")); check(deviceRequests === 1, "Extra GPU device");
     check(Object.values(hits).every((v) => v === 0), "Forbidden CPU interaction path");
     return { kind: "force-interaction-correctness", rows, dragChecks, panChecks, images, baseline, released: memory(), hits, deviceRequests,

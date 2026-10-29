@@ -1,7 +1,14 @@
 import type { Node } from "three/webgpu";
-import { vec3 } from "three/tsl";
+import { vec3, vec4 } from "three/tsl";
 
 type ViewElement = Node<"vec4">;
+
+/** Rotate v by the unit quaternion q. */
+export const forceRotate = (q: ViewElement, v: Node<"vec3">) => v.add(q.xyz.cross(q.xyz.cross(v).add(v.mul(q.w))).mul(2));
+
+/** The rotation a then b, as one quaternion. */
+export const forceCompose = (b: ViewElement, a: ViewElement) =>
+  vec4(a.xyz.mul(b.w).add(b.xyz.mul(a.w)).add(b.xyz.cross(a.xyz)), b.w.mul(a.w).sub(b.xyz.dot(a.xyz)));
 
 /**
  * The GPU graph view: element 0 is (scale, tx, ty, tz), element 1 a unit quaternion.
@@ -9,12 +16,8 @@ type ViewElement = Node<"vec4">;
  * always agrees with the pixels.
  */
 export function forceViewTransform(transform: ViewElement, orientation: ViewElement) {
-  const rotate = (v: Node<"vec3">) => {
-    const axis = orientation.xyz;
-    return v.add(axis.cross(axis.cross(v).add(v.mul(orientation.w))).mul(2));
-  };
   return {
     scale: transform.x,
-    world: (xy: Node<"vec2">) => rotate(vec3(xy.mul(transform.x), 0)).add(transform.yzw),
+    world: (xy: Node<"vec2">) => forceRotate(orientation, vec3(xy.mul(transform.x), 0)).add(transform.yzw),
   };
 }

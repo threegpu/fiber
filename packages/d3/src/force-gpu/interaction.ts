@@ -2,7 +2,7 @@ import { Matrix4, Vector2, WebGPUCoordinateSystem, type Camera, type Node } from
 import { Fn, If, Loop, float, storage, uint, uniform, uvec4, vec2, vec3, vec4 } from "three/tsl";
 import type { ForceState } from "./state";
 import { createForceInteractionState, FORCE_NO_SELECTION } from "./interaction-state";
-import { forceViewTransform } from "./view";
+import { forceCompose, forceRotate, forceViewTransform } from "./view";
 
 /** Private GPU interaction owner. Inputs are bounded controls, never node data. */
 export function createForceInteraction(state: ForceState) {
@@ -14,11 +14,15 @@ export function createForceInteraction(state: ForceState) {
   const view = storage(resources.buffers.view, "vec4", 2), placed = forceViewTransform(view.element(0), view.element(1));
   const selection = storage(resources.buffers.selection, "uvec4", 1);
   const drag = storage(resources.buffers.drag, "vec4", 1), alpha = storage(state.buffers.alpha, "float", 1);
-  const planePoint = (point: Node<"vec2"> = pointer) => {
+  const ray = (point: Node<"vec2"> = pointer) => {
     const ndc = vec2(point.x.div(size.x).mul(2).sub(1), float(1).sub(point.y.div(size.y).mul(2)));
     const inverse = model.inverse().mul(cameraView.inverse()).mul(projection.inverse());
     const near = inverse.mul(vec4(ndc, minDepth, 1)).toVar(), far = inverse.mul(vec4(ndc, 1, 1)).toVar();
-    const a = near.xyz.div(near.w), delta = far.xyz.div(far.w).sub(a);
+    const origin = near.xyz.div(near.w);
+    return { origin, direction: far.xyz.div(far.w).sub(origin) };
+  };
+  const planePoint = (point: Node<"vec2"> = pointer) => {
+    const { origin: a, direction: delta } = ray(point);
     return a.xy.sub(delta.xy.mul(a.z).div(delta.z));
   };
   const graphPoint = () => planePoint().sub(view.element(0).yz).div(view.element(0).x);
@@ -30,6 +34,7 @@ export function createForceInteraction(state: ForceState) {
       drag.element(0).assign(vec4(view.element(0).yz, point));
     });
   };
+  const startOrbit = () => { selection.element(0).y.assign(uint(4)); drag.element(0).xy.assign(pointer); };
   const query = Fn(() => {
     const best = float(22 * 22).toVar(), chosen = uint(FORCE_NO_SELECTION).toVar();
     const inside = pointer.x.greaterThanEqual(0).and(pointer.y.greaterThanEqual(0))
@@ -57,7 +62,7 @@ export function createForceInteraction(state: ForceState) {
         drag.element(0).assign(vec4(node.xy.sub(point), node.xy));
         selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
       });
-    }).Else(startPan);
+    }).Else(startOrbit);
   })().compute(1, [1]).setName("ForceBeginDrag");
   const pan = Fn(startPan)().compute(1, [1]).setName("ForceBeginPan");
   const move = Fn(() => {
@@ -71,6 +76,20 @@ export function createForceInteraction(state: ForceState) {
     If(selection.element(0).y.equal(uint(2)), () => {
       const point = planePoint().toVar();
       If(bounded(point), () => { view.element(0).yz.assign(drag.element(0).xy.add(point).sub(drag.element(0).zw).clamp(-10000, 10000)); });
+    });
+    // Orbit: the near side follows the finger, about the screen-centre ray at the graph's depth.
+    If(selection.element(0).y.equal(uint(4)), () => {
+      const from = ray(drag.element(0).xy), to = ray(), centre = ray(size.mul(0.5));
+      const motion = to.origin.sub(from.origin).toVar(), toward = centre.direction.normalize().negate().toVar();
+      const travel = pointer.sub(drag.element(0).xy).length().toVar();
+      If(travel.greaterThan(0).and(motion.dot(motion).greaterThan(1e-12)), () => {
+        const half = travel.mul(Math.PI / 2).div(size.x.min(size.y));
+        const turn = vec4(toward.cross(motion).normalize().mul(half.sin()), half.cos()).toVar();
+        const t = view.element(0).yzw.toVar(), pivot = centre.origin.add(toward.mul(t.sub(centre.origin).dot(toward))).toVar();
+        view.element(0).yzw.assign(pivot.add(forceRotate(turn, t.sub(pivot))).clamp(-10000, 10000));
+        view.element(1).assign(forceCompose(turn, view.element(1)).normalize());
+      });
+      drag.element(0).xy.assign(pointer);
     });
   })().compute(1, [1]).setName("ForceMoveDrag");
   const pinchValues = () => {
