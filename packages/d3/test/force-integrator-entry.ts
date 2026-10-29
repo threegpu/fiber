@@ -3,6 +3,7 @@ import { createForceState, type ForceNode } from "../src/force-gpu/state";
 import { createForceIntegrator } from "../src/force-gpu/integrator";
 import { referenceStep } from "./force-reference";
 import { proveRepulsion } from "./force-repulsion-proof";
+import { proveDeep } from "./force-deep-proof";
 import { proveLinks } from "./force-links-proof";
 import { observeLinkStability } from "./force-links-stability";
 import { observeCombinedQuality } from "./force-combined-quality";
@@ -82,6 +83,7 @@ async function proof(includeLinks = false, includeStability = false, linkKernelO
       results.push(await runCase(count, retention));
     }
     const repulsion = includeCombined ? [] : await proveRepulsion(renderer);
+    const deep = includeCombined ? [] : await proveDeep(renderer);
     const links = includeLinks ? await proveLinks(renderer, linkKernelOnly) : [];
     const stability = includeStability ? await observeLinkStability(renderer) : null;
     const combined = includeCombined ? await observeCombinedQuality(renderer, cancellation.signal) : null;
@@ -93,7 +95,7 @@ async function proof(includeLinks = false, includeStability = false, linkKernelO
     return { kind: includeCombined ? "force-combined-quality-comparison" : linkKernelOnly ? "force-link-kernel-correctness" : "force-integrator-correctness", backend: "webgpu", adapter: {
       vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,
       isFallbackAdapter: info.isFallbackAdapter,
-    }, results, repulsion, links, stability, combined, linksRequested: includeLinks, linkKernelOnly,
+    }, results, repulsion, deep, links, stability, combined, linksRequested: includeLinks, linkKernelOnly,
       trajectoryAgreementSupported: false, errors, speedClaim: false };
   } finally { if (controls.cancelForceQuality === cancel) delete controls.cancelForceQuality; renderer.dispose(); }
 }

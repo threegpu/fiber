@@ -6,6 +6,8 @@ import type { ForceInteractionState } from "./interaction-state";
 export interface ForceControls {
   alphaTarget?: number; alphaDecay?: number; retention?: number;
   targetX?: number; targetY?: number; strengthX?: number; strengthY?: number; paused?: boolean;
+  /** 3D only. */
+  targetZ?: number; strengthZ?: number;
 }
 export function createForceIntegrator(state: ForceState, controls: ForceControls = {}, forcePasses: readonly ComputeNode[] = [], interaction?: ForceInteractionState): {
   step(): void; setControls(patch: ForceControls): void;
@@ -17,12 +19,12 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
   if (interaction && interaction.state !== state) throw new Error("GPU drag constraints must use their owning state");
   alive();
   const defaults = { alphaTarget: 0, alphaDecay: Math.fround(1 - 0.001 ** (1 / 300)),
-    retention: 0.6, targetX: 0, targetY: 0, strengthX: 0.1, strengthY: 0.1, paused: false };
+    retention: 0.6, targetX: 0, targetY: 0, strengthX: 0.1, strengthY: 0.1, targetZ: 0, strengthZ: 0.1, paused: false };
   let config = { ...defaults };
   function validated(patch: ForceControls) {
     const result = { ...config, ...patch };
-    for (const key of ["alphaTarget", "alphaDecay", "retention", "strengthX", "strengthY", "targetX", "targetY"] as const) {
-      const value = result[key]; const coordinate = key === "targetX" || key === "targetY";
+    for (const key of ["alphaTarget", "alphaDecay", "retention", "strengthX", "strengthY", "targetX", "targetY", "strengthZ", "targetZ"] as const) {
+      const value = result[key]; const coordinate = key === "targetX" || key === "targetY" || key === "targetZ";
       if (!Number.isFinite(value) || value < (coordinate ? -10000 : 0) || value > (coordinate ? 10000 : 1)) {
         throw new RangeError(`GPU force invalid ${key}`);
       }
@@ -35,10 +37,12 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     alphaTarget: uniform(config.alphaTarget), alphaDecay: uniform(config.alphaDecay),
     retention: uniform(config.retention), targetX: uniform(config.targetX), targetY: uniform(config.targetY),
     strengthX: uniform(config.strengthX), strengthY: uniform(config.strengthY),
+    targetZ: uniform(config.targetZ), strengthZ: uniform(config.strengthZ),
   };
   const nodes = storage(state.buffers.nodes, "vec4", Math.max(1, state.count));
   const pins = storage(state.buffers.pins, "vec4", Math.max(1, state.count));
   const forces = storage(state.buffers.forces, "vec4", Math.max(1, state.count));
+  const depth = state.dimensions === 3 ? storage(state.buffers.depth!, "vec4", Math.max(1, state.count)) : null;
   const alpha = storage(state.buffers.alpha, "float", 1);
   const selected = interaction ? storage(interaction.buffers.selection, "uvec4", 1).toReadOnly() : null;
   const drag = interaction ? storage(interaction.buffers.drag, "vec4", 1).toReadOnly() : null;
@@ -57,10 +61,21 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     const x = node.x.add(vx).toVar(), y = node.y.add(vy).toVar();
     If(pin.z.greaterThan(0), () => { x.assign(pin.x); vx.assign(0); });
     If(pin.w.greaterThan(0), () => { y.assign(pin.y); vy.assign(0); });
-    if (selected && drag) If(selected.element(0).x.equal(instanceIndex).and(selected.element(0).y.equal(1)), () => {
+    const held = selected ? selected.element(0).x.equal(instanceIndex).and(selected.element(0).y.equal(1)) : null;
+    if (held && drag) If(held, () => {
       x.assign(drag.element(0).z); y.assign(drag.element(0).w); vx.assign(0); vy.assign(0);
     });
     nodes.element(instanceIndex).assign(vec4(x, y, vx, vy));
+    // 3D: (z, vz, fz, pinned). A held node keeps its depth.
+    if (depth) {
+      const deep = depth.element(instanceIndex).toVar();
+      const vz = deep.y.add(forces.element(instanceIndex).z)
+        .add(u.targetZ.sub(deep.x).mul(u.strengthZ).mul(a)).mul(u.retention).toVar();
+      const z = deep.x.add(vz).toVar();
+      If(deep.w.greaterThan(0), () => { z.assign(deep.z); vz.assign(0); });
+      if (held) If(held, () => { z.assign(deep.x); vz.assign(0); });
+      depth.element(instanceIndex).assign(vec4(z, vz, deep.z, deep.w));
+    }
     forces.element(instanceIndex).assign(vec4(0));
   })().compute(Math.max(1, state.count), [64]).setName("ForceIntegrate");
   const passes = [cooling, ...forcePasses, integrate];

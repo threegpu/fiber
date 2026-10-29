@@ -91,3 +91,26 @@ describe("independent scalar reference", () => {
     expect(reference.alpha).toBeCloseTo(stock.alpha(), 12);
   });
 });
+
+describe("3D reference tick", () => {
+  it("matches one stock d3-force-3d tick: links, exact charge, x/y/z centering and decay", async () => {
+    // @ts-expect-error The installed test-only d3-force-3d has no declarations.
+    const d3 = await import("d3-force-3d");
+    const { referenceTick } = await import("../../test/force-reference");
+    const nodes = [{ x: -4, y: -3, z: 2 }, { x: 2, y: 5, z: -1 }, { x: 8, y: 1, z: 6 }, { x: -1, y: 7, z: -5 }];
+    // Disjoint links: stock D3 updates velocities link by link, the GPU reads one pre-step state for all links
+    // (links.ts), and the two agree only when no node has two links. Link runs before charge for the same reason.
+    const links = [{ source: 0, target: 1 }, { source: 2, target: 3 }];
+    const stock = d3.forceSimulation(nodes.map((n) => ({ ...n })), 3).stop().alpha(0.8).alphaDecay(0.05).velocityDecay(0.4)
+      .force("link", d3.forceLink(links.map((l) => ({ ...l })))).force("charge", d3.forceManyBody().theta(0))
+      .force("x", d3.forceX(5).strength(0.1)).force("y", d3.forceY(-2).strength(0.1)).force("z", d3.forceZ(3).strength(0.1));
+    stock.tick();
+    const ours = referenceTick(nodes, links, 0.8, { alphaDecay: 0.05, retention: 0.6,
+      targetX: 5, targetY: -2, targetZ: 3, strengthX: 0.1, strengthY: 0.1, strengthZ: 0.1 });
+    expect(ours.alpha).toBeCloseTo(stock.alpha(), 12);
+    ours.nodes.forEach((n, i) => {
+      const s = stock.nodes()[i];
+      for (const key of ["x", "y", "z", "vx", "vy", "vz"] as const) expect(n[key]).toBeCloseTo(s[key], 9);
+    });
+  });
+});

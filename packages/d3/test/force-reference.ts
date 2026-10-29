@@ -1,10 +1,11 @@
 import type { ForceNode, ForceLink } from "../src/force-gpu/state";
 
 // Test oracle only. Never imported by the production simulation.
-export function referenceStep(input: readonly ForceNode[], alpha: number, controls: {
+export interface ReferenceControls {
   alphaDecay?: number; alphaTarget?: number; retention?: number;
-  targetX?: number; targetY?: number; strengthX?: number; strengthY?: number;
-} = {}): { nodes: ForceNode[]; alpha: number } {
+  targetX?: number; targetY?: number; strengthX?: number; strengthY?: number; targetZ?: number; strengthZ?: number;
+}
+export function referenceStep(input: readonly ForceNode[], alpha: number, controls: ReferenceControls = {}): { nodes: ForceNode[]; alpha: number } {
   alpha += ((controls.alphaTarget ?? 0) - alpha) * (controls.alphaDecay ?? Math.fround(1 - 0.001 ** (1 / 300)));
   return { alpha, nodes: input.map((n) => {
     let vx = ((n.vx ?? 0) + ((controls.targetX ?? 0) - n.x) * (controls.strengthX ?? 0.1) * alpha) * (controls.retention ?? 0.6);
@@ -12,7 +13,11 @@ export function referenceStep(input: readonly ForceNode[], alpha: number, contro
     let x = n.x + vx, y = n.y + vy;
     if (n.fx !== undefined) { x = n.fx; vx = 0; }
     if (n.fy !== undefined) { y = n.fy; vy = 0; }
-    return { ...n, x, y, vx, vy };
+    if (n.z === undefined) return { ...n, x, y, vx, vy };
+    let vz = ((n.vz ?? 0) + ((controls.targetZ ?? 0) - n.z) * (controls.strengthZ ?? 0.1) * alpha) * (controls.retention ?? 0.6);
+    let z = n.z + vz;
+    if (n.fz !== undefined) { z = n.fz; vz = 0; }
+    return { ...n, x, y, z, vx, vy, vz };
   }) };
 }
 
@@ -45,20 +50,37 @@ export function referenceRepulsion(nodes: readonly ForceNode[], alpha: number, o
 }
 
 export function referenceLinks(nodes: readonly ForceNode[], links: readonly ForceLink[], alpha: number, seed = 0) {
-  const degree = nodes.map(() => 0), delta = nodes.map(() => ({ x: 0, y: 0 }));
+  const deep = nodes.some((n) => n.z !== undefined);
+  const degree = nodes.map(() => 0), delta = nodes.map(() => ({ x: 0, y: 0, z: 0 }));
   links.forEach(({ source, target }) => { degree[source]++; degree[target]++; });
   for (const link of links) {
     const a = nodes[link.source], b = nodes[link.target];
     const dx = b.x + (b.vx ?? 0) - a.x - (a.vx ?? 0) || pairJitter(link.source, link.target, 0, seed);
     const dy = b.y + (b.vy ?? 0) - a.y - (a.vy ?? 0) || pairJitter(link.source, link.target, 1, seed);
-    const length = Math.hypot(dx, dy);
+    const dz = deep ? (b.z ?? 0) + (b.vz ?? 0) - (a.z ?? 0) - (a.vz ?? 0) || pairJitter(link.source, link.target, 2, seed) : 0;
+    const length = deep ? Math.hypot(dx, dy, dz) : Math.hypot(dx, dy);
     const strength = Math.fround(link.strength ?? 1 / Math.min(degree[link.source], degree[link.target]));
     const bias = Math.fround(degree[link.source] / (degree[link.source] + degree[link.target]));
     const k = (length - Math.fround(link.distance ?? 30)) / length * alpha * strength;
     delta[link.source].x += dx * k * (1 - bias); delta[link.source].y += dy * k * (1 - bias);
     delta[link.target].x -= dx * k * bias; delta[link.target].y -= dy * k * bias;
+    delta[link.source].z += dz * k * (1 - bias); delta[link.target].z -= dz * k * bias;
   }
-  return delta;
+  return deep ? delta : delta.map(({ x, y }) => ({ x, y }));
+}
+
+/** One full tick in 2D or 3D: cool, then links and charge from the same pre-integration state, then integrate. */
+export function referenceTick(input: readonly ForceNode[], links: readonly ForceLink[], alpha: number, controls: ReferenceControls = {},
+  options: { distanceMin?: number; distanceMax?: number; seed?: number } = {}) {
+  const cooled = alpha + ((controls.alphaTarget ?? 0) - alpha) * (controls.alphaDecay ?? Math.fround(1 - 0.001 ** (1 / 300)));
+  const charge = referenceRepulsion(input, cooled, options), pull = referenceLinks(input, links, cooled, options.seed);
+  const pushed = input.map((n, i) => {
+    const c = charge[i] as { x: number; y: number; z?: number }, l = pull[i] as { x: number; y: number; z?: number };
+    const f = { x: c.x + l.x, y: c.y + l.y, z: (c.z ?? 0) + (l.z ?? 0) };
+    return n.z === undefined ? { ...n, vx: (n.vx ?? 0) + f.x, vy: (n.vy ?? 0) + f.y }
+      : { ...n, vx: (n.vx ?? 0) + f.x, vy: (n.vy ?? 0) + f.y, vz: (n.vz ?? 0) + f.z };
+  });
+  return referenceStep(pushed, alpha, controls);
 }
 
 // Diagnostic oracle: round each shader operation and each stored result to f32.
