@@ -50,25 +50,30 @@ try {
   const button = async (text) => {
     const el = await page.waitForSelector(`::-p-text(${text})`); await el.click();
   };
-  await button("Pause");
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // The route opens in 3D. The 2D checks run first on the same renderer, then the 3D ones.
+  await button("Show 2D"); await page.waitForFunction(() => document.body.textContent.includes("(2D)"), { timeout: 30000 });
+  await button("Pause"); await frames();
   const initial = await page.evaluate(async () => {
     const p = window.forceInputProof, r = p.renderer;
     const scene = p.scenes.find((s) => s.getObjectByName("GPU force nodes"));
     if (!scene) throw new Error("Real route graph did not mount");
-    const mesh = scene.getObjectByName("GPU force nodes"), attrs = new Set();
-    for (const n of [mesh.material.positionNode, mesh.material.colorNode]) n.traverse((node) => {
-      if (node.isStorageBufferNode) attrs.add(node.value);
-    });
-    p.nodes = [...attrs].find((a) => a.array instanceof Float32Array && a.array.length === 64 * 4);
-    p.view = [...attrs].find((a) => a.array instanceof Float32Array && a.array.length === 8);
-    p.selection = [...attrs].find((a) => a.array instanceof Uint32Array && a.array.length === 4);
-    if (!p.nodes || !p.view || !p.selection) throw new Error("Diagnostic failed to find actual GPU storage");
+    // Find the live graph's storage by name; a mode switch makes a new graph, so this runs again.
+    p.attach = () => {
+      const mesh = scene.getObjectByName("GPU force nodes"), attrs = new Map();
+      for (const n of [mesh.material.positionNode, mesh.material.colorNode]) n.traverse((node) => {
+        if (node.isStorageBufferNode) attrs.set(node.value.name, node.value);
+      });
+      p.mesh = mesh; p.nodes = attrs.get("force-nodes"); p.view = attrs.get("force-view");
+      p.selection = attrs.get("force-selection"); p.depth = attrs.get("force-depth") ?? null;
+      if (!p.nodes || !p.view || !p.selection) throw new Error("Diagnostic failed to find actual GPU storage");
+      p.protected = new Set([p.nodes, p.selection, p.depth].filter(Boolean).map((a) => r.backend.get(a).buffer));
+    };
+    p.attach();
     p.root = scene.__r3f.root.getState();
     if (p.root.events.enabled !== false) throw new Error("R3F pointer events are enabled");
     p.root.raycaster.intersectObjects = () => { p.hits.raycasts++; throw new Error("CPU raycast"); };
     const device = r.backend.device, snapshots = r.getArrayBufferAsync.bind(r);
-    const protectedBuffers = new Set([p.nodes, p.selection].map((a) => r.backend.get(a).buffer));
     const createEncoder = device.createCommandEncoder.bind(device), write = device.queue.writeBuffer.bind(device.queue);
     let diagnostic = false;
     r.getArrayBufferAsync = (...args) => {
@@ -78,12 +83,12 @@ try {
     device.createCommandEncoder = (...args) => {
       const encoder = createEncoder(...args), copy = encoder.copyBufferToBuffer.bind(encoder);
       encoder.copyBufferToBuffer = (...args) => {
-        if (!diagnostic && protectedBuffers.has(args[0])) { p.hits.copies++; throw new Error("Production position/selection copy"); }
+        if (!diagnostic && p.protected.has(args[0])) { p.hits.copies++; throw new Error("Production position/selection copy"); }
         return copy(...args);
       }; return encoder;
     };
     device.queue.writeBuffer = (...args) => {
-      if (!diagnostic && protectedBuffers.has(args[0])) { p.hits.writes++; throw new Error("CPU position/selection upload"); }
+      if (!diagnostic && p.protected.has(args[0])) { p.hits.writes++; throw new Error("CPU position/selection upload"); }
       return write(...args);
     };
     p.read = async () => {
@@ -91,11 +96,12 @@ try {
       try {
         return { nodes: [...new Float32Array(await r.getArrayBufferAsync(p.nodes))],
           view: [...new Float32Array(await r.getArrayBufferAsync(p.view))],
-          selection: [...new Uint32Array(await r.getArrayBufferAsync(p.selection))] };
+          selection: [...new Uint32Array(await r.getArrayBufferAsync(p.selection))],
+          depth: p.depth ? [...new Float32Array(await r.getArrayBufferAsync(p.depth))] : null };
       } finally { diagnostic = false; }
     };
     p.screen = (nodes, index, view) => {
-      const v = mesh.position.clone().set(nodes[index * 4] * view[0] + view[1], nodes[index * 4 + 1] * view[0] + view[2], 0).project(p.root.camera);
+      const v = p.mesh.position.clone().set(nodes[index * 4] * view[0] + view[1], nodes[index * 4 + 1] * view[0] + view[2], 0).project(p.root.camera);
       const rect = r.domElement.getBoundingClientRect();
       return { x: rect.left + (v.x + 1) * rect.width / 2, y: rect.top + (1 - v.y) * rect.height / 2 };
     };
@@ -162,6 +168,52 @@ try {
   assert.equal(initial.memory.storage, 12); assert.ok(initial.memory.bytes > 0 && initial.memory.bytes <= 1 << 20);
   assert.equal(initial.adapter.isFallbackAdapter, false);
   assert.ok(Object.values(final.hits).every((n) => n === 0)); assert.deepEqual(final.errors, []); assert.deepEqual(errors, []);
+  // 3D: the same renderer swaps to a perspective camera and a fresh 3D graph.
+  await button("Show 3D"); await page.waitForFunction(() => document.body.textContent.includes("(3D)"), { timeout: 30000 }); await frames();
+  await button("Resume"); await new Promise((r) => setTimeout(r, 3000)); await button("Pause"); await frames();
+  await page.screenshot({ path: resolve(artifacts, "deep-settled.png") });
+  const deep = await page.evaluate(() => { const p = window.forceInputProof; p.attach(); return p.read(); });
+  assert.ok(deep.depth && deep.depth.length === 64 * 4, "3D graph has no depth buffer");
+  // GPU buffers are made on first use; a paused 3D graph has only its drawn ones. 13 is the 3D total.
+  const deepStorage = (await page.evaluate(() => window.forceInputProof.memory())).storage;
+  assert.ok(deepStorage > 0 && deepStorage <= 13, `3D storage outside its bound: ${deepStorage}`);
+  const aim = await page.evaluate((snapshot) => {
+    const p = window.forceInputProof, panel = document.querySelector('[data-testid="force-panel"]').getBoundingClientRect();
+    const rect = p.renderer.domElement.getBoundingClientRect(), [scale, tx, ty, tz] = snapshot.view;
+    for (let id = 0; id < 64; id++) {
+      const v = p.mesh.position.clone().set(snapshot.nodes[id * 4] * scale + tx, snapshot.nodes[id * 4 + 1] * scale + ty,
+        snapshot.depth[id * 4] * scale + tz).project(p.root.camera);
+      const x = rect.left + (v.x + 1) * rect.width / 2, y = rect.top + (1 - v.y) * rect.height / 2;
+      if (x > 100 && x < 1100 && y > 150 && y < panel.top - 100) return { x, y };
+    }
+    throw new Error("No visible 3D node above panel");
+  }, deep);
+  // The front-most node under the pointer is grabbed; it moves parallel to the screen and keeps its depth.
+  await page.mouse.move(aim.x, aim.y); await page.mouse.down();
+  const grabbed = await read(), held = grabbed.selection[0]; assert.equal(grabbed.selection[1], 1, "3D press did not grab a node");
+  await page.mouse.move(aim.x + 50, aim.y - 30, { steps: 6 }); const carried = await read(); await page.mouse.up();
+  const moved = Math.hypot(carried.nodes[held * 4] - grabbed.nodes[held * 4], carried.nodes[held * 4 + 1] - grabbed.nodes[held * 4 + 1]);
+  assert.ok(moved > 5, `3D drag did not move the node: ${moved}`);
+  assert.ok(Math.abs(carried.depth[held * 4] - grabbed.depth[held * 4]) < 1e-3, "3D drag changed the node's depth");
+  await page.mouse.move(80, 150); await page.mouse.down(); await page.mouse.move(130, 190, { steps: 5 }); await page.mouse.up();
+  const orbited = await read();
+  assert.ok(orbited.view[7] < 0.999 && orbited.view[0] === carried.view[0], `3D orbit did not turn the view: ${orbited.view}`);
+  // Spreading two real fingers flies in: the view moves toward the camera and does not scale.
+  await touch("touchStart", [{ id: 61, x: 500, y: 400 }, { id: 62, x: 700, y: 400 }]);
+  await touch("touchMove", [{ id: 61, x: 400, y: 400 }, { id: 62, x: 800, y: 400 }]); await touch("touchEnd", []);
+  const flown = await read();
+  assert.ok(flown.view[0] === orbited.view[0] && flown.view[3] > orbited.view[3] + 10, `3D pinch did not fly in: ${flown.view}`);
+  await touch("touchStart", [{ id: 71, x: 500, y: 400 }, { id: 72, x: 600, y: 400 }]);
+  await touch("touchMove", [{ id: 71, x: 550, y: 350 }, { id: 72, x: 550, y: 450 }]); await touch("touchEnd", []);
+  const spun = await read(), [sx, sy, sz, sw] = spun.view.slice(4), [fx, fy, fz, fw] = flown.view.slice(4);
+  const roll = [sw * -fx + sx * fw + sy * -fz - sz * -fy, sw * -fy - sx * -fz + sy * fw + sz * -fx,
+    sw * -fz + sx * -fy - sy * -fx + sz * fw, sw * fw + sx * fx + sy * fy + sz * fz];
+  assert.ok(Math.abs(Math.abs(roll[2]) - Math.SQRT1_2) < .01 && Math.abs(Math.abs(roll[3]) - Math.SQRT1_2) < .01, `3D twist did not roll: ${roll}`);
+  await page.screenshot({ path: resolve(artifacts, "deep.png") });
+  await button("Reset view"); const homed = await read();
+  assert.deepEqual(homed.view, [1, 0, 0, 0, 0, 0, 0, 1], "3D Reset view did not return home");
+  const deepFinal = await page.evaluate(() => ({ hits: window.forceInputProof.hits, errors: window.forceInputProof.errors }));
+  assert.ok(Object.values(deepFinal.hits).every((n) => n === 0)); assert.deepEqual(deepFinal.errors, []);
   // Client-side Back unmounts the real route while retaining the diagnostic renderer reference.
   await page.evaluate(() => { history.pushState({}, "", "/"); dispatchEvent(new PopStateEvent("popstate")); });
   await page.waitForFunction((baseline) => {
@@ -170,9 +222,9 @@ try {
   const released = await page.evaluate(() => window.forceInputProof.memory());
   assert.deepEqual(await page.evaluate(() => window.forceInputProof.errors), []); assert.deepEqual(errors, []);
   const report = { source, trackedChanges, capturedAt: new Date().toISOString(), browser: await browser.version(),
-    initial, dragged, panned, pinched, handoff, twisted, home, beforePanel, afterPanel, resumed, final, released, errors };
+    initial, dragged, panned, pinched, handoff, twisted, home, deep, grabbed, carried, orbited, flown, spun, homed, beforePanel, afterPanel, resumed, final, released, errors };
   writeFileSync(resolve(artifacts, "result.json"), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "orbit", "pinch", "handoff", "twist", "reset-view", "panel", "unmount"] }));
+  console.log(JSON.stringify({ artifacts, hits: final.hits, deviceRequests: final.deviceRequests, released, checks: ["drag", "release", "orbit", "pinch", "handoff", "twist", "reset-view", "3d-drag", "3d-orbit", "3d-fly", "3d-twist", "3d-reset", "panel", "unmount"] }));
 } catch (error) {
   writeFileSync(resolve(artifacts, "failure.json"), JSON.stringify({ error: String(error), errors }, null, 2));
   console.error(artifacts); throw error;

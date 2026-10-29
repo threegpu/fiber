@@ -1,5 +1,5 @@
 import { Group, type Camera, type WebGPURenderer } from "three/webgpu";
-import { createForceState, type ForceGraph } from "./state";
+import { createForceState, type ForceDimensions, type ForceGraph } from "./state";
 import { createForceIntegrator } from "./integrator";
 import { createRepulsion } from "./repulsion";
 import { createLinkForce } from "./links";
@@ -37,7 +37,7 @@ function watchDeviceLoss(renderer: WebGPURenderer, listener: (message: string) =
 
 /** Private pipeline owner. No device, renderer or CPU simulation is created. */
 export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, onLost?: (message: string) => void,
-  options: { interactive?: boolean } = {}) {
+  options: { interactive?: boolean; dimensions?: ForceDimensions } = {}) {
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(resource: T): T => { owned.push(resource); return resource; };
   function release() {
@@ -48,11 +48,13 @@ export function createForceSystem(renderer: WebGPURenderer, graph: ForceGraph, o
     if (errors.length) throw new AggregateError(errors, "GPU force system release failed");
   }
   try {
-    const state = own(createForceState(renderer, graph));
+    const deep = options.dimensions === 3, state = own(createForceState(renderer, graph, { dimensions: options.dimensions }));
     const interaction = options.interactive ? own(createForceInteraction(state, { radius: 2.5 })) : undefined;
     const input = interaction ? own(createForceInput(interaction)) : undefined;
     const repulsion = own(createRepulsion(state)), links = own(createLinkForce(state));
-    const integrator = own(createForceIntegrator(state, { retention: 0.6, strengthX: 0, strengthY: 0 }, [repulsion, links], interaction?.resources));
+    // 3D keeps the cloud centred on the origin, which orbit and fly-in pivot on.
+    const centring = deep ? { strengthX: 0.05, strengthY: 0.05, strengthZ: 0.05 } : { strengthX: 0, strengthY: 0 };
+    const integrator = own(createForceIntegrator(state, { retention: 0.6, ...centring }, [repulsion, links], interaction?.resources));
     const nodes = own(createForceNodeMesh(state, { radius: 2.5, color: "#66ddff", interaction }));
     const edges = own(createForceEdgeMesh(state, "#668899", interaction));
     const group = new Group(); group.name = "Experimental GPU force graph";

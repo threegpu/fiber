@@ -128,7 +128,7 @@ export function createForceState(
     for (const name of Object.keys(sizes) as (keyof typeof sizes)[]) {
       const [length, size, unsigned] = sizes[name]!;
       const array = unsigned ? new Uint32Array(length * size) : new Float32Array(length * size);
-      const attribute = new StorageBufferAttribute(array, size);
+      const attribute = new StorageBufferAttribute(array, size); attribute.name = `force-${name}`;
       allocated.push(attribute); buffers[name] = attribute;
     }
     const data = buffers.nodes.array, pins = buffers.pins.array;

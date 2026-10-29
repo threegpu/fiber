@@ -5,7 +5,7 @@ import { useFocusEffect } from "expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Canvas } from "@threegpu/fiber";
-import { Group, type WebGPURenderer } from "three/webgpu";
+import { Group, PerspectiveCamera, type WebGPURenderer } from "three/webgpu";
 import { createForceSystem, forceLossSubscriberCount, type ForceSystem } from "../../../../packages/d3/src/force-gpu/system";
 import { captureForceLifecycle, type ForceMemory, type ForceProbe } from "../lib/force-lifecycle-capture";
 import { forceCaptureJournal } from "../lib/force-capture-journal";
@@ -18,15 +18,23 @@ interface Controls {
   releases: ForceMemory[]; errors: string[]; observer: boolean; job: AbortController | null;
   nativeInput: ReturnType<typeof createForceNativeInput> | null;
   cancel: (() => void) | null; syncInput: (() => boolean) | null; resetView: (() => void) | null;
+  dimensions: 2 | 3; setDimensions: ((value: 2 | 3) => void) | null;
 }
-const graph = (count: number) => ({ nodes: Array.from({ length: count }, (_, i) => ({
-  x: i % 8 * 8 - 28, y: Math.floor(i / 8) * 8 - 28,
-})), links: Array.from({ length: Math.max(0, count - 1) }, (_, i) => ({ source: Math.floor(i / 2), target: i + 1 })) });
+// 3D seeds d3-force-3d's initial spiral: a flat start has no z force and never leaves the plane.
+const graph = (count: number, dimensions: 2 | 3) => ({ nodes: Array.from({ length: count }, (_, i) => {
+  if (dimensions === 2) return { x: i % 8 * 8 - 28, y: Math.floor(i / 8) * 8 - 28 };
+  const radius = 10 * Math.cbrt(0.5 + i), roll = i * Math.PI * (3 - Math.sqrt(5)), yaw = i * Math.PI * 20 / (9 + Math.sqrt(221));
+  return { x: radius * Math.sin(roll) * Math.cos(yaw), y: radius * Math.cos(roll), z: radius * Math.sin(roll) * Math.sin(yaw) };
+}), links: Array.from({ length: Math.max(0, count - 1) }, (_, i) => ({ source: Math.floor(i / 2), target: i + 1 })) });
 
 function ForceScene({ controls, status }: { controls: Controls; status(message: string): void }) {
   const renderer = useThree((s) => s.gl) as unknown as WebGPURenderer;
   const invalidate = useThree((s) => s.invalidate), group = React.useRef<Group>(null);
-  const camera = useThree((s) => s.camera), size = useThree((s) => s.size), dpr = useThree((s) => s.viewport.dpr);
+  const camera = useThree((s) => s.camera), size = useThree((s) => s.size), dpr = useThree((s) => s.viewport.dpr), set = useThree((s) => s.set);
+  // One renderer for both modes: 2D keeps the Canvas's orthographic camera, 3D swaps in a perspective one.
+  const flat = React.useRef(camera), deep = React.useMemo(() => {
+    const lens = new PerspectiveCamera(50, 1, 1, 20000); lens.position.set(0, 0, 400); return lens;
+  }, []);
   const viewport = React.useRef({ camera, size }); viewport.current = { camera, size };
   const live = React.useRef<ForceSystem | null>(null);
   React.useLayoutEffect(() => {
@@ -52,10 +60,10 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       if (old) { live.current = null; controls.current = null; old.dispose(); controls.releases.push(memory()); }
       controls.reheat = null; controls.pin = null; controls.resetView = null;
       if (controls.releases.length > 32) controls.releases.shift();
-      const next = createForceSystem(renderer, graph(count), (message) => {
+      const next = createForceSystem(renderer, graph(count, controls.dimensions), (message) => {
         if (!token.active) return;
         controls.running = false; controls.errors.push(message); controls.job?.abort(); status(message);
-      }, { interactive: true });
+      }, { interactive: true, dimensions: controls.dimensions });
       live.current = next; group.current!.add(next.group);
       const { camera, size } = viewport.current;
       camera.updateMatrixWorld(true); next.configure(camera, size.width, size.height);
@@ -93,21 +101,27 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
       invalidate();
     };
     controls.reset = reset; controls.request = invalidate;
-    try { reset(64); if (!controls.errors.length) status("Ready: experimental GPU graph"); }
+    const ready = () => { if (!controls.errors.length) status(`Ready: experimental GPU graph (${controls.dimensions}D)`); };
+    controls.setDimensions = (value) => {
+      controls.dimensions = value; set({ camera: value === 3 ? deep : flat.current }); reset(64); ready();
+    };
+    try { if (controls.dimensions === 3) set({ camera: deep }); reset(64); ready(); }
     catch (error) { controls.running = false; controls.errors.push(String(error)); status(String(error)); }
     return () => {
       token.active = false; controls.job?.abort(); controls.current = null; controls.reset = null;
       detach?.(); controls.nativeInput?.cancel(); controls.nativeInput = null; controls.cancel = null; controls.syncInput = null;
       controls.pin = null; controls.reheat = null; controls.resetView = null; controls.request = null; controls.observer = false;
+      controls.setDimensions = null;
       const old = live.current; live.current = null;
       try { old?.dispose(); } finally { if (diagnostic.onError === onError) diagnostic.onError = originalError; }
     };
-  }, [renderer, invalidate, controls, status]);
+  }, [renderer, invalidate, controls, status, set, deep]);
   React.useLayoutEffect(() => {
     const system = live.current;
     if (!system || system.disposed || system.lost || size.width <= 0 || size.height <= 0) return;
+    if (camera === deep) { deep.aspect = size.width / size.height; deep.updateProjectionMatrix(); }
     controls.cancel?.(); camera.updateMatrixWorld(true); system.configure(camera, size.width, size.height); invalidate();
-  }, [camera, size.width, size.height, dpr, controls, invalidate]);
+  }, [camera, size.width, size.height, dpr, controls, invalidate, deep]);
   useFrame(() => {
     const system = live.current;
     if (!system || system.disposed) return;
@@ -135,7 +149,8 @@ function Button({ title, action, disabled = false }: { title: string; action(): 
 export default function ForceGpuScene() {
   const controls = React.useRef<Controls>({ running: true, focused: true, foreground: AppState.currentState === "active",
     pinned: false, lifetime: 0, current: null, reset: null, reheat: null, pin: null, request: null,
-    releases: [], errors: [], observer: false, job: null, nativeInput: null, cancel: null, syncInput: null, resetView: null }).current;
+    releases: [], errors: [], observer: false, job: null, nativeInput: null, cancel: null, syncInput: null, resetView: null,
+    dimensions: 3, setDimensions: null }).current;
   const rawView = React.useRef<View>(null), panel = React.useRef<View>(null);
   const bounds = React.useRef({ canvas: null as Rect | null, panel: null as Rect | null });
   const dimensions = useWindowDimensions();
@@ -237,10 +252,12 @@ export default function ForceGpuScene() {
         <Button title={controls.pinned ? "Unpin first" : "Pin first"} disabled={busy || unavailable} action={() => { controls.pinned = !controls.pinned; controls.pin?.(); redraw(); }} />
         <Button title="Reset" disabled={busy || unavailable} action={() => { controls.pinned = false; controls.reset?.(64); }} />
         <Button title="Reset view" disabled={busy || unavailable} action={() => controls.resetView?.()} />
+        <Button title={controls.dimensions === 3 ? "Show 2D" : "Show 3D"} disabled={busy || unavailable}
+          action={() => { controls.setDimensions?.(controls.dimensions === 3 ? 2 : 3); redraw(); }} />
         <Button title="Run lifecycle check" disabled={busy || unavailable} action={() => void capture()} />
         {busy && <Button title="Cancel" action={() => controls.job?.abort()} />}
         {Platform.OS === "android" && <Button title="Export last JSON" disabled={busy || !lastCheck} action={() => void exportLast()} />}
-      </View><Text style={styles.note}>Drag empty space to orbit; two fingers twist, pinch and pan. Lifecycle checks pause between steps for the Home test. Solver quality and speed remain under test.</Text>
+      </View><Text style={styles.note}>Drag empty space to orbit; two fingers twist, pinch (in 3D, fly in) and pan. Lifecycle checks pause between steps for the Home test. Solver quality and speed remain under test.</Text>
     </View>
   </View>;
 }

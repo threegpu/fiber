@@ -28,16 +28,16 @@ export function createForceInteractionState(state: ForceState): ForceInteraction
     for (const attribute of allocated) { try { attributes.delete(attribute); } catch (error) { errors.push(error); } }
     if (errors.length) throw new AggregateError(errors, "GPU interaction storage release failed");
   }
-  function allocate(array: Float32Array | Uint32Array) {
-    const attribute = new StorageBufferAttribute(array, 4); allocated.push(attribute); return attribute;
+  function allocate(array: Float32Array | Uint32Array, name: string) {
+    const attribute = new StorageBufferAttribute(array, 4); attribute.name = `force-${name}`; allocated.push(attribute); return attribute;
   }
   let buffers: ForceInteractionState["buffers"];
   live.add(state);
   try {
     buffers = Object.freeze({
-      selection: allocate(new Uint32Array([FORCE_NO_SELECTION, 0, 0, 0])),
-      view: allocate(new Float32Array([1, 0, 0, 0, 0, 0, 0, 1])),
-      drag: allocate(new Float32Array(state.dimensions === 3 ? 8 : 4)),
+      selection: allocate(new Uint32Array([FORCE_NO_SELECTION, 0, 0, 0]), "selection"),
+      view: allocate(new Float32Array([1, 0, 0, 0, 0, 0, 0, 1]), "view"),
+      drag: allocate(new Float32Array(state.dimensions === 3 ? 8 : 4), "drag"),
     });
   } catch (error) {
     try { release(); } catch (cleanup) { throw new AggregateError([error, cleanup], "GPU interaction allocation failed"); }
