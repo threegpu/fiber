@@ -25,7 +25,14 @@ export function createForceInteraction(state: ForceState) {
     const { origin: a, direction: delta } = ray(point);
     return a.xy.sub(delta.xy.mul(a.z).div(delta.z));
   };
-  const graphPoint = () => planePoint().sub(view.element(0).yz).div(view.element(0).x);
+  // The finger on the turned graph plane, in graph units. A ray within ~3 degrees of the plane is refused.
+  const graphPoint = () => {
+    const { origin, direction } = ray(), q = view.element(1), t = view.element(0).yzw;
+    const normal = forceRotate(q, vec3(0, 0, 1)), facing = direction.dot(normal).toVar();
+    const hit = origin.add(direction.mul(t.sub(origin).dot(normal).div(facing)));
+    return { point: forceRotate(vec4(q.xyz.negate(), q.w), hit.sub(t)).xy.div(view.element(0).x),
+      valid: facing.abs().greaterThan(direction.length().mul(0.05)) };
+  };
   const bounded = (point: Node<"vec2">) => point.x.abs().lessThanEqual(10000).and(point.y.abs().lessThanEqual(10000));
   const startPan = () => {
     const point = planePoint().toVar();
@@ -57,8 +64,8 @@ export function createForceInteraction(state: ForceState) {
   const begin = Fn(() => {
     selection.element(0).y.assign(uint(0));
     If(selection.element(0).x.lessThan(uint(state.count)), () => {
-      const point = graphPoint().toVar(), node = nodes.element(selection.element(0).x);
-      If(bounded(point), () => {
+      const grab = graphPoint(), point = grab.point.toVar(), node = nodes.element(selection.element(0).x);
+      If(grab.valid.and(bounded(point)), () => {
         drag.element(0).assign(vec4(node.xy.sub(point), node.xy));
         selection.element(0).y.assign(uint(1)); alpha.element(0).assign(alpha.element(0).max(0.3));
       });
@@ -67,8 +74,8 @@ export function createForceInteraction(state: ForceState) {
   const pan = Fn(startPan)().compute(1, [1]).setName("ForceBeginPan");
   const move = Fn(() => {
     If(selection.element(0).y.equal(uint(1)).and(selection.element(0).x.lessThan(uint(state.count))), () => {
-      const target = graphPoint().add(drag.element(0).xy).toVar();
-      If(bounded(target), () => {
+      const finger = graphPoint(), target = finger.point.add(drag.element(0).xy).toVar();
+      If(finger.valid.and(bounded(target)), () => {
         drag.element(0).zw.assign(target); nodes.element(selection.element(0).x).assign(vec4(target, 0, 0));
         alpha.element(0).assign(alpha.element(0).max(0.3));
       });

@@ -184,6 +184,22 @@ async function proof() {
       images.push({ name: "orbit-node", image: canvas.toDataURL(), point: [138, 158], dpr: 1 });
       // The turned link spans x 138..158; an unturned one would start at 148.
       images.push({ name: "orbit-link", image: canvas.toDataURL(), point: [145, 158], dpr: 1, rgb: [0, 255, 255], radius: 1 });
+      // On the turned plane, finger (148,168) is graph (40,40); a flat-plane drag would give (20,40), drawn at (138,168).
+      orbit.begin(138, 158); orbit.move(148, 168);
+      const tiltDrag = [...new Float32Array(await renderer.getArrayBufferAsync(tilted.buffers.nodes))];
+      check(Math.abs(tiltDrag[0] - 40) < 1e-3 && Math.abs(tiltDrag[1] - 40) < 1e-3, `Tilted drag missed the plane: ${tiltDrag.slice(0, 2)}`);
+      renderer.render(scene, camera); await device.queue.onSubmittedWorkDone();
+      images.push({ name: "orbit-held", image: canvas.toDataURL(), point: [148, 168], dpr: 1, empty: [138, 168] });
+      orbit.end(); check(new Uint32Array(await renderer.getArrayBufferAsync(orbit.resources.buffers.selection))[1] === 0, "Tilted drag did not release");
+      // Nearly edge-on (88 degrees) the finger ray meets the plane ~2000 units away: the grab is refused and nothing moves.
+      const edgeOn = Fn(() => { turn.element(1).assign(vec4(0, Math.sin(Math.PI * 44 / 180), 0, Math.cos(Math.PI * 44 / 180))); })().compute(1, [1]);
+      try { renderer.compute(edgeOn); } finally { edgeOn.dispose(); }
+      orbit.begin(128, 158);
+      const refused = new Uint32Array(await renderer.getArrayBufferAsync(orbit.resources.buffers.selection));
+      check(refused[0] !== FORCE_NO_SELECTION && refused[1] !== 1, `Edge-on grab started a drag: ${refused}`);
+      orbit.move(200, 200); orbit.end();
+      const flat = [...new Float32Array(await renderer.getArrayBufferAsync(tilted.buffers.nodes))];
+      check(flat.every((v, i) => v === tiltDrag[i]), `Edge-on drag moved a node: ${flat}`);
     } finally { seedTurn.dispose(); scene.remove(discs.mesh, lines.mesh); discs.dispose(); lines.dispose(); orbit.dispose(); tilted.dispose(); }
     const spun = createForceState(renderer, { nodes: [{ x: 20, y: 30 }, { x: 60, y: 30 }], links: [{ source: 0, target: 1 }] });
     const spin = createForceInteraction(spun), spunNodes = createForceNodeMesh(spun, { interaction: spin });
