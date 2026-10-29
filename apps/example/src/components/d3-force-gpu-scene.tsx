@@ -120,7 +120,8 @@ function ForceScene({ controls, status }: { controls: Controls; status(message: 
   return <group ref={group} />;
 }
 const ForceCanvas = React.memo(function ForceCanvas({ controls, status }: { controls: Controls; status(message: string): void }) {
-  return <Canvas transparent orthographic camera={{ position: [0, 0, 10], near: 0.1, far: 100, zoom: 1 }}
+  // Deep enough that an orbited graph is never clipped by the near or far plane.
+  return <Canvas transparent orthographic camera={{ position: [0, 0, 5000], near: 0.1, far: 10000, zoom: 1 }}
     frameloop="demand" events={rawForceEvents} {...(Platform.OS === "web" ? {} : { pointerEvents: "none" as const })} style={styles.canvas}>
     <color attach="background" args={["#08101d"]} /><ForceScene controls={controls} status={status} />
   </Canvas>;
