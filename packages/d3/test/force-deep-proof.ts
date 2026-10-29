@@ -56,5 +56,18 @@ export async function proveDeep(renderer: WebGPURenderer) {
       results.push({ name: fixture.name, count: state.count, checkpoints });
     } finally { integrator.dispose(); for (const pass of passes) pass.dispose(); state.dispose(); }
   }
+  // A z pin set while running holds the node's depth; clearing it lets centring move it again.
+  const live = createForceState(renderer, { nodes: [{ x: 0, y: 0, z: 40 }, { x: 30, y: 0, z: -40 }] }, { dimensions: 3 });
+  const steps = createForceIntegrator(live, centre);
+  try {
+    steps.step(); steps.setPin(0, { fz: 5 }); steps.step(); steps.step();
+    const held = new Float32Array(await renderer.getArrayBufferAsync(live.buffers.depth!));
+    if (held[0] !== 5 || held[1] !== 0 || held[2] !== 5 || held[3] !== 1) throw new Error(`Live z pin did not hold: ${[...held.slice(0, 4)]}`);
+    steps.setPin(0, {}); steps.step();
+    const freed = new Float32Array(await renderer.getArrayBufferAsync(live.buffers.depth!));
+    if (freed[0] === 5 || freed[3] !== 0) throw new Error(`Cleared z pin still held: ${[...freed.slice(0, 4)]}`);
+    if (live.buffers.depth!.version !== 0) throw new Error("Live z pin used a CPU depth upload");
+    results.push({ name: "pin-z-live", count: live.count, checkpoints: [{ step: 4, maxError: 0 }] });
+  } finally { steps.dispose(); live.dispose(); }
   return results;
 }

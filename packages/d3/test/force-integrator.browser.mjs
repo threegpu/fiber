@@ -65,7 +65,7 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(result.results.length, includeCombined ? 0 : 18);
   assert.equal(result.repulsion.length, includeCombined ? 0 : 23);
-  assert.deepEqual(result.deep.map((r) => r.name), includeCombined ? [] : ["branch-65", "chain-1024", "pin-z", "centre-only"]);
+  assert.deepEqual(result.deep.map((r) => r.name), includeCombined ? [] : ["branch-65", "chain-1024", "pin-z", "centre-only", "pin-z-live"]);
   assert.equal(result.linksRequested, includeLinks);
   assert.equal(result.links.length, includeLinks ? 13 : 0);
   assert.equal(result.linkKernelOnly, linkKernelOnly);

@@ -1,6 +1,6 @@
 import type { ForceState } from "./state";
 import { Fn, If, instanceIndex, storage, uniform, vec4 } from "three/tsl";
-import type { ComputeNode } from "three/webgpu";
+import { Vector2, type ComputeNode } from "three/webgpu";
 import type { ForceInteractionState } from "./interaction-state";
 
 export interface ForceControls {
@@ -11,7 +11,7 @@ export interface ForceControls {
 }
 export function createForceIntegrator(state: ForceState, controls: ForceControls = {}, forcePasses: readonly ComputeNode[] = [], interaction?: ForceInteractionState): {
   step(): void; setControls(patch: ForceControls): void;
-  setPin(index: number, pin: { fx?: number; fy?: number }): void;
+  setPin(index: number, pin: { fx?: number; fy?: number; fz?: number }): void;
   reheat(alpha?: number): void; dispose(): void;
 } {
   let disposed = false;
@@ -79,6 +79,9 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     forces.element(instanceIndex).assign(vec4(0));
   })().compute(Math.max(1, state.count), [64]).setName("ForceIntegrate");
   const passes = [cooling, ...forcePasses, integrate];
+  // A z pin lives beside the live depth, so a small kernel writes it: no CPU upload into the depth buffer.
+  const pinTarget = uniform(0, "uint"), pinDepth = uniform(new Vector2());
+  const pinZ = depth ? Fn(() => { depth.element(pinTarget).zw.assign(pinDepth); })().compute(1, [1]).setName("ForcePinDepth") : null;
   return {
     step() { alive(); if (state.count && !config.paused) state.renderer.compute(passes); },
     setControls(patch) {
@@ -89,19 +92,21 @@ export function createForceIntegrator(state: ForceState, controls: ForceControls
     setPin(index, pin) {
       alive();
       if (!Number.isInteger(index) || index < 0 || index >= state.count) throw new RangeError("GPU force pin index out of range");
-      const { fx, fy } = pin;
-      for (const value of [fx, fy]) if (value !== undefined && (!Number.isFinite(value) || Math.abs(value) > 10000)) {
+      const { fx, fy, fz } = pin;
+      if (fz !== undefined && !pinZ) throw new RangeError("GPU force z pin needs a 3D state");
+      for (const value of [fx, fy, fz]) if (value !== undefined && (!Number.isFinite(value) || Math.abs(value) > 10000)) {
         throw new RangeError("GPU force pin must be finite within +/-10000");
       }
       state.buffers.pins.array.set([fx ?? 0, fy ?? 0, Number(fx !== undefined), Number(fy !== undefined)], index * 4);
       state.buffers.pins.addUpdateRange(index * 4, 4);
       state.buffers.pins.needsUpdate = true;
+      if (pinZ) { pinTarget.value = index; pinDepth.value.set(fz ?? 0, Number(fz !== undefined)); state.renderer.compute(pinZ); }
     },
     reheat(alpha = 1) {
       alive();
       if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) throw new RangeError("GPU force alpha must be within [0,1]");
       state.buffers.alpha.array[0] = alpha; state.buffers.alpha.needsUpdate = true;
     },
-    dispose() { if (!disposed) { disposed = true; cooling.dispose(); integrate.dispose(); } },
+    dispose() { if (!disposed) { disposed = true; cooling.dispose(); integrate.dispose(); pinZ?.dispose(); } },
   };
 }
