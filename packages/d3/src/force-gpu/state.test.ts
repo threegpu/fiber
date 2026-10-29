@@ -147,3 +147,50 @@ describe("private GPU force state", () => {
     state.dispose(); expect(o.release).toHaveBeenCalledTimes(count);
   });
 });
+
+describe("private GPU force state in 3D", () => {
+  it("keeps 2D exactly as before: no depth buffer, same bytes", () => {
+    const graph = { nodes: [{ x: 3, y: 4 }, { x: -3, y: -4 }] };
+    const flat = createForceState(owner().gl, graph), explicit = createForceState(owner().gl, graph, { dimensions: 2 });
+    expect(flat.dimensions).toBe(2); expect(flat.buffers.depth).toBeUndefined();
+    expect(explicit.byteLength).toBe(flat.byteLength);
+  });
+
+  it("packs depth as (z, vz, fz, pinned) beside the unchanged 2D layout", () => {
+    const state = createForceState(owner().gl, { nodes: [
+      { x: 3, y: 4, z: 5, vx: 2, vy: -1, vz: 7 }, { x: -3, y: -4, z: -5, vz: 9, fz: 2 },
+    ] }, { dimensions: 3 });
+    expect(state.dimensions).toBe(3);
+    expect([...state.buffers.nodes.array]).toEqual([3, 4, 2, -1, -3, -4, 0, 0]);
+    expect([...state.buffers.depth!.array]).toEqual([5, 7, 0, 0, 2, 0, 2, 1]);
+    const flat = createForceState(owner().gl, { nodes: [{ x: 3, y: 4 }, { x: -3, y: -4 }] });
+    expect(state.byteLength).toBe(flat.byteLength + 2 * 16);
+    expect(state.byteLength).toBe(Object.values(state.buffers).reduce((n, a) => n + a.array.byteLength, 0));
+  });
+
+  it("never mutates the caller's nodes", () => {
+    const nodes = [{ x: 1, y: 2, z: 3, fz: 4 }], copy = structuredClone(nodes);
+    createForceState(owner().gl, { nodes }, { dimensions: 3 });
+    expect(nodes).toEqual(copy);
+  });
+
+  it.each([
+    [{ nodes: [{ x: 0, y: 0 }] }, /z/], [{ nodes: [{ x: 0, y: 0, z: NaN }] }, /z/],
+    [{ nodes: [{ x: 0, y: 0, z: 1e5 }] }, /z/], [{ nodes: [{ x: 0, y: 0, z: 0, fz: Infinity }] }, /fz/],
+  ])("needs a finite z for every 3D node before allocating: %j", (graph, message) => {
+    expect(() => createForceState(owner().gl, graph as ForceGraph, { dimensions: 3 })).toThrow(message);
+    expect(allocation.count).toBe(0);
+  });
+
+  it.each([1, 4, NaN])("rejects dimensions %s", (dimensions) => {
+    expect(() => createForceState(owner().gl, { nodes: [] }, { dimensions: dimensions as 2 })).toThrow(/dimensions/);
+  });
+
+  it("counts depth in the budget and releases it with the rest", () => {
+    const graph = { nodes: [{ x: 0, y: 0, z: 0 }] };
+    const exact = createForceState(owner().gl, graph, { dimensions: 3 }).byteLength;
+    expect(() => createForceState(owner().gl, graph, { dimensions: 3, maxBytes: exact - 1 })).toThrow(/budget/);
+    const o = owner(), state = createForceState(o.gl, graph, { dimensions: 3, maxBytes: exact });
+    state.dispose(); expect(o.release.mock.calls.map(([a]) => a)).toContain(state.buffers.depth);
+  });
+});
