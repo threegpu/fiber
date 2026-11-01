@@ -1,11 +1,12 @@
 import { color } from "d3-color";
 import type { GpuElement } from "./gpu-document";
-import type { AffineTransform } from "./transform";
+import { matrixOf, type AffineTransform, type Matrix4 } from "./transform";
 import { readMarkDepth } from "./mark-depth";
 
 export type TextMark = {
   element: GpuElement;
   transform: AffineTransform;
+  transform3d: Matrix4;
   text: string;
   x: number;
   y: number;
@@ -24,7 +25,7 @@ export function textFontSize(element: GpuElement | null): number {
   return value === null || value === "" ? parent : length(value, parent, "font-size");
 }
 
-export function readTextMark(element: GpuElement, transform: AffineTransform): TextMark {
+export function readTextMark(element: GpuElement, transform: AffineTransform, transform3d: Matrix4 = matrixOf(transform)): TextMark {
   const style = (name: string) => element.ownerDocument.defaultView.getComputedStyle(element).getPropertyValue(name);
   const fontSize = textFontSize(element);
   if (fontSize < 0) throw new Error("SVG font-size must be nonnegative in @threegpu/d3");
@@ -52,7 +53,7 @@ export function readTextMark(element: GpuElement, transform: AffineTransform): T
   if (/[\p{Mark}\u0590-\u08ff]/u.test(element.textContent)) throw new Error("SVG text shaping and right-to-left scripts are not supported in @threegpu/d3");
   if (Object.values(transform).some((value) => !Number.isFinite(Math.fround(value)))) throw new Error("SVG text transform must fit finite float32 in @threegpu/d3");
   return {
-    element, transform, text: element.textContent.trim().replace(/[\t ]+/g, " "),
+    element, transform, transform3d, text: element.textContent.trim().replace(/[\t ]+/g, " "),
     x: attribute("x") + attribute("dx"), y: attribute("y") + attribute("dy"),
     z: readMarkDepth(element).z,
     fontSize, anchor: anchor as TextMark["anchor"], fill: rgba, opacity: numericOpacity("opacity"),

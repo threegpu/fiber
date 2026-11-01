@@ -1,11 +1,12 @@
 import { color } from "d3-color";
 import type { GpuElement } from "./gpu-document";
-import type { AffineTransform } from "./transform";
+import { matrixOf, type AffineTransform, type Matrix4 } from "./transform";
 import { readMarkDepth } from "./mark-depth";
 
 export type PathMark = {
   element: GpuElement;
   transform: AffineTransform;
+  transform3d: Matrix4;
   data: string;
   z1: number;
   z2: number;
@@ -19,7 +20,7 @@ export type PathMark = {
   fillRule: "nonzero" | "evenodd";
 };
 
-export function readPathMark(element: GpuElement, transform: AffineTransform): PathMark {
+export function readPathMark(element: GpuElement, transform: AffineTransform, transform3d: Matrix4 = matrixOf(transform)): PathMark {
   const style = (name: string) => element.ownerDocument.defaultView.getComputedStyle(element).getPropertyValue(name);
   const numeric = (name: string, fallback: number) => {
     const value = style(name);
@@ -68,7 +69,7 @@ export function readPathMark(element: GpuElement, transform: AffineTransform): P
   if (Object.values(transform).some((value) => !Number.isFinite(Math.fround(value)))) throw new Error("SVG path transform must fit finite float32 in @threegpu/d3");
   const { z1, z2 } = readMarkDepth(element);
   return {
-    element, transform, data, z1, z2, fill: paint("fill", "black"), stroke: paint("stroke", "none"),
+    element, transform, transform3d, data, z1, z2, fill: paint("fill", "black"), stroke: paint("stroke", "none"),
     opacity: opacity("opacity"), width: Math.max(0, numeric("stroke-width", 1)), miterLimit,
     cap: choice("stroke-linecap", "butt", ["butt", "round", "square"]),
     join: choice("stroke-linejoin", "miter", ["miter", "round", "bevel"]),
