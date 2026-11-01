@@ -8,6 +8,7 @@
     "web": "expo start --web",
     "ios": "expo run:ios",
     "android": "expo run:android",
+    "ios:release": "expo run:ios --device --configuration Release",
     "check": "node scripts/check.mjs",
     "web-smoke": "node scripts/web-smoke.mjs",
     "world-shaders": "node scripts/world-shaders.mjs",
@@ -36,6 +37,7 @@
     "expo-build-properties": "^57.0.3",
     "expo-constants": "~57.0.2",
     "expo-file-system": "~57.0.7",
+    "expo-keep-awake": "~57.0.1",
     "expo-linking": "~57.0.1",
     "expo-router": "~57.0.2",
     "expo-splash-screen": "~57.0.1",
@@ -52,6 +54,9 @@
     "three": "0.185.1"
   },
   "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@babel/plugin-transform-modules-commonjs": "7.29.7",
+    "@babel/preset-typescript": "7.29.7",
     "@mdx-js/mdx": "^3.1.1",
     "@types/d3-axis": "3.0.6",
     "@types/d3-scale": "4.0.9",

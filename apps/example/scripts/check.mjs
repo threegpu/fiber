@@ -96,12 +96,43 @@ for (const command of ["node scripts/site-content.fixture.mjs", "node --import t
   catch { console.error("check: FAILED — site content or chart controls"); process.exit(1); }
 }
 
+// --- thread-stall recorder: per-mode intervals, no cross-toggle gap, a stall that really holds ---
+console.log("\n# thread stall");
+try {
+  execSync(bin("tsx scripts/thread-stall.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the thread-stall recorder contract is broken");
+  process.exit(1);
+}
+try {
+  execSync(bin("tsx scripts/thread-stall-ui.fixture.ts"), { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — the thread-stall UI-thread loop contract is broken");
+  process.exit(1);
+}
+try {
+  execSync("node scripts/thread-stall-worklets.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — a thread-stall worklet does not run from its compiled code (catalog #69)");
+  process.exit(1);
+}
+
 // --- generate the ignored corpus bundle before anything imports the notebook fixture ---
 console.log("\n# d3 notebook bundle");
 try {
   execSync("pnpm --filter @threegpu/d3 compat:bundle", { stdio: "inherit" });
 } catch {
   console.error("\ncheck: FAILED — the d3 notebook bundle could not be generated");
+  process.exit(1);
+}
+
+// After the bundle step: the fixture exercises the corpus helper guard, which needs corpus/verified/ that
+// the bundle step makes. In a fresh checkout it does not exist before.
+console.log("\n# Bundle Mode flag");
+try {
+  execSync("node scripts/bundle-mode-flag.fixture.mjs", { stdio: "inherit" });
+} catch {
+  console.error("\ncheck: FAILED — Bundle Mode flag configuration is broken");
   process.exit(1);
 }
 

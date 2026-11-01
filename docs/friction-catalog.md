@@ -185,7 +185,14 @@ upstream, not yet reproduced here.
     visit to a D3 chart). The old pnpm patch for R3F 9.6.1 is gone. Fix: both
     Canvas entries route the factory through `createRendererSlot`
     (`src/renderer-per-root.ts`), one renderer per root; native disposes a
-    renderer that lands after unmount.
+    renderer that lands after unmount. Sharing the renderer alone does not
+    serialize native `configure()`: each call snapshots the old store before
+    awaiting the factory. A later call can replace the resized camera without
+    another layout change, leaving perspective aspect 0 or orthographic bounds
+    0 and a nonfinite projection. Verified on Samsung Release with the
+    `/reentrant` cube and real R3F regression tests for both camera types.
+    Native Canvas also queues configure/render updates in commit order and
+    skips queued work after unmount (`src/root-update-queue.ts`).
 38. **[V] GLSL `ShaderMaterial` renders BLANK on WebGPU, non-fatally:**
     `THREE.NodeBuilder: Material "ShaderMaterial" is not compatible` and three
     substitutes an empty NodeMaterial — drei `<Sky>` becomes a black box,
@@ -371,6 +378,59 @@ upstream, not yet reproduced here.
     (`src/instance-mesh-pool.ts`) and hand them back on unmount, so a mesh is
     uploaded once and reused: 408 uploads, flat after 45 s, +9 MB in 115 s.
     `npm run world-shaders` bounds the total and the second half of the run.
+69. **[V→FIXED in example] A worklet's default parameter cannot read an outer
+    name.** The worklets plugin (0.10.0) compiles `function f(cap = DEFAULT_CAP)`
+    to `f(cap=DEFAULT_CAP){const{DEFAULT_CAP}=this.__closure; ...}`: the default
+    runs before the body unpacks the closure. On the JS thread it is an ordinary
+    function and works; on the UI runtime it throws "Property 'DEFAULT_CAP'
+    doesn't exist" (iPhone, release build, 2026-10-19). Fix: default inside the
+    body (`cap ?? DEFAULT_CAP`). Tests that call worklets as plain JS cannot see
+    this; `apps/example/scripts/thread-stall-worklets.fixture.mjs` compiles with
+    the real plugin and calls each worklet from its code string with only its
+    closure, as the UI runtime does.
+70. **[V→FIXED in @threegpu/d3] Moving a `<D3>` chart by editing its document
+    re-syncs every mark.** Writing the root `transform` each scroll frame (to
+    follow an HTML region) changes the document revision, so `ShapeBatch.sync`
+    re-reads every mark and the renderer rebuilds draw resources, and three.js
+    rebuilds render objects and shaders. Chrome trace, hero scroll, 2026-10-23:
+    animation-frame JS 0.6 ms idle, 4-7.5 ms mean and ~22 ms max while scrolling,
+    all 43 slow frames within 40 ms of a scroll event, for a chart at opacity 0.
+    Fix: `<D3 placement={ref}>` (`{ current: { x, y, scale } }`, read each frame)
+    moves the marks with a second camera and leaves the document and its
+    resources alone. Pixel-exact against a baked transform for rect/circle,
+    path, text and isolated-opacity passes (`pnpm test:overlay`, `test:paths`,
+    `test:text`, `test:compositing`). Do not move a chart by editing its document.
+
+70. **[V→FIXED in decoders] Android library codegen can include React Native's
+    own specs from development dependencies.** Leaving `jsRootDir` at the
+    package root generated RN-core classes inside the Nitro decoder module.
+    Release packaging failed at `mergeDexRelease` because
+    `ActivityIndicatorViewManagerDelegate` also came from `react-android`.
+    Set `react.jsRootDir = file("../src/")` in
+    `packages/decoders/android/build.gradle`, as NitroModules does. The decoder
+    uses Nitro bindings, so its React codegen schema is empty. Verified with
+    the regenerated schema, absent duplicate delegate, decoder typecheck and
+    successful ARM64 release APK packaging on React Native 0.86.
+
+71. **[V→FIXED by pinned dependency patch] WebGPU's unqualified `Promise.h`
+    can resolve React's bridging header on iOS.** With prebuilt React Native
+    0.86 headers, `AsyncTaskHandle.cpp` includes React's `Promise.h` and leaves
+    `rnwgpu::Promise` incomplete. Clang reports five member-access errors.
+    `patches/react-native-webgpu@0.5.16.patch` selects the WebGPU definition with
+    `../../jsi/Promise.h`; pnpm applies the patch through the workspace and
+    lockfile. The exact failed translation unit passes a syntax check after
+    the patch. Clang's include trace confirms the selected header before and
+    after the fix. No Promise runtime behavior changes.
+
+72. **[V→FIXED by regenerating Pods] Stale iOS Release settings can compile
+    React debug headers against production binaries.** After recompiling native
+    dependencies, the app failed to link `Sealable` and `ShadowNode` debug
+    methods. Generated Release compiler arguments lacked `-DNDEBUG`.
+    React Native 0.86's `react_native_post_install` adds that flag, so run
+    `pod install --no-repo-update` after updating native dependencies. The
+    regenerated arguments include `-DNDEBUG`; a complete physical iPhone
+    Release build then links and installs. Do not treat cached object files as
+    proof that the current generated settings can rebuild successfully.
 
 71. **[V→FIXED in example] A fixed full-viewport canvas cannot stay aligned with
     scrolling HTML.** The landing mark was drawn by one `position: fixed` canvas

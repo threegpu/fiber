@@ -21,3 +21,10 @@ config.watchFolders = [...config.watchFolders, join(__dirname, "../../docs/brand
 module.exports = withHelperStubs(withThreeFiber(config), {
   corpusDir: join(__dirname, "../../packages/d3/compat/corpus"),
 });
+
+if (process.env.EXPO_PUBLIC_THREEGPU_BUNDLE_MODE === "1") {
+  // Apply last, as Worklets' Expo setup specifies: it wraps the existing resolver,
+  // delegates non-shim imports to helper stubs -> three, and sets module IDs + inlineRequires.
+  const { getBundleModeMetroConfig } = require("react-native-worklets/bundleMode");
+  module.exports = getBundleModeMetroConfig(module.exports);
+}

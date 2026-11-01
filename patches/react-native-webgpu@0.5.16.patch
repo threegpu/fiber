@@ -1,0 +1,13 @@
+diff --git a/cpp/rnwgpu/async/AsyncTaskHandle.cpp b/cpp/rnwgpu/async/AsyncTaskHandle.cpp
+index e6ca59285ddf7f039516eba1a5d6d4aae819c44b..67e3147d79e41d8b6e4a4dabd29cce63c388d2d7 100644
+--- a/cpp/rnwgpu/async/AsyncTaskHandle.cpp
++++ b/cpp/rnwgpu/async/AsyncTaskHandle.cpp
+@@ -6,7 +6,7 @@
+ 
+ #include <ReactCommon/CallInvoker.h>
+ 
+-#include "Promise.h"
++#include "../../jsi/Promise.h"
+ #include "RuntimeContext.h"
+ 
+ namespace rnwgpu::async {
