@@ -1,0 +1,202 @@
+# D3Z API (DRAFT, not approved, nothing built)
+
+> ThreeGPU adds the Z to D3. A chart is a place, not a picture. Write the D3 you know;
+> it draws flat at rest, and on any device you pry it open, step inside, and filter
+> millions of rows by touch, all on the GPU.
+
+Principles: z is first-class from the bottom up, not bolted on. Touch and motion work
+inside D3's vocabulary. Writing D3Z feels native to anyone who knows D3.
+
+## Coordinate system
+
+SVG stays: x right, y down, origin top-left, user units. z is the third user unit,
+**positive toward the viewer** (the CSS 3D convention). Angles are degrees. `px` and
+`deg` suffixes are accepted and ignored.
+
+## Layer 1: the GPU document (no import change)
+
+- `z` on every positioned mark, default 0.
+  - `rect`: `z` and `depth` make a box from z to z + depth. The front face uses the exact
+    `fill`; the sides use a fixed shade. `depth` 0 (the default) is the flat rect.
+  - `circle`: `z` places a camera-facing disc. Cylinder `depth` comes later.
+  - `line`: `z1`, `z2`.
+  - `text`: `z`; text lies in its parent's plane, so labels stick to a wall.
+  - `path`: points may carry z (`M x,y,z L x,y,z`); 2D paths are unchanged. `depth`
+    on a path extrudes it into a ribbon (later).
+- `transform` accepts the SVG functions plus CSS 3D: `translate3d`, `translateZ`,
+  `rotateX`, `rotateY`, `rotateZ`, `rotate3d`, `scale3d`, `matrix3d`. All compose left
+  to right as 4x4 matrices. `rotate(a)` is `rotateZ(a)`. The origin is the SVG
+  user-space origin, as today. `perspective()` is rejected: perspective is the camera's.
+- **The flat camera at rest.** The root carries a camera with `open` from 0 to 1.
+  - `open = 0`: orthographic, no rotation, every z multiplied by 0, painting in document
+    order. A chart that never sets z renders byte-identical to today; one that does
+    renders as SVG would. The SVG twin tests keep gating `open = 0`.
+  - `open > 0`: z unfolds (z × open), perspective blends in, the depth test takes over.
+
+## Layer 2: shapes and axes
+
+- `d3z.line().z(fn)`, `d3z.area().z(fn)`. With `.z()` unset they delegate to stock
+  d3-shape and emit identical strings.
+- `d3z.axisDepth(scale)`: a stock `axisBottom` in a `g` mapped onto z. It collapses to
+  nothing at rest.
+
+## Layer 3: layouts
+
+force-3d ships today. `tree` and `pack` with z come later.
+
+## Layer 4: stock behaviours in 3D
+
+`d3.zoom`, `d3.brush*`, `d3.drag` are unchanged and remain content behaviours: the user
+still writes `g.attr("transform", e.transform)`. They work on any surface, including a
+tilted wall, because the document's events do (see Events).
+
+## Layer 5: camera behaviours
+
+`d3z.orbit()`, `d3z.pry()`, `d3z.motion()` change camera state, never content state.
+
+## Packaging: native without a fork
+
+1. The document grows the vocabulary: z, depth, 3D transforms, 3D paths, events.
+2. One package, `d3z`, re-exports all of d3 plus the z-aware shapes and the new
+   behaviours. Where it shadows a d3 export (`line`, `area`), the shadow delegates to
+   stock d3 unless `.z()` is set.
+
+```js
+import * as d3 from "d3z"; // everything, the taught form
+// or keep d3 and add the extras:
+import * as d3 from "d3";
+import { orbit, pry, axisDepth } from "d3z";
+```
+
+Layer 1 needs no import: `rect.attr("z", ...)` works with plain d3.
+
+Rejected: forking d3-shape or d3-selection (drift, pixel-match risk); patching
+`d3.line.prototype` or `d3.pointer` (breaks other d3 users on the page); a separate
+`transform3d` attribute (two composing attributes is a trap); a React camera prop (the
+camera belongs to the document, so `d3.transition()` can drive it).
+
+## Events
+
+The document dispatches DOM-shaped events from a GPU hit test: `pointerdown`,
+`pointermove`, `pointerup`, `pointercancel`, `click`, `dblclick`, `wheel`,
+`touchstart`, `touchmove`, `touchend` (with `touches`, `changedTouches`), and
+`contextmenu`. They carry the fields the stock behaviours read (`clientX/Y`, `pointerId`,
+`pointerType`, `button(s)`, `ctrlKey`, `deltaY/Mode`, `target`, `currentTarget`,
+`preventDefault`, `stopPropagation`) and bubble through the document tree. `target` is
+the nearest hit mark; `pointer-events` is honoured. `d3.select(event.target).datum()`
+gives the datum.
+
+**`d3.pointer(event, node)` in 3D.** Stock `d3.pointer` uses `node.getScreenCTM()`.
+During dispatch the document answers with the projection linearised where the pointer
+ray hits `node`'s plane, so `d3.pointer` is exact at the pointer on any surface and stock
+brush and zoom work on a tilted wall unchanged. Outside dispatch it is the rest matrix.
+`d3z.pointer(event, node)` returns `[x, y, z]`.
+
+**Motion.** `svg.call(d3z.motion())` requests iOS permission on the first `pointerdown`
+(`.request("pointerdown")`, or `d3z.motion.request()` returns a promise for a button).
+After a grant the root dispatches `tilt` events `{alpha, beta, gamma, rate}`. No sensor,
+no events, nothing else changes.
+
+## Camera
+
+`d3z.cameraTransform(node)` reads the root's camera, like `d3.zoomTransform`:
+`{rx, ry, rz, open, fov: 50, pivot: [cx, cy, 0]}`. `d3z.cameraIdentity` is the rest
+pose. The view is perspective(open, fov) · rotate(rx, ry, rz about pivot). Content zoom
+composes under it: zoom transform, then group transforms, then camera. Zoom never
+rotates; orbit never translates content. `d3z.interpolateCamera(a, b)` lets
+`svg.transition().call(orbit.transform, camera)` work like `zoom.transform`.
+
+- `d3z.orbit()`: one finger turns (`rx`, `ry`), a twist rolls (`rz`).
+  `.on("start orbit end", e => e.camera)`. By default it acts only when `open > 0`; on
+  desktop, right-drag or alt-drag also work at rest. At rest, stock gestures own one
+  finger, so they never conflict.
+- `d3z.pry()`: a two-finger spread or twist drives `open` from 0 to 1, with a default tilt
+  `.tilt([30, -30])`. Release snaps to rest unless `.sticky(true)`. `.peek(0.3)` lets
+  `tilt` events drive `open` up to 0.3 when motion is on. On desktop, hold and drag; an
+  explicit Open button is the author's job. `.on("pry", e => e.camera.open)` lets a chart
+  re-lay itself out as it opens.
+
+## Examples in the final API
+
+**Bar grid (the hero).** At rest, stacked totals by month. Pried, each region drops to
+its own row in depth.
+
+```js
+import * as d3 from "d3z";
+const x = d3.scaleBand(months, [0, w]).padding(0.1);
+const y = d3.scaleLinear([0, max], [h, 0]);
+const z = d3.scaleBand(regions, [0, zExtent]).padding(0.2);
+const series = d3.stack().keys(regions)(rows);
+const rect = svg.append("g").selectAll("rect")
+  .data(series.flatMap((s) => s.map((d) => ({ ...d, key: s.key })))).join("rect")
+  .attr("x", (d) => x(d.data.month)).attr("width", x.bandwidth())
+  .attr("z", (d) => z(d.key)).attr("depth", z.bandwidth())
+  .attr("fill", (d) => color(d.key));
+const layout = (open) => rect
+  .attr("y", (d) => y(d[1] - open * d[0]))
+  .attr("height", (d) => y(d[0] - open * d[0]) - y(d[1] - open * d[0]));
+layout(0);
+svg.append("g").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x));
+svg.append("g").call(d3.axisLeft(y));
+svg.append("g").attr("transform", `translate(${w},${h})`).call(d3.axisDepth(z));
+svg.call(d3.pry().tilt([30, -30]).on("pry", (e) => layout(e.camera.open)));
+svg.call(d3.orbit());
+```
+
+**Crossfilter brush on a wall.** A stock 2D histogram on the right face of the space.
+
+```js
+const wall = scene.append("g").attr("transform", `translate(${w},0) rotateY(-90)`);
+wall.selectAll("rect").data(bins).join("rect")
+  .attr("x", (d) => hour(d.x0)).attr("width", (d) => hour(d.x1) - hour(d.x0))
+  .attr("y", (d) => y(d.n)).attr("height", (d) => h - y(d.n));
+wall.append("g").attr("transform", `translate(0,${h})`).call(d3.axisBottom(hour));
+wall.call(d3.brushX().extent([[0, 0], [w, h]])
+  .on("brush end", ({ selection }) => filter.hour(selection?.map(hour.invert))));
+```
+
+`filter.hour` is the GPU re-bin kernel (its own spec). The 2.3M-flight cloud is not 2.3M
+circles; it is a bulk mark, `d3z.points(buffer).x(col, x).y(col, y).z(col, z)`, specified
+later.
+
+**Line ridge.** A multi-line chart at rest; a ridge when pried.
+
+```js
+const line = d3.line().x((d) => x(d.date)).y((d) => y(d.v)).z((d) => z(d.series));
+svg.append("g").selectAll("path").data(seriesList).join("path")
+  .attr("d", (d) => line(d.values)).attr("fill", "none").attr("stroke", (d) => color(d.key));
+svg.append("g").call(d3.axisDepth(z));
+svg.call(d3.pry().tilt([25, -35])).call(d3.orbit());
+```
+
+## Slices
+
+**Slice 1, the hero, pixel-matched at rest:** `z` and `depth` on `rect`; `z` on `circle`,
+`text`, `line`; the 3D transform functions; the root camera (`open`, `rx`, `ry`, `rz`), the
+orthographic-to-perspective blend, z collapse and document-order paint at `open = 0`;
+root-level `pointer*`, `touch*` and `wheel` (no per-mark hit test yet); the `d3z` package
+re-exporting d3 plus `axisDepth`, `pry`, `orbit`, `cameraTransform`, `cameraIdentity`,
+`interpolateCamera`. Twin tests: every existing chart unchanged at rest, and the hero at
+`open = 0` matches its SVG twin.
+
+**Slice 2, the touch floor:** per-mark GPU hit test, bubbling, `pointer-events`,
+event-scoped `getScreenCTM`, `d3z.pointer`; brush, zoom and drag on walls.
+
+**Later:** the 3D path syntax, `d3z.line`/`area` `.z()`, `depth` on circle and path,
+`motion`/`tilt`/`peek`, `d3z.points`, tree and pack in 3D, a text billboard option.
+
+## Rejected
+
+`.attr("transform3d")`; a camera React prop; a sphere as the default 3D circle (a
+billboard disc keeps scatter points round and exact); z pointing into the screen (breaks
+CSS habits); camera-side zoom (breaks the stock `e.transform` idiom); overlapping bars as
+the hero's rest pose (stacking is the honest marginal).
+
+## Open
+
+1. **Two fingers, two owners.** `d3.zoom` (pinch) and `d3z.pry` (spread) both want a
+   two-finger spread when both are attached to one element. Not yet resolved.
+2. Package name: `d3z` on npm, or `@threegpu/d3z` with `d3z` as the alias.
+3. Taught import: `import * as d3 from "d3z"`, or `d3` and `d3z` side by side.
+4. The verb: `pry`, or `open` / `lift`.
+5. `depth` for a mark's z extent, or `zdepth` to avoid clashing with range variables.
