@@ -1,7 +1,7 @@
 # D3Z API (DRAFT, not approved, nothing built)
 
 > ThreeGPU adds the Z to D3. A chart is a place, not a picture. Write the D3 you know;
-> it draws flat at rest, and on any device you pry it open, step inside, and filter
+> it draws flat at rest, and on any device you tilt it open, step inside, and filter
 > millions of rows by touch, all on the GPU.
 
 Principles: z is first-class from the bottom up, not bolted on. Touch and motion work
@@ -28,8 +28,9 @@ SVG stays: x right, y down, origin top-left, user units. z is the third user uni
   to right as 4x4 matrices. `rotate(a)` is `rotateZ(a)`. The origin is the SVG
   user-space origin, as today. `perspective()` is rejected: perspective is the camera's.
 - **The flat camera at rest.** The root carries a camera. Head-on is the rest pose.
-  `open` is not set by anyone: it is how far the camera has turned from head-on, from 0
-  to 1 (1 at 30° by default).
+  `open` is not set by anyone: it is the angle between the view direction and head-on,
+  clamped to 0..30° and divided by 30°. Tilt (`rx`) and turn (`ry`) both count; roll
+  (`rz`) does not, so a twist at rest rolls the flat chart and stays flat.
   - `open = 0`: orthographic, head-on, every z multiplied by 0, painting in document
     order. A chart that never sets z renders byte-identical to today; one that does
     renders as SVG would. The SVG twin tests keep gating `open = 0`.
@@ -91,6 +92,18 @@ The document dispatches DOM-shaped events from a GPU hit test: `pointerdown`,
 the nearest hit mark; `pointer-events` is honoured. `d3.select(event.target).datum()`
 gives the datum.
 
+**The document arbitrates gestures.** Stock `d3.zoom` pans on any two-finger move, and
+its `filter` runs on `touchstart`, before a gesture can be classified. So the document
+decides first: when a second finger lands, it holds dispatch until the fingers have moved
+10 px, turned 5° or changed distance by 8%, classifies the gesture once (pinch, twist or
+parallel drag), and keeps that until both fingers lift. A pinch is replayed to the tree
+(the held `touchstart`, then the moves), so stock zoom sees a normal pinch. A twist or
+parallel drag goes to `orbit` alone, and the tree sees no touch.
+
+**Embedded charts.** A chart inside a scrolling page is passive until tapped: one finger
+scrolls the page, and iOS keeps the page pinch. A tap engages it (`touch-action: none`,
+non-passive listeners); tapping outside releases it. A full-screen scene starts engaged.
+
 **`d3.pointer(event, node)` in 3D.** Stock `d3.pointer` uses `node.getScreenCTM()`.
 During dispatch the document answers with the projection linearised where the pointer
 ray hits `node`'s plane, so `d3.pointer` is exact at the pointer on any surface and stock
@@ -124,14 +137,25 @@ rotates; orbit never translates content. `d3z.interpolateCamera(a, b)` lets
 | Ctrl-drag or right-drag (mouse) | `orbit` | tilt and turn |
 
 - `.on("start orbit end", e => e.camera)`; `e.camera.open` lets a chart re-lay itself out
-  as it turns (the bar grid unstacks).
+  as it turns (the bar grid unstacks). `.filter()` and `.touchable()` work as on zoom.
 - `.snap(true)` returns to the head-on rest pose on release (the hero); by default the
-  camera stays where it is left, as in a map. Double-tap returns to rest.
+  camera stays where it is left, as in a map.
+- Double-tap returns to rest only when `open > 0`; the document then withholds that
+  `dblclick` from the tree. At rest, `d3.zoom` keeps double-tap.
+- `orbit.transform` transitions emit `orbit` events with the interpolated camera, as
+  `zoom.transform` does, so a snap back re-lays the chart smoothly.
 - `.oneFinger(true)` also lets one finger on empty space orbit, for scenes with no
-  one-finger behaviour (the force graph).
-- `.peek(0.3)` lets `motion` events tilt the camera up to `open` 0.3 when motion is on.
-- An explicit button for keyboard and mouse users is the author's job;
-  `svg.transition().call(orbit.transform, camera)` animates to any pose.
+  one-finger behaviour (the force graph). It and `d3.zoom` on the same root both want
+  one finger, so they are mutually exclusive; `orbit` warns once if both are installed.
+- `.peek(0.3)` lets `motion` events tilt the camera up to `open` 0.3. Peek is ignored
+  during a gesture and during a snap transition, so marks do not jitter.
+- Keyboard, when the canvas has focus: arrow keys orbit, Escape returns to rest. This is
+  the no-touch and accessible path.
+- Desktop: right-drag orbits, so `orbit` prevents `contextmenu`. Zoom and brush already
+  ignore Ctrl and non-left buttons. The wheel stays with zoom; `orbit` never listens to it.
+- Pinch while open is still content zoom under the camera; in perspective it reads as
+  moving closer, so no separate dolly is needed.
+- `svg.transition().call(orbit.transform, camera)` animates to any pose.
 
 ## Examples in the final API
 
@@ -196,7 +220,7 @@ tilt, twist and turn; Ctrl-drag; `snap`), `cameraTransform`, `cameraIdentity`,
 `interpolateCamera`. Twin tests: every existing chart unchanged at rest, and the hero at
 `open = 0` matches its SVG twin.
 
-**Slice 2, the touch floor:** per-mark GPU hit test, bubbling, `pointer-events`,
+**Slice 2, the touch floor:** the gesture arbiter, per-mark GPU hit test, bubbling, `pointer-events`,
 event-scoped `getScreenCTM`, `d3z.pointer`; brush, zoom and drag on walls.
 
 **Later:** the 3D path syntax, `d3z.line`/`area` `.z()`, `depth` on circle and path,
