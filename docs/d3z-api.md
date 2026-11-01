@@ -57,18 +57,18 @@ tilted wall, because the document's events do (see Events).
 ## Packaging: native without a fork
 
 1. The document grows the vocabulary: z, depth, 3D transforms, 3D paths, events.
-2. One package, `d3z`, re-exports all of d3 plus the z-aware shapes and the new
+2. The existing package, `@threegpu/d3`, re-exports all of d3 plus the z-aware shapes and the new
    behaviours. Where it shadows a d3 export (`line`, `area`), the shadow delegates to
    stock d3 unless `.z()` is set.
 
 ```js
-import * as d3 from "d3z"; // everything, the taught form
+import * as d3 from "@threegpu/d3"; // everything, the taught form
 // or keep d3 and add the extras:
 import * as d3 from "d3";
-import { orbit, pry, axisDepth } from "d3z";
+import { orbit, pry, axisDepth } from "@threegpu/d3";
 ```
 
-Layer 1 needs no import: `rect.attr("z", ...)` works with plain d3.
+Layer 1 needs no import: `rect.attr("z", ...)` works with plain d3. Below, `d3z.` names an export of `@threegpu/d3`; D3Z is the working name for the idea, and branding is decided later.
 
 Rejected: forking d3-shape or d3-selection (drift, pixel-match risk); patching
 `d3.line.prototype` or `d3.pointer` (breaks other d3 users on the page); a separate
@@ -122,7 +122,7 @@ rotates; orbit never translates content. `d3z.interpolateCamera(a, b)` lets
 its own row in depth.
 
 ```js
-import * as d3 from "d3z";
+import * as d3 from "@threegpu/d3";
 const x = d3.scaleBand(months, [0, w]).padding(0.1);
 const y = d3.scaleLinear([0, max], [h, 0]);
 const z = d3.scaleBand(regions, [0, zExtent]).padding(0.2);
@@ -174,7 +174,7 @@ svg.call(d3.pry().tilt([25, -35])).call(d3.orbit());
 **Slice 1, the hero, pixel-matched at rest:** `z` and `depth` on `rect`; `z` on `circle`,
 `text`, `line`; the 3D transform functions; the root camera (`open`, `rx`, `ry`, `rz`), the
 orthographic-to-perspective blend, z collapse and document-order paint at `open = 0`;
-root-level `pointer*`, `touch*` and `wheel` (no per-mark hit test yet); the `d3z` package
+root-level `pointer*`, `touch*` and `wheel` (no per-mark hit test yet); `@threegpu/d3`
 re-exporting d3 plus `axisDepth`, `pry`, `orbit`, `cameraTransform`, `cameraIdentity`,
 `interpolateCamera`. Twin tests: every existing chart unchanged at rest, and the hero at
 `open = 0` matches its SVG twin.
@@ -196,7 +196,7 @@ the hero's rest pose (stacking is the honest marginal).
 
 1. **Two fingers, two owners.** `d3.zoom` (pinch) and `d3z.pry` (spread) both want a
    two-finger spread when both are attached to one element. Not yet resolved.
-2. Package name: `d3z` on npm, or `@threegpu/d3z` with `d3z` as the alias.
-3. Taught import: `import * as d3 from "d3z"`, or `d3` and `d3z` side by side.
+2. Taught import: `import * as d3 from "@threegpu/d3"` (superset), or `d3` and `@threegpu/d3` side by side.
+3. Branding (D3Z as a name or alias): decided later (Ty, 2026-11-01). The package stays `@threegpu/d3`.
 4. The verb: `pry`, or `open` / `lift`.
 5. `depth` for a mark's z extent, or `zdepth` to avoid clashing with range variables.
