@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
 import { cameraIdentity, cameraTransform } from "./camera";
 import { GpuDocument } from "./gpu-document";
-import { ShapeBatch } from "./shape-batch";
+import { ShapeBatch, type ShapeOperation, type ShapePass } from "./shape-batch";
 import { ShapeRenderer, type TextFont, type TextFontSlot } from "./shape-renderer";
 
 function fixture(textFont?: TextFont, placement?: { readonly current: { x: number; y: number; scale: number } }) {
@@ -72,30 +72,51 @@ const restCases = [
 ] as const;
 
 describe("ShapeRenderer Canvas overlay", () => {
-  it("notices a root camera write and redraws the next frame at rest", () => {
-    const f = fixture(); f.frame();
-    f.root.clearDirty();
-    expect(f.root.dirty).toBe(false);
+  it("reads a changed camera next frame without revising content or rebuilding retained marks", () => {
+    const atlas = new THREE.Texture();
+    const f = fixture({ atlas, font: { atlas: "unused", data: {
+      info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+      chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+    } } });
+    const path = f.root.ownerDocument.createElement("path");
+    path.setAttribute("d", "M20 20H80V80H20Z"); f.inner.appendChild(path);
+    const text = f.root.ownerDocument.createElement("text");
+    text.textContent = "A"; f.inner.appendChild(text);
+    f.frame();
+    const retained = (pass: ShapePass): Extract<ShapeOperation, { kind: "path" | "text" }>[] =>
+      pass.operations.flatMap((op) => op.kind === "opacity" ? retained(op.pass) : op.kind === "path" || op.kind === "text" ? [op] : []);
+    const before = retained(f.batch.pass);
+    expect(before.map((op) => op.kind)).toEqual(["path", "text"]);
+    expect(before.map((op) => op.mark.element)).toEqual([path, text]);
+    const elements = [f.root, f.outer, f.inner, ...f.inner.children];
+    elements.forEach((element) => element.clearDirty());
+    const revisions = elements.map((element) => [element.revision, element.subtreeRevision]);
     const read = vi.spyOn(f.root, "__camera", "get");
-    const revision = f.root.subtreeRevision;
+    const sync = vi.spyOn(f.batch, "sync");
     const update = vi.spyOn(f.resource(), "update");
     f.draw.mockClear();
-    const setCamera = (camera: typeof cameraIdentity) => { f.root.__camera = camera; };
-    const camera = { ...cameraIdentity, rx: 15, pivot: [10, 20, 0] as [number, number, number] };
-    setCamera(camera);
-    expect(f.root.dirty).toBe(true);
-    expect(f.root.subtreeRevision).toBeGreaterThan(revision);
+    const camera = { ...cameraIdentity, rx: 20, pivot: [10, 20, 0] as [number, number, number] };
+    f.root.__camera = camera;
+    expect.soft(elements.map((element) => [element.revision, element.subtreeRevision])).toEqual(revisions);
+    expect.soft(elements.every((element) => !element.dirty)).toBe(true);
     expect(cameraTransform(f.inner.children[0])).toBe(camera);
+    read.mockClear();
     f.frame();
-    expect(update).toHaveBeenCalledOnce();
     expect(read).toHaveBeenCalled();
+    expect(read.mock.results.every((result) => result.type === "return" && result.value === camera)).toBe(true);
+    expect.soft(sync).not.toHaveBeenCalled();
+    expect.soft(update).not.toHaveBeenCalled();
+    const after = retained(f.batch.pass);
+    expect(after).toHaveLength(2);
+    expect.soft(after[0].mark).toBe(before[0].mark);
+    expect.soft(after[1].mark).toBe(before[1].mark);
     expect(f.draw).toHaveBeenCalled();
     const actual = f.resource() as unknown as ReturnType<typeof legacyCameras>;
     const expected = legacyCameras(400, 300);
     actual.camera.updateMatrixWorld(); expected.camera.updateMatrixWorld();
     expect(actual.camera.projectionMatrix.elements).toEqual(expected.camera.projectionMatrix.elements);
     expect(actual.camera.matrixWorldInverse.elements).toEqual(expected.camera.matrixWorldInverse.elements);
-    f.cleanup();
+    f.cleanup(); atlas.dispose();
   });
 
   it.each(restCases)("preserves both base cameras exactly for viewport $viewport at DPR $dpr", ({ viewport, dpr }) => {
@@ -103,20 +124,29 @@ describe("ShapeRenderer Canvas overlay", () => {
       for (const current of [undefined, { x: 0, y: 0, scale: 1 }, { x: -17.25, y: 39.75, scale: 0.7 }, { x: 41, y: -52, scale: 2.3 }]) {
         const f = fixture(undefined, current && { current });
         if (viewBox) f.root.setAttribute("viewBox", viewBox);
-        // Exercise the constructor, a changed viewport, and the return to its original size.
-        for (const [pixelWidth, pixelHeight] of [[800, 600], viewport, [800, 600]]) {
-          f.input.width = pixelWidth; f.input.height = pixelHeight; f.input.dpr = dpr;
-          f.frame();
-          const width = viewBox ? pixelWidth / dpr : 400;
-          const height = viewBox ? pixelHeight / dpr : 300;
-          const expected = legacyCameras(width, height, current);
-          const actual = f.resource() as unknown as typeof expected;
-          for (const name of ["camera", "markCamera"] as const) {
-            actual[name].updateMatrixWorld(); expected[name].updateMatrixWorld();
-            for (const matrix of ["projectionMatrix", "matrixWorldInverse"] as const) {
-              const values = actual[name][matrix].elements;
-              expect(values).toHaveLength(16);
-              expect(values.every((value, index) => Object.is(value, expected[name][matrix].elements[index]))).toBe(true);
+        f.frame();
+        for (const next of current ? [current, undefined] : [undefined]) {
+          f.resource().placement = next && { current: next };
+          // Exercise resizing both with placement and after removing it.
+          for (const [pixelWidth, pixelHeight] of [[800, 600], viewport, [800, 600]]) {
+            f.input.width = pixelWidth; f.input.height = pixelHeight; f.input.dpr = dpr;
+            f.draw.mockClear();
+            f.frame();
+            const width = viewBox ? pixelWidth / dpr : 400;
+            const height = viewBox ? pixelHeight / dpr : 300;
+            const expected = legacyCameras(width, height, next);
+            const actual = f.resource() as unknown as typeof expected;
+            const drawing = f.draw.mock.calls.find(([scene]) => scene.children[0] instanceof THREE.InstancedMesh);
+            expect(drawing).toBeDefined();
+            expect(drawing![1]).toBe(next ? actual.markCamera : actual.camera);
+            // A removed placement camera is unused; compare the camera drawing the marks.
+            for (const name of current && !next ? ["camera"] as const : ["camera", "markCamera"] as const) {
+              actual[name].updateMatrixWorld(); expected[name].updateMatrixWorld();
+              for (const matrix of ["projectionMatrix", "matrixWorldInverse"] as const) {
+                const values = actual[name][matrix].elements;
+                expect(values).toHaveLength(16);
+                expect(values.every((value, index) => Object.is(value, expected[name][matrix].elements[index]))).toBe(true);
+              }
             }
           }
         }

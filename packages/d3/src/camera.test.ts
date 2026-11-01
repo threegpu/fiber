@@ -25,6 +25,23 @@ describe("document camera", () => {
     expect(cameraTransform(mark)).toBe(rootCamera);
   });
 
+  it.each(["rx", "ry", "rz", "fov", "pivot.x", "pivot.y", "pivot.z"])("rejects non-finite %s before replacing the camera", (field) => {
+    const root = new GpuDocument().documentElement;
+    const camera = { ...cameraIdentity, rx: 15 };
+    root.__camera = camera;
+    root.clearDirty();
+    const revision = root.subtreeRevision;
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const invalid = { ...cameraIdentity, pivot: [1, 2, 3] as [number, number, number] };
+      if (field.startsWith("pivot.")) invalid.pivot[["pivot.x", "pivot.y", "pivot.z"].indexOf(field)] = value;
+      else invalid[field as "rx" | "ry" | "rz" | "fov"] = value;
+      expect(() => { root.__camera = invalid; }).toThrow(RangeError);
+      expect(root.__camera).toBe(camera);
+      expect(root.subtreeRevision).toBe(revision);
+      expect(root.dirty).toBe(false);
+    }
+  });
+
   it.each([0, 1, -15, 30, 80, 180, 360, -720])("ignores roll %s", (rz) => {
     expect(cameraOpen({ ...cameraIdentity, rz })).toBe(0);
   });

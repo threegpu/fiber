@@ -41,11 +41,12 @@ export class GpuElement {
   private text = "";
   private camera?: Camera;
 
-  /** Camera writes participate in the same retained revision tracking as attributes. */
+  /** Read each frame; camera changes do not invalidate retained document content. */
   get __camera(): Camera | undefined { return this.camera; }
   set __camera(camera: Camera | undefined) {
+    if (camera && ![camera.rx, camera.ry, camera.rz, camera.fov, ...(camera.pivot ?? [])].every(Number.isFinite))
+      throw new RangeError("D3 camera rx/ry/rz, fov and pivot components must be finite");
     this.camera = camera;
-    this.markChanged();
   }
 
   /** d3-selection's .text() writes retained text content, like the browser DOM. */
