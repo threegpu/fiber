@@ -1,12 +1,17 @@
 :root {
-  color-scheme: dark;
   --tg-bg: #06080e;
   --tg-line: rgba(164, 187, 224, 0.13);
   --tg-muted: #8996ac;
   --tg-white: #f1f4fc;
   --tg-cyan: #5de4f7;
 }
-html {
+/* The web export loads this sheet on every route. Page-wide rules apply only
+   where the site renders, so lab and test routes keep the browser defaults
+   (a dark color-scheme would turn d3-axis currentColor text white). */
+:root:has(.tg-page, .sg-page) {
+  color-scheme: dark;
+}
+html:has(.tg-page, .sg-page) {
   scroll-behavior: smooth;
   scroll-padding-top: 30px;
   background: var(--tg-bg);
@@ -814,7 +819,7 @@ html {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html {
+  html:has(.tg-page, .sg-page) {
     scroll-behavior: auto;
   }
   .tg-page * {
