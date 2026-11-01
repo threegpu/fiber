@@ -1,5 +1,5 @@
 // Exercise the real config functions and resolver wrappers, in fresh processes.
-// Only Expo's base config and the corpus-generation command are stubbed: no second corpus build.
+// Only Expo's base config and the generation commands (corpus, site content) are stubbed: no second build.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -42,19 +42,20 @@ if (!process.argv.includes('--child')) {
     assert.equal(worklets.length, 1, 'Expo must add exactly one Worklets plugin, including notebooks');
     assert.equal(worklets[0].options.bundleMode === true, enabled, 'effective plugin Bundle Mode option');
   }
-  let skipped = 0;
+  const skipped = [];
   const module = { exports: {} };
   const localRequire = createRequire(join(app, 'metro.config.js'));
   const base = () => ({ watchFolders: [], serializer: {}, resolver: { assetExts: [] }, transformer: { getTransformOptions: async () => ({ transform: { inlineRequires: false } }) } });
   runInNewContext(readFileSync(join(app, 'metro.config.js'), 'utf8'), {
     module, __dirname: app, process,
     require(name) {
-      if (name === 'node:child_process') return { execFileSync() { skipped++; } };
+      if (name === 'node:child_process') return { execFileSync(_node, [script]) { skipped.push(script); } };
       if (name === 'expo/metro-config') return { getDefaultConfig: base };
       return localRequire(name);
     },
   }, { filename: join(app, 'metro.config.js') });
-  assert.equal(skipped, 1, 'corpus generation was skipped exactly once');
+  assert.deepEqual(skipped, [join(app, '../../packages/d3/compat/corpus/bundle.mjs'), join(app, 'scripts/site-content.mjs')],
+    'corpus and site-content generation were each skipped exactly once');
   const metro = module.exports;
   const context = { originModulePath: join(app, 'src/components/thread-stall-panel-c.tsx'), resolveRequest: (_ctx, name) => ({ type: 'sourceFile', filePath: name }) };
   const resolve = name => metro.resolver.resolveRequest(context, name, 'ios').filePath;
