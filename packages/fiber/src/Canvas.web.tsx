@@ -16,6 +16,18 @@ export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
    * a number is its lighting model's derived exposure. Leave unset for
    * unit-scale scenes, whose legacy exposure remains one. */
   physical?: boolean | number;
+  /** Stop scheduling frames while the canvas is outside the viewport (or
+   * `root`, extended by `rootMargin`). Watching starts once the renderer is
+   * ready. Offscreen the frameloop is "never" and the clock's elapsed time
+   * pauses; back in view the frameloop returns to yours, and "demand" draws
+   * once so changes made offscreen appear. It never turns "demand" or "never"
+   * into "always", and never blocks advance(). */
+  pauseOffscreen?: boolean | PauseOffscreenOptions;
+}
+
+export interface PauseOffscreenOptions {
+  root?: Element | null;
+  rootMargin?: string;
 }
 
 /**
@@ -23,7 +35,7 @@ export interface CanvasProps extends Omit<R3FCanvasProps, "gl"> {
  * same code renders through WebGPU on every platform. WebGPU only: there is
  * no WebGL2 fallback, and Canvas output capture requires a WebGPU context.
  */
-export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps) {
+export function Canvas({ gl, flat, physical, onCreated, frameloop, pauseOffscreen, ...props }: CanvasProps) {
   // The output owner is installed whenever R3F's root mounts (onCreated) and
   // disposed one microtask after this Canvas's effects are cleaned up and
   // not set up again. StrictMode replays and Fast Refresh re-run setup in the
@@ -70,14 +82,48 @@ export function Canvas({ gl, flat, physical, onCreated, ...props }: CanvasProps)
         return r;
       });
   }, [gl, slot]);
+  // Visibility is watched only once the root exists: re-rendering this owner
+  // while the renderer initializes would start a second one. The ref lets the
+  // prop be turned on later without a re-render for Canvases that never use it.
+  const root3 = React.useRef<{ canvas: HTMLCanvasElement; invalidate: () => void; clock: { elapsedTime: number } } | null>(null);
+  // Counts roots: Activity show creates a new one, and the observer must follow it.
+  const [created, setCreated] = React.useState(0);
+  const [visible, setVisible] = React.useState(true);
+  // R3F's setFrameloop restarts the clock from 0; keep the time it had offscreen.
+  // "never" is never switched, and advance() owns its clock, so it is left alone.
+  const pausedAt = React.useRef<number | null>(null);
+  const keepsClock = frameloop !== "never";
+  const pause = pauseOffscreen ? (pauseOffscreen === true ? {} : pauseOffscreen) : null;
+  const root = pause?.root, rootMargin = pause?.rootMargin;
+  React.useEffect(() => {
+    const r = root3.current;
+    if (!pause || !r) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting && keepsClock && pausedAt.current === null) pausedAt.current = r.clock.elapsedTime;
+      setVisible(entry.isIntersecting);
+    }, { root, rootMargin });
+    observer.observe(r.canvas);
+    return () => { observer.disconnect(); setVisible(true); };
+  }, [!!pause, keepsClock, created, root, rootMargin]);
+  // R3F applies the frameloop prop in its own (child) layout effect, before
+  // this one, so the clock is restored in the same commit that reset it.
+  React.useLayoutEffect(() => {
+    const r = root3.current;
+    if (!visible || !r) return;
+    if (pausedAt.current !== null) { r.clock.elapsedTime = pausedAt.current; pausedAt.current = null; }
+    if (pause && frameloop !== "never") r.invalidate();
+  }, [visible]);
   return (
     <R3FCanvas
       gl={glFactory as R3FCanvasProps["gl"]}
       flat={flat}
+      frameloop={pause && !visible ? "never" : frameloop}
       onCreated={(state) => {
         configureColorPipeline(state.gl, flat, physical);
         renderer.current = state.gl as unknown as THREE.WebGPURenderer;
         ownCanvasOutput(renderer.current, () => {});
+        root3.current = { canvas: state.gl.domElement as HTMLCanvasElement, invalidate: state.invalidate, clock: state.clock };
+        if (pauseOffscreen) setCreated((n) => n + 1);
         onCreated?.(state);
       }}
       {...props}

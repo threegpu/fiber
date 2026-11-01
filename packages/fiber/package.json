@@ -6,7 +6,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:anchor-lag": "node test/anchor-lag.browser.mjs",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test:pause-offscreen": "node test/pause-offscreen.browser.mjs"
   },
   "main": "src/index.ts",
   "react-native": "src/index.ts",
