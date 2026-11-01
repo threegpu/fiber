@@ -1,3 +1,4 @@
+import type { Camera } from "./camera";
 import { matchesSelector, selectAll, UnsupportedSelectorError } from "./selector";
 
 let mutationRevision = 0;
@@ -38,6 +39,15 @@ export class GpuElement {
   private valueRevision = 0;
   private treeRevision = 0;
   private text = "";
+  private camera?: Camera;
+
+  /** Read each frame; camera changes do not invalidate retained document content. */
+  get __camera(): Camera | undefined { return this.camera; }
+  set __camera(camera: Camera | undefined) {
+    if (camera && ![camera.rx, camera.ry, camera.rz, camera.fov, ...(camera.pivot ?? [])].every(Number.isFinite))
+      throw new RangeError("D3 camera rx/ry/rz, fov and pivot components must be finite");
+    this.camera = camera;
+  }
 
   /** d3-selection's .text() writes retained text content, like the browser DOM. */
   get textContent(): string { return this.text + this.children.map((child) => child.textContent).join(""); }
