@@ -32,6 +32,9 @@ export type ShapePass = { element: GpuElement | null; opacity: number; operation
 export class ShapeBatch {
   readonly buffer = new InstanceBuffer(MARK_CHANNELS, 1);
   private slots = new Map<GpuElement, number>();
+  private marks: RetainedMark[] = [];
+  /** Matrix-only changes do not upload unchanged SVG instance channels. */
+  matrixRanges: DirtyRange[] = [];
   pass: ShapePass = { element: null, opacity: 1, operations: [] };
   passRevision = 0;
   private readonly retained = new WeakMap<GpuElement, RetainedNode>();
@@ -43,6 +46,7 @@ export class ShapeBatch {
   // SVG roots rotate and scale about the viewport center by default. Groups
   // and standalone CPU batches retain the SVG user-space origin.
   sync(rootTransformOrigin: readonly [number, number] = [0, 0]): ShapeBatchSync {
+    this.matrixRanges = [];
     const originChanged = this.origin[0] !== rootTransformOrigin[0] || this.origin[1] !== rootTransformOrigin[1];
     if (!originChanged && this.syncedRevision === this.root.subtreeRevision) {
       return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged: false };
@@ -61,9 +65,17 @@ export class ShapeBatch {
     for (let index = 0; index < marks.length; index++) {
       const values = marks[index].values;
       if (this.slots.get(marks[index].element) !== index || differs(this.buffer, index, values)) this.buffer.write(index, values);
+      if (this.marks[index]?.depth.z !== marks[index].depth.z ||
+        this.marks[index]?.center[0] !== marks[index].center[0] || this.marks[index]?.center[1] !== marks[index].center[1] ||
+        Object.keys(marks[index].transform3d).some((key) => this.marks[index]?.transform3d[key as keyof Matrix4] !== marks[index].transform3d[key as keyof Matrix4])) {
+        const last = this.matrixRanges.at(-1);
+        if (last && last.start + last.count === index) last.count++;
+        else this.matrixRanges.push({ start: index, count: 1 });
+      }
       marks[index].element.clearDirty();
     }
     if (structureChanged) this.slots = new Map(marks.map((mark, index) => [mark.element, index]));
+    this.marks = marks;
     this.syncedRevision = this.root.subtreeRevision;
     this.origin = [rootTransformOrigin[0], rootTransformOrigin[1]];
     return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged };
@@ -79,13 +91,16 @@ export class ShapeBatch {
     return this.slots.has(element) ? this.retained.get(element)?.marks[0]?.transform3d : undefined;
   }
 
+  /** Renderer-only geometry data, in instance order, from the last sync. */
+  markAt(index: number) { return this.marks[index]; }
+
   get count(): number {
     return this.slots.size;
   }
 }
 
 type Mark = { element: GpuElement; transform: AffineTransform; transform3d: Matrix4 };
-type RetainedMark = Mark & { values: Record<MarkChannel, number>; depth: MarkDepth };
+type RetainedMark = Mark & { values: Record<MarkChannel, number>; depth: MarkDepth; center: readonly [number, number] };
 type RetainedNode = { parent: GpuElement | null; revision: number; subtreeRevision: number; transform: AffineTransform; transform3d: Matrix4; marks: RetainedMark[]; pass: ShapePass };
 
 function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number], retained: WeakMap<GpuElement, RetainedNode>, originChanged: boolean): RetainedNode {
@@ -122,7 +137,8 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
     if (["circle", "ellipse", "rect"].includes(element.tagName)) {
       if (visible && (type === undefined || element.tagName === type)) {
         const mark = { element, transform, transform3d };
-        marks.push({ ...mark, values: readMark(mark), depth: readMarkDepth(element) });
+        const { cx, cy } = readShape(element, 0);
+        marks.push({ ...mark, values: readMark(mark), depth: readMarkDepth(element), center: [cx, cy] });
         pass.operations.push({ kind: "run", start: 0, count: 1 });
       }
     } else if (["path", "line", "polyline"].includes(element.tagName)) {

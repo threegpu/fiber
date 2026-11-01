@@ -7,6 +7,12 @@ import { GpuDocument } from "./gpu-document";
 import { ShapeBatch, type ShapeOperation, type ShapePass } from "./shape-batch";
 import { ShapeRenderer, type TextFont, type TextFontSlot } from "./shape-renderer";
 
+function firstMesh(scene: THREE.Object3D): THREE.Mesh | undefined {
+  let mesh: THREE.Mesh | undefined;
+  scene.traverse((object) => { if (!mesh && object instanceof THREE.Mesh) mesh = object; });
+  return mesh;
+}
+
 function fixture(textFont?: TextFont, placement?: { readonly current: { x: number; y: number; scale: number } }) {
   const text: TextFontSlot = { current: textFont, pending: vi.fn() };
   const root = new GpuDocument().documentElement;
@@ -136,7 +142,7 @@ describe("ShapeRenderer Canvas overlay", () => {
             const height = viewBox ? pixelHeight / dpr : 300;
             const expected = legacyCameras(width, height, next);
             const actual = f.resource() as unknown as typeof expected;
-            const drawing = f.draw.mock.calls.find(([scene]) => scene.children[0] instanceof THREE.InstancedMesh);
+            const drawing = f.draw.mock.calls.find(([scene]) => firstMesh(scene) instanceof THREE.InstancedMesh);
             expect(drawing).toBeDefined();
             expect(drawing![1]).toBe(next ? actual.markCamera : actual.camera);
             // A removed placement camera is unused; compare the camera drawing the marks.
@@ -174,7 +180,8 @@ describe("ShapeRenderer Canvas overlay", () => {
     const sync = vi.spyOn(f.batch, "sync");
     const update = vi.spyOn(f.resource(), "update");
     const rebuild = vi.spyOn(f.resource() as unknown as { rebuild(): void }, "rebuild");
-    const mesh = f.rendered.find(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh)!.scene.children[0] as THREE.InstancedMesh;
+    const meshDraw = f.rendered.find(({ scene }) => firstMesh(scene) instanceof THREE.InstancedMesh)!;
+    const mesh = firstMesh(meshDraw.scene) as THREE.InstancedMesh;
     const matrixVersion = mesh.instanceMatrix.version;
     for (let i = 1; i <= 30; i++) {
       placement.current = { x: i * 2, y: -i, scale: 1 + i / 100 };
@@ -224,8 +231,8 @@ describe("ShapeRenderer Canvas overlay", () => {
     const f = fixture(); f.frame();
     const renderer = f.resource();
     const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text);
-    const glyphs = () => f.rendered.filter(({ scene }) => ((scene.children[0] as THREE.Mesh)?.material as THREE.Material)?.blendEquation === THREE.MaxEquation);
-    const circles = () => f.rendered.filter(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh);
+    const glyphs = () => f.rendered.filter(({ scene }) => (firstMesh(scene)?.material as THREE.Material)?.blendEquation === THREE.MaxEquation);
+    const circles = () => f.rendered.filter(({ scene }) => firstMesh(scene) instanceof THREE.InstancedMesh);
     f.rendered.length = 0; expect(() => f.frame()).not.toThrow();
     expect(glyphs()).toHaveLength(0); expect(circles()).toHaveLength(1);
     expect(f.text.pending).toHaveBeenCalled();
@@ -247,11 +254,12 @@ describe("ShapeRenderer Canvas overlay", () => {
     } } });
     f.inner.removeChild(f.inner.children[0]);
     const text = f.root.ownerDocument.createElement("text"); text.textContent = "A"; f.inner.appendChild(text); f.frame();
-    const glyph = () => f.rendered.find(({ scene }) => (scene.children[0] as THREE.Mesh)?.material && ((scene.children[0] as THREE.Mesh).material as THREE.Material).blendEquation === THREE.MaxEquation)!.scene.children[0] as THREE.Mesh;
-    const geometry = glyph().geometry;
+    const glyph = () => f.rendered.find(({ scene }) => firstMesh(scene)?.material && (firstMesh(scene)!.material as THREE.Material).blendEquation === THREE.MaxEquation)!.scene;
+    const glyphMesh = () => firstMesh(glyph())!;
+    const geometry = glyphMesh().geometry;
     const disposed = vi.fn(); geometry.addEventListener("dispose", disposed);
     const targets = new Set(f.rendered.map(({ target }) => target));
-    f.rendered.length = 0; f.frame(); expect(glyph().geometry).toBe(geometry);
+    f.rendered.length = 0; f.frame(); expect(glyphMesh().geometry).toBe(geometry);
     text.textContent = "AA"; f.rendered.length = 0; f.frame(); expect(disposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
     text.textContent = "?"; expect(() => f.frame()).toThrow('D3 font lacks glyph "?" (U+003F)');
@@ -271,21 +279,21 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.frame();
     const masks = () => f.rendered.filter(({ target }) => target.samples === 4);
     expect(masks().map(({ target }) => target.samples)).toEqual([4, 4]);
-    const geometry = (masks()[0].scene.children[0] as THREE.Mesh).geometry;
-    const material = (masks()[0].scene.children[0] as THREE.Mesh).material as THREE.Material;
+    const geometry = firstMesh(masks()[0].scene)!.geometry;
+    const material = firstMesh(masks()[0].scene)!.material as THREE.Material;
     const maskDisposed = vi.fn(), geometryDisposed = vi.fn();
     geometry.addEventListener("dispose", geometryDisposed);
     material.addEventListener("dispose", maskDisposed);
     const targets = new Set(f.rendered.map(({ target }) => target));
     f.rendered.length = 0; f.frame();
-    expect((masks()[0].scene.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    expect(firstMesh(masks()[0].scene)!.geometry).toBe(geometry);
     expect(geometryDisposed).not.toHaveBeenCalled();
     path.setAttribute("d", "M120 120H180V180H120Z");
     f.rendered.length = 0; f.frame();
     expect(geometryDisposed).toHaveBeenCalledOnce();
     expect(maskDisposed).toHaveBeenCalledOnce();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
-    const replacement = (masks()[0].scene.children[0] as THREE.Mesh).geometry;
+    const replacement = firstMesh(masks()[0].scene)!.geometry;
     const replacementDisposed = vi.fn();
     replacement.addEventListener("dispose", replacementDisposed);
     f.cleanup();
@@ -329,7 +337,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.frame();
     expect(f.rendered).toHaveLength(7);
     expect(f.rendered.map(({ clear }) => clear)).toEqual([true, true, true, false, false, false, true]);
-    expect(f.rendered[3].scene.children[0]).toBeInstanceOf(THREE.InstancedMesh);
+    expect(firstMesh(f.rendered[3].scene)).toBeInstanceOf(THREE.InstancedMesh);
     expect(f.rendered[0].scene).toBe(f.resource().group);
     expect(f.rendered[3].target).toBe(f.rendered[2].target);
     expect(f.rendered[4].target).toBe(f.rendered[1].target);
@@ -351,7 +359,8 @@ describe("ShapeRenderer Canvas overlay", () => {
   it("retains unchanged buffers and reuses Canvas-owned targets after structural edits", () => {
     const f = fixture();
     f.frame();
-    const mark = f.rendered.find(({ scene }) => scene.children[0] instanceof THREE.InstancedMesh)!.scene.children[0] as THREE.InstancedMesh;
+    const markDraw = f.rendered.find(({ scene }) => firstMesh(scene) instanceof THREE.InstancedMesh)!;
+    const mark = firstMesh(markDraw.scene) as THREE.InstancedMesh;
     const matrixVersion = mark.instanceMatrix.version;
     const data = (mark.geometry.getAttribute("d3_fill") as THREE.InterleavedBufferAttribute).data;
     const dataVersion = data.version;
