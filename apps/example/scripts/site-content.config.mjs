@@ -23,6 +23,14 @@ export const DOCS = [
     file: "docs/fiber-api.md",
   },
   {
+    slug: "anchoring-canvas",
+    title: "Anchoring a canvas to HTML",
+    section: "3D & Games",
+    description:
+      "Keep a scene aligned with scrolling HTML, draw past its box and pause it offscreen.",
+    file: "docs/anchoring-canvas.md",
+  },
+  {
     slug: "models-animation",
     title: "Models, assets and animation",
     section: "3D & Games",
