@@ -249,22 +249,28 @@ export class ShapeRenderer {
   /** Bounds are content work, never camera work. Include rects' future front faces. */
   private updateDepthBounds(): void {
     let min = Infinity, max = -Infinity;
-    const include = (geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, depth = 0) => {
-      geometry.computeBoundingBox();
-      const box = geometry.boundingBox!;
+    const point = new THREE.Vector3(), matrix = new THREE.Matrix4();
+    const boundsFor = (geometry: THREE.BufferGeometry) => {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      return geometry.boundingBox!;
+    };
+    const include = (box: THREE.Box3, transform: THREE.Matrix4, depth = 0) => {
       if (box.isEmpty()) return;
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z + depth]) {
-        const world = new THREE.Vector3(x, y, z).applyMatrix4(matrix).z;
+        const world = point.set(x, y, z).applyMatrix4(transform).z;
         min = Math.min(min, world); max = Math.max(max, world);
       }
     };
-    for (const run of this.runs) for (let i = 0; i < run.mesh.count; i++) {
-      const matrix = new THREE.Matrix4(); run.mesh.getMatrixAt(i, matrix);
-      const mark = this.batch.markAt(run.start + i);
-      include(run.geometry, matrix, mark.depth.depth);
+    for (const run of this.runs) {
+      const box = boundsFor(run.geometry);
+      for (let i = 0; i < run.mesh.count; i++) {
+        run.mesh.getMatrixAt(i, matrix);
+        const mark = this.batch.markAt(run.start + i);
+        include(box, matrix, mark.depth.depth);
+      }
     }
     for (const scene of [...this.paths.flatMap((path) => [path.fillScene, path.strokeScene]), ...this.texts.map((text) => text.scene)]) {
-      scene.traverse((object) => { if (object instanceof THREE.Mesh) include(object.geometry, object.matrix); });
+      scene.traverse((object) => { if (object instanceof THREE.Mesh) include(boundsFor(object.geometry), object.matrix); });
     }
     this.zMin = min === Infinity ? 0 : min; this.zMax = max === -Infinity ? 0 : max;
   }
@@ -366,8 +372,7 @@ function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource;
   glyphs.matrix.set(a, -c, t.m31, t.m31 * z === 0 ? x : x + t.m31 * z,
     -b, d, t.m32 === 0 ? 0 : -t.m32, t.m32 * z === 0 ? y : y - t.m32 * z,
     t.m13, -t.m23, t.m33, t.m13 * mark.x + t.m23 * mark.y + t.m33 * z + t.m43,
-    t.m14, -t.m24, t.m34, t.m14 * mark.x + t.m24 * mark.y + t.m34 * z + t.m44);
-  centerHomogeneousOrigin(glyphs.matrix, width, height);
+    0, 0, 0, 1);
   glyphs.matrixAutoUpdate = false; glyphs.frustumCulled = false;
   const scene = sceneFor([glyphs]);
   const fill = vec4(...mark.fill), alpha = texture(target.texture, screenUV).r.mul(fill.a).mul(mark.opacity);
@@ -414,9 +419,8 @@ function createPathResource(mark: PathMark, width: number, height: number, fillT
   const matrix = new THREE.Matrix4().set(
     mark.transform.a, mark.transform.c, t.m31, mark.transform.e - width / 2,
     -mark.transform.b, -mark.transform.d, t.m32 === 0 ? 0 : -t.m32, height / 2 - mark.transform.f,
-    t.m13, t.m23, t.m33, t.m43, t.m14, t.m24, t.m34, t.m44,
+    t.m13, t.m23, t.m33, t.m43, 0, 0, 0, 1,
   );
-  centerHomogeneousOrigin(matrix, width, height);
   const scene = (geometries: THREE.BufferGeometry[]) => {
     const meshes: THREE.Mesh[] = [];
     for (const geometry of geometries) {
@@ -448,25 +452,12 @@ function writeMatrix(mesh: THREE.InstancedMesh, batch: ShapeBatch, index: number
   const [cx, cy] = mark.center;
   // Preserve the old float32-channel x/y arithmetic for flat transforms at z=0.
   const x = values.e[index] - width / 2, y = height / 2 - values.f[index];
-  mesh.setMatrixAt(index - runStart, centerHomogeneousOrigin(new THREE.Matrix4().set(
+  mesh.setMatrixAt(index - runStart, new THREE.Matrix4().set(
     values.a[index] * values.halfX[index], values.c[index] * values.halfY[index], t.m31, t.m31 * z === 0 ? x : x + t.m31 * z,
     -values.b[index] * values.halfX[index], -values.d[index] * values.halfY[index], t.m32 === 0 ? 0 : -t.m32, t.m32 * z === 0 ? y : y - t.m32 * z,
     t.m13 * values.halfX[index], t.m23 * values.halfY[index], t.m33, t.m13 * cx + t.m23 * cy + t.m33 * z + t.m43,
-    t.m14 * values.halfX[index], t.m24 * values.halfY[index], t.m34, t.m14 * cx + t.m24 * cy + t.m34 * z + t.m44,
-  ), width, height));
-}
-
-/** The affine expressions already include the viewport origin at w=1.
- * A projective matrix3d needs that same translation multiplied by its w row. */
-function centerHomogeneousOrigin(matrix: THREE.Matrix4, width: number, height: number): THREE.Matrix4 {
-  const e = matrix.elements;
-  if (e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1) return matrix;
-  for (const column of [0, 4, 8, 12]) {
-    const w = e[column + 3] - (column === 12 ? 1 : 0);
-    e[column] -= width / 2 * w;
-    e[column + 1] += height / 2 * w;
-  }
-  return matrix;
+    0, 0, 0, 1,
+  ));
 }
 
 function createMaterial(): THREE.MeshBasicNodeMaterial {

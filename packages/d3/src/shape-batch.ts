@@ -132,6 +132,10 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
       } else transform3d = multiplyMatrix4(inherited, local);
       transform = affineOf(transform3d);
     }
+    if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) &&
+      (transform3d.m14 !== 0 || transform3d.m24 !== 0 || transform3d.m34 !== 0 || transform3d.m44 !== 1)) {
+      throw new Error("SVG transform with a perspective row is not supported in @threegpu/d3: perspective is the camera's");
+    }
     const marks: RetainedMark[] = [];
     const pass: ShapePass = { element: null, opacity: 1, operations: [] };
     if (["circle", "ellipse", "rect"].includes(element.tagName)) {

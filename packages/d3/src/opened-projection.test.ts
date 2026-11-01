@@ -115,27 +115,61 @@ describe("opened mark projection", () => {
       f.cleanup();
     }
   });
-  it("uses the full homogeneous transform3d on every mark", () => {
+  it.each(["rect", "path", "text"])("rejects a perspective row on a composed %s transform", (tag) => {
+    const root = new GpuDocument().documentElement;
+    const group = root.ownerDocument.createElement("g"); root.appendChild(group);
+    const mark = root.ownerDocument.createElement(tag); group.appendChild(mark);
+    if (tag === "path") mark.setAttribute("d", "M0 0H10V10Z");
+    if (tag === "text") mark.textContent = "A";
+    const batch = new ShapeBatch(root);
+    const error = "SVG transform with a perspective row is not supported in @threegpu/d3: perspective is the camera's";
+    for (const [entry, value] of [[3, 1/1024], [7, 1/1024], [11, 1/1024], [15, 2]] as const) {
+      const matrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; matrix[entry] = value;
+      group.setAttribute("transform", `matrix3d(${matrix.join(",")})`);
+      expect(() => batch.sync([200,150])).toThrow(error);
+    }
+    group.setAttribute("transform", "matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,8,1)");
+    expect(() => batch.sync([200,150])).not.toThrow();
+  });
+  it("uses affine matrix3d on every mark with an exact (0,0,0,1) fourth row", () => {
     const f = fixture(), camera = { ...cameraIdentity, rx: 15 };
-    const transform = "matrix3d(1,0.25,0.5,0.0009765625,0.5,1,-0.25,0,0.25,-0.5,2,0,8,4,12,1)";
+    // An exactly representable affine 3D matrix keeps the instance float32 check exact.
+    const transform = "matrix3d(1,0.25,0.5,0,0.5,1,-0.25,0,0.25,-0.5,2,0,8,4,12,1)";
     for (const element of f.root.children) element.setAttribute("transform", transform);
     f.root.__camera = camera; f.frame(); let tested = 0;
     for (const draw of f.draws) for (const mesh of meshes(draw.scene)) {
       const material = mesh.material as THREE.Material;
       const kind = mesh instanceof THREE.InstancedMesh ? "run" : material.blendEquation === THREE.MaxEquation ? "text" : material.blending === THREE.NoBlending ? "path" : "copy";
       if (kind === "copy") continue;
+      expect([3,7,11,15].map((i) => mesh.matrix.elements[i])).toEqual([0,0,0,1]);
       const vertices = kind === "run" ? [new THREE.Vector3(), new THREE.Vector3(1,-1,0)] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
       for (let index = 0; index < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); index++) for (const local of vertices) {
         const point = kind === "run" ? index === 0 ? [50+local.x*10,38+local.y*8,40] : [130+local.x*12,90+local.y*12,-20] : kind === "text" ? [80+local.x,60-local.y,15] : [local.x,local.y,0];
-        const [x,y,z] = point, w = 1+x/1024;
-        const user = [(x+0.5*y+0.25*z+8)/w, (0.25*x+y-0.5*z+4)/w, (0.5*x-0.25*y+2*z+12)/w];
+        const [x,y,z] = point;
+        const user = [x+0.5*y+0.25*z+8, 0.25*x+y-0.5*z+4, 0.5*x-0.25*y+2*z+12];
         const instance = new THREE.Matrix4(); if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(index, instance);
+        expect([3,7,11,15].map((i) => instance.elements[i])).toEqual([0,0,0,1]);
         const actual = local.clone().applyMatrix4(instance).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
         const predicted = expected(user,camera);
         expect(actual.x).toBeCloseTo(predicted[0],9); expect(actual.y).toBeCloseTo(predicted[1],9); tested++;
       }
     }
     expect(tested).toBeGreaterThanOrEqual(3); f.cleanup();
+  });
+  it("computes each shared geometry bound once and reuses it on later content syncs", () => {
+    const f = fixture(); f.frame();
+    const geometries = new Set(f.draws.flatMap(({scene}) => meshes(scene))
+      .filter((mesh) => mesh instanceof THREE.InstancedMesh || ! (mesh.geometry instanceof THREE.PlaneGeometry) && !(mesh instanceof THREE.QuadMesh))
+      .map((mesh) => mesh.geometry));
+    expect(geometries.size).toBeGreaterThanOrEqual(3);
+    const spies = [...geometries].map((geometry) => {
+      geometry.boundingBox = null; return vi.spyOn(geometry, "computeBoundingBox");
+    });
+    f.rect.setAttribute("depth",30); f.frame();
+    for (const spy of spies) expect(spy).toHaveBeenCalledOnce();
+    f.rect.setAttribute("depth",35); f.frame();
+    for (const spy of spies) expect(spy).toHaveBeenCalledOnce();
+    expect((f.resource() as unknown as {zMax:number}).zMax).toBe(75); f.cleanup();
   });
   it("uses the CSS viewport after a viewBox resize", () => {
     const f = fixture(true), camera = { ...cameraIdentity, rx: 15 };
