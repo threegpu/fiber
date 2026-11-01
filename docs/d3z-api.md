@@ -27,6 +27,8 @@ SVG stays: x right, y down, origin top-left, user units. z is the third user uni
   `rotateX`, `rotateY`, `rotateZ`, `rotate3d`, `scale3d`, `matrix3d`. All compose left
   to right as 4x4 matrices. `rotate(a)` is `rotateZ(a)`. The origin is the SVG
   user-space origin, as today. `perspective()` is rejected: perspective is the camera's.
+  For the same reason, a mark whose composed transform has a perspective row (a
+  `matrix3d` whose last column is not 0, 0, 0, 1) is rejected.
 - **The flat camera at rest.** The root carries a camera. Head-on is the rest pose.
   `open` is not set by anyone: it is the angle between the view direction and head-on,
   clamped to 0..30° and divided by 30°. Tilt (`rx`) and turn (`ry`) both count; roll
