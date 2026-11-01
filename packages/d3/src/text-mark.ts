@@ -1,6 +1,7 @@
 import { color } from "d3-color";
 import type { GpuElement } from "./gpu-document";
 import type { AffineTransform } from "./transform";
+import { readMarkDepth } from "./mark-depth";
 
 export type TextMark = {
   element: GpuElement;
@@ -8,6 +9,7 @@ export type TextMark = {
   text: string;
   x: number;
   y: number;
+  z: number;
   fontSize: number;
   anchor: "start" | "middle" | "end";
   fill: [number, number, number, number];
@@ -52,6 +54,7 @@ export function readTextMark(element: GpuElement, transform: AffineTransform): T
   return {
     element, transform, text: element.textContent.trim().replace(/[\t ]+/g, " "),
     x: attribute("x") + attribute("dx"), y: attribute("y") + attribute("dy"),
+    z: readMarkDepth(element).z,
     fontSize, anchor: anchor as TextMark["anchor"], fill: rgba, opacity: numericOpacity("opacity"),
   };
 }

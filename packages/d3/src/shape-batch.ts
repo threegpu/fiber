@@ -5,6 +5,7 @@ import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type Affine
 import { readPathMark, type PathMark } from "./path-mark";
 import { readTextMark, type TextMark } from "./text-mark";
 import { rootViewBoxTransform } from "./root-viewbox";
+import { readMarkDepth, type MarkDepth } from "./mark-depth";
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
@@ -68,13 +69,18 @@ export class ShapeBatch {
     return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged };
   }
 
+  /** Depth retained by the last sync, separate from GPU instance data. */
+  depthFor(element: GpuElement): Readonly<MarkDepth> | undefined {
+    return this.slots.has(element) ? this.retained.get(element)?.marks[0]?.depth : undefined;
+  }
+
   get count(): number {
     return this.slots.size;
   }
 }
 
 type Mark = { element: GpuElement; transform: AffineTransform };
-type RetainedMark = Mark & { values: Record<MarkChannel, number> };
+type RetainedMark = Mark & { values: Record<MarkChannel, number>; depth: MarkDepth };
 type RetainedNode = { parent: GpuElement | null; revision: number; subtreeRevision: number; transform: AffineTransform; marks: RetainedMark[]; pass: ShapePass };
 
 function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number], retained: WeakMap<GpuElement, RetainedNode>, originChanged: boolean): RetainedNode {
@@ -109,7 +115,7 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
     if (["circle", "ellipse", "rect"].includes(element.tagName)) {
       if (visible && (type === undefined || element.tagName === type)) {
         const mark = { element, transform };
-        marks.push({ ...mark, values: readMark(mark) });
+        marks.push({ ...mark, values: readMark(mark), depth: readMarkDepth(element) });
         pass.operations.push({ kind: "run", start: 0, count: 1 });
       }
     } else if (["path", "line", "polyline"].includes(element.tagName)) {
