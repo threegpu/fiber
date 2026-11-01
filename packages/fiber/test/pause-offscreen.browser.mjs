@@ -29,7 +29,7 @@ const result = {};
 try {
   await server.listen();
   browser = await puppeteer.launch({ executablePath, headless: false, args: ["--enable-unsafe-webgpu"] });
-  const open = async (frameloop) => {
+  const open = async (frameloop, query = "") => {
     const page = await browser.newPage();
     await page.setViewport({ width: 640, height: 400, deviceScaleFactor: 1 });
     const errors = [];
@@ -48,7 +48,7 @@ try {
         disconnect() { if (this.#live) { this.#live = false; window.liveObservers--; } super.disconnect(); }
       };
     });
-    await page.goto(`${server.resolvedUrls.local[0]}pause-offscreen.html?frameloop=${frameloop}`);
+    await page.goto(`${server.resolvedUrls.local[0]}pause-offscreen.html?frameloop=${frameloop}${query}`);
     await page.bringToFront();
     await page.waitForFunction((never) => window.pauseProbe?.ready() && (never || window.textures >= 1), {}, frameloop === "never");
     await pause(500);
@@ -77,14 +77,28 @@ try {
     const { page, errors } = await open("always");
     const observers = await page.evaluate(() => window.liveObservers);
     const inView = await rate(page);
+    const leaving = await page.evaluate(() => window.pauseProbe.elapsed());
     await scroll(page, 2000); await pause(300);
     const offscreen = await rate(page, 2000);
     await scroll(page, 0); await pause(300);
+    // The clock pauses offscreen; R3F's setFrameloop alone would restart it from 0.
+    const returned = await page.evaluate(() => window.pauseProbe.elapsed());
     const back = await rate(page);
     const red = await pixels(page, "always-back", [255, 0, 0]);
     await page.evaluate(() => window.pauseProbe.unmount()); await pause(100);
     const after = await page.evaluate(() => window.liveObservers);
-    result.always = { observers, inView, offscreen, back, red, after, errors };
+    result.always = { observers, inView, offscreen, back, red, after, leaving, returned, errors };
+    await page.close();
+  }
+  // late: pauseOffscreen turned on after the root exists still pauses.
+  {
+    const { page, errors } = await open("always", "&late=1");
+    const before = await page.evaluate(() => window.liveObservers);
+    await page.evaluate(() => window.pauseProbe.enablePause()); await pause(300);
+    const observers = await page.evaluate(() => window.liveObservers);
+    await scroll(page, 2000); await pause(300);
+    const offscreen = await rate(page, 2000);
+    result.late = { before, observers, offscreen, errors };
     await page.close();
   }
   // demand: a change made offscreen draws nothing until back, then exactly the new frame.
@@ -114,7 +128,7 @@ try {
     await page.close();
   }
   console.log(JSON.stringify(result));
-  const { always, demand, never } = result;
+  const { always, late, demand, never } = result;
   for (const [mode, r] of Object.entries(result)) assert.deepEqual(r.errors, [], `${mode}: console errors`);
   assert.equal(always.observers, 1, "StrictMode must leave exactly one live observer");
   assert.equal(always.after, 0, "Unmount must disconnect the observer");
@@ -122,6 +136,11 @@ try {
   assert(always.offscreen <= 2, `always: ${always.offscreen} submits in 2 s offscreen`);
   assert(always.back >= 30, `always: ${always.back} submits/s after return`);
   assert.equal(always.red, 0, "always: wrong pixels after return");
+  assert(always.leaving > 0.5 && always.returned >= always.leaving,
+    `always: clock went from ${always.leaving} to ${always.returned} s across the offscreen pause`);
+  assert.equal(late.before, 0, "late: observer before the prop was on");
+  assert.equal(late.observers, 1, "late: turning pauseOffscreen on after mount started no observer");
+  assert(late.offscreen <= 2, `late: ${late.offscreen} submits in 2 s offscreen`);
   assert(demand.idle <= 1, `demand became continuous in view: ${demand.idle}/s`);
   assert.equal(demand.offscreen, 0, `demand: drew ${demand.offscreen} frames for an offscreen change`);
   // Each frame submits twice; the pending frame is 2, allow up to three frames.

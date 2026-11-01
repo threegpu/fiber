@@ -52,7 +52,11 @@ const zoom = 40; // CSS pixels per world unit
     top: -OVERHANG.top, bottom: -OVERHANG.bottom,
     pointerEvents: "none",
   }}>
-    <Canvas orthographic camera={{ zoom, position: [0, (OVERHANG.top - OVERHANG.bottom) / 2 / zoom, 10] }}>
+    <Canvas orthographic camera={{
+      zoom,
+      position: [0, (OVERHANG.top - OVERHANG.bottom) / 2 / zoom, 10],
+      rotation: [0, 0, 0], // without it, R3F aims the camera at the origin and undoes the offset
+    }}>
       {/* the scene */}
     </Canvas>
   </div>
@@ -81,8 +85,9 @@ back into view, the frameloop returns to the one you set:
 - `"never"` stays `"never"`. `pauseOffscreen` never starts a loop you did not ask for,
   and it never blocks `advance()`.
 
-Watching starts after the first frame, so a page that opens below the scene still
-draws it once. The observer watches the whole canvas, so an overhang already counts as
+The clock's elapsed time pauses while the canvas is offscreen, so an animation driven by
+`clock.elapsedTime` continues from where it stopped. Watching starts once the renderer
+is ready. The observer watches the whole canvas, so an overhang already counts as
 visible. To watch a scroll container instead of the window, or to start drawing a little
 before the canvas enters view, pass options:
 
@@ -104,7 +109,7 @@ let device: Promise<GPUDevice> | undefined;
 function sharedDevice() {
   return (device ??= navigator.gpu.requestAdapter().then((adapter) => {
     if (!adapter) throw new Error("WebGPU adapter unavailable");
-    return adapter.requestDevice({ requiredFeatures: [...adapter.features] });
+    return adapter.requestDevice({ requiredFeatures: [...adapter.features] as GPUFeatureName[] });
   }));
 }
 
