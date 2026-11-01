@@ -185,7 +185,14 @@ upstream, not yet reproduced here.
     visit to a D3 chart). The old pnpm patch for R3F 9.6.1 is gone. Fix: both
     Canvas entries route the factory through `createRendererSlot`
     (`src/renderer-per-root.ts`), one renderer per root; native disposes a
-    renderer that lands after unmount.
+    renderer that lands after unmount. Sharing the renderer alone does not
+    serialize native `configure()`: each call snapshots the old store before
+    awaiting the factory. A later call can replace the resized camera without
+    another layout change, leaving perspective aspect 0 or orthographic bounds
+    0 and a nonfinite projection. Verified on Samsung Release with the
+    `/reentrant` cube and real R3F regression tests for both camera types.
+    Native Canvas also queues configure/render updates in commit order and
+    skips queued work after unmount (`src/root-update-queue.ts`).
 38. **[V] GLSL `ShaderMaterial` renders BLANK on WebGPU, non-fatally:**
     `THREE.NodeBuilder: Material "ShaderMaterial" is not compatible` and three
     substitutes an empty NodeMaterial — drei `<Sky>` becomes a black box,
@@ -393,6 +400,37 @@ upstream, not yet reproduced here.
     resources alone. Pixel-exact against a baked transform for rect/circle,
     path, text and isolated-opacity passes (`pnpm test:overlay`, `test:paths`,
     `test:text`, `test:compositing`). Do not move a chart by editing its document.
+
+70. **[V→FIXED in decoders] Android library codegen can include React Native's
+    own specs from development dependencies.** Leaving `jsRootDir` at the
+    package root generated RN-core classes inside the Nitro decoder module.
+    Release packaging failed at `mergeDexRelease` because
+    `ActivityIndicatorViewManagerDelegate` also came from `react-android`.
+    Set `react.jsRootDir = file("../src/")` in
+    `packages/decoders/android/build.gradle`, as NitroModules does. The decoder
+    uses Nitro bindings, so its React codegen schema is empty. Verified with
+    the regenerated schema, absent duplicate delegate, decoder typecheck and
+    successful ARM64 release APK packaging on React Native 0.86.
+
+71. **[V→FIXED by pinned dependency patch] WebGPU's unqualified `Promise.h`
+    can resolve React's bridging header on iOS.** With prebuilt React Native
+    0.86 headers, `AsyncTaskHandle.cpp` includes React's `Promise.h` and leaves
+    `rnwgpu::Promise` incomplete. Clang reports five member-access errors.
+    `patches/react-native-webgpu@0.5.16.patch` selects the WebGPU definition with
+    `../../jsi/Promise.h`; pnpm applies the patch through the workspace and
+    lockfile. The exact failed translation unit passes a syntax check after
+    the patch. Clang's include trace confirms the selected header before and
+    after the fix. No Promise runtime behavior changes.
+
+72. **[V→FIXED by regenerating Pods] Stale iOS Release settings can compile
+    React debug headers against production binaries.** After recompiling native
+    dependencies, the app failed to link `Sealable` and `ShadowNode` debug
+    methods. Generated Release compiler arguments lacked `-DNDEBUG`.
+    React Native 0.86's `react_native_post_install` adds that flag, so run
+    `pod install --no-repo-update` after updating native dependencies. The
+    regenerated arguments include `-DNDEBUG`; a complete physical iPhone
+    Release build then links and installs. Do not treat cached object files as
+    proof that the current generated settings can rebuild successfully.
 
 ## What "done" looks like
 

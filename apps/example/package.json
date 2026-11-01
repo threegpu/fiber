@@ -8,6 +8,7 @@
     "web": "expo start --web",
     "ios": "expo run:ios",
     "android": "expo run:android",
+    "ios:release": "expo run:ios --device --configuration Release",
     "check": "node scripts/check.mjs",
     "web-smoke": "node scripts/web-smoke.mjs",
     "world-shaders": "node scripts/world-shaders.mjs",
