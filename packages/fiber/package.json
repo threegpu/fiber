@@ -5,6 +5,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:anchor-lag": "node test/anchor-lag.browser.mjs",
     "check": "tsc --noEmit"
   },
   "main": "src/index.ts",
@@ -196,6 +197,7 @@
   },
   "devDependencies": {
     "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
     "@types/three": "0.185.0",
     "expo-asset": "57.0.12",
     "react-native-worklets": "0.10.0",

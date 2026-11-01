@@ -132,28 +132,28 @@ function FitMark() {
   return null;
 }
 
-export default function HeroScene() {
+/** `hud` shows the performance overlay (the /hero route); the landing page turns it off. */
+export default function HeroScene({ hud = true }: { hud?: boolean }) {
   const look = useMemo(readLook, []);
-  return (
-    <PerformanceHud>
-      <Canvas
-        orthographic
-        camera={{ position: [0, 0, 10], near: 0.1, far: 50 }}
-        style={STAGE_STYLE}
-        onCreated={({ gl }) => {
-          gl.toneMapping = look.tone;
-        }}
-      >
-        <StatsProbe />
-        <FitMark />
-        <color attach="background" args={[STAGE]} />
-        <ambientLight intensity={0.35} />
-        <MovingLight intensity={look.light} />
-        <Suspense fallback={null}>
-          <Mark glow={look.glow} />
-        </Suspense>
-        <Effects strength={look.bloom} radius={look.spread} threshold={look.threshold} />
-      </Canvas>
-    </PerformanceHud>
+  const canvas = (
+    <Canvas
+      orthographic
+      camera={{ position: [0, 0, 10], near: 0.1, far: 50 }}
+      style={STAGE_STYLE}
+      onCreated={({ gl }) => {
+        gl.toneMapping = look.tone;
+      }}
+    >
+      {hud && <StatsProbe />}
+      <FitMark />
+      <color attach="background" args={[STAGE]} />
+      <ambientLight intensity={0.35} />
+      <MovingLight intensity={look.light} />
+      <Suspense fallback={null}>
+        <Mark glow={look.glow} />
+      </Suspense>
+      <Effects strength={look.bloom} radius={look.spread} threshold={look.threshold} />
+    </Canvas>
   );
+  return hud ? <PerformanceHud>{canvas}</PerformanceHud> : canvas;
 }

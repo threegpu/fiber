@@ -432,6 +432,26 @@ upstream, not yet reproduced here.
     Release build then links and installs. Do not treat cached object files as
     proof that the current generated settings can rebuild successfully.
 
+71. **[V→FIXED in example] A fixed full-viewport canvas cannot stay aligned with
+    scrolling HTML.** The landing mark was drawn by one `position: fixed` canvas
+    and placed each frame from `getBoundingClientRect()` read in a scroll
+    listener. The page scrolls on the compositor, so the HTML is always ahead of
+    a main-thread read and the mark trails it, proportional to speed: 9, 31 and
+    73 px at 300, 1200 and 3000 px/s, measured in one compositor screencast frame
+    against an HTML reference (`site-anchor.browser.mjs`). Frame times were flat
+    (p95 17.6 ms), so no frame-time metric sees it. No web API synchronises a
+    fixed canvas's content with compositor scroll; prediction and workers do not
+    remove it. Fix: anything anchored to HTML lives in a canvas inside the
+    scrolling content, sized to its box, so the compositor moves its bitmap with
+    the page (0.92 px or less at every speed). Backdrops that tolerate a frame
+    of delay stay in the fixed canvas. Both canvases share one `GPUDevice`
+    (three's `WebGPURenderer` takes a `device` parameter). Measure with
+    `packages/fiber/test/anchor-lag.browser.mjs`: the overlay variant fails,
+    the in-flow variant passes. Judge the cost of a second canvas by main-thread
+    ms per second and GPU completion latency, not frame intervals: on a
+    ProMotion display the interval snaps between 8.3 and 16.7 ms as work nears
+    the budget.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web

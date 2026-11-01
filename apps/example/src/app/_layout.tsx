@@ -23,7 +23,8 @@ const DEFAULT_STACK_HEADER =
 export default function Layout() {
   return (
     <Stack screenOptions={DEFAULT_STACK_HEADER}>
-      <Stack.Screen name="index" options={{ title: "@threegpu/fiber" }} />
+      <Stack.Screen name="(site)" options={{ headerShown: false }} />
+      <Stack.Screen name="lab" options={{ title: "@threegpu/fiber lab" }} />
     </Stack>
   );
 }

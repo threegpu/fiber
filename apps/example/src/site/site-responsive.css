@@ -1,0 +1,337 @@
+@media (min-width: 1200px) {
+  .sg-doc-sidebar,
+  .sg-doc-toc {
+    position: sticky;
+    top: 30px;
+  }
+}
+@media (max-width: 1100px) {
+  .sg-doc-layout {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 35px;
+  }
+  .sg-doc-toc {
+    display: none;
+  }
+  .sg-gallery-grid {
+    gap: 16px;
+  }
+  .sg-gallery-art {
+    height: 170px;
+  }
+}
+@media (max-width: 800px) {
+  .sg-header {
+    min-height: 78px;
+  }
+  .sg-experience-link {
+    display: none;
+  }
+  .sg-header nav {
+    gap: 20px;
+  }
+  .sg-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sg-example-heading {
+    align-items: flex-start;
+  }
+  .sg-example-facts {
+    min-width: 200px;
+    padding-top: 43px;
+  }
+  .sg-example-about {
+    gap: 35px;
+  }
+  .sg-demo-controls {
+    gap: 18px;
+  }
+  .sg-doc-layout {
+    grid-template-columns: 145px minmax(0, 1fr);
+    gap: 25px;
+  }
+  .sg-doc-heading h1 {
+    font-size: 37px;
+  }
+}
+@media (max-width: 600px) {
+  .sg-header,
+  .sg-main,
+  .sg-footer {
+    width: 90%;
+  }
+  .sg-header {
+    min-height: 76px;
+    gap: 10px;
+  }
+  .sg-brand {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .sg-brand img {
+    width: 21px;
+    height: 21px;
+  }
+  .sg-header nav {
+    font-size: 10px;
+    gap: 15px;
+  }
+  .sg-github {
+    border: 0;
+    padding: 0;
+    gap: 5px;
+  }
+  .sg-page-heading {
+    padding-block: 44px 33px;
+  }
+  .sg-page h1 {
+    font-size: 49px;
+    letter-spacing: -2.3px;
+  }
+  .sg-page .sg-lede {
+    font-size: 13px;
+    margin-top: 22px;
+  }
+  .sg-kicker {
+    font-size: 8px;
+    letter-spacing: 1.5px;
+  }
+  .sg-gallery-toolbar {
+    align-items: flex-start;
+    padding-bottom: 17px;
+    gap: 10px;
+  }
+  .sg-gallery-toolbar > span {
+    font-size: 8px;
+    padding-top: 9px;
+    white-space: nowrap;
+  }
+  .sg-filters {
+    gap: 2px;
+  }
+  .sg-filters button {
+    padding: 7px 9px;
+    font-size: 9px;
+  }
+  .sg-gallery-grid {
+    grid-template-columns: 1fr;
+    gap: 19px;
+  }
+  .sg-gallery-art {
+    height: 185px;
+  }
+  .sg-gallery-card-copy {
+    padding-bottom: 24px;
+  }
+  .sg-gallery-card h2 {
+    font-size: 23px;
+  }
+  .sg-gallery-card p {
+    font-size: 12px;
+    max-width: none;
+  }
+  .sg-gallery-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .sg-footer {
+    flex-direction: column;
+    gap: 17px;
+    font-size: 9px;
+    padding-top: 23px;
+  }
+  .sg-footer > div {
+    gap: 25px;
+  }
+  .sg-breadcrumb {
+    padding-top: 25px;
+    font-size: 10px;
+  }
+  .sg-example-heading {
+    flex-direction: column;
+    gap: 25px;
+    padding-top: 27px;
+  }
+  .sg-example-heading h1 {
+    font-size: 48px;
+  }
+  .sg-example-facts {
+    padding: 0;
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .sg-example-facts > span {
+    flex-direction: column;
+    gap: 7px;
+    font-size: 6px;
+  }
+  .sg-example-facts b {
+    font-size: 9px;
+  }
+  .sg-demo {
+    border-radius: 9px;
+  }
+  .sg-demo-top {
+    padding: 13px 14px;
+    font-size: 6px;
+    letter-spacing: 0.9px;
+  }
+  .sg-demo-stage {
+    margin: 15px auto 8px;
+  }
+  .sg-demo-fallback {
+    gap: 10px;
+    padding: 14px;
+  }
+  .sg-orbit-icon {
+    font-size: 30px;
+  }
+  .sg-demo-fallback strong {
+    font-size: 14px;
+  }
+  .sg-demo-fallback p {
+    font-size: 10px;
+  }
+  .sg-demo-fallback .sg-button {
+    padding: 8px 12px;
+    font-size: 9px !important;
+  }
+  .sg-demo-controls {
+    gap: 12px;
+    padding: 15px 12px;
+    justify-content: flex-start;
+  }
+  .sg-demo-controls > label:not(.sg-checkbox) {
+    font-size: 9px;
+    gap: 6px;
+  }
+  .sg-demo-controls select {
+    font-size: 10px;
+    padding: 6px 18px 6px 7px;
+  }
+  .sg-checkbox {
+    font-size: 9px;
+  }
+  .sg-reset {
+    margin-left: auto;
+    font-size: 9px !important;
+  }
+  .sg-demo-note {
+    font-size: 8px !important;
+  }
+  .sg-data summary {
+    padding: 11px 15px;
+    font-size: 9px;
+  }
+  .sg-table-scroll {
+    padding-inline: 6px;
+  }
+  .sg-example-about {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding-block: 32px;
+  }
+  .sg-page h2 {
+    font-size: 23px;
+  }
+  .sg-example-about > div > p:not(.sg-kicker) {
+    font-size: 12px;
+  }
+  .sg-section-top {
+    display: block;
+  }
+  .sg-section-top > span {
+    display: block;
+    margin-top: 12px;
+  }
+  .sg-source-toolbar {
+    padding: 7px;
+    gap: 5px;
+  }
+  .sg-source-toolbar button {
+    font-size: 8px;
+    padding: 8px 9px;
+  }
+  .sg-source pre {
+    font-size: 9px;
+    padding: 17px 14px;
+    max-height: 365px;
+  }
+  .sg-source-path {
+    font-size: 8px;
+    padding-inline: 14px;
+  }
+  .sg-next-grid {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+  .sg-next {
+    padding: 21px;
+  }
+  .sg-doc-layout {
+    display: flex;
+    flex-direction: column;
+    padding-top: 27px;
+    gap: 30px;
+  }
+  .sg-doc-sidebar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--sg-line);
+  }
+  .sg-doc-sidebar > div > p {
+    font-size: 9px;
+  }
+  .sg-doc-sidebar a {
+    font-size: 9px;
+    padding: 5px 7px;
+  }
+  .sg-doc-sidebar .sg-doc-examples-link {
+    grid-column: 1/-1;
+    font-size: 9px;
+  }
+  .sg-doc-heading h1 {
+    font-size: 36px;
+    letter-spacing: -1.4px;
+  }
+  .sg-doc-heading > p:last-child {
+    font-size: 12px;
+  }
+  .sg-prose {
+    font-size: 12px;
+  }
+  .sg-prose h2 {
+    font-size: 22px;
+  }
+  .sg-prose pre {
+    padding: 15px;
+  }
+  .sg-prose pre code {
+    font-size: 10px;
+  }
+  .sg-prose .sg-demo-stage {
+    min-height: 245px;
+  }
+  .sg-doc-bottom {
+    font-size: 9px;
+  }
+  .sg-main {
+    padding-bottom: 46px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-page *,
+  .sg-header * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+  .sg-gallery-card:hover {
+    transform: none;
+  }
+}

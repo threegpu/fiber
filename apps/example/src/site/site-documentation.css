@@ -1,0 +1,220 @@
+.sg-doc-layout {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 155px;
+  gap: 42px;
+  padding-top: 48px;
+}
+.sg-doc-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 7px;
+  align-self: start;
+}
+.sg-doc-sidebar > div > p {
+  color: #c0cfe2;
+  font-size: 10px;
+  margin-bottom: 11px;
+}
+.sg-doc-sidebar a {
+  display: block;
+  font-size: 11px;
+  color: #8095b2;
+  padding: 7px 10px;
+  border-left: 1px solid #718cab24;
+}
+.sg-doc-sidebar a[aria-current="page"] {
+  color: #9ae3f1;
+  border-color: #62d4e5;
+  background: linear-gradient(90deg, #25425a44, transparent);
+}
+.sg-doc-sidebar .sg-doc-examples-link {
+  border: 0;
+  padding-left: 0;
+  color: #93b7d8;
+  font-size: 10px;
+}
+.sg-doc-article {
+  min-width: 0;
+}
+.sg-doc-heading {
+  padding-bottom: 29px;
+  border-bottom: 1px solid var(--sg-line);
+  margin-bottom: 28px;
+}
+.sg-doc-heading h1 {
+  font-size: 44px;
+  letter-spacing: -1.6px;
+  line-height: 1.15;
+  margin-top: 15px;
+}
+.sg-doc-heading > p:last-child {
+  color: #92a9c6;
+  font-size: 13px;
+  line-height: 1.8;
+  margin-top: 17px;
+}
+.sg-prose {
+  color: #a7b9d0;
+  font-size: 13px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.sg-prose > p,
+.sg-prose > ul,
+.sg-prose > ol,
+.sg-prose > table {
+  margin-block: 17px;
+}
+.sg-prose h2 {
+  color: #e1ebf9;
+  font-size: 23px;
+  margin: 37px 0 15px;
+  letter-spacing: -0.5px;
+  scroll-margin-top: 30px;
+}
+.sg-prose h3 {
+  font-size: 17px;
+  color: #d3e1f4;
+  margin: 26px 0 12px;
+  scroll-margin-top: 30px;
+}
+.sg-prose p + p {
+  margin-top: 15px;
+}
+.sg-prose li {
+  padding-left: 3px;
+  margin-block: 7px;
+}
+.sg-prose code {
+  color: #b7d3eb;
+  background: #14233a99;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font:
+    11px/1.7 ui-monospace,
+    monospace;
+}
+.sg-prose pre {
+  overflow: auto;
+  background: #0c1422;
+  border: 1px solid var(--sg-line);
+  border-radius: 8px;
+  padding: 20px;
+  margin-block: 20px;
+}
+.sg-prose pre code {
+  background: none;
+  padding: 0;
+  color: #b8cfe6;
+  font-size: 11px;
+}
+.sg-prose table {
+  display: block;
+  overflow: auto;
+  line-height: 1.7;
+}
+.sg-prose th,
+.sg-prose td {
+  min-width: 110px;
+  padding: 10px;
+  font-size: 11px;
+}
+.sg-prose blockquote {
+  border-left: 2px solid #7899c8;
+  margin-inline: 0;
+  padding-left: 20px;
+  color: #8ea9c7;
+}
+.sg-prose .sg-demo {
+  margin-block: 25px;
+}
+.sg-prose .sg-demo-stage {
+  min-height: 270px;
+}
+.sg-prose .sg-demo-controls {
+  gap: 14px;
+  padding: 15px;
+}
+.sg-callout {
+  border: 1px solid #6bc7df33;
+  border-left: 2px solid #64cadf;
+  background: #10253755;
+  border-radius: 7px;
+  padding: 19px 22px;
+  margin-block: 25px;
+  color: #9fbbd5;
+  font-size: 12px;
+}
+.sg-callout strong {
+  display: block;
+  color: #c5e9f7;
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 8px;
+}
+.sg-callout p {
+  line-height: 1.8;
+}
+.sg-doc-toc {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-top: 10px;
+  border-left: 1px solid var(--sg-line);
+  padding-left: 20px;
+}
+.sg-doc-toc > p {
+  font:
+    8px ui-monospace,
+    monospace;
+  letter-spacing: 1px;
+  color: #8fa4c0;
+  margin-bottom: 5px;
+}
+.sg-doc-toc a {
+  font-size: 10px;
+  line-height: 1.7;
+  color: #6e87a6;
+}
+.sg-doc-toc a:hover {
+  color: #b4d8f2;
+}
+.sg-doc-bottom {
+  border-top: 1px solid var(--sg-line);
+  padding-top: 24px;
+  margin-top: 35px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #83adc9;
+}
+.sg-doc-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+.sg-doc-cards > a {
+  padding: 23px;
+  border: 1px solid var(--sg-line);
+  border-radius: 9px;
+  background: #101b2d55;
+}
+.sg-doc-cards span {
+  color: #7295b8;
+  font:
+    8px ui-monospace,
+    monospace;
+  letter-spacing: 1.2px;
+}
+.sg-doc-cards h2 {
+  font-size: 21px;
+  margin-block: 12px 8px;
+}
+.sg-doc-cards p {
+  color: #8ea7c3;
+  font-size: 12px;
+}
