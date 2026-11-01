@@ -524,8 +524,8 @@ describe("ShapeBatch retained 3D transforms", () => {
     }
     group.setAttribute("transform", "rotateX(30)");
     batch.sync();
-    for (const operation of batch.pass.operations) if (operation.kind === "text" || operation.kind === "path") {
-      expect(operation.mark.transform3d.m23).toBeCloseTo(0.5, 10);
-    }
+    const updated = batch.pass.operations.filter((operation) => operation.kind === "text" || operation.kind === "path");
+    expect(updated).toHaveLength(2);
+    for (const operation of updated) expect(operation.mark.transform3d.m23).toBeCloseTo(0.5, 10);
   });
 });
