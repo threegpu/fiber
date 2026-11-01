@@ -16,7 +16,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -36,7 +36,7 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return name;
   if (name === "text-translucent" || name === "text-translucent-reversed") return name;
-  return name === "circles-shifted" || name === "shapes" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
+  return name === "circles-shifted" || name === "shapes" || name === "depth-at-rest" || name === "groups" || name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed" ? name : "circles";
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
@@ -45,7 +45,18 @@ export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
   if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);
   if (name === "nested-opacity" || name === "element-group-opacity" || name === "transparent-color" || name === "translucent-stroke") return drawOpacity(root, name);
   if (name === "text-translucent" || name === "text-translucent-reversed") return drawTextOverTranslucent(root, name);
-  if (name === "shapes") return drawShapes(root);
+  if (name === "shapes" || name === "depth-at-rest") {
+    drawShapes(root);
+    if (name === "depth-at-rest") {
+      // Deliberately oppose painter order; depth must have no effect at rest.
+      for (let index = 0; index < root.children.length; index++) {
+        const mark = root.children[index];
+        mark.setAttribute("z", String(120 - index * 40));
+        if (mark.tagName === "rect") mark.setAttribute("depth", String(50 + index * 25));
+      }
+    }
+    return;
+  }
   if (name === "groups") return drawGroups(root);
   if (name === "paint-order" || name === "paint-order-reversed" || name === "root-untransformed") return drawPaintOrder(root, name);
   const data = name === "circles-shifted" ? CIRCLES_SHIFTED : CIRCLES;

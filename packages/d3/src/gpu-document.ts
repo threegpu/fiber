@@ -1,3 +1,4 @@
+import type { Camera } from "./camera";
 import { matchesSelector, selectAll, UnsupportedSelectorError } from "./selector";
 
 let mutationRevision = 0;
@@ -38,6 +39,14 @@ export class GpuElement {
   private valueRevision = 0;
   private treeRevision = 0;
   private text = "";
+  private camera?: Camera;
+
+  /** Camera writes participate in the same retained revision tracking as attributes. */
+  get __camera(): Camera | undefined { return this.camera; }
+  set __camera(camera: Camera | undefined) {
+    this.camera = camera;
+    this.markChanged();
+  }
 
   /** d3-selection's .text() writes retained text content, like the browser DOM. */
   get textContent(): string { return this.text + this.children.map((child) => child.textContent).join(""); }

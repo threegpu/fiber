@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { cameraOpen, cameraTransform, restProjection } from "./camera";
 import type { D3Props } from "./D3";
 import type { CanvasOverlayContext, CanvasOverlayImage } from "@threegpu/fiber";
 import { ShapeBatch, type ShapePass, type ShapeBatchSync } from "./shape-batch";
@@ -40,8 +41,9 @@ export class ShapeRenderer {
   constructor(private readonly batch: ShapeBatch, private width: number, private height: number, private readonly context: CanvasOverlayContext, private readonly text: TextFontSlot = {}, public placement?: D3Props["placement"]) {
     this.fallbackSize = [width, height];
     this.origin = [width / 2, height / 2];
-    this.camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 100);
-    this.camera.position.z = 10;
+    const rest = restProjection(width, height);
+    this.camera = new THREE.OrthographicCamera(rest.left, rest.right, rest.top, rest.bottom, rest.near, rest.far);
+    this.camera.position.set(rest.x, rest.y, rest.z);
     this.markCamera = this.camera.clone();
     this.backgroundGeometry = new THREE.PlaneGeometry(width, height);
     this.backgroundMaterial.depthTest = false;
@@ -58,9 +60,6 @@ export class ShapeRenderer {
     const height = hasViewBox ? input.height / input.dpr : this.fallbackSize[1];
     if (width !== this.width || height !== this.height) {
       this.width = width; this.height = height;
-      this.camera.left = -width / 2; this.camera.right = width / 2;
-      this.camera.top = height / 2; this.camera.bottom = -height / 2;
-      this.camera.updateProjectionMatrix();
       this.background.scale.set(width / this.fallbackSize[0], height / this.fallbackSize[1], 1);
       this.origin[0] = width / 2; this.origin[1] = height / 2;
       this.revision = -1;
@@ -72,7 +71,7 @@ export class ShapeRenderer {
       this.update(this.batch.sync(this.origin));
       this.documentRevision = this.batch.root.subtreeRevision;
     }
-    this.applyPlacement();
+    this.applyCamera();
     if (this.inputNode !== input.node) {
       // A raw fragment copy preserves premultiplied alpha too. Scene's
       // backgroundNode passes through opaque color material and forces alpha 1.
@@ -89,18 +88,26 @@ export class ShapeRenderer {
     return this.outputNode!;
   }
 
-  private applyPlacement(): void {
-    if (!this.placement) return;
-    const { x, y, scale } = this.placement.current;
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(scale) || scale <= 0)
-      throw new Error("D3 placement x/y must be finite and scale must be finite and positive");
+  private applyCamera(): void {
+    const camera = cameraTransform(this.batch.root);
+    if (cameraOpen(camera) === 0) {
+      this.applyRestProjection();
+      return;
+    }
+    // Z4 adds the opened view; tilted cameras still render at rest for now.
+    this.applyRestProjection();
+  }
+
+  private applyRestProjection(): void {
+    const apply = (camera: THREE.OrthographicCamera, placement?: { x: number; y: number; scale: number }) => {
+      const { x, y, z, ...projection } = restProjection(this.width, this.height, placement);
+      Object.assign(camera, projection);
+      camera.position.set(x, y, z);
+      camera.updateProjectionMatrix();
+    };
+    apply(this.camera);
     // Coverage geometry moves; screenUV copy quads and the completed scene stay fixed.
-    this.markCamera.left = this.camera.left; this.markCamera.right = this.camera.right;
-    this.markCamera.top = this.camera.top; this.markCamera.bottom = this.camera.bottom;
-    this.markCamera.zoom = scale;
-    this.markCamera.position.x = this.width * (1 / scale - 1) / 2 - x / scale;
-    this.markCamera.position.y = this.height * (1 - 1 / scale) / 2 + y / scale;
-    this.markCamera.updateProjectionMatrix();
+    if (this.placement) apply(this.markCamera, this.placement.current);
   }
 
   private paintInto(operations: PaintOperation[], target: THREE.RenderTarget): void {

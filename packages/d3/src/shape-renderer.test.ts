@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
 import { describe, expect, it, vi } from "vitest";
 import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
+import { cameraIdentity, cameraTransform } from "./camera";
 import { GpuDocument } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
 import { ShapeRenderer, type TextFont, type TextFontSlot } from "./shape-renderer";
@@ -42,7 +43,88 @@ function fixture(textFont?: TextFont, placement?: { readonly current: { x: numbe
   return { root, outer, inner, batch, rendered, draw, owner, input, frame, cleanup, text, resource: () => resource! };
 }
 
+// Frozen reference from 610cdc9, before extracting the rest projection.
+function legacyCameras(width: number, height: number, placement?: { x: number; y: number; scale: number }) {
+  const camera = new THREE.OrthographicCamera(-400 / 2, 400 / 2, 300 / 2, -300 / 2, 0.1, 100);
+  camera.position.z = 10;
+  const markCamera = camera.clone();
+  if (width !== 400 || height !== 300) {
+    camera.left = -width / 2; camera.right = width / 2;
+    camera.top = height / 2; camera.bottom = -height / 2;
+    camera.updateProjectionMatrix();
+  }
+  if (placement) {
+    const { x, y, scale } = placement;
+    markCamera.left = camera.left; markCamera.right = camera.right;
+    markCamera.top = camera.top; markCamera.bottom = camera.bottom;
+    markCamera.zoom = scale;
+    markCamera.position.x = width * (1 / scale - 1) / 2 - x / scale;
+    markCamera.position.y = height * (1 - 1 / scale) / 2 + y / scale;
+    markCamera.updateProjectionMatrix();
+  }
+  return { camera, markCamera };
+}
+
+const restCases = [
+  { viewport: [800, 600], dpr: 2 },
+  { viewport: [1234, 678], dpr: 1.5 },
+  { viewport: [1, 1], dpr: 1 },
+] as const;
+
 describe("ShapeRenderer Canvas overlay", () => {
+  it("notices a root camera write and redraws the next frame at rest", () => {
+    const f = fixture(); f.frame();
+    f.root.clearDirty();
+    expect(f.root.dirty).toBe(false);
+    const read = vi.spyOn(f.root, "__camera", "get");
+    const revision = f.root.subtreeRevision;
+    const update = vi.spyOn(f.resource(), "update");
+    f.draw.mockClear();
+    const setCamera = (camera: typeof cameraIdentity) => { f.root.__camera = camera; };
+    const camera = { ...cameraIdentity, rx: 15, pivot: [10, 20, 0] as [number, number, number] };
+    setCamera(camera);
+    expect(f.root.dirty).toBe(true);
+    expect(f.root.subtreeRevision).toBeGreaterThan(revision);
+    expect(cameraTransform(f.inner.children[0])).toBe(camera);
+    f.frame();
+    expect(update).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalled();
+    expect(f.draw).toHaveBeenCalled();
+    const actual = f.resource() as unknown as ReturnType<typeof legacyCameras>;
+    const expected = legacyCameras(400, 300);
+    actual.camera.updateMatrixWorld(); expected.camera.updateMatrixWorld();
+    expect(actual.camera.projectionMatrix.elements).toEqual(expected.camera.projectionMatrix.elements);
+    expect(actual.camera.matrixWorldInverse.elements).toEqual(expected.camera.matrixWorldInverse.elements);
+    f.cleanup();
+  });
+
+  it.each(restCases)("preserves both base cameras exactly for viewport $viewport at DPR $dpr", ({ viewport, dpr }) => {
+    for (const viewBox of [null, "0 0 928 500", "-80 25 123.5 456.75"]) {
+      for (const current of [undefined, { x: 0, y: 0, scale: 1 }, { x: -17.25, y: 39.75, scale: 0.7 }, { x: 41, y: -52, scale: 2.3 }]) {
+        const f = fixture(undefined, current && { current });
+        if (viewBox) f.root.setAttribute("viewBox", viewBox);
+        // Exercise the constructor, a changed viewport, and the return to its original size.
+        for (const [pixelWidth, pixelHeight] of [[800, 600], viewport, [800, 600]]) {
+          f.input.width = pixelWidth; f.input.height = pixelHeight; f.input.dpr = dpr;
+          f.frame();
+          const width = viewBox ? pixelWidth / dpr : 400;
+          const height = viewBox ? pixelHeight / dpr : 300;
+          const expected = legacyCameras(width, height, current);
+          const actual = f.resource() as unknown as typeof expected;
+          for (const name of ["camera", "markCamera"] as const) {
+            actual[name].updateMatrixWorld(); expected[name].updateMatrixWorld();
+            for (const matrix of ["projectionMatrix", "matrixWorldInverse"] as const) {
+              const values = actual[name][matrix].elements;
+              expect(values).toHaveLength(16);
+              expect(values.every((value, index) => Object.is(value, expected[name][matrix].elements[index]))).toBe(true);
+            }
+          }
+        }
+        f.cleanup();
+      }
+    }
+  });
+
   it("moves a populated document for 30 frames without collecting, updating, or rebuilding marks", () => {
     const placement = { current: { x: 0, y: 0, scale: 1 } };
     const f = fixture(undefined, placement);
