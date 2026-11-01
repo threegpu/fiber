@@ -112,7 +112,7 @@ describe("D3 draw lifecycle", () => {
     })).not.toThrow();
     expect(draw).toHaveBeenCalledTimes(2);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
 
     expect(() => act(() => { renderer!.unmount(); })).not.toThrow();
     renderer = undefined;
@@ -155,7 +155,7 @@ describe("D3 draw lifecycle", () => {
     expect(scheduled(documents[0].children[0])).toBe(false);
     expect(scheduled(documents[1].children[0])).toBe(true);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
     expect(fiber.state.set).not.toHaveBeenCalled();
 
     act(() => { renderer!.unmount(); });
@@ -219,7 +219,7 @@ describe("D3 draw lifecycle", () => {
 
     act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); });
     act(() => { for (const frame of fiber.frames) frame(); });
-    const mesh = fiber.scenes.at(-1)!.children.find((mesh) => mesh instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
+    const mesh = fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).find((mesh) => mesh instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
     expect(mesh.instanceMatrix.array[12]).toBe(-50);
     await finished;
     act(() => { for (const frame of fiber.frames) frame(); });
@@ -260,7 +260,7 @@ describe("D3 draw lifecycle", () => {
     act(() => { renderer = create(<D3 width={400} height={300} draw={draw} />); });
     expect(defaultFont).toHaveBeenCalledTimes(1);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh)).toBe(true);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).some((mesh) => mesh instanceof THREE.Mesh)).toBe(true);
     expect(cleanup).not.toHaveBeenCalled();
   });
 
@@ -340,7 +340,7 @@ describe("D3 draw lifecycle", () => {
     expect(shown()).toContain("sibling-mesh");
     act(() => { for (const frame of fiber.frames) frame(); });
     expect(fiber.frames.size).toBe(1);
-    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
   });
 });
 
@@ -357,7 +357,7 @@ describe("D3 overlay registers at mount, before the font atlas", () => {
   const frame = () => {
     fiber.scenes.length = 0;
     act(() => { for (const run of fiber.frames) run(); });
-    const meshes = fiber.scenes.flatMap((scene) => scene.children);
+    const meshes = fiber.scenes.flatMap((scene) => scene.getObjectsByProperty("isMesh", true));
     return {
       shapes: meshes.filter((mesh) => mesh instanceof THREE.InstancedMesh).reduce((sum, mesh) => sum + (mesh as THREE.InstancedMesh).count, 0),
       glyphs: meshes.filter((mesh) => mesh instanceof THREE.Mesh && ((mesh as THREE.Mesh).material as THREE.Material).blendEquation === THREE.MaxEquation).length,

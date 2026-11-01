@@ -1,5 +1,6 @@
 import { select } from "d3-selection";
 import type { GpuElement } from "@threegpu/d3";
+import { cameraIdentity } from "../../../../packages/d3/src/camera";
 import { drawPathFixture, PATH_FIXTURES, type PathFixture } from "./d3-path-fixtures";
 import { drawBarChart } from "./d3-examples/bar-chart";
 import { drawLineChart } from "./d3-examples/line-chart";
@@ -16,7 +17,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -31,6 +32,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (name === "opened-projection") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
@@ -40,6 +42,14 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "opened-projection") {
+    (root as GpuElement).__camera = { ...cameraIdentity, rx: 30 };
+    const svg = select(root as unknown as Element);
+    svg.append("rect").attr("x", 60).attr("y", 90).attr("width", 16).attr("height", 16).attr("z", 40).attr("fill", "#404040");
+    svg.append("path").attr("d", "M180 130H196V146H180Z").attr("fill", "#808080");
+    svg.append("text").attr("x", 310).attr("y", 180).attr("font-size", 32).attr("fill", "#b0b0b0").text("I");
+    return;
+  }
   if (isNotebookFixture(name)) throw new Error(`${name} runs asynchronously: use runNotebookFixture`);
   if (name in EXAMPLE_DRAWS) { EXAMPLE_DRAWS[name as ExampleFixture](root as GpuElement); return; }
   if (PATH_FIXTURES.includes(name as PathFixture)) return drawPathFixture(name as PathFixture, root);

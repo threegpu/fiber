@@ -1,0 +1,273 @@
+import * as THREE from "three/webgpu";
+import { vec4 } from "three/tsl";
+import { describe, expect, it, vi } from "vitest";
+import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
+import { cameraIdentity, cameraOpen, type Camera } from "./camera";
+import { GpuDocument } from "./gpu-document";
+import { ShapeBatch } from "./shape-batch";
+import { ShapeRenderer, type TextFont } from "./shape-renderer";
+
+const font: TextFont = { atlas: new THREE.Texture(), font: { atlas: "unused", data: {
+  info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+  chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+} } };
+function fixture(viewBox = false, placement?: { x: number; y: number; scale: number }) {
+  const root = new GpuDocument().documentElement;
+  if (viewBox) root.setAttribute("viewBox", "0 0 200 150");
+  const append = (tag: string, attrs: Record<string, string | number>, parent = root) => {
+    const mark = root.ownerDocument.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value);
+    parent.appendChild(mark); return mark;
+  };
+  const rect = append("rect", { x: 40, y: 30, width: 20, height: 16, z: 40, depth: 25 });
+  append("circle", { cx: 130, cy: 90, r: 12, z: -20 });
+  const group = append("g", { transform: "translate3d(8 4 12) rotateX(20) rotateY(15)" });
+  append("path", { d: "M20 40H40V60H20Z" }, group);
+  const text = append("text", { x: 80, y: 60, z: 15 }, group); text.textContent = "A";
+  const batch = new ShapeBatch(root);
+  const draws: { scene: THREE.Object3D; camera: THREE.Camera }[] = [];
+  const owner = createCanvasOverlays((scene, camera) => {
+    scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); draws.push({ scene, camera });
+  });
+  let renderer!: ShapeRenderer;
+  const errors: unknown[] = [];
+  owner.register({ order: 0, create(context) {
+    renderer = context.own(new ShapeRenderer(batch, 400, 300, context, { current: font }, placement && { current: placement }));
+    return { compose: (input) => renderer.compose(input) };
+  } }, (error) => errors.push(error));
+  const input = { node: vec4(1), width: 800, height: 600, dpr: 2, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
+  const frame = () => {
+    draws.length = 0;
+    owner.compose(input, THREE.HalfFloatType);
+    if (errors.length) throw errors.shift();
+  };
+  return { root, rect, batch, draws, input, frame, resource: () => renderer, cleanup: () => owner.dispose() };
+}
+function meshes(scene: THREE.Object3D): THREE.Mesh[] {
+  const found: THREE.Mesh[] = []; scene.traverse((object) => { if (object instanceof THREE.Mesh) found.push(object); }); return found;
+}
+// Independent scalar CSS rotations: rightmost Z first, in y-down user space.
+function rotate(point: number[], camera: Camera): number[] {
+  let [x, y, z] = point;
+  for (const axis of ["rz", "ry", "rx"] as const) {
+    const angle = camera[axis] * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+    if (axis === "rz") [x, y] = [c * x - s * y, s * x + c * y];
+    if (axis === "ry") [x, z] = [c * x + s * z, -s * x + c * z];
+    if (axis === "rx") [y, z] = [c * y - s * z, s * y + c * z];
+  }
+  return [x, y, z];
+}
+function expected(point: number[], camera: Camera, placement?: { x: number; y: number; scale: number }, width = 400, height = 300) {
+  const open = cameraOpen(camera), pivot = camera.pivot ?? [width / 2, height / 2, 0];
+  const rotated = rotate([point[0] - pivot[0], point[1] - pivot[1], point[2] * open - pivot[2]], camera);
+  const [x, y, z] = rotated.map((value, i) => value + pivot[i]);
+  const d = height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  const w = 1 - open * z / d, scale = placement?.scale ?? 1;
+  // This fixture's retained z bounds: circle at -20, rect's front at 40+25.
+  const [px, py, pz] = pivot;
+  const radius = Math.hypot(Math.max(Math.abs(px), Math.abs(width - px)), Math.max(Math.abs(py), Math.abs(height - py)), Math.max(Math.abs(-20 - pz), Math.abs(65 - pz)));
+  const near = Math.min(pz + radius + 1, 0.99 * d / open), far = pz - radius - 1;
+  const alpha = (1 - open * far / d) / (far - near), beta = -alpha * near;
+  return [(2 * (x * scale + (placement?.x ?? 0)) / width - 1) / w,
+    (1 - 2 * (y * scale + (placement?.y ?? 0)) / height) / w, (alpha * z + beta) / w];
+}
+function userPoint(kind: string, vertex: THREE.Vector3, viewBox: boolean, instance = 0) {
+  let point: number[];
+  if (kind === "run") point = instance === 0 ? [50 + vertex.x * 10, 38 + vertex.y * 8, 40] : [130 + vertex.x * 12, 90 + vertex.y * 12, -20];
+  else {
+    point = kind === "text" ? [80 + vertex.x, 60 - vertex.y, 15] : [vertex.x, vertex.y, 0];
+    point = rotate(point, { ...cameraIdentity, rx: 20, ry: 15 });
+    point = point.map((value, i) => value + [8, 4, 12][i]);
+  }
+  return viewBox ? [point[0] * 2, point[1] * 2, point[2]] : point;
+}
+const cameras = [{ rx: 15 }, { rx: 30 }, { ry: 30 }, { rx: 20, ry: 20, rz: 45 }, { rx: 30, pivot: [100, 50, 20] as [number, number, number] }];
+describe("opened mark projection", () => {
+  it.each(cameras)("projects every mark with CSS rotation and blended perspective: %j", (angles) => {
+    for (const fov of [50, 70]) for (const viewBox of [false, true]) for (const placement of [undefined, { x: 12, y: -8, scale: 0.75 }]) {
+      const f = fixture(viewBox, placement), camera = { ...cameraIdentity, ...angles, fov };
+      f.root.__camera = camera; f.frame();
+      let tested = 0;
+      for (const draw of f.draws) for (const mesh of meshes(draw.scene)) {
+        const material = mesh.material as THREE.Material;
+        const kind = mesh instanceof THREE.InstancedMesh ? "run" : material.blendEquation === THREE.MaxEquation ? "text" : material.blending === THREE.NoBlending ? "path" : "copy";
+        if (kind === "copy") continue;
+        expect(mesh.parent === draw.scene).toBe(false);
+        expect(mesh.parent!.scale.z).toBe(cameraOpen(camera));
+        expect(mesh.parent!.scale.x).toBe(1); expect(mesh.parent!.scale.y).toBe(1);
+        for (let instance = 0; instance < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); instance++) {
+          const localMatrix = new THREE.Matrix4();
+          if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(instance, localMatrix);
+          const vertices = kind === "run" ? [new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, -1, 0)] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
+          for (const vertex of vertices) {
+            const actual = vertex.clone().applyMatrix4(localMatrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
+            const predicted = expected(userPoint(kind, vertex, viewBox, instance), camera, placement);
+            expect(actual.x).toBeCloseTo(predicted[0], 9); expect(actual.y).toBeCloseTo(predicted[1], 9); expect(actual.z).toBeCloseTo(predicted[2], 9);
+            expect(actual.z).toBeGreaterThanOrEqual(0); expect(actual.z).toBeLessThanOrEqual(1); tested++;
+          }
+        }
+      }
+      expect(tested).toBeGreaterThanOrEqual(6);
+      const state = f.resource() as unknown as { zMin: number; zMax: number; viewCamera: THREE.Camera };
+      expect(state.zMin).toBe(-20); expect(state.zMax).toBe(65);
+      const identity = state.viewCamera.projectionMatrix.clone().multiply(state.viewCamera.projectionMatrixInverse).elements;
+      identity.forEach((value, i) => expect(value).toBeCloseTo(i % 5 === 0 ? 1 : 0, 9));
+      f.cleanup();
+    }
+  });
+  it.each(["rect", "path", "text"])("rejects a perspective row on a composed %s transform", (tag) => {
+    const root = new GpuDocument().documentElement;
+    const group = root.ownerDocument.createElement("g"); root.appendChild(group);
+    const mark = root.ownerDocument.createElement(tag); group.appendChild(mark);
+    if (tag === "path") mark.setAttribute("d", "M0 0H10V10Z");
+    if (tag === "text") mark.textContent = "A";
+    const batch = new ShapeBatch(root);
+    const error = "SVG transform with a perspective row is not supported in @threegpu/d3: perspective is the camera's";
+    for (const [entry, value] of [[3, 1/1024], [7, 1/1024], [11, 1/1024], [15, 2]] as const) {
+      const matrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; matrix[entry] = value;
+      group.setAttribute("transform", `matrix3d(${matrix.join(",")})`);
+      expect(() => batch.sync([200,150])).toThrow(error);
+    }
+    group.setAttribute("transform", "matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,8,1)");
+    expect(() => batch.sync([200,150])).not.toThrow();
+  });
+  it("uses affine matrix3d on every mark with an exact (0,0,0,1) fourth row", () => {
+    const f = fixture(), camera = { ...cameraIdentity, rx: 15 };
+    // An exactly representable affine 3D matrix keeps the instance float32 check exact.
+    const transform = "matrix3d(1,0.25,0.5,0,0.5,1,-0.25,0,0.25,-0.5,2,0,8,4,12,1)";
+    for (const element of f.root.children) element.setAttribute("transform", transform);
+    f.root.__camera = camera; f.frame(); let tested = 0;
+    for (const draw of f.draws) for (const mesh of meshes(draw.scene)) {
+      const material = mesh.material as THREE.Material;
+      const kind = mesh instanceof THREE.InstancedMesh ? "run" : material.blendEquation === THREE.MaxEquation ? "text" : material.blending === THREE.NoBlending ? "path" : "copy";
+      if (kind === "copy") continue;
+      expect([3,7,11,15].map((i) => mesh.matrix.elements[i])).toEqual([0,0,0,1]);
+      const vertices = kind === "run" ? [new THREE.Vector3(), new THREE.Vector3(1,-1,0)] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
+      for (let index = 0; index < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); index++) for (const local of vertices) {
+        const point = kind === "run" ? index === 0 ? [50+local.x*10,38+local.y*8,40] : [130+local.x*12,90+local.y*12,-20] : kind === "text" ? [80+local.x,60-local.y,15] : [local.x,local.y,0];
+        const [x,y,z] = point;
+        const user = [x+0.5*y+0.25*z+8, 0.25*x+y-0.5*z+4, 0.5*x-0.25*y+2*z+12];
+        const instance = new THREE.Matrix4(); if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(index, instance);
+        expect([3,7,11,15].map((i) => instance.elements[i])).toEqual([0,0,0,1]);
+        const actual = local.clone().applyMatrix4(instance).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
+        const predicted = expected(user,camera);
+        expect(actual.x).toBeCloseTo(predicted[0],9); expect(actual.y).toBeCloseTo(predicted[1],9); tested++;
+      }
+    }
+    expect(tested).toBeGreaterThanOrEqual(3); f.cleanup();
+  });
+  it("computes each shared geometry bound once and reuses it on later content syncs", () => {
+    const f = fixture(); f.frame();
+    const geometries = new Set(f.draws.flatMap(({scene}) => meshes(scene))
+      .filter((mesh) => mesh instanceof THREE.InstancedMesh || ! (mesh.geometry instanceof THREE.PlaneGeometry) && !(mesh instanceof THREE.QuadMesh))
+      .map((mesh) => mesh.geometry));
+    expect(geometries.size).toBeGreaterThanOrEqual(3);
+    const spies = [...geometries].map((geometry) => {
+      geometry.boundingBox = null; return vi.spyOn(geometry, "computeBoundingBox");
+    });
+    f.rect.setAttribute("depth",30); f.frame();
+    for (const spy of spies) expect(spy).toHaveBeenCalledOnce();
+    f.rect.setAttribute("depth",35); f.frame();
+    for (const spy of spies) expect(spy).toHaveBeenCalledOnce();
+    expect((f.resource() as unknown as {zMax:number}).zMax).toBe(75); f.cleanup();
+  });
+  it("uses the CSS viewport after a viewBox resize", () => {
+    const f = fixture(true), camera = { ...cameraIdentity, rx: 15 };
+    f.root.__camera = camera; f.input.width = 1200; f.input.height = 900; f.frame();
+    const draw = f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!;
+    const mesh = meshes(draw.scene)[0] as THREE.InstancedMesh, matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
+    const actual = new THREE.Vector3().applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
+    const predicted = expected([150, 114, 40], camera, undefined, 600, 450);
+    actual.toArray().forEach((value, i) => expect(value).toBeCloseTo(predicted[i], 9)); f.cleanup();
+  });
+  it.each(["translate(12 -8)", "rotate(25) scale(0.7 1.3)", "matrix(-1,0,0,1,17,19)"])("keeps legacy x/y matrix rows Object.is-equal at rest: %s", (transform) => {
+    const f = fixture();
+    const instanceGroup = f.root.children[0]; instanceGroup.setAttribute("z", 0); instanceGroup.setAttribute("transform", transform);
+    const textGroup = f.root.children[2]; textGroup.setAttribute("transform", transform);
+    textGroup.children[1].setAttribute("z", 0); f.frame();
+    const operations = f.batch.pass.operations;
+    const rows = [0, 4, 8, 12, 1, 5, 9, 13]; let tested = 0;
+    for (const draw of f.draws) for (const mesh of meshes(draw.scene)) {
+      const material = mesh.material as THREE.Material;
+      let actual = mesh.matrix, legacy: THREE.Matrix4 | undefined;
+      if (mesh instanceof THREE.InstancedMesh) {
+        actual = new THREE.Matrix4(); mesh.getMatrixAt(0, actual); const v = f.batch.buffer.channels;
+        legacy = new THREE.Matrix4().set(v.a[0]*v.halfX[0], v.c[0]*v.halfY[0], 0, v.e[0]-200, -v.b[0]*v.halfX[0], -v.d[0]*v.halfY[0], 0, 150-v.f[0], 0,0,1,0, 0,0,0,1);
+        for (let i = 0; i < 16; i++) legacy.elements[i] = Math.fround(legacy.elements[i]);
+      } else if (material.blendEquation === THREE.MaxEquation) {
+        const operation = operations.find((op) => op.kind === "text");
+        if (operation?.kind !== "text") throw new Error("text missing");
+        const mark = operation.mark, {a,b,c,d,e,f} = mark.transform;
+        legacy = new THREE.Matrix4().set(a,-c,0,a*mark.x+c*mark.y+e-200, -b,d,0,150-(b*mark.x+d*mark.y+f), 0,0,1,0, 0,0,0,1);
+      } else if (material.blending === THREE.NoBlending) {
+        const operation = operations.find((op) => op.kind === "path");
+        if (operation?.kind !== "path") throw new Error("path missing");
+        const {a,b,c,d,e,f} = operation.mark.transform;
+        legacy = new THREE.Matrix4().set(a,c,0,e-200, -b,-d,0,150-f, 0,0,1,0, 0,0,0,1);
+      }
+      if (!legacy) continue;
+      for (const i of rows) expect(Object.is(actual.elements[i], legacy.elements[i])).toBe(true);
+      const world = mesh.matrixWorld.elements;
+      for (const i of [2,6,10,14]) expect(world[i] === 0).toBe(true);
+      tested++;
+    }
+    expect(tested).toBeGreaterThanOrEqual(3); f.cleanup();
+  });
+  it("approaches rest continuously at open 1e-6", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 0.00003 }; f.frame();
+    const draw = f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!;
+    const mesh = meshes(draw.scene)[0] as THREE.InstancedMesh, matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
+    const actual = new THREE.Vector3().applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
+    expect(cameraOpen(f.root.__camera)).toBeCloseTo(1e-6, 7);
+    expect(Math.abs(actual.x - (50 / 200 - 1))).toBeLessThan(1e-4);
+    expect(Math.abs(actual.y - (1 - 38 / 150))).toBeLessThan(1e-4); f.cleanup();
+  });
+  it("keeps all copy quads on the rest camera while mark masks use the view camera", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 30 }; f.frame();
+    const cameras = f.resource() as unknown as { camera: THREE.Camera; viewCamera: THREE.Camera };
+    let copies = 0, masks = 0;
+    for (const { scene, camera } of f.draws) for (const mesh of scene instanceof THREE.QuadMesh ? [] : meshes(scene)) {
+      if (mesh.geometry instanceof THREE.PlaneGeometry && !(mesh instanceof THREE.InstancedMesh)) {
+        expect(camera).toBe(cameras.camera); copies++;
+      } else { expect(camera).toBe(cameras.viewCamera); masks++; }
+    }
+    expect(copies).toBeGreaterThanOrEqual(3); expect(masks).toBeGreaterThanOrEqual(3); f.cleanup();
+  });
+  it("reads open camera changes without sync, update, rebuild, or replaced marks", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 20 }; f.frame();
+    const pass = f.batch.pass, revision = f.root.subtreeRevision;
+    const sync = vi.spyOn(f.batch, "sync"), update = vi.spyOn(f.resource(), "update");
+    const rebuild = vi.spyOn(f.resource() as unknown as { rebuild(): void }, "rebuild");
+    const draw = f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!;
+    const projection = draw.camera.matrixWorldInverse.clone();
+    f.root.__camera = { ...cameraIdentity, rx: 25 }; f.frame();
+    expect(f.root.subtreeRevision).toBe(revision); expect(f.batch.pass).toBe(pass);
+    expect(sync).not.toHaveBeenCalled(); expect(update).not.toHaveBeenCalled(); expect(rebuild).not.toHaveBeenCalled();
+    expect(draw.camera.matrixWorldInverse.elements).not.toEqual(projection.elements); f.cleanup();
+  });
+  it("updates a local position that a 3D transform moves entirely into z", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 30 };
+    f.rect.setAttribute("transform", "matrix3d(1,0,0,0,0,0,1,0,0,-1,0,0,0,0,0,1)"); f.frame();
+    const mesh = meshes(f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!.scene)[0] as THREE.InstancedMesh;
+    const before = new THREE.Matrix4(); mesh.getMatrixAt(0,before);
+    f.rect.setAttribute("y",50); f.frame();
+    const after = new THREE.Matrix4(); mesh.getMatrixAt(0,after);
+    expect(f.batch.buffer.uploads).toBe(0); expect(after.elements[14]-before.elements[14]).toBe(20); f.cleanup();
+  });
+  it("uploads changed z even when all existing instance channels stay equal", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 30 }; f.frame();
+    const mesh = meshes(f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!.scene)[0] as THREE.InstancedMesh;
+    const before = new THREE.Matrix4(); mesh.getMatrixAt(0, before);
+    const data = (mesh.geometry.getAttribute("d3_fill") as THREE.InterleavedBufferAttribute).data, version = data.version;
+    f.rect.setAttribute("z", 60); f.frame();
+    expect(data.version).toBe(version); expect(f.batch.buffer.uploads).toBe(0); const after = new THREE.Matrix4(); mesh.getMatrixAt(0, after);
+    expect(after.elements[14] - before.elements[14]).toBe(20);
+    f.rect.setAttribute("transform", "translateZ(8)"); f.frame(); mesh.getMatrixAt(0, after);
+    expect(after.elements[14] - before.elements[14]).toBe(28); expect(data.version).toBe(version);
+    const state = f.resource() as unknown as { zMax: number };
+    expect(state.zMax).toBe(93);
+    const matrixVersion = mesh.instanceMatrix.version;
+    f.rect.setAttribute("depth", 30); f.frame();
+    expect(state.zMax).toBe(98); expect(mesh.instanceMatrix.version).toBe(matrixVersion); f.cleanup();
+  });
+});
