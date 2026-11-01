@@ -1,4 +1,4 @@
-export { Canvas, type CanvasProps } from "./Canvas";
+export { Canvas, type CanvasProps, type PauseOffscreenOptions } from "./Canvas";
 export { makeWebGPURenderer, type RendererOptions } from "./make-renderer";
 export { CanvasShim } from "./canvas-shim";
 export { resolveAsset, useGLTF, type AssetSource } from "./loaders";

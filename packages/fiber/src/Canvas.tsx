@@ -61,6 +61,18 @@ export interface CanvasProps
   /** Set to "none" to let touches pass through to your own gesture handlers
    * (disables R3F pointer events on meshes). */
   pointerEvents?: "auto" | "none" | "box-none" | "box-only";
+  /** Web only; ignored on native. Stops scheduling frames while the canvas
+   * is outside the viewport (or `root`, extended by `rootMargin`). See the
+   * web Canvas for how each frameloop behaves. */
+  pauseOffscreen?: boolean | PauseOffscreenOptions;
+}
+
+/** Where `pauseOffscreen` measures visibility: the scroll container that
+ * holds the canvas (default: the viewport) and an IntersectionObserver
+ * margin, for content such as an overhang drawn outside the canvas box. */
+export interface PauseOffscreenOptions {
+  root?: Element | null;
+  rootMargin?: string;
 }
 
 interface Size {
@@ -107,6 +119,7 @@ function CanvasImpl({
   onCreated,
   transparent,
   pointerEvents,
+  pauseOffscreen: _pauseOffscreen,
   ...props
 }: CanvasProps) {
   React.useMemo(() => extend(THREE as any), []);
