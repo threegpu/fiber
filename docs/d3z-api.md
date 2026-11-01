@@ -1,4 +1,4 @@
-# D3Z API (DRAFT, not approved, nothing built)
+# D3Z API (approved 2026-11-01; slice 1 not yet built)
 
 > ThreeGPU adds the Z to D3. A chart is a place, not a picture. Write the D3 you know;
 > it draws flat at rest, and on any device you tilt it open, step inside, and filter
@@ -241,9 +241,7 @@ the hero's rest pose (stacking is the honest marginal).
   gesture: `open` is derived from how far the camera has turned from head-on. Pinch
   stays with `d3.zoom`, so two fingers never have two owners.
 - "Orbit", not "rotate"; the sensor event is `motion`, not `tilt`.
+- The taught import is `import * as d3 from "@threegpu/d3"`: all of d3 plus the new parts.
+- A mark's z extent is `depth`, alongside width and height.
 
-## Open
-
-1. Taught import: `import * as d3 from "@threegpu/d3"` (superset), or `d3` and
-   `@threegpu/d3` side by side.
-2. `depth` for a mark's z extent, or `zdepth` to avoid clashing with range variables.
+Nothing remains open. This spec is approved; slice 1 is built from it.
