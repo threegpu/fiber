@@ -43,7 +43,8 @@
     "compat:bundle": "node compat/corpus/bundle.mjs",
     "compat:verify": "node compat/corpus/verify.mjs",
     "check": "tsc --noEmit",
-    "check:core": "tsc --noEmit -p tsconfig.core.json"
+    "check:core": "tsc --noEmit -p tsconfig.core.json",
+    "test:transform3d": "node test/transform3d.browser.mjs"
   },
   "peerDependencies": {
     "@threegpu/fiber": "^0.2.0",
