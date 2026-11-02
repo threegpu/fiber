@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { vec4 } from "three/tsl";
+import { cameraProjectionMatrix, modelViewMatrix, positionGeometry, vec4 } from "three/tsl";
 import { describe, expect, it, vi } from "vitest";
 import { createCanvasOverlays } from "../../fiber/src/canvas-overlay-owner";
 import { cameraIdentity, cameraOpen, type Camera } from "./camera";
@@ -98,7 +98,7 @@ describe("opened mark projection", () => {
         for (let instance = 0; instance < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); instance++) {
           const localMatrix = new THREE.Matrix4();
           if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(instance, localMatrix);
-          const vertices = kind === "run" ? [new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, -1, 0)] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
+          const vertices = kind === "run" ? instance === 0 ? [new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, -1, 0)] : [new THREE.Vector3()] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
           for (const vertex of vertices) {
             const actual = vertex.clone().applyMatrix4(localMatrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(draw.camera.matrixWorldInverse).applyMatrix4(draw.camera.projectionMatrix);
             const predicted = expected(userPoint(kind, vertex, viewBox, instance), camera, placement);
@@ -107,7 +107,7 @@ describe("opened mark projection", () => {
           }
         }
       }
-      expect(tested).toBeGreaterThanOrEqual(6);
+      expect(tested).toBe(5);
       const state = f.resource() as unknown as { zMin: number; zMax: number; viewCamera: THREE.Camera };
       expect(state.zMin).toBe(-20); expect(state.zMax).toBe(65);
       const identity = state.viewCamera.projectionMatrix.clone().multiply(state.viewCamera.projectionMatrixInverse).elements;
@@ -143,7 +143,7 @@ describe("opened mark projection", () => {
       if (kind === "copy") continue;
       expect([3,7,11,15].map((i) => mesh.matrix.elements[i])).toEqual([0,0,0,1]);
       const vertices = kind === "run" ? [new THREE.Vector3(), new THREE.Vector3(1,-1,0)] : [new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0)];
-      for (let index = 0; index < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); index++) for (const local of vertices) {
+      for (let index = 0; index < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); index++) for (const local of kind === "run" && index > 0 ? [new THREE.Vector3()] : vertices) {
         const point = kind === "run" ? index === 0 ? [50+local.x*10,38+local.y*8,40] : [130+local.x*12,90+local.y*12,-20] : kind === "text" ? [80+local.x,60-local.y,15] : [local.x,local.y,0];
         const [x,y,z] = point;
         const user = [x+0.5*y+0.25*z+8, 0.25*x+y-0.5*z+4, 0.5*x-0.25*y+2*z+12];
@@ -378,5 +378,117 @@ describe("opened rect boxes", () => {
     expect(boxMeshes(f)).toHaveLength(1); expect((boxMeshes(f)[0].material as THREE.Material).depthTest).toBe(false);
     const draw=f.draws.find(({scene})=>meshes(scene).some((mesh)=>mesh instanceof THREE.InstancedMesh))!;
     expect(draw.target.depthBuffer).toBe(false); f.cleanup();
+  });
+});
+
+function appendLine(f: ReturnType<typeof fixture>, cap="butt", zero=false) {
+  const line=f.root.ownerDocument.createElement("line");
+  for(const [name,value] of Object.entries({x1:40,y1:50,z1:-20,x2:zero?40:200,y2:zero?50:120,z2:60,stroke:"#404040","stroke-width":6,"stroke-linecap":cap})) line.setAttribute(name,value);
+  f.root.appendChild(line); return line;
+}
+function lineGeometry(f: ReturnType<typeof fixture>) {
+  return f.draws.flatMap(({scene})=>meshes(scene)).filter((mesh)=>(mesh.material as THREE.Material).blending===THREE.NoBlending).map((mesh)=>mesh.geometry);
+}
+function circleFixture() {
+  const f=fixture(); for(const child of [...f.root.children]) f.root.removeChild(child);
+  const circle=f.root.ownerDocument.createElement("circle");
+  for(const [name,value] of Object.entries({cx:120,cy:80,z:40,r:15,fill:"#808080"})) circle.setAttribute(name,value);
+  f.root.appendChild(circle); return {...f,circle};
+}
+// Evaluate the material's actual TSL position expression, with the renderer's inputs.
+type VertexValue=number|boolean|number[]|THREE.Matrix4;
+type VertexExpression={node?:VertexExpression;nodes?:VertexExpression[];nodeType?:string;value?:number|boolean|THREE.Matrix4|THREE.Vector4|{array:ArrayLike<number>};op?:string;aNode?:VertexExpression;bNode?:VertexExpression;components?:string;bufferOffset?:number;bufferStride?:number;_attributeName?:string;condNode?:VertexExpression;ifNode?:VertexExpression;elseNode?:VertexExpression;outputNode?:VertexExpression;};
+function vertexClip(mesh:THREE.InstancedMesh,camera:THREE.Camera,corner:number[],instance=0):number[] {
+  const material=mesh.material as THREE.MeshBasicNodeMaterial; expect(material.vertexNode).not.toBeNull();
+  const bindings=new Map<unknown,VertexValue>([[cameraProjectionMatrix,camera.projectionMatrix],[modelViewMatrix,new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld)],[positionGeometry,corner]]);
+  const vector=(v:VertexValue)=>{if(!Array.isArray(v))throw new Error("Expected a shader vector");return v;};
+  const evaluate=(n:VertexExpression):VertexValue=>{
+    if(bindings.has(n))return bindings.get(n)!;
+    if(n.components){const v=vector(evaluate(n.node!)),out=[...n.components].map((c)=>v["xyzw".indexOf(c)]);return out.length===1?out[0]:out;}
+    if(n.condNode)return evaluate(evaluate(n.condNode)?n.ifNode!:n.elseNode!);
+    if(n.nodes){const v=n.nodes.flatMap((child)=>{const x=evaluate(child);return typeof x==="number"?[x]:vector(x);});return n.nodeType==="mat4"?new THREE.Matrix4().fromArray(v):v;}
+    if(n.op){const a=evaluate(n.aNode!),b=evaluate(n.bNode!);if(n.op===">")return (a as number)>(b as number);if(n.op==="*"&&a instanceof THREE.Matrix4)return new THREE.Vector4(...vector(b) as [number,number,number,number]).applyMatrix4(a).toArray();if(n.op==="*"){if(typeof b==="number")return vector(a).map((x)=>x*b);if(typeof a==="number")return vector(b).map((x)=>x*a);}if(n.op==="+")return vector(a).map((x,i)=>x+vector(b)[i]);throw new Error(`Unexpected vertex operator ${n.op}`);}
+    if(n._attributeName==="d3_rect")return mesh.geometry.getAttribute("d3_rect").getX(instance);
+    if(n._attributeName==="position")return corner;
+    if(n.node)return evaluate(n.node);
+    if(n.value!==undefined){if(typeof n.value==="object"){if(n.value instanceof THREE.Matrix4)return n.value;if(n.value instanceof THREE.Vector4)return n.value.toArray();const start=instance*(n.bufferStride??16)+(n.bufferOffset??0);return Array.from(n.value.array).slice(start,start+4);}return n.value;}
+    throw new Error("Unexpected vertex shader node");
+  };
+  return vector(evaluate(material.vertexNode as unknown as VertexExpression));
+}
+function matrixViews(node:VertexExpression):THREE.InstancedInterleavedBuffer[] {
+  const seen=new Set<VertexExpression>(),views=new Set<THREE.InstancedInterleavedBuffer>();
+  const visit=(n:VertexExpression)=>{if(seen.has(n))return;seen.add(n);if(n.value instanceof THREE.InstancedInterleavedBuffer)views.add(n.value);for(const child of [n.node,n.aNode,n.bNode,n.condNode,n.ifNode,n.elseNode,...(n.nodes??[])])if(child)visit(child);};
+  visit(node);return [...views];
+}
+describe("opened lines and facing circles",()=>{
+  it("uploads complete matrices for consumers hidden across separate edits",()=>{
+    const f=circleFixture(),second=f.root.ownerDocument.createElement("circle");
+    for(const [key,value] of Object.entries({cx:200,cy:80,r:15,z:40}))second.setAttribute(key,value);
+    f.root.appendChild(second);f.frame();
+    const run=(f.resource() as unknown as {runs:{mesh:THREE.InstancedMesh;facing:THREE.InstancedMesh;opened:{opaque:{front:THREE.InstancedMesh;sides:THREE.InstancedMesh};translucent:{front:THREE.InstancedMesh;sides:THREE.InstancedMesh}}}[]}).runs[0];
+    const buffers=[run.mesh.instanceMatrix,run.opened.opaque.front.instanceMatrix,run.opened.opaque.sides.instanceMatrix];
+    expect(run.opened.translucent.front.instanceMatrix).toBe(buffers[1]);expect(run.opened.translucent.sides.instanceMatrix).toBe(buffers[2]);
+    const views=matrixViews((run.facing.material as THREE.MeshBasicNodeMaterial).vertexNode as unknown as VertexExpression);expect(views).toHaveLength(1);const view=views[0];
+    Reflect.apply(run.facing.onBeforeRender,run.facing,[]);const initial=view.version;
+    for(const [mark,x] of [[f.circle,140],[second,220]] as const){
+      const versions=buffers.map((buffer)=>buffer.version);mark.setAttribute("cx",x);f.frame();
+      buffers.forEach((buffer,i)=>{expect(buffer.version).toBeGreaterThan(versions[i]);expect(buffer.updateRanges).toEqual([]);});
+    }
+    expect(view.version).toBe(initial);expect(run.mesh.instanceMatrix.array[12]).toBe(-60);expect(run.mesh.instanceMatrix.array[28]).toBe(20);
+    // Even stale view ranges must be cleared after multiple missed source versions.
+    view.addUpdateRange(0,16);Reflect.apply(run.facing.onBeforeRender,run.facing,[]);
+    expect(view.version).toBe(run.mesh.instanceMatrix.version);expect(view.version).toBeGreaterThan(initial+1);expect(view.updateRanges).toEqual([]);f.cleanup();
+  });
+
+  it.each(["butt","round","square"])("sets line stroke z once from the clamped local formula: %s",(cap)=>{
+    const f=fixture();for(const child of [...f.root.children])f.root.removeChild(child);appendLine(f,cap);f.frame();
+    const geometries=lineGeometry(f);expect(geometries.length).toBeGreaterThan(0);let count=0,before=0,after=0;
+    for(const geometry of geometries){const p=geometry.getAttribute("position");expect(p.count).toBeGreaterThan(0);for(let i=0;i<p.count;i++){const t=((p.getX(i)-40)*160+(p.getY(i)-50)*70)/(160**2+70**2);const expectedZ=Math.fround(-20+Math.max(0,Math.min(1,t))*80);expect(p.getZ(i)).toBeCloseTo(expectedZ,9);if(t< -1e-7){before++;expect(p.getZ(i)).toBe(-20);}if(t>1+1e-7){after++;expect(p.getZ(i)).toBe(60);}count++;}}
+    expect(count).toBeGreaterThan(0);if(cap!=="butt"){expect(before).toBeGreaterThan(0);expect(after).toBeGreaterThan(0);}
+    const state=f.resource() as unknown as {zMin:number;zMax:number};expect(state.zMin).toBe(-20);expect(state.zMax).toBe(60);f.cleanup();
+  });
+  it("uses the original endpoints when a tiny nonzero line is coalesced during tessellation",()=>{
+    const f=fixture();for(const child of [...f.root.children])f.root.removeChild(child);const line=appendLine(f,"round");line.setAttribute("x2",40+1e-9);line.setAttribute("y2",50);f.frame();
+    const dx=Number(line.getAttribute("x2"))-40;let count=0;
+    for(const geometry of lineGeometry(f)){const p=geometry.getAttribute("position");for(let i=0;i<p.count;i++){const t=(p.getX(i)-40)/dx;expect(p.getZ(i)).toBeCloseTo(Math.fround(-20+Math.max(0,Math.min(1,t))*80),9);count++;}}
+    expect(count).toBeGreaterThan(0);f.cleanup();
+  });
+  it.each(["round","square"])("uses z1 for real zero-length %s stroke geometry",(cap)=>{
+    const f=fixture();for(const child of [...f.root.children])f.root.removeChild(child);appendLine(f,cap,true);f.frame();let count=0;
+    for(const geometry of lineGeometry(f)){const p=geometry.getAttribute("position");for(let i=0;i<p.count;i++){expect(p.getZ(i)).toBe(-20);count++;}}
+    expect(count).toBeGreaterThan(0);f.cleanup();
+  });
+  it.each([{rx:30,ry:20},{rx:20,ry:20,rz:45,pivot:[100,50,20] as [number,number,number]}])("keeps a tilted circle square in screen pixels: %j",(angles)=>{
+    const f=circleFixture(),camera={...cameraIdentity,...angles};f.root.__camera=camera;f.frame();
+    const draw=f.draws.find(({scene})=>meshes(scene).some((m)=>m instanceof THREE.InstancedMesh))!,mesh=meshes(draw.scene)[0] as THREE.InstancedMesh;
+    const run=(f.resource() as unknown as {runs:{mesh:THREE.InstancedMesh;facing:THREE.InstancedMesh}[]}).runs[0];expect(mesh===run.facing).toBe(true);expect(mesh.geometry.index).toBe(run.mesh.geometry.index);for(const name of Object.keys(run.mesh.geometry.attributes))expect(mesh.geometry.getAttribute(name)).toBe(run.mesh.geometry.getAttribute(name));expect(mesh.instanceMatrix).toBe(run.mesh.instanceMatrix);
+    expect((mesh.material as THREE.Material).depthTest).toBe(false);expect((mesh.material as THREE.Material).depthWrite).toBe(false);
+    const points=[[-1,-1,0],[1,-1,0],[1,1,0],[-1,1,0]].map((p)=>{const c=vertexClip(mesh,draw.camera,p);return [c[0]/c[3]*200,c[1]/c[3]*150];});
+    const edges=points.map((p,i)=>[points[(i+1)%4][0]-p[0],points[(i+1)%4][1]-p[1]]);const size=Math.hypot(...edges[0]);
+    for(let i=0;i<4;i++){expect(Math.hypot(...edges[i])).toBeCloseTo(size,9);expect(edges[i][0]*edges[(i+1)%4][0]+edges[i][1]*edges[(i+1)%4][1]).toBeCloseTo(0,9);}
+    const centre=vertexClip(mesh,draw.camera,[0,0,0]),predicted=expected([120,80,40],camera,undefined,400,300,[40,40]);for(let i=0;i<3;i++)expect(centre[i]/centre[3]).toBeCloseTo(predicted[i],9);f.cleanup();
+  });
+  it("keeps rectangle vertices ordinary in a mixed run",()=>{
+    const f=fixture();f.rect.setAttribute("transform","translate3d(8 4 12) rotateY(20)");f.root.__camera={...cameraIdentity,rx:30,ry:20};f.frame();
+    const draw=f.draws.find(({scene})=>meshes(scene).some((m)=>m instanceof THREE.InstancedMesh))!,mesh=meshes(draw.scene)[0] as THREE.InstancedMesh,matrix=new THREE.Matrix4();mesh.getMatrixAt(0,matrix);
+    const actual=vertexClip(mesh,draw.camera,[1,-1,0]),ordinary=gpuProject(new THREE.Vector3(1,-1,0),matrix,mesh,draw.camera);
+    ordinary.forEach((value,i)=>expect(actual[i]/actual[3]).toBeCloseTo(value,9));f.cleanup();
+  });
+  it("uses the facing mesh inside an opacity group without depth",()=>{
+    const f=circleFixture(),group=f.root.ownerDocument.createElement("g");group.setAttribute("opacity",0.5);f.root.appendChild(group);group.appendChild(f.circle);f.root.__camera={...cameraIdentity,rx:30,ry:20};f.frame();
+    const draw=f.draws.find(({scene})=>meshes(scene).some((m)=>m instanceof THREE.InstancedMesh))!,mesh=meshes(draw.scene)[0] as THREE.InstancedMesh;
+    expect((mesh.material as THREE.MeshBasicNodeMaterial).vertexNode).not.toBeNull();expect((mesh.material as THREE.Material).depthTest).toBe(false);expect(draw.target.depthBuffer).toBe(false);f.cleanup();
+  });
+  it("keeps the exact rest draw list and shares unchanged matrices across open camera moves",()=>{
+    const f=circleFixture();appendLine(f);f.frame();const signature=()=>f.draws.map(({scene,camera})=>[scene.uuid,camera.uuid,...meshes(scene).map((m)=>[m.uuid,(m.material as THREE.Material).uuid])]);const rest=signature();
+    const run=(f.resource() as unknown as {runs:{mesh:THREE.InstancedMesh;facing:THREE.InstancedMesh}[]}).runs[0];expect(run.facing).toBeDefined();
+    const views=matrixViews((run.facing.material as THREE.MeshBasicNodeMaterial).vertexNode as unknown as VertexExpression);expect(views).toHaveLength(1);expect(views[0].array).toBe(run.mesh.instanceMatrix.array);
+    Reflect.apply(run.facing.onBeforeRender,run.facing,[]);expect(views[0].version).toBe(run.mesh.instanceMatrix.version);const uploads=vi.spyOn(views[0],"clearUpdateRanges"),writes=vi.spyOn(run.facing,"setMatrixAt");
+    const disposed=vi.fn(),materialDisposed=vi.fn(),geometryDisposed=vi.fn();run.facing.geometry.addEventListener("dispose",geometryDisposed);run.facing.addEventListener("dispose",disposed);(run.facing.material as THREE.Material).addEventListener("dispose",materialDisposed);
+    f.root.__camera={...cameraIdentity,rx:20};f.frame();const version=run.mesh.instanceMatrix.version,materialVersion=(run.facing.material as THREE.Material).version,pass=f.batch.pass;
+    const sync=vi.spyOn(f.batch,"sync"),update=vi.spyOn(f.resource(),"update"),rebuild=vi.spyOn(f.resource() as unknown as {rebuild():void},"rebuild");
+    f.root.__camera={...cameraIdentity,rx:25};f.frame();Reflect.apply(run.facing.onBeforeRender,run.facing,[]);expect(uploads).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();expect(sync).not.toHaveBeenCalled();expect(update).not.toHaveBeenCalled();expect(rebuild).not.toHaveBeenCalled();expect(f.batch.pass).toBe(pass);expect(run.mesh.instanceMatrix.version).toBe(version);expect((run.facing.material as THREE.Material).version).toBe(materialVersion);
+    f.root.__camera=cameraIdentity;f.frame();expect(signature()).toEqual(rest);f.cleanup();expect(disposed).toHaveBeenCalledOnce();expect(materialDisposed).toHaveBeenCalledOnce();expect(geometryDisposed).toHaveBeenCalledOnce();
   });
 });

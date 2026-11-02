@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { Fn, attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { Fn, attribute, cameraProjectionMatrix, instancedBufferAttribute, modelViewMatrix, positionGeometry, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import { cameraOpen, cameraTransform, restProjection } from "./camera";
 import { parseTransform3D } from "./transform";
 import type { D3Props } from "./D3";
@@ -173,7 +173,8 @@ export class ShapeRenderer {
         this.context.render(this.empty, this.camera, operation.target);
         this.paintInto(operation.children, operation.target);
       }
-      this.context.render(operation.scene, operation.kind === "run" ? this.geometryCamera : this.camera, target, { clear: false });
+      const scene = operation.kind === "run" && this.depthScale.z > 0 ? operation.run.facingScene : operation.scene;
+      this.context.render(scene, operation.kind === "run" ? this.geometryCamera : this.camera, target, { clear: false });
     }
   }
 
@@ -197,15 +198,14 @@ export class ShapeRenderer {
       const matrices = intersect([...result.ranges, ...this.batch.matrixRanges]);
       if (matrices.length) {
         const buffers = [run.mesh.instanceMatrix, ...(run.opened ? [run.opened.opaque.front.instanceMatrix, run.opened.opaque.sides.instanceMatrix] : [])];
-        for (const buffer of buffers) buffer.clearUpdateRanges();
         for (const { start, end } of matrices) {
           for (let index = start; index < end; index++) {
             writeMatrix(run.mesh, this.batch, index, this.width, this.height, run.start);
             if (run.opened) writeOpenedMatrices(run.mesh, run.opened, this.batch, index, run.start);
           }
-          for (const buffer of buffers) buffer.addUpdateRange((start - run.start) * 16, (end - start) * 16);
         }
-        for (const buffer of buffers) buffer.needsUpdate = true;
+        // Hidden consumers can miss several writes, so each matrix upload must be complete.
+        for (const buffer of buffers) { buffer.clearUpdateRanges(); buffer.needsUpdate = true; }
       }
     }
     const updateOpacity = (pass: ShapePass) => {
@@ -236,6 +236,7 @@ export class ShapeRenderer {
       run.geometry.dispose();
       run.material.dispose();
       run.mesh.dispose();
+      run.facing.geometry.dispose(); run.facing.material.dispose(); run.facing.dispose(); run.facingScene.clear();
       if (run.opened) {
         run.opened.sideGeometry.dispose();
         for (const pass of [run.opened.opaque, run.opened.translucent]) {
@@ -304,7 +305,7 @@ export class ShapeRenderer {
     const build = (pass: ShapePass, depth: number): PaintOperation[] => {
       return pass.operations.flatMap((operation): PaintOperation | [] => {
         if (operation.kind === "run") {
-          const run = createRun(this.batch, operation.start, operation.count, this.width, this.height, depth === 0 ? (meshes) => this.geometryScene(meshes) : undefined);
+          const run = createRun(this.batch, operation.start, operation.count, this.width, this.height, (meshes) => this.geometryScene(meshes), depth === 0);
           this.runs.push(run);
           return { kind: "run", run, scene: this.geometryScene([run.mesh]) };
         } else if (operation.kind === "path") {
@@ -399,7 +400,7 @@ function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource;
   return { mesh, geometry, material, maskMaterial, quad, scene, target };
 }
 
-function createRun(batch: ShapeBatch, start: number, count: number, width: number, height: number, sceneFor?: (meshes: THREE.Object3D[]) => THREE.Scene) {
+function createRun(batch: ShapeBatch, start: number, count: number, width: number, height: number, sceneFor: (meshes: THREE.Object3D[]) => THREE.Scene, openedBoxes: boolean) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   const channelNames = Object.keys(batch.buffer.channels);
   const packed = new Float32Array(count * channelNames.length);
@@ -418,13 +419,44 @@ function createRun(batch: ShapeBatch, start: number, count: number, width: numbe
   mesh.frustumCulled = false;
   for (let index = start; index < start + count; index++) writeMatrix(mesh, batch, index, width, height, start);
   mesh.instanceMatrix.needsUpdate = true;
-  const opened = sceneFor ? createOpenedRun(geometry, count, sceneFor) : undefined;
+  // Three tracks geometry disposal through its first render object. A separate
+  // wrapper owns the facing matrix view, while every quad/index attribute is shared.
+  const facingGeometry = new THREE.BufferGeometry().setIndex(geometry.index);
+  for (const [name, data] of Object.entries(geometry.attributes)) facingGeometry.setAttribute(name, data);
+  const facingResource = createFacingMaterial(mesh);
+  const facing = new THREE.InstancedMesh(facingGeometry, facingResource.material, count);
+  facing.instanceMatrix = mesh.instanceMatrix; facing.frustumCulled = false;
+  facing.onBeforeRender = facingResource.syncMatrixView;
+  const facingScene = sceneFor([facing]);
+  const opened = openedBoxes ? createOpenedRun(geometry, count, sceneFor) : undefined;
   if (opened) {
     for (let index = start; index < start + count; index++) writeOpenedMatrices(mesh, opened, batch, index, start);
     opened.opaque.front.instanceMatrix.needsUpdate = true;
     opened.opaque.sides.instanceMatrix.needsUpdate = true;
   }
-  return { start, geometry, material, mesh, instanceData, packed, channelNames, opened, rectsOnly: rectsOnly(batch, start, count) };
+  return { start, geometry, material, mesh, instanceData, packed, channelNames, opened, facing, facingScene, rectsOnly: rectsOnly(batch, start, count) };
+}
+
+function createFacingMaterial(mesh: THREE.InstancedMesh) {
+  const material = createMaterial();
+  // A buffer view shares the existing matrix array; only upload metadata is mirrored.
+  const matrixView = new THREE.InstancedInterleavedBuffer(mesh.instanceMatrix.array, 16, 1);
+  const matrix = instancedBufferAttribute(matrixView, "mat4", 16) as THREE.Node<"mat4">;
+  const syncMatrixView = () => {
+    const source = mesh.instanceMatrix;
+    if (matrixView.version !== source.version) {
+      matrixView.clearUpdateRanges();
+      matrixView.version = source.version;
+    }
+  };
+  const centre = modelViewMatrix.mul(matrix.mul(vec4(0, 0, 0, 1)));
+  const offset = matrix.mul(vec4(positionGeometry.xy, 0, 0)).xy;
+  const facing = centre.add(vec4(offset, 0, 0));
+  const ordinary = modelViewMatrix.mul(matrix.mul(vec4(positionGeometry, 1)));
+  // This vertex stage applies instancing itself; skip the unused standard matrix inputs.
+  material.setupPosition = () => positionGeometry;
+  material.vertexNode = cameraProjectionMatrix.mul(select(attribute<"float">("d3_rect", "float").greaterThan(0.5), ordinary, facing));
+  return { material, syncMatrixView };
 }
 
 function rectsOnly(batch: ShapeBatch, start: number, count: number): boolean {

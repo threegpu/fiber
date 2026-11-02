@@ -15,6 +15,16 @@ mkdirSync(artifacts, { recursive: true });
 try {
   const page = await browser.newPage();
   const errors = []; page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console",(message)=>{if(message.type()==="error"){errors.push(message.text());console.error(message.text());}});
+  await page.evaluateOnNewDocument(()=>{
+    globalThis.__matrixBuffers=[];
+    const create=GPUDevice.prototype.createBuffer;
+    GPUDevice.prototype.createBuffer=function(descriptor){
+      if(descriptor.usage&GPUBufferUsage.VERTEX)globalThis.__matrixBuffers.push({size:descriptor.size,limit:this.limits.maxUniformBufferBindingSize});
+      return create.call(this,descriptor);
+    };
+  });
+
   await page.setViewport({ width: 400, height: 300, deviceScaleFactor: 1 });
   const { png } = await captureTwin(page, { fixture: "opened-projection", target: "gpu", url: server.url, width: 400, height: 300 });
   writeFileSync(`${artifacts}/opened.png`, png);
@@ -72,9 +82,87 @@ try {
     assert.ok(actual.every((value)=>Math.abs(value-shade)<=tolerance),`${name} at ${x},${y}: ${actual}, expected ${shade}`);
     return {name,point:[x,y],actual,expected:shade};
   });
+  const lines = await captureTwin(page,{fixture:"opened-lines",target:"gpu",url:server.url,width:400,height:300});
+  writeFileSync(`${artifacts}/lines.png`,lines.png);
+  const openPoint=([x,y,z])=>{
+    const cx=Math.cos(Math.PI/6),sx=Math.sin(Math.PI/6),cy=Math.cos(20*Math.PI/180),sy=Math.sin(20*Math.PI/180);
+    const X=cy*(x-200)+sy*z,rotatedZ=-sy*(x-200)+cy*z,Y=-cx*(y-150)+sx*rotatedZ,Z=sx*(y-150)+cx*rotatedZ;
+    const w=1-Z/(300/(2*Math.tan(50*Math.PI/360)));
+    return {point:[200+X/w,150-Y/w],w};
+  };
+  const ink=async(png,shade)=>{
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();const points=[];
+    for(let y=0;y<300;y++)for(let x=0;x<400;x++){const i=(y*400+x)*3;if([0,1,2].every((c)=>Math.abs(pixels[i+c]-shade)<=2))points.push([x+0.5,y+0.5]);}
+    assert.ok(points.length>20,`no real ink for marker ${shade}`);return points;
+  };
+  const lineMetrics=async(png,endZ)=>{
+    const points=await ink(png,64),start=openPoint([60,60,0]).point,end=openPoint([300,200,endZ]).point;
+    const length=Math.hypot(end[0]-start[0],end[1]-start[1]),direction=[(end[0]-start[0])/length,(end[1]-start[1])/length];
+    const distances=points.map(([x,y])=>(x-start[0])*direction[0]+(y-start[1])*direction[1]);
+    const errors=[Math.abs(Math.min(...distances)),Math.abs(Math.max(...distances)-length)];
+    assert.ok(errors.every((e)=>e<=2),`line endpoint error ${errors}`);return errors;
+  };
+  const lineError=await lineMetrics(lines.png,80);
+  const circleMetrics=async(png,position)=>{
+    const points=await ink(png,128),n=points.length,centroid=[points.reduce((s,p)=>s+p[0],0)/n,points.reduce((s,p)=>s+p[1],0)/n];
+    let xx=0,yy=0,xy=0;for(const [x,y] of points){xx+=(x-centroid[0])**2;yy+=(y-centroid[1])**2;xy+=(x-centroid[0])*(y-centroid[1]);}
+    const target=openPoint(position),error=centroid.map((v,i)=>Math.abs(v-target.point[i])),imbalance=Math.abs(xx-yy)/(xx+yy),cross=Math.abs(xy)/(xx+yy),radius=Math.sqrt(2*(xx+yy)/n),expectedRadius=20/target.w;
+    assert.ok(error.every((e)=>e<=1),`circle centroid ${centroid} differs from ${target.point}`);
+    assert.ok(imbalance<0.03&&cross<0.03,`circle is tilted: moments ${imbalance}, ${cross}`);
+    assert.ok(Math.abs(radius-expectedRadius)<=1,`circle radius ${radius} differs from ${expectedRadius}`);
+    return {centroid,expected:target.point,error,imbalance,cross,radius,expectedRadius};
+  };
+  const circle=await circleMetrics(lines.png,[280,80,60]);
+  // A later document edit must reach the same shared matrix buffer on the GPU.
+  await page.evaluate(async()=>{
+    const circle=globalThis.__d3FacingCircle;if(!circle)throw new Error("circle probe missing");
+    circle.setAttribute("cx",260);circle.setAttribute("cy",100);circle.setAttribute("z",80);
+    await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+  });
+  const editedPng=await (await page.$("#d3-twin-capture")).screenshot({type:"png"});
+  writeFileSync(`${artifacts}/lines-edited.png`,editedPng);
+  const editedCircle=await circleMetrics(editedPng,[260,100,80]);
+  // Changing line data rebuilds the run; the facing buffer must survive that lifecycle too.
+  await page.evaluate(async()=>{
+    const line=globalThis.__d3FacingCircle.parentNode.children.find((node)=>node.tagName==="line");if(!line)throw new Error("line probe missing");line.setAttribute("z2",100);
+    await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+  });
+  const rebuiltPng=await (await page.$("#d3-twin-capture")).screenshot({type:"png"});
+  const rebuiltCircle=await circleMetrics(rebuiltPng,[260,100,80]),rebuiltLineError=await lineMetrics(rebuiltPng,100);
+
+  // Prime all consumers, then keep each hidden across two separate rendered edits.
+  await captureTwin(page,{fixture:"matrix-consumers",target:"gpu",url:server.url,width:400,height:300});
+  const step=async({open,tag,index,x,y}={})=>{
+    await page.evaluate(async({open,tag,index,x,y})=>{
+      const root=globalThis.__d3MatrixConsumers;if(!root)throw new Error("matrix fixture missing");
+      if(open!==undefined)root.__camera={rx:open?30:0,ry:open?20:0,rz:0,fov:50};
+      if(tag){const mark=root.children.find((node)=>node.getAttribute("id")===`${tag}-${index}`);if(!mark)throw new Error("matrix mark missing");mark.setAttribute(tag==="circle"?"cx":"x",x);mark.setAttribute(tag==="circle"?"cy":"y",y);}
+      await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+    },{open,tag,index,x,y});
+  };
+  const hiddenMatrices=[],stale=[];
+  const checkHidden=async(sequence,open,circles,rects=[])=>{
+    const png=await(await page.$("#d3-twin-capture")).screenshot({type:"png"});writeFileSync(`${artifacts}/matrices-${sequence}.png`,png);
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+    const probe=(name,point,shade)=>{const [x,y]=point.map(Math.floor);assert.ok(x>=0&&x<400&&y>=0&&y<300,`${name} outside viewport`);const actual=Array.from(pixels.subarray((y*400+x)*3,(y*400+x)*3+3));const row={sequence,name,point:[x,y],actual,expected:shade};hiddenMatrices.push(row);if(!actual.every((v)=>Math.abs(v-shade)<=2))stale.push(row);};
+    circles.forEach(([x,y],i)=>probe(`circle ${i}`,open?openPoint([x,y,20]).point:[x,y],i===0?64:128));
+    rects.forEach(([x,y],i)=>{probe(`rect ${i} front`,openPoint([x+12,y+12,40]).point,i===0?64:128);probe(`rect ${i} side`,openPoint([x+12,y+24,25]).point,i===0?48:96);});
+  };
+  await step({open:true});await checkHidden("prime",true,[[70,70],[150,70]],[[70,180],[150,180]]);assert.deepEqual(stale,[],"matrix consumers must draw correctly before edits");
+  await step({tag:"circle",index:0,x:90,y:90});await step({tag:"circle",index:1,x:180,y:90});await step({open:false});
+  await checkHidden("a-rest",false,[[90,90],[180,90]]);
+  await step({tag:"circle",index:0,x:110,y:110});await step({tag:"circle",index:1,x:210,y:110});await step({open:true});
+  await checkHidden("b-facing",true,[[110,110],[210,110]]);
+  await step({open:false});await step({tag:"rect",index:0,x:90,y:190});await step({tag:"rect",index:1,x:180,y:190});await step({open:true});
+  await checkHidden("c-boxes",true,[[110,110],[210,110]],[[90,190],[180,190]]);
+  const matrixBuffers=await page.evaluate(()=>globalThis.__matrixBuffers.filter(({size})=>size===1102*64));
+  assert.ok(matrixBuffers.length>=5&&matrixBuffers.every(({size,limit})=>size>limit),`expected circle rest/facing and rect rest/front/sides vertex buffers above the device uniform limit: ${JSON.stringify(matrixBuffers)}`);
+  console.log(JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
+  writeFileSync(`${artifacts}/hidden-matrices.json`,JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
+  assert.deepEqual(stale,[],"hidden matrix consumers lost edits");
   assert.deepEqual(errors, []);
-  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, errors }, null, 2));
-  console.log(JSON.stringify({ rows, probes, errors }, null, 2));
+  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  console.log(JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
 } finally {
   await browser.close(); await server.close();
 }

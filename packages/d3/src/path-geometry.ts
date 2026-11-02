@@ -142,6 +142,18 @@ export function createPathGeometry(mark: PathMark): PathGeometry {
         if (geometry) result.stroke.push(geometry);
       }
     }
+    if (mark.element.tagName === "line" && parsed.subPaths[0]?.curves.length) {
+      const curves = parsed.subPaths[0].curves;
+      const first = curves[0].getPoint(0), last = curves.at(-1)!.getPoint(1);
+      const dx = last.x - first.x, dy = last.y - first.y, lengthSquared = dx * dx + dy * dy;
+      for (const geometry of result.stroke) {
+        const position = geometry.getAttribute("position");
+        for (let i = 0; i < position.count; i++) {
+          const t = lengthSquared === 0 ? 0 : ((position.getX(i) - first.x) * dx + (position.getY(i) - first.y) * dy) / lengthSquared;
+          position.setZ(i, mark.z1 + Math.max(0, Math.min(1, t)) * (mark.z2 - mark.z1));
+        }
+      }
+    }
     for (const geometry of [...result.fill, ...result.stroke]) {
       const array = geometry.getAttribute("position").array;
       if (Array.from(array).some((value) => !Number.isFinite(value))) throw new Error("SVG path geometry exceeds finite float32 in @threegpu/d3");
