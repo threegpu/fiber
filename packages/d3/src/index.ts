@@ -11,3 +11,4 @@ export {
   transformPoint,
   type AffineTransform,
 } from "./transform";
+export { axisDepth } from "./axis-depth";

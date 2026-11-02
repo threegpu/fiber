@@ -49,6 +49,7 @@
   "peerDependencies": {
     "@threegpu/fiber": "^0.2.0",
     "@react-three/fiber": ">=9",
+    "d3-axis": ">=3",
     "d3-selection": ">=3",
     "d3-transition": ">=3",
     "react": ">=19",
