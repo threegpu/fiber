@@ -198,15 +198,14 @@ export class ShapeRenderer {
       const matrices = intersect([...result.ranges, ...this.batch.matrixRanges]);
       if (matrices.length) {
         const buffers = [run.mesh.instanceMatrix, ...(run.opened ? [run.opened.opaque.front.instanceMatrix, run.opened.opaque.sides.instanceMatrix] : [])];
-        for (const buffer of buffers) buffer.clearUpdateRanges();
         for (const { start, end } of matrices) {
           for (let index = start; index < end; index++) {
             writeMatrix(run.mesh, this.batch, index, this.width, this.height, run.start);
             if (run.opened) writeOpenedMatrices(run.mesh, run.opened, this.batch, index, run.start);
           }
-          for (const buffer of buffers) buffer.addUpdateRange((start - run.start) * 16, (end - start) * 16);
         }
-        for (const buffer of buffers) buffer.needsUpdate = true;
+        // Hidden consumers can miss several writes, so each matrix upload must be complete.
+        for (const buffer of buffers) { buffer.clearUpdateRanges(); buffer.needsUpdate = true; }
       }
     }
     const updateOpacity = (pass: ShapePass) => {
@@ -446,7 +445,7 @@ function createFacingMaterial(mesh: THREE.InstancedMesh) {
   const syncMatrixView = () => {
     const source = mesh.instanceMatrix;
     if (matrixView.version !== source.version) {
-      matrixView.clearUpdateRanges(); matrixView.updateRanges.push(...source.updateRanges);
+      matrixView.clearUpdateRanges();
       matrixView.version = source.version;
     }
   };
@@ -454,6 +453,8 @@ function createFacingMaterial(mesh: THREE.InstancedMesh) {
   const offset = matrix.mul(vec4(positionGeometry.xy, 0, 0)).xy;
   const facing = centre.add(vec4(offset, 0, 0));
   const ordinary = modelViewMatrix.mul(matrix.mul(vec4(positionGeometry, 1)));
+  // This vertex stage applies instancing itself; skip the unused standard matrix inputs.
+  material.setupPosition = () => positionGeometry;
   material.vertexNode = cameraProjectionMatrix.mul(select(attribute<"float">("d3_rect", "float").greaterThan(0.5), ordinary, facing));
   return { material, syncMatrixView };
 }

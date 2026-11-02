@@ -17,7 +17,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "matrix-consumers" | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -32,7 +32,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  if (name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest" || name === "opened-lines" || name === "lines-at-rest") return name;
+  if (name === "matrix-consumers" || name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest" || name === "opened-lines" || name === "lines-at-rest") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
@@ -42,6 +42,21 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "matrix-consumers") {
+    const svg=select(root as unknown as Element), count=1102;
+    for(const tag of ["circle","rect"] as const){
+      if(tag==="rect")svg.append("path").attr("d","M-10000 -10000h1").attr("stroke","black");
+      for(let i=0;i<count;i++){
+        const mark=svg.append(tag).attr("id",`${tag}-${i}`).attr("fill",i===1?"#808080":"#404040");
+        const x=i===0?70:i===1?150:-10000;
+        if(tag==="circle")mark.attr("cx",x).attr("cy",70).attr("r",10).attr("z",20);
+        else mark.attr("x",x).attr("y",180).attr("width",24).attr("height",24).attr("z",10).attr("depth",30);
+      }
+    }
+    if(typeof window!=="undefined")(globalThis as unknown as {__d3MatrixConsumers?:GpuElement}).__d3MatrixConsumers=root as GpuElement;
+    return;
+  }
+
   if (name === "opened-lines" || name === "lines-at-rest") {
     (root as GpuElement).__camera = {...cameraIdentity,...(name === "opened-lines" ? {rx:30,ry:20} : {})};
     const svg=select(root as unknown as Element);

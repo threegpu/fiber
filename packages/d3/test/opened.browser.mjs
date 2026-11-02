@@ -15,6 +15,16 @@ mkdirSync(artifacts, { recursive: true });
 try {
   const page = await browser.newPage();
   const errors = []; page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console",(message)=>{if(message.type()==="error"){errors.push(message.text());console.error(message.text());}});
+  await page.evaluateOnNewDocument(()=>{
+    globalThis.__matrixBuffers=[];
+    const create=GPUDevice.prototype.createBuffer;
+    GPUDevice.prototype.createBuffer=function(descriptor){
+      if(descriptor.usage&GPUBufferUsage.VERTEX)globalThis.__matrixBuffers.push({size:descriptor.size,limit:this.limits.maxUniformBufferBindingSize});
+      return create.call(this,descriptor);
+    };
+  });
+
   await page.setViewport({ width: 400, height: 300, deviceScaleFactor: 1 });
   const { png } = await captureTwin(page, { fixture: "opened-projection", target: "gpu", url: server.url, width: 400, height: 300 });
   writeFileSync(`${artifacts}/opened.png`, png);
@@ -119,6 +129,37 @@ try {
   });
   const rebuiltPng=await (await page.$("#d3-twin-capture")).screenshot({type:"png"});
   const rebuiltCircle=await circleMetrics(rebuiltPng,[260,100,80]),rebuiltLineError=await lineMetrics(rebuiltPng,100);
+
+  // Prime all consumers, then keep each hidden across two separate rendered edits.
+  await captureTwin(page,{fixture:"matrix-consumers",target:"gpu",url:server.url,width:400,height:300});
+  const step=async({open,tag,index,x,y}={})=>{
+    await page.evaluate(async({open,tag,index,x,y})=>{
+      const root=globalThis.__d3MatrixConsumers;if(!root)throw new Error("matrix fixture missing");
+      if(open!==undefined)root.__camera={rx:open?30:0,ry:open?20:0,rz:0,fov:50};
+      if(tag){const mark=root.children.find((node)=>node.getAttribute("id")===`${tag}-${index}`);if(!mark)throw new Error("matrix mark missing");mark.setAttribute(tag==="circle"?"cx":"x",x);mark.setAttribute(tag==="circle"?"cy":"y",y);}
+      await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+    },{open,tag,index,x,y});
+  };
+  const hiddenMatrices=[],stale=[];
+  const checkHidden=async(sequence,open,circles,rects=[])=>{
+    const png=await(await page.$("#d3-twin-capture")).screenshot({type:"png"});writeFileSync(`${artifacts}/matrices-${sequence}.png`,png);
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();
+    const probe=(name,point,shade)=>{const [x,y]=point.map(Math.floor);assert.ok(x>=0&&x<400&&y>=0&&y<300,`${name} outside viewport`);const actual=Array.from(pixels.subarray((y*400+x)*3,(y*400+x)*3+3));const row={sequence,name,point:[x,y],actual,expected:shade};hiddenMatrices.push(row);if(!actual.every((v)=>Math.abs(v-shade)<=2))stale.push(row);};
+    circles.forEach(([x,y],i)=>probe(`circle ${i}`,open?openPoint([x,y,20]).point:[x,y],i===0?64:128));
+    rects.forEach(([x,y],i)=>{probe(`rect ${i} front`,openPoint([x+12,y+12,40]).point,i===0?64:128);probe(`rect ${i} side`,openPoint([x+12,y+24,25]).point,i===0?48:96);});
+  };
+  await step({open:true});await checkHidden("prime",true,[[70,70],[150,70]],[[70,180],[150,180]]);assert.deepEqual(stale,[],"matrix consumers must draw correctly before edits");
+  await step({tag:"circle",index:0,x:90,y:90});await step({tag:"circle",index:1,x:180,y:90});await step({open:false});
+  await checkHidden("a-rest",false,[[90,90],[180,90]]);
+  await step({tag:"circle",index:0,x:110,y:110});await step({tag:"circle",index:1,x:210,y:110});await step({open:true});
+  await checkHidden("b-facing",true,[[110,110],[210,110]]);
+  await step({open:false});await step({tag:"rect",index:0,x:90,y:190});await step({tag:"rect",index:1,x:180,y:190});await step({open:true});
+  await checkHidden("c-boxes",true,[[110,110],[210,110]],[[90,190],[180,190]]);
+  const matrixBuffers=await page.evaluate(()=>globalThis.__matrixBuffers.filter(({size})=>size===1102*64));
+  assert.ok(matrixBuffers.length>=5&&matrixBuffers.every(({size,limit})=>size>limit),`expected circle rest/facing and rect rest/front/sides vertex buffers above the device uniform limit: ${JSON.stringify(matrixBuffers)}`);
+  console.log(JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
+  writeFileSync(`${artifacts}/hidden-matrices.json`,JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
+  assert.deepEqual(stale,[],"hidden matrix consumers lost edits");
   assert.deepEqual(errors, []);
   writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
   console.log(JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));

@@ -422,6 +422,25 @@ function matrixViews(node:VertexExpression):THREE.InstancedInterleavedBuffer[] {
   visit(node);return [...views];
 }
 describe("opened lines and facing circles",()=>{
+  it("uploads complete matrices for consumers hidden across separate edits",()=>{
+    const f=circleFixture(),second=f.root.ownerDocument.createElement("circle");
+    for(const [key,value] of Object.entries({cx:200,cy:80,r:15,z:40}))second.setAttribute(key,value);
+    f.root.appendChild(second);f.frame();
+    const run=(f.resource() as unknown as {runs:{mesh:THREE.InstancedMesh;facing:THREE.InstancedMesh;opened:{opaque:{front:THREE.InstancedMesh;sides:THREE.InstancedMesh};translucent:{front:THREE.InstancedMesh;sides:THREE.InstancedMesh}}}[]}).runs[0];
+    const buffers=[run.mesh.instanceMatrix,run.opened.opaque.front.instanceMatrix,run.opened.opaque.sides.instanceMatrix];
+    expect(run.opened.translucent.front.instanceMatrix).toBe(buffers[1]);expect(run.opened.translucent.sides.instanceMatrix).toBe(buffers[2]);
+    const views=matrixViews((run.facing.material as THREE.MeshBasicNodeMaterial).vertexNode as unknown as VertexExpression);expect(views).toHaveLength(1);const view=views[0];
+    Reflect.apply(run.facing.onBeforeRender,run.facing,[]);const initial=view.version;
+    for(const [mark,x] of [[f.circle,140],[second,220]] as const){
+      const versions=buffers.map((buffer)=>buffer.version);mark.setAttribute("cx",x);f.frame();
+      buffers.forEach((buffer,i)=>{expect(buffer.version).toBeGreaterThan(versions[i]);expect(buffer.updateRanges).toEqual([]);});
+    }
+    expect(view.version).toBe(initial);expect(run.mesh.instanceMatrix.array[12]).toBe(-60);expect(run.mesh.instanceMatrix.array[28]).toBe(20);
+    // Even stale view ranges must be cleared after multiple missed source versions.
+    view.addUpdateRange(0,16);Reflect.apply(run.facing.onBeforeRender,run.facing,[]);
+    expect(view.version).toBe(run.mesh.instanceMatrix.version);expect(view.version).toBeGreaterThan(initial+1);expect(view.updateRanges).toEqual([]);f.cleanup();
+  });
+
   it.each(["butt","round","square"])("sets line stroke z once from the clamped local formula: %s",(cap)=>{
     const f=fixture();for(const child of [...f.root.children])f.root.removeChild(child);appendLine(f,cap);f.frame();
     const geometries=lineGeometry(f);expect(geometries.length).toBeGreaterThan(0);let count=0,before=0,after=0;
