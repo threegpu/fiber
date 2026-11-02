@@ -90,10 +90,10 @@ try {
     const w=1-Z/(300/(2*Math.tan(50*Math.PI/360)));
     return {point:[200+X/w,150-Y/w],w};
   };
-  const ink=async(png,shade)=>{
+  const ink=async(png,shade,minimum=20)=>{
     const pixels=await sharp(png).removeAlpha().raw().toBuffer();const points=[];
     for(let y=0;y<300;y++)for(let x=0;x<400;x++){const i=(y*400+x)*3;if([0,1,2].every((c)=>Math.abs(pixels[i+c]-shade)<=2))points.push([x+0.5,y+0.5]);}
-    assert.ok(points.length>20,`no real ink for marker ${shade}`);return points;
+    assert.ok(points.length>minimum,`no real ink for marker ${shade}`);return points;
   };
   const lineMetrics=async(png,endZ)=>{
     const points=await ink(png,64),start=openPoint([60,60,0]).point,end=openPoint([300,200,endZ]).point;
@@ -160,6 +160,24 @@ try {
   console.log(JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
   writeFileSync(`${artifacts}/hidden-matrices.json`,JSON.stringify({matrixBuffers,hiddenMatrices,stale},null,2));
   assert.deepEqual(stale,[],"hidden matrix consumers lost edits");
+
+  const axisRest=await captureTwin(page,{fixture:"depth-axis-at-rest",target:"gpu",url:server.url,width:400,height:300});
+  writeFileSync(`${artifacts}/depth-axis-rest.png`,axisRest.png);
+  const restPixels=await sharp(axisRest.png).removeAlpha().raw().toBuffer();let axisInk=0,referenceInk=0;
+  for(let i=0;i<restPixels.length;i+=3){if([64,80,96,128,160].some((shade)=>[0,1,2].every((c)=>Math.abs(restPixels[i+c]-shade)<=2)))axisInk++;if([0,1,2].every((c)=>restPixels[i+c]===192))referenceInk++;}
+  assert.equal(axisInk,0,"depth axis must paint zero pixels at rest");assert.ok(referenceInk>100,"reference rect must render at rest");
+  const axisOpened=await captureTwin(page,{fixture:"opened-depth-axis",target:"gpu",url:server.url,width:400,height:300});
+  writeFileSync(`${artifacts}/depth-axis-opened.png`,axisOpened.png);
+  const projectDepth=([x,y,z])=>{const c=Math.cos(Math.PI/6),s=Math.sin(Math.PI/6),X=c*(x-200)+s*z,Z=-s*(x-200)+c*z,w=1-Z/(300/(2*Math.tan(50*Math.PI/360)));return [200+X/w,150+(y-150)/w];};
+  const depthTicks=[];
+  for(const [index,value] of [0,50,100].entries()){
+    const points=await ink(axisOpened.png,[64,80,96][index],2),a=projectDepth([100,140,value*2]),b=projectDepth([100,146,value*2]);
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]),direction=[(b[0]-a[0])/length,(b[1]-a[1])/length];
+    const distances=points.map(([x,y])=>{const t=(x-a[0])*direction[0]+(y-a[1])*direction[1],clamped=Math.max(0,Math.min(length,t));return {t,error:Math.hypot(x-a[0]-clamped*direction[0],y-a[1]-clamped*direction[1])};});
+    const error=Math.max(...distances.map((p)=>p.error)),ends=[Math.abs(Math.min(...distances.map((p)=>p.t))),Math.abs(Math.max(...distances.map((p)=>p.t))-length)];
+    assert.ok(error<=2&&ends.every((e)=>e<=2),`depth tick ${value}: point error ${error}, ends ${ends}`);depthTicks.push({value,pixels:points.length,a,b,error,ends});
+  }
+  writeFileSync(`${artifacts}/depth-axis.json`,JSON.stringify({axisInk,referenceInk,depthTicks},null,2));console.log(JSON.stringify({axisInk,referenceInk,depthTicks},null,2));
   assert.deepEqual(errors, []);
   writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
   console.log(JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));

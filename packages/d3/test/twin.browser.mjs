@@ -324,6 +324,8 @@ try {
   const boxesAtRestGpu = await screenshot(page, "boxes-at-rest", "gpu");
   const linesAtRestSvg = await screenshot(page, "lines-at-rest", "svg");
   const linesAtRestGpu = await screenshot(page, "lines-at-rest", "gpu");
+  const depthAxisSvg = await screenshot(page, "depth-axis-at-rest", "svg");
+  const depthAxisGpu = await screenshot(page, "depth-axis-at-rest", "gpu");
   const groupsSvg = await screenshot(page, "groups", "svg");
   const groupsGpu = await screenshot(page, "groups", "gpu");
   const pathsSvg = await screenshot(page, "paths", "svg");
@@ -379,6 +381,7 @@ try {
   const depthAtRest = await compare(depthAtRestSvg, depthAtRestGpu);
   const boxesAtRest = await compare(boxesAtRestSvg, boxesAtRestGpu);
   const linesAtRest = await compare(linesAtRestSvg, linesAtRestGpu);
+  const depthAxis = await compare(depthAxisSvg, depthAxisGpu);
   const groups = await compare(groupsSvg, groupsGpu);
   const paths = await compare(pathsSvg, pathsGpu);
   print("circles svg vs gpu", matching);
@@ -387,13 +390,14 @@ try {
   print("depth-at-rest svg vs gpu", depthAtRest);
   print("boxes-at-rest svg vs gpu", boxesAtRest);
   print("lines-at-rest svg vs gpu", linesAtRest);
+  print("depth-axis-at-rest svg vs gpu", depthAxis);
   print("groups svg vs gpu", groups);
   print("paths svg vs gpu", paths);
   print("paint-order svg vs gpu", paintOrder);
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
   writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS,
-    results: exampleResults, opacityResults, matching, shifted, shapes, depthAtRest, boxesAtRest, linesAtRest, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
+    results: exampleResults, opacityResults, matching, shifted, shapes, depthAtRest, boxesAtRest, linesAtRest, depthAxis, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
 
   if (
     errors.length > 0 ||
@@ -404,6 +408,7 @@ try {
     depthAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
     boxesAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
     linesAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
+    depthAxis.differingPixels > MAX_DIFFERING_PIXELS ||
     groups.differingPixels > MAX_DIFFERING_PIXELS ||
     paths.differingPixels > MAX_DIFFERING_PIXELS ||
     paintOrder.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -426,6 +431,7 @@ try {
       depthAtRest,
       boxesAtRest,
       linesAtRest,
+      depthAxis,
       groups,
       paths,
       paintOrder,
