@@ -1,3 +1,4 @@
+import { inputStub } from "./input-stub";
 import { vi } from "vitest";
 import * as THREE from "three/webgpu";
 
@@ -14,6 +15,7 @@ export function rendererStub() {
   const viewport = new THREE.Vector4(3, 4, 50, 40);
   const scissor = new THREE.Vector4(6, 7, 20, 30);
   const renderer = {
+    domElement: inputStub(),
     depth: true,
     stencil: true,
     samples: 4,

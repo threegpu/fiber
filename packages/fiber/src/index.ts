@@ -39,6 +39,7 @@ export {
   type CanvasOverlay,
   type CanvasOverlayPass,
   type CanvasOverlayContext,
+  type CanvasOverlayInput,
   type CanvasOverlayImage,
   type CanvasOverlaySize,
 } from "./canvas-overlay";

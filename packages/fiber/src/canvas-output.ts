@@ -222,7 +222,7 @@ export function ownCanvasOutput(
       renderer.setClearColor(clearColor, clearAlpha);
       renderer.xr.enabled = xr;
     }
-  });
+  }, renderer.domElement);
 
   function allocate(type: THREE.TextureDataType): DisplaySurface {
     // Three retains scene samples (and its linear conversion buffer) here.
