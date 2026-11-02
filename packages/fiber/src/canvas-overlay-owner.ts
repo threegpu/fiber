@@ -4,6 +4,7 @@ import type {
   CanvasOverlay,
   CanvasOverlayContext,
   CanvasOverlayImage,
+  CanvasOverlayInput,
   CanvasOverlayPass,
 } from "./canvas-overlay";
 
@@ -39,6 +40,7 @@ export function createCanvasOverlays(
     target: THREE.RenderTarget,
     options?: { clear?: boolean },
   ) => void,
+  input: CanvasOverlayInput,
 ) {
   const entries = new Set<OverlayEntry>();
   const reporters = new WeakMap<OverlayEntry, (error: unknown) => void>();
@@ -68,6 +70,7 @@ export function createCanvasOverlays(
         );
     }
     const context: CanvasOverlayContext = Object.freeze<CanvasOverlayContext>({
+      input,
       own<T extends { dispose(): void }>(resource: T): T {
         assertActive();
         resources.add(resource);

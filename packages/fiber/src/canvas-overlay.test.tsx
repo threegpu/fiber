@@ -1,3 +1,4 @@
+import { inputStub } from "../test/input-stub";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act, create } from "react-test-renderer";
@@ -8,7 +9,7 @@ import { useCanvasOverlay, type CanvasOverlay } from "./canvas-overlay";
 
 // Only the renderer lookup is replaced; registration, failure containment and
 // the React report path are the real ones.
-const owner = createCanvasOverlays(vi.fn());
+const owner = createCanvasOverlays(vi.fn(), inputStub());
 const output = { register: owner.register };
 vi.mock("@react-three/fiber", () => ({
   useThree: (select: (state: object) => unknown) =>

@@ -1,3 +1,4 @@
+import { inputStub } from "../../fiber/test/input-stub";
 import * as THREE from "three/webgpu";
 import { cameraProjectionMatrix, modelViewMatrix, positionGeometry, vec4 } from "three/tsl";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +29,7 @@ function fixture(viewBox = false, placement?: { x: number; y: number; scale: num
   const draws: { scene: THREE.Object3D; camera: THREE.Camera; target: THREE.RenderTarget; clear: boolean }[] = [];
   const owner = createCanvasOverlays((scene, camera, target, options) => {
     scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); draws.push({ scene, camera, target, clear: options?.clear !== false });
-  });
+  }, inputStub());
   let renderer!: ShapeRenderer;
   const errors: unknown[] = [];
   owner.register({ order: 0, create(context) {

@@ -1,3 +1,4 @@
+import { inputStub } from "../test/input-stub";
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
@@ -20,8 +21,25 @@ function image(width = 100, height = 80, dpr = 2): CanvasOverlayImage {
 }
 
 describe("Canvas ordered overlays", () => {
+  it("exposes the same input during create and from a later input listener", () => {
+    const input = inputStub();
+    const owner = createCanvasOverlays(vi.fn(), input);
+    const errors = vi.fn(), received = vi.fn(); let context!: CanvasOverlayContext;
+    owner.register({ order: 0, create(ctx) {
+      context = ctx; expect(ctx.input).toBe(input);
+      const listener = (event: Event) => { received(event, ctx.input, ctx.input.clientWidth); };
+      ctx.input.addEventListener("pointerdown", listener);
+      return { compose: (image) => image.node, dispose() { ctx.input.removeEventListener("pointerdown", listener); } };
+    } }, errors);
+    owner.compose(image(), THREE.UnsignedByteType);
+    expect(errors).not.toHaveBeenCalled(); expect(context.input).toBe(input);
+    input.clientWidth = 240; const event = new Event("pointerdown"); input.dispatchEvent(event);
+    expect(received).toHaveBeenCalledExactlyOnceWith(event, input, 240);
+    owner.dispose(); input.dispatchEvent(new Event("pointerdown")); expect(received).toHaveBeenCalledOnce();
+  });
+
   it("releases targets once and rejects foreign, inactive, and repeated releases", () => {
-    const owner = createCanvasOverlays(vi.fn());
+    const owner = createCanvasOverlays(vi.fn(), inputStub());
     const disposed = vi.fn(), resized = vi.fn();
     const foreign = new THREE.RenderTarget(1, 1);
     let context!: CanvasOverlayContext, target!: THREE.RenderTarget;
@@ -47,7 +65,7 @@ describe("Canvas ordered overlays", () => {
   });
   it("forwards clear:false for sequential paint and defaults to clearing", () => {
     const draw = vi.fn();
-    const owner = createCanvasOverlays(draw);
+    const owner = createCanvasOverlays(draw, inputStub());
     const scene = new THREE.Scene(), camera = new THREE.Camera();
     let target!: THREE.RenderTarget;
     owner.register({ order: 0, create(context) {
@@ -65,7 +83,7 @@ describe("Canvas ordered overlays", () => {
   });
   it("returns the unchanged completed image without drawing when empty", () => {
     const draw = vi.fn();
-    const owner = createCanvasOverlays(draw);
+    const owner = createCanvasOverlays(draw, inputStub());
     expect(owner.compose(image(), THREE.UnsignedByteType)).toBe(node);
     expect(draw).not.toHaveBeenCalled();
     owner.dispose();
@@ -73,7 +91,7 @@ describe("Canvas ordered overlays", () => {
 
   it("composes ascending orders, ties by registration, and passes each completed output onward", () => {
     const draw = vi.fn();
-    const owner = createCanvasOverlays(draw);
+    const owner = createCanvasOverlays(draw, inputStub());
     const calls: string[] = [];
     const inputs: THREE.Node[] = [];
     for (const [name, order] of [
@@ -118,7 +136,7 @@ describe("Canvas ordered overlays", () => {
   // Mutant: ignore `slot` (every registration appends) -> A re-registered
   // paints after B.
   it("keeps a slot's first position among equal orders across re-registration", () => {
-    const owner = createCanvasOverlays(vi.fn());
+    const owner = createCanvasOverlays(vi.fn(), inputStub());
     const calls: string[] = [];
     const overlay = (name: string, order = 0) => ({
       order,
@@ -156,7 +174,7 @@ describe("Canvas ordered overlays", () => {
   });
 
   it("runs setup once, resizes owned targets before callbacks, and disposes once", () => {
-    const owner = createCanvasOverlays(vi.fn());
+    const owner = createCanvasOverlays(vi.fn(), inputStub());
     let context!: CanvasOverlayContext;
     let target!: THREE.RenderTarget;
     const custom = { dispose: vi.fn() };
@@ -168,6 +186,7 @@ describe("Canvas ordered overlays", () => {
       context = ctx;
       expect(Object.keys(ctx).sort()).toEqual([
         "createTarget",
+        "input",
         "own",
         "releaseTarget",
         "render",
@@ -216,7 +235,7 @@ describe("Canvas ordered overlays", () => {
         // The failing overlay has order 0, so it issues the first draw.
         if (stage === "draw" && draws++ === 0) throw failure;
       });
-      const owner = createCanvasOverlays(draw);
+      const owner = createCanvasOverlays(draw, inputStub());
       const disposed = vi.fn();
       const targetDisposed = vi.fn();
       const onError = vi.fn();
@@ -269,7 +288,7 @@ describe("Canvas ordered overlays", () => {
 
   it("reports after composition so a failed overlay can register again and render", () => {
     const draw = vi.fn();
-    const owner = createCanvasOverlays(draw);
+    const owner = createCanvasOverlays(draw, inputStub());
     const recovered = vi.fn((input: CanvasOverlayImage) => input.node);
     const bad = {
       order: 0,
@@ -304,7 +323,7 @@ describe("Canvas ordered overlays", () => {
   });
 
   it("aggregates cleanup failure into the single report and defaults to console.error", () => {
-    const owner = createCanvasOverlays(vi.fn());
+    const owner = createCanvasOverlays(vi.fn(), inputStub());
     const failure = new Error("compose");
     const onError = vi.fn();
     const failing = (dispose: () => void) => ({
@@ -333,7 +352,7 @@ describe("Canvas ordered overlays", () => {
 
   it("permits only owned offscreen targets and rejects registration changes during composition", () => {
     const draw = vi.fn();
-    const owner = createCanvasOverlays(draw);
+    const owner = createCanvasOverlays(draw, inputStub());
     const foreign = new THREE.RenderTarget();
     let unregister!: () => void;
     unregister = owner.register({
@@ -366,7 +385,7 @@ describe("Canvas ordered overlays", () => {
   });
 
   it("finishes all cleanup after dispose errors and rejects dead or invalid registrations", () => {
-    const owner = createCanvasOverlays(vi.fn());
+    const owner = createCanvasOverlays(vi.fn(), inputStub());
     const disposed = vi.fn();
     owner.register({
       order: 0,
@@ -392,7 +411,7 @@ describe("Canvas ordered overlays", () => {
     expect(() =>
       owner.register({ order: 0, create: () => ({ compose: () => node }) }),
     ).toThrow("live frame boundary");
-    const live = createCanvasOverlays(vi.fn());
+    const live = createCanvasOverlays(vi.fn(), inputStub());
     expect(() =>
       live.register({ order: NaN, create: () => ({ compose: () => node }) }),
     ).toThrow("finite");

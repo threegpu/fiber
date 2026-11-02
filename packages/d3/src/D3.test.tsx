@@ -1,3 +1,4 @@
+import { inputStub } from "../../fiber/test/input-stub";
 import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { select } from "d3-selection";
@@ -48,7 +49,7 @@ vi.mock("@threegpu/fiber", async () => {
       fiber.registered.push(overlay);
       const owner = createCanvasOverlays((scene) => {
         if (scene instanceof THREE.Scene) fiber.scenes.push(scene);
-      });
+      }, inputStub());
       const unregister = owner.register(overlay, (error) => fiber.errors.push(error));
       const input = { node: vec4(0, 0, 0, 1), width: 100, height: 100, dpr: 1, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
       const frame = () => owner.compose(input, THREE.HalfFloatType);

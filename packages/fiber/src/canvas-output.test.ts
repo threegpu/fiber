@@ -38,6 +38,15 @@ function settings(renderer: ReturnType<typeof rendererStub>) {
 }
 
 describe("Canvas completed output owner", () => {
+  it("passes renderer.domElement unchanged to the overlay input", () => {
+    const renderer = rendererStub(), owner = ownCanvasOutput(renderer as never, vi.fn<() => void>());
+    const created = vi.fn(); let input: unknown;
+    owner.register({ order: 0, create(context) { created(); input = context.input; return { compose: (image) => image.node }; } });
+    renderer.render(scene, camera);
+    expect(created).toHaveBeenCalledOnce(); expect(input).toBeDefined(); expect(input).toBe(renderer.domElement);
+    owner.dispose();
+  });
+
   it.each(["rgba8unorm", "bgra8unorm", "rgba16float"])(
     "matches the %s surface precision on its first frame",
     (format) => {

@@ -1,3 +1,4 @@
+import { inputStub } from "../../fiber/test/input-stub";
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
 import { describe, expect, it, vi } from "vitest";
@@ -29,7 +30,7 @@ function fixture(textFont?: TextFont, placement?: { readonly current: { x: numbe
   const draw = vi.fn((scene: THREE.Object3D, _camera: THREE.Camera, target: THREE.RenderTarget, options?: { clear?: boolean }) => {
     rendered.push({ scene, target, clear: options?.clear !== false });
   });
-  const owner = createCanvasOverlays(draw);
+  const owner = createCanvasOverlays(draw, inputStub());
   let resource: ShapeRenderer;
   // Canvas contains overlay failures and reports each once through the
   // registration's error channel; frame() rethrows the report so assertions
