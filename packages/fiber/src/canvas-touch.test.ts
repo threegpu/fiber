@@ -36,12 +36,12 @@ describe("native Canvas touch bridge", () => {
     const { handlers, dispatched } = setup(); handlers.onPanResponderMove(event(changed));
     expect(dispatched).toHaveLength(1); expect(dispatched[0]).toMatchObject({ type: "pointermove", pointerId: 99, offsetX: 1, offsetY: 2, clientX: 11, clientY: 12 });
   });
-  it.each(["onPanResponderTerminate", "onPanResponderReject"] as const)("%s cancels both active fingers, then loses capture once", (action) => {
+  it.each(["onPanResponderTerminate", "onPanResponderReject"] as const)("%s cancels and releases capture for each active finger", (action) => {
     const { handlers, dispatched } = setup(); handlers.onPanResponderStart(event([touch(7), touch(8)]));
     handlers.onPanResponderMove(event([touch(8, 5, 6, 50, 60)])); dispatched.length = 0;
     handlers[action](event([]));
-    expect(dispatched.map((e) => [e.type, e.pointerId])).toEqual([["pointercancel", 7], ["pointercancel", 8], ["lostpointercapture", 99]]);
-    expect(dispatched[1]).toMatchObject({ offsetX: 5, offsetY: 6, clientX: 50, clientY: 60 });
+    expect(dispatched.map((e) => [e.type, e.pointerId])).toEqual([["pointercancel", 7], ["lostpointercapture", 7], ["pointercancel", 8], ["lostpointercapture", 8]]);
+    expect(dispatched[2]).toMatchObject({ offsetX: 5, offsetY: 6, clientX: 50, clientY: 60 });
     dispatched.length = 0; handlers[action](event([])); expect(dispatched.map((e) => e.type)).toEqual(["lostpointercapture"]);
   });
   it("ends each changed finger and never cancels a finger already up", () => {
@@ -49,7 +49,7 @@ describe("native Canvas touch bridge", () => {
     handlers.onPanResponderEnd(event([touch(7)]), { dx: 30, dy: 0 });
     expect(dispatched.map((e) => [e.type, e.pointerId])).toEqual([["pointerup", 7]]);
     dispatched.length = 0; handlers.onPanResponderTerminate(event([]));
-    expect(dispatched.map((e) => [e.type, e.pointerId])).toEqual([["pointercancel", 8], ["lostpointercapture", 99]]);
+    expect(dispatched.map((e) => [e.type, e.pointerId])).toEqual([["pointercancel", 8], ["lostpointercapture", 8]]);
   });
   it("dispatches both downs and ups but keeps click and leave single", () => {
     const { handlers, dispatched } = setup(); const e = event([touch(7), touch(8)]);

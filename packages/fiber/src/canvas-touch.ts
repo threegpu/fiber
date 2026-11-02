@@ -39,8 +39,9 @@ export function createCanvasTouchHandlers(dispatch: (event: Event) => void) {
       if (active.has(touch.identifier)) active.set(touch.identifier, { ...touch });
     }
     const touches = [...active.values()]; active.clear();
-    for (const touch of touches) emit(event, touch, "pointercancel");
-    emit(event, event.nativeEvent, "lostpointercapture");
+    // r3f releases capture by pointerId, so each cancelled finger loses its own.
+    for (const touch of touches) { emit(event, touch, "pointercancel"); emit(event, touch, "lostpointercapture"); }
+    if (!touches.length) emit(event, event.nativeEvent, "lostpointercapture");
     return true;
   }
   return {
