@@ -72,9 +72,56 @@ try {
     assert.ok(actual.every((value)=>Math.abs(value-shade)<=tolerance),`${name} at ${x},${y}: ${actual}, expected ${shade}`);
     return {name,point:[x,y],actual,expected:shade};
   });
+  const lines = await captureTwin(page,{fixture:"opened-lines",target:"gpu",url:server.url,width:400,height:300});
+  writeFileSync(`${artifacts}/lines.png`,lines.png);
+  const openPoint=([x,y,z])=>{
+    const cx=Math.cos(Math.PI/6),sx=Math.sin(Math.PI/6),cy=Math.cos(20*Math.PI/180),sy=Math.sin(20*Math.PI/180);
+    const X=cy*(x-200)+sy*z,rotatedZ=-sy*(x-200)+cy*z,Y=-cx*(y-150)+sx*rotatedZ,Z=sx*(y-150)+cx*rotatedZ;
+    const w=1-Z/(300/(2*Math.tan(50*Math.PI/360)));
+    return {point:[200+X/w,150-Y/w],w};
+  };
+  const ink=async(png,shade)=>{
+    const pixels=await sharp(png).removeAlpha().raw().toBuffer();const points=[];
+    for(let y=0;y<300;y++)for(let x=0;x<400;x++){const i=(y*400+x)*3;if([0,1,2].every((c)=>Math.abs(pixels[i+c]-shade)<=2))points.push([x+0.5,y+0.5]);}
+    assert.ok(points.length>20,`no real ink for marker ${shade}`);return points;
+  };
+  const lineMetrics=async(png,endZ)=>{
+    const points=await ink(png,64),start=openPoint([60,60,0]).point,end=openPoint([300,200,endZ]).point;
+    const length=Math.hypot(end[0]-start[0],end[1]-start[1]),direction=[(end[0]-start[0])/length,(end[1]-start[1])/length];
+    const distances=points.map(([x,y])=>(x-start[0])*direction[0]+(y-start[1])*direction[1]);
+    const errors=[Math.abs(Math.min(...distances)),Math.abs(Math.max(...distances)-length)];
+    assert.ok(errors.every((e)=>e<=2),`line endpoint error ${errors}`);return errors;
+  };
+  const lineError=await lineMetrics(lines.png,80);
+  const circleMetrics=async(png,position)=>{
+    const points=await ink(png,128),n=points.length,centroid=[points.reduce((s,p)=>s+p[0],0)/n,points.reduce((s,p)=>s+p[1],0)/n];
+    let xx=0,yy=0,xy=0;for(const [x,y] of points){xx+=(x-centroid[0])**2;yy+=(y-centroid[1])**2;xy+=(x-centroid[0])*(y-centroid[1]);}
+    const target=openPoint(position),error=centroid.map((v,i)=>Math.abs(v-target.point[i])),imbalance=Math.abs(xx-yy)/(xx+yy),cross=Math.abs(xy)/(xx+yy),radius=Math.sqrt(2*(xx+yy)/n),expectedRadius=20/target.w;
+    assert.ok(error.every((e)=>e<=1),`circle centroid ${centroid} differs from ${target.point}`);
+    assert.ok(imbalance<0.03&&cross<0.03,`circle is tilted: moments ${imbalance}, ${cross}`);
+    assert.ok(Math.abs(radius-expectedRadius)<=1,`circle radius ${radius} differs from ${expectedRadius}`);
+    return {centroid,expected:target.point,error,imbalance,cross,radius,expectedRadius};
+  };
+  const circle=await circleMetrics(lines.png,[280,80,60]);
+  // A later document edit must reach the same shared matrix buffer on the GPU.
+  await page.evaluate(async()=>{
+    const circle=globalThis.__d3FacingCircle;if(!circle)throw new Error("circle probe missing");
+    circle.setAttribute("cx",260);circle.setAttribute("cy",100);circle.setAttribute("z",80);
+    await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+  });
+  const editedPng=await (await page.$("#d3-twin-capture")).screenshot({type:"png"});
+  writeFileSync(`${artifacts}/lines-edited.png`,editedPng);
+  const editedCircle=await circleMetrics(editedPng,[260,100,80]);
+  // Changing line data rebuilds the run; the facing buffer must survive that lifecycle too.
+  await page.evaluate(async()=>{
+    const line=globalThis.__d3FacingCircle.parentNode.children.find((node)=>node.tagName==="line");if(!line)throw new Error("line probe missing");line.setAttribute("z2",100);
+    await new Promise((resolve)=>{let n=0;const tick=()=>++n===4?resolve():requestAnimationFrame(tick);requestAnimationFrame(tick);});
+  });
+  const rebuiltPng=await (await page.$("#d3-twin-capture")).screenshot({type:"png"});
+  const rebuiltCircle=await circleMetrics(rebuiltPng,[260,100,80]),rebuiltLineError=await lineMetrics(rebuiltPng,100);
   assert.deepEqual(errors, []);
-  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, errors }, null, 2));
-  console.log(JSON.stringify({ rows, probes, errors }, null, 2));
+  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  console.log(JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
 } finally {
   await browser.close(); await server.close();
 }

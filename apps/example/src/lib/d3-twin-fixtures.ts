@@ -17,7 +17,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -32,7 +32,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  if (name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest") return name;
+  if (name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest" || name === "opened-lines" || name === "lines-at-rest") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
@@ -42,6 +42,15 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "opened-lines" || name === "lines-at-rest") {
+    (root as GpuElement).__camera = {...cameraIdentity,...(name === "opened-lines" ? {rx:30,ry:20} : {})};
+    const svg=select(root as unknown as Element);
+    svg.append("line").attr("x1",60).attr("y1",60).attr("z1",0).attr("x2",300).attr("y2",200).attr("z2",80).attr("stroke-width",3).attr("stroke-linecap","butt").attr("stroke","#404040");
+    const circle=svg.append("circle").attr("cx",280).attr("cy",80).attr("z",60).attr("r",20).attr("fill","#808080");
+    if (typeof window !== "undefined") (globalThis as unknown as {__d3FacingCircle?:GpuElement}).__d3FacingCircle=circle.node() as unknown as GpuElement;
+    return;
+  }
+
   if (name === "opened-boxes" || name === "boxes-at-rest") {
     (root as GpuElement).__camera = { ...cameraIdentity, ...(name === "opened-boxes" ? {rx:30,ry:25} : {}) };
     const svg = select(root as unknown as Element);
