@@ -65,7 +65,7 @@ export class ShapeBatch {
     for (let index = 0; index < marks.length; index++) {
       const values = marks[index].values;
       if (this.slots.get(marks[index].element) !== index || differs(this.buffer, index, values)) this.buffer.write(index, values);
-      if (this.marks[index]?.depth.z !== marks[index].depth.z ||
+      if (this.marks[index]?.depth.z !== marks[index].depth.z || this.marks[index]?.depth.depth !== marks[index].depth.depth ||
         this.marks[index]?.center[0] !== marks[index].center[0] || this.marks[index]?.center[1] !== marks[index].center[1] ||
         Object.keys(marks[index].transform3d).some((key) => this.marks[index]?.transform3d[key as keyof Matrix4] !== marks[index].transform3d[key as keyof Matrix4])) {
         const last = this.matrixRanges.at(-1);

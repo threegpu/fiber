@@ -345,7 +345,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     expect(new Set(f.rendered.map(({ target }) => target)).size).toBe(4);
     for (const { target } of f.rendered) {
       expect([target.width, target.height]).toEqual([800, 600]);
-      expect(target.depthBuffer).toBe(false);
+      expect(target.depthBuffer).toBe(target === f.rendered[0].target);
       expect(target.texture.colorSpace).toBe(THREE.NoColorSpace);
     }
     const targets = [...new Set(f.rendered.map(({ target }) => target))];
@@ -410,8 +410,8 @@ describe("ShapeRenderer Canvas overlay", () => {
     append(); f.frame();
     const targets = new Set(f.rendered.map(({ target }) => target));
     expect(targets.size).toBe(4); // two MSAA masks, root, Canvas copy
-    const bytes = [...targets].reduce((sum, target) => sum + target.width * target.height * 8 * (target.samples ? target.samples + 1 : 1), 0);
-    expect(bytes).toBe(46_080_000);
+    const bytes = [...targets].reduce((sum, target) => sum + target.width * target.height * (8 * (target.samples ? target.samples + 1 : 1) + (target.depthBuffer ? 4 : 0)), 0);
+    expect(bytes).toBe(48_000_000);
     for (let i = 1; i < 1000; i++) append();
     f.rendered.length = 0; f.frame();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
@@ -437,12 +437,12 @@ describe("ShapeRenderer Canvas overlay", () => {
     const targets = new Set(f.rendered.map(({ target }) => target));
     // Four D3 targets plus Canvas's unchanged completed-image copy.
     expect(targets.size).toBe(5);
-    const bytes = () => [...targets].reduce((sum, target) => sum + target.width * target.height * 8 * (target.samples ? target.samples + 1 : 1), 0);
-    expect(bytes()).toBe(49_920_000); // RGBA16F includes MSAA + resolve storage.
+    const bytes = () => [...targets].reduce((sum, target) => sum + target.width * target.height * (8 * (target.samples ? target.samples + 1 : 1) + (target.depthBuffer ? 4 : 0)), 0);
+    expect(bytes()).toBe(51_840_000); // RGBA16F, MSAA resolve storage, and the root depth attachment.
     for (let i = 1; i < 500; i++) appendPair();
     f.rendered.length = 0; f.frame();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
-    expect(bytes()).toBe(49_920_000);
+    expect(bytes()).toBe(51_840_000);
     const paint = f.rendered.filter(({ clear }) => !clear);
     expect(paint).toHaveLength(1000);
     expect(new Set(paint.map(({ target }) => target)).size).toBe(1);
@@ -451,9 +451,9 @@ describe("ShapeRenderer Canvas overlay", () => {
     const released = new Set<THREE.RenderTarget>();
     targets.forEach((target) => target.addEventListener("dispose", () => released.add(target)));
     f.input.width = 400; f.input.height = 300; f.rendered.length = 0; f.frame();
-    expect(bytes()).toBe(12_480_000); expect(released.size).toBe(5);
+    expect(bytes()).toBe(12_960_000); expect(released.size).toBe(5);
     f.input.width = 800; f.input.height = 600; f.rendered.length = 0; f.frame();
-    expect(bytes()).toBe(49_920_000);
+    expect(bytes()).toBe(51_840_000);
     released.clear(); f.cleanup(); atlas.dispose();
     expect(released).toEqual(targets);
   });
