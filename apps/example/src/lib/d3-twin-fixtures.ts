@@ -17,7 +17,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -32,7 +32,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  if (name === "opened-projection") return name;
+  if (name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
   if (PATH_FIXTURES.includes(name as PathFixture)) return name as PathFixture;
@@ -42,6 +42,16 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "opened-boxes" || name === "boxes-at-rest") {
+    (root as GpuElement).__camera = { ...cameraIdentity, ...(name === "opened-boxes" ? {rx:30,ry:25} : {}) };
+    const svg = select(root as unknown as Element);
+    svg.append("rect").attr("x",100).attr("y",90).attr("width",90).attr("height",80).attr("z",30).attr("depth",45).attr("fill","#808080");
+    // The farther box paints later. Painter order must lose to depth when opened.
+    svg.append("rect").attr("x",125).attr("y",110).attr("width",110).attr("height",85).attr("z",-20).attr("depth",30).attr("fill","#c0c0c0");
+    svg.append("rect").attr("x",300).attr("y",210).attr("width",40).attr("height",30).attr("fill","#808080").attr("fill-opacity",0.5);
+    return;
+  }
+
   if (name === "opened-projection") {
     (root as GpuElement).__camera = { ...cameraIdentity, rx: 30 };
     const svg = select(root as unknown as Element);

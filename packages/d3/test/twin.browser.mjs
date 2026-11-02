@@ -320,6 +320,8 @@ try {
   const shapesGpu = await screenshot(page, "shapes", "gpu");
   const depthAtRestSvg = await screenshot(page, "depth-at-rest", "svg");
   const depthAtRestGpu = await screenshot(page, "depth-at-rest", "gpu");
+  const boxesAtRestSvg = await screenshot(page, "boxes-at-rest", "svg");
+  const boxesAtRestGpu = await screenshot(page, "boxes-at-rest", "gpu");
   const groupsSvg = await screenshot(page, "groups", "svg");
   const groupsGpu = await screenshot(page, "groups", "gpu");
   const pathsSvg = await screenshot(page, "paths", "svg");
@@ -373,19 +375,21 @@ try {
   const shifted = await compare(svg, shiftedGpu);
   const shapes = await compare(shapesSvg, shapesGpu);
   const depthAtRest = await compare(depthAtRestSvg, depthAtRestGpu);
+  const boxesAtRest = await compare(boxesAtRestSvg, boxesAtRestGpu);
   const groups = await compare(groupsSvg, groupsGpu);
   const paths = await compare(pathsSvg, pathsGpu);
   print("circles svg vs gpu", matching);
   print("circles svg vs shifted gpu", shifted);
   print("shapes svg vs gpu", shapes);
   print("depth-at-rest svg vs gpu", depthAtRest);
+  print("boxes-at-rest svg vs gpu", boxesAtRest);
   print("groups svg vs gpu", groups);
   print("paths svg vs gpu", paths);
   print("paint-order svg vs gpu", paintOrder);
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
   writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS,
-    results: exampleResults, opacityResults, matching, shifted, shapes, depthAtRest, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
+    results: exampleResults, opacityResults, matching, shifted, shapes, depthAtRest, boxesAtRest, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
 
   if (
     errors.length > 0 ||
@@ -394,6 +398,7 @@ try {
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
     depthAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
+    boxesAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
     groups.differingPixels > MAX_DIFFERING_PIXELS ||
     paths.differingPixels > MAX_DIFFERING_PIXELS ||
     paintOrder.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -414,6 +419,7 @@ try {
       shifted,
       shapes,
       depthAtRest,
+      boxesAtRest,
       groups,
       paths,
       paintOrder,

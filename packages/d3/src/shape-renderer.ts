@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { Fn, attribute, screenUV, select, texture, uniform, uv, vec2, vec4 } from "three/tsl";
 import { cameraOpen, cameraTransform, restProjection } from "./camera";
 import { parseTransform3D } from "./transform";
 import type { D3Props } from "./D3";
@@ -72,7 +72,7 @@ export class ShapeRenderer {
       this.origin[0] = width / 2; this.origin[1] = height / 2;
       this.revision = -1;
     }
-    this.rootTarget ??= this.context.createTarget();
+    this.rootTarget ??= this.context.createTarget({ depthBuffer: true });
     // A font arriving (or changing) rebuilds the passes; the overlay stays registered.
     if (this.text.current !== this.builtFont) this.revision = -1;
     if (this.revision === -1 || this.documentRevision !== this.batch.root.subtreeRevision) {
@@ -158,6 +158,12 @@ export class ShapeRenderer {
     // Scratch coverage is consumed immediately before the next mark reuses it.
     // Fixed-function source-over loads the accumulator; it never samples itself.
     for (const operation of operations) {
+      if (operation.kind === "run" && this.depthScale.z > 0 && target === this.rootTarget && operation.run.opened && operation.run.rectsOnly) {
+        this.context.render(operation.run.opened.opaque.scene, this.viewCamera, target, { clear: false });
+        this.context.render(operation.run.opened.translucent.scene, this.viewCamera, target, { clear: false });
+        continue;
+      }
+      // D3Z depth semantics undecided: paths, text, mixed runs and opacity groups keep painter order.
       if (operation.kind === "path") {
         this.context.render(operation.path.fillScene, this.geometryCamera, operation.path.fillTarget);
         this.context.render(operation.path.strokeScene, this.geometryCamera, operation.path.strokeTarget);
@@ -177,6 +183,7 @@ export class ShapeRenderer {
       return;
     }
     for (const run of this.runs) {
+      run.rectsOnly = rectsOnly(this.batch, run.start, run.mesh.count);
       const intersect = (ranges: ShapeBatchSync["ranges"]) => ranges.map((range) => ({ start: Math.max(run.start, range.start), end: Math.min(run.start + run.mesh.count, range.start + range.count) })).filter((range) => range.end > range.start);
       const ranges = intersect(result.ranges);
       if (ranges.length) {
@@ -189,12 +196,16 @@ export class ShapeRenderer {
       }
       const matrices = intersect([...result.ranges, ...this.batch.matrixRanges]);
       if (matrices.length) {
-        run.mesh.instanceMatrix.clearUpdateRanges();
+        const buffers = [run.mesh.instanceMatrix, ...(run.opened ? [run.opened.opaque.front.instanceMatrix, run.opened.opaque.sides.instanceMatrix] : [])];
+        for (const buffer of buffers) buffer.clearUpdateRanges();
         for (const { start, end } of matrices) {
-          for (let index = start; index < end; index++) writeMatrix(run.mesh, this.batch, index, this.width, this.height, run.start);
-          run.mesh.instanceMatrix.addUpdateRange((start - run.start) * 16, (end - start) * 16);
+          for (let index = start; index < end; index++) {
+            writeMatrix(run.mesh, this.batch, index, this.width, this.height, run.start);
+            if (run.opened) writeOpenedMatrices(run.mesh, run.opened, this.batch, index, run.start);
+          }
+          for (const buffer of buffers) buffer.addUpdateRange((start - run.start) * 16, (end - start) * 16);
         }
-        run.mesh.instanceMatrix.needsUpdate = true;
+        for (const buffer of buffers) buffer.needsUpdate = true;
       }
     }
     const updateOpacity = (pass: ShapePass) => {
@@ -225,6 +236,13 @@ export class ShapeRenderer {
       run.geometry.dispose();
       run.material.dispose();
       run.mesh.dispose();
+      if (run.opened) {
+        run.opened.sideGeometry.dispose();
+        for (const pass of [run.opened.opaque, run.opened.translucent]) {
+          pass.front.material.dispose(); pass.sides.material.dispose();
+          pass.front.dispose(); pass.sides.dispose(); pass.scene.clear();
+        }
+      }
     }
     for (const pass of this.passes) {
       pass.geometry.dispose();
@@ -286,9 +304,9 @@ export class ShapeRenderer {
     const build = (pass: ShapePass, depth: number): PaintOperation[] => {
       return pass.operations.flatMap((operation): PaintOperation | [] => {
         if (operation.kind === "run") {
-          const run = createRun(this.batch, operation.start, operation.count, this.width, this.height);
+          const run = createRun(this.batch, operation.start, operation.count, this.width, this.height, depth === 0 ? (meshes) => this.geometryScene(meshes) : undefined);
           this.runs.push(run);
-          return { kind: "run", scene: this.geometryScene([run.mesh]) };
+          return { kind: "run", run, scene: this.geometryScene([run.mesh]) };
         } else if (operation.kind === "path") {
           // Resolve fractional coverage before paint. Single-sample masks drop
           // or fully cover subpixel SVG strokes, even with correct geometry.
@@ -346,7 +364,7 @@ export interface TextFontSlot {
 }
 
 type PaintOperation =
-  | { kind: "run"; scene: THREE.Scene }
+  | { kind: "run"; scene: THREE.Scene; run: ReturnType<typeof createRun> }
   | { kind: "path"; scene: THREE.Scene; path: ReturnType<typeof createPathResource> }
   | { kind: "text"; scene: THREE.Scene; text: ReturnType<typeof createTextResource> }
   | { kind: "opacity"; scene: THREE.Scene; target: THREE.RenderTarget; children: PaintOperation[] };
@@ -381,7 +399,7 @@ function createTextResource(mark: TextMark, { font, atlas }: { font: FontSource;
   return { mesh, geometry, material, maskMaterial, quad, scene, target };
 }
 
-function createRun(batch: ShapeBatch, start: number, count: number, width: number, height: number) {
+function createRun(batch: ShapeBatch, start: number, count: number, width: number, height: number, sceneFor?: (meshes: THREE.Object3D[]) => THREE.Scene) {
   const geometry = new THREE.PlaneGeometry(2, 2);
   const channelNames = Object.keys(batch.buffer.channels);
   const packed = new Float32Array(count * channelNames.length);
@@ -400,7 +418,62 @@ function createRun(batch: ShapeBatch, start: number, count: number, width: numbe
   mesh.frustumCulled = false;
   for (let index = start; index < start + count; index++) writeMatrix(mesh, batch, index, width, height, start);
   mesh.instanceMatrix.needsUpdate = true;
-  return { start, geometry, material, mesh, instanceData, packed, channelNames };
+  const opened = sceneFor ? createOpenedRun(geometry, count, sceneFor) : undefined;
+  if (opened) {
+    for (let index = start; index < start + count; index++) writeOpenedMatrices(mesh, opened, batch, index, start);
+    opened.opaque.front.instanceMatrix.needsUpdate = true;
+    opened.opaque.sides.instanceMatrix.needsUpdate = true;
+  }
+  return { start, geometry, material, mesh, instanceData, packed, channelNames, opened, rectsOnly: rectsOnly(batch, start, count) };
+}
+
+function rectsOnly(batch: ShapeBatch, start: number, count: number): boolean {
+  for (let i = start; i < start + count; i++) if (!batch.buffer.channels.isRect[i]) return false;
+  return true;
+}
+
+type DepthPass = "opaque" | "translucent";
+function depthFragment(fragment: THREE.Node<"vec4">, pass: DepthPass) {
+  return Fn(() => {
+    if (pass === "opaque") fragment.a.notEqual(1).discard();
+    else fragment.a.equal(0).or(fragment.a.equal(1)).discard();
+    return fragment;
+  })();
+}
+function createSideMaterial(pass: DepthPass): THREE.MeshBasicNodeMaterial {
+  const fill = attribute<"vec4">("d3_fill", "vec4");
+  const alpha = fill.a.mul(attribute<"float">("d3_opacity", "float"));
+  const material = premultipliedMaterial();
+  material.fragmentNode = depthFragment(vec4(fill.rgb.mul(0.75).mul(alpha), alpha), pass);
+  material.depthTest = true; material.depthWrite = pass === "opaque";
+  material.transparent = pass === "translucent"; material.side = THREE.DoubleSide;
+  return material;
+}
+function createOpenedRun(geometry: THREE.PlaneGeometry, count: number, sceneFor: (meshes: THREE.Object3D[]) => THREE.Scene) {
+  const sideGeometry = new THREE.BoxGeometry(2, 2, 1).translate(0, 0, 0.5);
+  // BoxGeometry orders the four sides, front (+z), then back (-z).
+  const indices = Array.from(sideGeometry.index!.array);
+  sideGeometry.setIndex([...indices.slice(0,24), ...indices.slice(30)]); sideGeometry.clearGroups();
+  for (const name of Object.keys(geometry.attributes)) if (name.startsWith("d3_")) sideGeometry.setAttribute(name, geometry.getAttribute(name));
+  const create = (pass: DepthPass) => {
+    const sides = new THREE.InstancedMesh(sideGeometry, createSideMaterial(pass), count);
+    const front = new THREE.InstancedMesh(geometry, createMaterial(pass), count);
+    sides.frustumCulled = front.frustumCulled = false;
+    sides.renderOrder = 0; front.renderOrder = 1;
+    return { sides, front, scene: sceneFor([sides, front]) };
+  };
+  const opaque = create("opaque"), translucent = create("translucent");
+  translucent.front.instanceMatrix = opaque.front.instanceMatrix;
+  translucent.sides.instanceMatrix = opaque.sides.instanceMatrix;
+  return { sideGeometry, opaque, translucent };
+}
+function writeOpenedMatrices(rest: THREE.InstancedMesh, opened: ReturnType<typeof createOpenedRun>, batch: ShapeBatch, index: number, start: number): void {
+  const local = index - start, depth = batch.markAt(index).depth.depth;
+  const base = new THREE.Matrix4(); rest.getMatrixAt(local, base);
+  opened.opaque.front.setMatrixAt(local, base.clone().multiply(new THREE.Matrix4().makeTranslation(0,0,depth)));
+  // At depth zero the back face must collapse too, or translucent rects darken.
+  const sides = depth === 0 ? base.clone().scale(new THREE.Vector3(0,0,0)) : base.clone().scale(new THREE.Vector3(1,1,depth));
+  opened.opaque.sides.setMatrixAt(local, sides);
 }
 
 function copyChannels(batch: ShapeBatch, target: Float32Array, channelNames: string[], start: number, count: number, runStart: number): void {
@@ -460,7 +533,7 @@ function writeMatrix(mesh: THREE.InstancedMesh, batch: ShapeBatch, index: number
   ));
 }
 
-function createMaterial(): THREE.MeshBasicNodeMaterial {
+function createMaterial(pass?: DepthPass): THREE.MeshBasicNodeMaterial {
   const fill = attribute<"vec4">("d3_fill", "vec4");
   const stroke = attribute<"vec4">("d3_stroke", "vec4");
   const point = uv().mul(2).sub(1);
@@ -487,7 +560,12 @@ function createMaterial(): THREE.MeshBasicNodeMaterial {
   const premultiplied = stroke.rgb.mul(strokeAlpha).add(fill.rgb.mul(fillAlpha).mul(strokeAlpha.oneMinus()));
   const material = premultipliedMaterial();
   // Apply element opacity after its fill and stroke have been combined.
-  material.fragmentNode = vec4(premultiplied, alpha).mul(attribute<"float">("d3_opacity", "float"));
+  const fragment = vec4(premultiplied, alpha).mul(attribute<"float">("d3_opacity", "float"));
+  material.fragmentNode = pass ? depthFragment(fragment, pass) : fragment;
+  if (pass) {
+    material.depthTest = true; material.depthWrite = pass === "opaque";
+    material.transparent = pass === "translucent";
+  }
   material.side = THREE.DoubleSide;
   return material;
 }

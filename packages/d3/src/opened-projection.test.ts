@@ -25,9 +25,9 @@ function fixture(viewBox = false, placement?: { x: number; y: number; scale: num
   append("path", { d: "M20 40H40V60H20Z" }, group);
   const text = append("text", { x: 80, y: 60, z: 15 }, group); text.textContent = "A";
   const batch = new ShapeBatch(root);
-  const draws: { scene: THREE.Object3D; camera: THREE.Camera }[] = [];
-  const owner = createCanvasOverlays((scene, camera) => {
-    scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); draws.push({ scene, camera });
+  const draws: { scene: THREE.Object3D; camera: THREE.Camera; target: THREE.RenderTarget; clear: boolean }[] = [];
+  const owner = createCanvasOverlays((scene, camera, target, options) => {
+    scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); draws.push({ scene, camera, target, clear: options?.clear !== false });
   });
   let renderer!: ShapeRenderer;
   const errors: unknown[] = [];
@@ -57,15 +57,15 @@ function rotate(point: number[], camera: Camera): number[] {
   }
   return [x, y, z];
 }
-function expected(point: number[], camera: Camera, placement?: { x: number; y: number; scale: number }, width = 400, height = 300) {
+function expected(point: number[], camera: Camera, placement?: { x: number; y: number; scale: number }, width = 400, height = 300, bounds: readonly [number,number] = [-20,65]) {
   const open = cameraOpen(camera), pivot = camera.pivot ?? [width / 2, height / 2, 0];
   const rotated = rotate([point[0] - pivot[0], point[1] - pivot[1], point[2] * open - pivot[2]], camera);
   const [x, y, z] = rotated.map((value, i) => value + pivot[i]);
   const d = height / (2 * Math.tan(camera.fov * Math.PI / 360));
   const w = 1 - open * z / d, scale = placement?.scale ?? 1;
-  // This fixture's retained z bounds: circle at -20, rect's front at 40+25.
+  // Default bounds belong to the shared Z4a fixture; box-only tests supply their own.
   const [px, py, pz] = pivot;
-  const radius = Math.hypot(Math.max(Math.abs(px), Math.abs(width - px)), Math.max(Math.abs(py), Math.abs(height - py)), Math.max(Math.abs(-20 - pz), Math.abs(65 - pz)));
+  const radius = Math.hypot(Math.max(Math.abs(px), Math.abs(width - px)), Math.max(Math.abs(py), Math.abs(height - py)), Math.max(Math.abs(bounds[0] - pz), Math.abs(bounds[1] - pz)));
   const near = Math.min(pz + radius + 1, 0.99 * d / open), far = pz - radius - 1;
   const alpha = (1 - open * far / d) / (far - near), beta = -alpha * near;
   return [(2 * (x * scale + (placement?.x ?? 0)) / width - 1) / w,
@@ -266,8 +266,117 @@ describe("opened mark projection", () => {
     expect(after.elements[14] - before.elements[14]).toBe(28); expect(data.version).toBe(version);
     const state = f.resource() as unknown as { zMax: number };
     expect(state.zMax).toBe(93);
-    const matrixVersion = mesh.instanceMatrix.version;
-    f.rect.setAttribute("depth", 30); f.frame();
-    expect(state.zMax).toBe(98); expect(mesh.instanceMatrix.version).toBe(matrixVersion); f.cleanup();
+    const base = after.elements.slice();
+    f.rect.setAttribute("depth", 30); f.frame(); mesh.getMatrixAt(0,after);
+    expect(state.zMax).toBe(98); expect(after.elements).toEqual(base); f.cleanup();
+  });
+});
+
+function boxFixture() {
+  const f = fixture();
+  for (const child of [...f.root.children].slice(1)) f.root.removeChild(child);
+  for (const [name,value] of Object.entries({x:80,y:70,width:60,height:40,z:10,depth:30})) f.rect.setAttribute(name,value);
+  return f;
+}
+function boxMeshes(f: ReturnType<typeof fixture>) {
+  return f.draws.flatMap(({scene}) => meshes(scene)).filter((mesh): mesh is THREE.InstancedMesh => mesh instanceof THREE.InstancedMesh);
+}
+// Three drops model/instance w, then divides only by the camera clip w.
+function gpuProject(vertex: THREE.Vector3, instance: THREE.Matrix4, mesh: THREE.Object3D, camera: THREE.Camera) {
+  const p = new THREE.Vector4(vertex.x,vertex.y,vertex.z,1).applyMatrix4(instance); p.w=1;
+  p.applyMatrix4(mesh.matrixWorld); p.w=1; p.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+  return [p.x/p.w,p.y/p.w,p.z/p.w];
+}
+// Inspect the real TSL discard predicate, evaluating its final alpha at the three boundaries.
+type Predicate = { node?: Predicate; op?: string; components?: string; value?: number; aNode?: Predicate; bNode?: Predicate; condNode?: Predicate; ifNode?: {snippet?:string}; setupOutput?: (builder: THREE.NodeBuilder) => {nodes: Predicate[]} };
+function discarded(material: THREE.MeshBasicNodeMaterial, alpha: number): boolean {
+  let fn=material.fragmentNode as unknown as Predicate;
+  while(fn.node) fn=fn.node;
+  expect(fn.setupOutput).toBeTypeOf("function");
+  const builder=Reflect.construct(THREE.NodeBuilder,[null,null,null]) as THREE.NodeBuilder;
+  const predicates=fn.setupOutput!(builder).nodes.filter((node)=>node.ifNode?.snippet==="discard");
+  expect(predicates).toHaveLength(1);
+  const evaluate=(node:Predicate):number|boolean=>{
+    if(node.components==="w") return alpha;
+    if(node.value!==undefined) return node.value;
+    if(node.node) return evaluate(node.node);
+    if(node.op==="==") return evaluate(node.aNode!)===evaluate(node.bNode!);
+    if(node.op==="!=") return evaluate(node.aNode!)!==evaluate(node.bNode!);
+    if(node.op==="||") return Boolean(evaluate(node.aNode!)||evaluate(node.bNode!));
+    throw new Error(`Unexpected discard predicate ${node.op}`);
+  };
+  return Boolean(evaluate(predicates[0].condNode!));
+}
+describe("opened rect boxes", () => {
+  it("projects front and side corners from z to z+depth and uses two depth passes", () => {
+    const f = boxFixture(), camera = {...cameraIdentity,rx:30,ry:20}; f.root.__camera=camera; f.frame();
+    const root=f.draws[0].target;
+    expect(root.depthBuffer).toBe(true);
+    const draws=f.draws.filter((draw) => draw.target===root && !draw.clear);
+    expect(draws).toHaveLength(2);
+    let fronts=0,sides=0;
+    for (const [pass,draw] of draws.entries()) {
+      const drawn=meshes(draw.scene);
+      expect(drawn).toHaveLength(2);
+      expect(drawn.map((mesh)=>mesh.renderOrder)).toEqual([0,1]);
+      for (const mesh of drawn as THREE.InstancedMesh[]) {
+        const material=mesh.material as THREE.MeshBasicNodeMaterial;
+        expect(material.depthTest).toBe(true); expect(material.depthWrite).toBe(pass===0);
+        expect(material.fragmentNode).toBeDefined();
+        expect([0,0.5,1].map((alpha)=>discarded(material,alpha))).toEqual(pass===0?[true,true,false]:[true,false,true]);
+        if (pass===1) { expect(material.blending).toBe(THREE.CustomBlending); expect(material.blendSrc).toBe(THREE.OneFactor); expect(material.blendDst).toBe(THREE.OneMinusSrcAlphaFactor); }
+        const front=mesh.geometry instanceof THREE.PlaneGeometry;
+        if(front) fronts++; else sides++;
+        const matrix=new THREE.Matrix4(); mesh.getMatrixAt(0,matrix);
+        expect([3,7,11,15].map((i)=>matrix.elements[i])).toEqual([0,0,0,1]);
+        for(const x of [-1,1]) for(const y of [-1,1]) for(const z of front?[0]:[0,1]) {
+          const actual=gpuProject(new THREE.Vector3(x,y,z),matrix,mesh,draw.camera);
+          const predicted=expected([110+x*30,90+y*20,front?40:10+30*z],camera,undefined,400,300,[10,40]);
+          actual.forEach((value,i)=>expect(value).toBeCloseTo(predicted[i],9));
+        }
+      }
+    }
+    expect(fronts).toBe(2); expect(sides).toBe(2);
+    const run=(f.resource() as unknown as {runs:{mesh:THREE.InstancedMesh}[]}).runs[0];
+    const data=(run.mesh.geometry.getAttribute("d3_fill") as THREE.InterleavedBufferAttribute).data;
+    for(const mesh of boxMeshes(f)) expect((mesh.geometry.getAttribute("d3_fill") as THREE.InterleavedBufferAttribute).data).toBe(data);
+    f.cleanup();
+  });
+  it("returns to the identical rest draw list and never rewrites opened matrices on a camera move", () => {
+    const f=boxFixture(); f.frame(); const rest=[...f.draws];
+    f.root.__camera={...cameraIdentity,rx:20}; f.frame();
+    const opened=boxMeshes(f); expect(opened).toHaveLength(4);
+    const versions=opened.map((mesh)=>mesh.instanceMatrix.version), materials=opened.map((mesh)=>(mesh.material as THREE.Material).version);
+    const sync=vi.spyOn(f.batch,"sync"),update=vi.spyOn(f.resource(),"update"),rebuild=vi.spyOn(f.resource() as unknown as {rebuild():void},"rebuild");
+    f.root.__camera={...cameraIdentity,rx:25}; f.frame();
+    expect(sync).not.toHaveBeenCalled(); expect(update).not.toHaveBeenCalled(); expect(rebuild).not.toHaveBeenCalled();
+    expect(opened.map((mesh)=>mesh.instanceMatrix.version)).toEqual(versions); expect(opened.map((mesh)=>(mesh.material as THREE.Material).version)).toEqual(materials);
+    f.root.__camera=cameraIdentity; f.frame();
+    expect(f.draws.map(({scene,camera,target,clear})=>[scene.uuid,camera.uuid,target.texture.uuid,clear])).toEqual(rest.map(({scene,camera,target,clear})=>[scene.uuid,camera.uuid,target.texture.uuid,clear]));
+    expect(boxMeshes(f)).toHaveLength(1); expect((boxMeshes(f)[0].material as THREE.Material).depthTest).toBe(false); f.cleanup();
+  });
+  it("updates opened matrices on depth-only edits and makes zero-depth sides rasterize no area", () => {
+    const f=boxFixture(); f.root.__camera={...cameraIdentity,rx:30}; f.frame();
+    const front=boxMeshes(f).find((mesh)=>mesh.geometry instanceof THREE.PlaneGeometry)!;
+    const side=boxMeshes(f).find((mesh)=>!(mesh.geometry instanceof THREE.PlaneGeometry))!;
+    expect(front).toBeDefined(); expect(side).toBeDefined();
+    const matrix=new THREE.Matrix4(); front.getMatrixAt(0,matrix); expect(matrix.elements[14]).toBe(40);
+    f.rect.setAttribute("depth",50); f.frame(); front.getMatrixAt(0,matrix); expect(matrix.elements[14]).toBe(60);
+    expect(f.batch.buffer.uploads).toBe(0);
+    f.rect.setAttribute("depth",0); f.frame(); side.getMatrixAt(0,matrix);
+    const first=new THREE.Vector3(-1,-1,0).applyMatrix4(matrix),second=new THREE.Vector3(1,1,1).applyMatrix4(matrix);
+    expect(second.toArray()).toEqual(first.toArray()); f.cleanup();
+  });
+  it("keeps mixed rect/circle runs on Z4a pending depth semantics", () => {
+    const f=fixture(); f.root.__camera={...cameraIdentity,rx:30}; f.frame();
+    expect(boxMeshes(f)).toHaveLength(1); expect(boxMeshes(f)[0].count).toBe(2);
+    expect((boxMeshes(f)[0].material as THREE.Material).depthTest).toBe(false); f.cleanup();
+  });
+  it("keeps runs inside opacity groups on the nodepth Z4a path", () => {
+    const f=boxFixture(),group=f.root.ownerDocument.createElement("g"); group.setAttribute("opacity",0.5); f.root.appendChild(group); group.appendChild(f.rect);
+    f.root.__camera={...cameraIdentity,rx:30}; f.frame();
+    expect(boxMeshes(f)).toHaveLength(1); expect((boxMeshes(f)[0].material as THREE.Material).depthTest).toBe(false);
+    const draw=f.draws.find(({scene})=>meshes(scene).some((mesh)=>mesh instanceof THREE.InstancedMesh))!;
+    expect(draw.target.depthBuffer).toBe(false); f.cleanup();
   });
 });
