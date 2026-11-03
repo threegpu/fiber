@@ -23,6 +23,12 @@ function reportListenerError(error: unknown) {
 export class GpuDocument {
   /** Internal live input surface for document behaviours; cleared by overlay disposal. */
   __input?: CanvasOverlayInput;
+  private touchAction?: string;
+  get __touchAction(): string | undefined { return this.touchAction; }
+  set __touchAction(value: string | undefined) {
+    this.touchAction = value;
+    if (this.__input) this.__input.style.touchAction = value ?? "";
+  }
   readonly documentElement: GpuElement;
   readonly defaultView = new GpuWindow();
 

@@ -1,3 +1,5 @@
+import { select as selectNode } from "d3-selection";
+import { orbit } from "./orbit";
 import { inputStub } from "../../fiber/test/input-stub";
 import * as THREE from "three/webgpu";
 import { cameraProjectionMatrix, modelViewMatrix, positionGeometry, vec4 } from "three/tsl";
@@ -491,5 +493,26 @@ describe("opened lines and facing circles",()=>{
     const sync=vi.spyOn(f.batch,"sync"),update=vi.spyOn(f.resource(),"update"),rebuild=vi.spyOn(f.resource() as unknown as {rebuild():void},"rebuild");
     f.root.__camera={...cameraIdentity,rx:25};f.frame();Reflect.apply(run.facing.onBeforeRender,run.facing,[]);expect(uploads).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();expect(sync).not.toHaveBeenCalled();expect(update).not.toHaveBeenCalled();expect(rebuild).not.toHaveBeenCalled();expect(f.batch.pass).toBe(pass);expect(run.mesh.instanceMatrix.version).toBe(version);expect((run.facing.material as THREE.Material).version).toBe(materialVersion);
     f.root.__camera=cameraIdentity;f.frame();expect(signature()).toEqual(rest);f.cleanup();expect(disposed).toHaveBeenCalledOnce();expect(materialDisposed).toHaveBeenCalledOnce();expect(geometryDisposed).toHaveBeenCalledOnce();
+  });
+});
+
+// Gesture signs measured through the real opened projection, in user-space pixels.
+describe("orbit content follows fingers", () => {
+  it.each(["up", "right", "clockwise"] as const)("projects %s in the finger direction", (direction) => {
+    const f = fixture();
+    // Roll at rest is skipped by the existing renderer; this checks the opened camera.
+    if (direction === "clockwise") f.root.__camera = { ...cameraIdentity, rx: 20 };
+    selectNode(f.root as unknown as Element).call(orbit());
+    const send = (type: string, id: number, x: number, y: number) => f.root.dispatchEvent(Object.assign(new Event(type), { pointerType: "touch", pointerId: id, clientX: x, clientY: y }));
+    send("pointerdown", 1, 0, 0); send("pointerdown", 2, 400, 0);
+    if (direction === "clockwise") send("pointermove", 2, 400 * Math.cos(Math.PI / 18), 400 * Math.sin(Math.PI / 18));
+    else { const dx = direction === "right" ? 20 : 0, dy = direction === "up" ? -20 : 0; send("pointermove", 1, dx, dy); send("pointermove", 2, 400 + dx, dy); }
+    f.frame();
+    const camera = (f.resource() as unknown as { viewCamera: THREE.Camera }).viewCamera;
+    const project = (x: number, y: number) => new THREE.Vector3(x - 200, 150 - y, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    if (direction === "up") expect(project(200, 0).z).toBeGreaterThan(project(200, 300).z);
+    if (direction === "right") expect(project(400, 150).z).toBeGreaterThan(project(0, 150).z);
+    if (direction === "clockwise") expect(project(400, 150).y).toBeLessThan(project(0, 150).y);
+    f.cleanup();
   });
 });
