@@ -80,6 +80,34 @@ describe("GPU element event targets", () => {
     expect(Reflect.get(root, "eventListeners")).toBeInstanceOf(Map); expect(Object.hasOwn(root, "eventListeners")).toBe(false); root.removeEventListener("pointerdown", listener);
     expect(Reflect.get(root, "eventListeners")).toBeUndefined();
   });
+  it("reports a throwing listener and keeps delivering to later listeners and ancestors", () => {
+    const { root, child } = fixture(), calls: string[] = [], failure = new Error("listener failed"), report = vi.fn();
+    vi.stubGlobal("reportError", report);
+    try {
+      child.addEventListener("pointerdown", () => { calls.push("throws"); throw failure; });
+      child.addEventListener("pointerdown", () => calls.push("child")); root.addEventListener("pointerdown", () => calls.push("root"));
+      expect(child.dispatchEvent(event())).toBe(true);
+      expect(calls).toEqual(["throws", "child", "root"]); expect(report).toHaveBeenCalledExactlyOnceWith(failure);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("rethrows a listener error from a microtask where reportError is absent", () => {
+    const { root } = fixture(), failure = new Error("listener failed"), later = vi.fn(), tasks: (() => void)[] = [];
+    vi.stubGlobal("reportError", undefined); vi.stubGlobal("queueMicrotask", (task: () => void) => tasks.push(task));
+    try {
+      root.addEventListener("pointerdown", () => { throw failure; }); root.addEventListener("pointerdown", later);
+      root.dispatchEvent(event()); expect(later).toHaveBeenCalledOnce();
+      expect(tasks).toHaveLength(1); expect(tasks[0]).toThrow(failure);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("refuses to re-dispatch an event that is already being dispatched", () => {
+    const { root } = fixture(), e = event(), targets: unknown[] = []; let refused: unknown;
+    root.addEventListener("pointerdown", () => { try { root.dispatchEvent(e); } catch (error) { refused = error; } }, { once: true });
+    root.addEventListener("pointerdown", (seen) => targets.push(seen.currentTarget));
+    root.dispatchEvent(e);
+    expect(refused).toBeInstanceOf(Error); expect((refused as Error).name).toBe("InvalidStateError");
+    expect(targets).toEqual([root]); expect(e.currentTarget).toBeNull();
+    root.dispatchEvent(e); expect(targets).toEqual([root, root]);
+  });
   it("honours non-bubbling events and does not run ancestor capture listeners", () => {
     const { root, child } = fixture(), bubble = vi.fn(), capture = vi.fn();
     root.addEventListener("pointerdown", bubble); root.addEventListener("pointerdown", capture, true);

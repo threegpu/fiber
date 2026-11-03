@@ -9,6 +9,12 @@ export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 type GpuListener = { listener: EventListenerOrEventListenerObject; capture: boolean; once: boolean; removed: boolean };
 const listenerMaps = new WeakMap<GpuElement, Map<string, GpuListener[]>>();
 const captureOption = (options?: boolean | EventListenerOptions) => typeof options === "boolean" ? options : !!options?.capture;
+const dispatching = new WeakSet<Event>();
+// As the DOM: a listener's error is reported and the dispatch goes on.
+function reportListenerError(error: unknown) {
+  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError;
+  if (report) report(error); else queueMicrotask(() => { throw error; });
+}
 
 /**
  * Minimal DOM surface exercised by d3-selection's keyed join.
@@ -103,6 +109,7 @@ export class GpuElement {
   }
 
   dispatchEvent(event: Event): boolean {
+    if (dispatching.has(event)) throw Object.assign(new Error("The event is already being dispatched"), { name: "InvalidStateError" });
     const target = event.target ?? this, path: GpuElement[] = [];
     for (let node: EventTarget | null = target; node instanceof GpuElement; node = node.parentNode) path.push(node);
     Object.defineProperty(event, "target", { configurable: true, value: target });
@@ -112,6 +119,7 @@ export class GpuElement {
     const stop = event.stopPropagation, stopImmediate = event.stopImmediatePropagation;
     Object.defineProperty(event, "stopPropagation", { configurable: true, value() { stopped = true; stop?.call(event); } });
     Object.defineProperty(event, "stopImmediatePropagation", { configurable: true, value() { stopped = immediate = true; stopImmediate?.call(event); } });
+    dispatching.add(event);
     try {
       for (const node of path) {
         Object.defineProperty(event, "currentTarget", { configurable: true, value: node });
@@ -119,14 +127,17 @@ export class GpuElement {
           // Slice 1 has target and bubble delivery, without an ancestor capture phase.
           if (entry.removed || (node !== target && entry.capture)) continue;
           if (entry.once) node.removeEventListener(event.type, entry.listener, entry.capture);
-          if (typeof entry.listener === "function") entry.listener.call(node, event);
-          else entry.listener.handleEvent(event);
+          try {
+            if (typeof entry.listener === "function") entry.listener.call(node, event);
+            else entry.listener.handleEvent(event);
+          } catch (error) { reportListenerError(error); }
           if (immediate) break;
         }
         if (stopped || event.bubbles === false) break;
       }
       return !event.defaultPrevented;
     } finally {
+      dispatching.delete(event);
       Object.defineProperty(event, "currentTarget", { configurable: true, value: null });
       names.forEach((name, index) => { const descriptor = descriptors[index]; if (descriptor) Object.defineProperty(event, name, descriptor); else delete (event as unknown as Record<string, unknown>)[name]; });
     }
