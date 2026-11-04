@@ -80,7 +80,14 @@ describe("orbit", () => {
   });
   it("leaves a locked pinch camera unchanged", () => {
     const f = fixture(); f.pair(); f.send("pointermove", 2, 440, 0); f.send("pointermove", 2, 0, 800); f.send("pointerup", 2);
-    expect(f.root.__camera).toBeUndefined(); expect(f.events.filter((e) => e.type === "orbit")).toEqual([]);
+    expect(f.root.__camera).toBeUndefined(); expect(f.events).toEqual([]);
+    // The same fingers then orbit, so the pinch, not absent touch handling, held the camera.
+    f.pair(); f.drag(0, -20); expect(f.root.__camera?.rx).toBe(5);
+  });
+  it("accumulates a twist past 180 degrees without a 360-degree jump", () => {
+    const f = fixture(); f.pair();
+    for (const degrees of [10, 90, 170, 190, 260]) f.send("pointermove", 2, ...polar(degrees, 400));
+    expect(f.root.__camera?.rz).toBeCloseTo(260);
   });
   it("clamps tilt, ignores a third finger, and resets on cancel", () => {
     const f = fixture(); f.pair(); f.send("pointerdown", 3, 200, 200); f.send("pointermove", 3, 900, 900); expect(f.events).toEqual([]);
@@ -97,6 +104,14 @@ describe("orbit", () => {
     expect(f.events).toEqual([]); f.send("pointermove", 8, 30, 0, mouse); expect(f.events).toEqual([]);
     f.send("pointermove", 7, 30, 0, mouse); expect(f.root.__camera).toEqual({ ...cameraIdentity, rx: 5, ry: 5 });
     f.send("pointercancel", 7, 30, 0, mouse); expect(f.events.map((e) => e.type)).toEqual(["start", "orbit", "end"]);
+  });
+  it("ends a mouse drag released outside the canvas on its next buttonless move", () => {
+    const f = fixture(), mouse = { pointerType: "mouse", button: 2 };
+    f.send("pointerdown", 7, 10, 20, { ...mouse, buttons: 2 }); f.send("pointermove", 7, 30, 0, { ...mouse, buttons: 2 });
+    const held = f.root.__camera; f.send("pointermove", 7, 90, 90, { ...mouse, buttons: 0 });
+    expect(f.root.__camera).toEqual(held); expect(f.events.map((e) => e.type)).toEqual(["start", "orbit", "end"]);
+    f.send("pointermove", 7, 200, 200, { ...mouse, buttons: 0 }); expect(f.root.__camera).toEqual(held);
+    f.pair(); f.drag(20, 0); expect(f.root.__camera?.ry).toBe(held!.ry + 5);
   });
   it("supports stock filter/touchable accessors and passes this/event/datum", () => {
     const filter = vi.fn(function(this: unknown, e, d) { expect(this).toBe(f.root); expect(e.type).toBe("pointerdown"); expect(d).toBe(42); return true; });
@@ -134,6 +149,14 @@ describe("orbit", () => {
     const held = f.root.__camera; await wait(280); expect(f.root.__camera).toEqual(held);
     f.send("pointerup", 5, 20, 0, { pointerType: "mouse" }); await wait(320); expect(f.root.__camera).toEqual(cameraIdentity);
     expect(f.events.some((e) => e.type === "orbit" && e.camera.rx > 0 && e.camera.rx < 5)).toBe(true);
+  });
+  it("lets a gesture interrupt an unnamed orbit.transform transition, as zoom does", async () => {
+    const f = fixture(), target = { ...cameraIdentity, rx: 40 };
+    f.svg.transition().duration(200).call(f.behavior.transform, target); await wait(50);
+    f.pair(); f.drag(20, 0); const held = f.root.__camera!; expect(held.ry).toBe(5);
+    await wait(250); expect(f.root.__camera).toEqual(held);
+    const count = (type: string) => f.events.filter((e) => e.type === type).length;
+    f.send("pointerup", 1); expect(count("start")).toBe(2); expect(count("end")).toBe(2);
   });
   it("snaps immediately when transition is not installed", () => {
     const proto = selection.prototype, transition = proto.transition; Reflect.deleteProperty(proto, "transition");
