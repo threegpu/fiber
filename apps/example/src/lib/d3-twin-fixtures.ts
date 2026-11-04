@@ -1,4 +1,5 @@
 import { select } from "d3-selection";
+import { drawBarGrid } from "./d3-bar-grid";
 import { axisDepth, type GpuElement } from "@threegpu/d3";
 import { scaleLinear } from "d3-scale";
 import { cameraIdentity } from "../../../../packages/d3/src/camera";
@@ -11,6 +12,7 @@ import { isNotebookFixture, NOTEBOOK_WIDTH } from "./d3-notebook-fixture";
 export const EXAMPLE_DRAWS = { "bar-chart": drawBarChart, "line-chart": drawLineChart, scatterplot: drawScatterplot };
 export type ExampleFixture = keyof typeof EXAMPLE_DRAWS;
 export function exampleSize(name: string): { width: number; height: number } {
+  if (name === "bar-grid-at-rest") return { width: 928, height: 500 };
   if (isNotebookFixture(name)) return { width: NOTEBOOK_WIDTH, height: name.endsWith("scatterplot__2") ? 600 : 500 };
   return name in EXAMPLE_DRAWS ? { width: 928, height: name === "scatterplot" ? 600 : 500 } : { width: TWIN_WIDTH, height: TWIN_HEIGHT };
 }
@@ -18,7 +20,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = `notebook:${string}` | ExampleFixture | PathFixture | "opened-depth-axis" | "depth-axis-at-rest" | "matrix-consumers" | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = "bar-grid-at-rest" | `notebook:${string}` | ExampleFixture | PathFixture | "opened-depth-axis" | "depth-axis-at-rest" | "matrix-consumers" | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -33,6 +35,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
+  if (name === "bar-grid-at-rest") return name;
   if (name === "opened-depth-axis" || name === "depth-axis-at-rest" || name === "matrix-consumers" || name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest" || name === "opened-lines" || name === "lines-at-rest") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
@@ -43,6 +46,10 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "bar-grid-at-rest") {
+    drawBarGrid(root, exampleSize(name));
+    return;
+  }
   if (name === "opened-depth-axis" || name === "depth-axis-at-rest") {
     (root as GpuElement).__camera = { ...cameraIdentity, ...(name === "opened-depth-axis" ? {ry:30} : {}) };
     const svg=select(root as unknown as Element);

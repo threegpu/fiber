@@ -313,6 +313,21 @@ try {
     assert.ok(results.every((row) => row.textBboxPassed), "Canonical in-situ text bbox gap; inspect per-label evidence in result.json");
   } else {
 
+  const barGridReference = await captureTwin(page, { fixture: "bar-grid-at-rest", target: "svg", url, width: WIDTH, height: HEIGHT });
+  const barGridSvg = barGridReference.png;
+  assert.equal(await page.$$eval("#d3-twin-capture svg rect", (rects) => rects.length), 48, "bar-grid-at-rest must draw all 12 months x 4 regions");
+  const barGridActual = await captureTwin(page, { fixture: "bar-grid-at-rest", target: "gpu", url, width: WIDTH, height: HEIGHT });
+  const barGridGpu = barGridActual.png;
+  const barGrid = await compare(barGridSvg, barGridGpu);
+  // The final four GPU labels belong to the collapsed depth axis, omitted by the SVG reference.
+  const barGridOutsideText = await compare(barGridSvg, barGridGpu,
+    textMasks(barGridReference.textBounds, barGridActual.textBounds.slice(0, barGridReference.textBounds.length)));
+  print("bar-grid-at-rest svg vs gpu", barGrid);
+  print("bar-grid-at-rest outside text (diagnostic only)", barGridOutsideText);
+  writeFileSync(join(artifacts, "bar-grid-at-rest.json"), JSON.stringify({ ...barGrid, outsideText: barGridOutsideText }, null, 2));
+  writeFileSync(join(artifacts, "bar-grid-at-rest-svg.png"), barGridSvg);
+  writeFileSync(join(artifacts, "bar-grid-at-rest-gpu.png"), barGridGpu);
+
   const svg = await screenshot(page, "circles", "svg");
   const gpu = await screenshot(page, "circles", "gpu");
   const shiftedGpu = await screenshot(page, "circles-shifted", "gpu");
@@ -397,10 +412,11 @@ try {
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
   writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS,
-    results: exampleResults, opacityResults, matching, shifted, shapes, depthAtRest, boxesAtRest, linesAtRest, depthAxis, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
+    results: exampleResults, opacityResults, barGrid, matching, shifted, shapes, depthAtRest, boxesAtRest, linesAtRest, depthAxis, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
 
   if (
     errors.length > 0 ||
+    barGrid.differingPixels > MAX_DIFFERING_PIXELS ||
     exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS || !result.textBboxPassed) ||
     opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -423,6 +439,7 @@ try {
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
       opacityResults,
+      barGrid,
       exampleResults: exampleResults.map(({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed }) =>
         ({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed })),
       matching,
