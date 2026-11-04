@@ -1,5 +1,8 @@
 import { dispatch } from "d3-dispatch";
-import { select, type Selection } from "d3-selection";
+// Through d3, not d3-selection: the package re-exports d3, so orbit, the user's
+// selection and d3's transition patch share d3's one copy.
+import { select } from "d3";
+import type { Selection } from "d3-selection";
 import type { Transition } from "d3-transition";
 import { cameraIdentity, cameraOpen, cameraTransform, interpolateCamera, type Camera } from "./camera";
 import { GpuElement } from "./gpu-document";
