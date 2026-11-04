@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WebGPURenderer } from "three/webgpu";
-// @ts-expect-error Test-only stock d3-force has no declarations installed.
-import { forceSimulation, forceLink } from "d3-force";
+import { forceSimulation, forceLink, type SimulationNodeDatum } from "d3-force";
 import { createForceState } from "./state";
 import { createLinkForce } from "./links";
 import { referenceLinks } from "../../test/force-reference";
@@ -45,17 +44,17 @@ describe("independent snapshot link rule", () => {
     const links = [{ source: 0, target: 1 }, { source: 2, target: 3 }];
     const result = referenceLinks(input, links, 1);
     expect(result[0]).toEqual({ x: -7.5, y: -10 }); expect(result[1]).toEqual({ x: 7.5, y: 10 });
-    const stock = forceSimulation(input.map((n) => ({ ...n }))).stop().alphaDecay(0).velocityDecay(0)
+    const stock = forceSimulation<SimulationNodeDatum>(input.map((n) => ({ ...n }))).stop().alphaDecay(0).velocityDecay(0)
       .force("links", forceLink(links.map((l) => ({ ...l })))); stock.tick();
-    result.forEach((d, i) => { expect(d.x).toBeCloseTo(stock.nodes()[i].vx, 10); expect(d.y).toBeCloseTo(stock.nodes()[i].vy, 10); });
+    result.forEach((d, i) => { expect(d.x).toBeCloseTo(stock.nodes()[i].vx!, 10); expect(d.y).toBeCloseTo(stock.nodes()[i].vy!, 10); });
   });
   it("records the difference from sequential stock D3 for shared nodes", () => {
     const input = [{ x: 0, y: 0 }, { x: 3, y: 4 }, { x: 10, y: 12 }];
     const links = [{ source: 0, target: 1 }, { source: 0, target: 2 }];
     const snapshot = referenceLinks(input, links, 1);
-    const stock = forceSimulation(input.map((n) => ({ ...n }))).stop().alphaDecay(0).velocityDecay(0)
+    const stock = forceSimulation<SimulationNodeDatum>(input.map((n) => ({ ...n }))).stop().alphaDecay(0).velocityDecay(0)
       .force("links", forceLink(links.map((l) => ({ ...l })))); stock.tick();
-    expect(Math.abs(snapshot[0].x - stock.nodes()[0].vx)).toBeGreaterThan(0.01);
+    expect(Math.abs(snapshot[0].x - stock.nodes()[0].vx!)).toBeGreaterThan(0.01);
     expect(snapshot.flatMap((n) => [n.x, n.y]).every(Number.isFinite)).toBe(true);
   });
 });
