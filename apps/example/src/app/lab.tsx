@@ -13,6 +13,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 // The subpath each scene covers is named, because the point of the list is
 // coverage. If a subpath ships with no route here, nothing proves it draws.
 const SCENES: { href: string; label: string; proves: string }[] = [
+  { href: "/d3-bar-grid", label: "📊 D3Z Bar Grid", proves: "Two-finger tilt unstacks regions into depth; release returns to stacked totals" },
   { href: "/d3-force-gpu", label: "GPU force graph (experimental)", proves: "GPU-owned motion and direct node/link drawing; lifecycle checks" },
   { href: "/d3-bar-chart", label: "📊 d3 Bar Chart", proves: "Classic Observable bar chart with one SVG root change" },
   { href: "/d3-line-chart", label: "📈 d3 Line Chart", proves: "Classic Observable line chart, axes and grid through D3" },
