@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { WebGPURenderer } from "three/webgpu";
 import { createForceState } from "./state";
 import { createForceIntegrator } from "./integrator";
-// @ts-expect-error The installed test-only d3-force 3.0.0 has no declarations.
 import { forceSimulation, forceX, forceY } from "d3-force";
 import { referenceStep } from "../../test/force-reference";
 

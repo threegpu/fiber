@@ -28,6 +28,7 @@
   "scripts": {
     "test": "vitest run",
     "test:clone": "node test/clone.browser.mjs",
+    "check:pack": "node test/pack-files.mjs",
     "check:default-font": "node test/default-font-gate.mjs",
     "test:orbit": "node test/orbit.browser.mjs",
     "test:overlay": "node test/overlay.browser.mjs",
@@ -73,7 +74,6 @@
     "@types/react": "19.2.18",
     "@types/three": "0.185.0",
     "acorn": "8.18.0",
-    "d3": "7.9.0",
     "d3-array": "3.2.4",
     "d3-chord": "3.0.1",
     "d3-contour": "4.0.2",
@@ -109,6 +109,8 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
+    "@types/d3": "^7.4.3",
+    "d3": "^7.9.0",
     "d3-axis": "^3.0.0",
     "d3-color": "^3.1.0",
     "d3-dispatch": "^3.0.1"
