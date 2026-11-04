@@ -12,3 +12,5 @@ export {
   type AffineTransform,
 } from "./transform";
 export { axisDepth } from "./axis-depth";
+export { orbit, classifyTwoPointer } from "./orbit";
+export { cameraTransform, cameraIdentity, interpolateCamera, type Camera } from "./camera";

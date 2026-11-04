@@ -41,3 +41,14 @@ export function restProjection(width: number, height: number, placement?: { x: n
     z: 10,
   };
 }
+
+/** Linear camera interpolation in degrees, without angle wrapping. */
+export function interpolateCamera(a: Camera, b: Camera): (t: number) => Camera {
+  const lerp = (x: number, y: number, t: number) => x * (1 - t) + y * t;
+  return (t) => {
+    if (t === 0) return { ...a };
+    if (t === 1) return { ...b };
+    return { rx: lerp(a.rx, b.rx, t), ry: lerp(a.ry, b.ry, t), rz: lerp(a.rz, b.rz, t), fov: lerp(a.fov, b.fov, t),
+      pivot: a.pivot && b.pivot ? a.pivot.map((x, i) => lerp(x, b.pivot![i], t)) as [number, number, number] : b.pivot };
+  };
+}
