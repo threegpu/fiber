@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PNG } from "pngjs";
 import puppeteer from "puppeteer-core";
 import { serve } from "./web-smoke.mjs";
 
@@ -43,7 +44,20 @@ try {
   assert.ok(tilted.camera.rx > 0 && tilted.lastOpen > 0.5, `Two-finger drag must tilt open: ${JSON.stringify({ box, tilted })}`);
   assert.equal(tilted.lastOpen, 1, "Full tilt must completely unstack");
   assert.equal(tilted.y, 315, "January/East must move to its unstacked position");
+  // Each region sits in its own depth row: z rises by region, and a row's depth fits its step.
+  const zs = tilted.rows.map((row) => row.z), depth = tilted.rows[0].depth;
+  assert.ok(depth > 0 && tilted.rows.every((row) => row.depth === depth), `Rects must carry one nonzero depth: ${JSON.stringify(tilted.rows)}`);
+  assert.ok(zs.every((z, i) => i === 0 || z - zs[i - 1] >= depth), `Region rows must not overlap in z: ${JSON.stringify(tilted.rows)}`);
   await page.screenshot({ path: tiltPath }); console.log(`tilt: ${tiltPath}`);
+  // Every region's fill must be visible at full tilt, not hidden behind another row.
+  const tilt = PNG.sync.read(readFileSync(tiltPath));
+  const fills = ["#4269d0", "#efb118", "#ff725c", "#6cc5b0"].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  const visible = fills.map((rgb) => {
+    let count = 0;
+    for (let o = 0; o < tilt.data.length; o += 4) if (rgb.every((c, k) => Math.abs(tilt.data[o + k] - c) <= 8)) count++;
+    return count;
+  });
+  assert.ok(visible.every((count) => count > 500), `Every region must be visible at full tilt: ${visible}`);
   await page.evaluate(() => {
     window.barGridSamples = [];
     const sample = () => { window.barGridSamples.push(window.__d3BarGrid); window.barGridFrame = requestAnimationFrame(sample); };

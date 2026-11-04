@@ -18,8 +18,11 @@ function draw(root: GpuElement) {
       const { rx, ry, rz } = cameraTransform(root);
       const rects = svg.selectAll<Element, unknown>("rect").nodes();
       return Object.freeze({ camera: Object.freeze({ rx, ry, rz }), lastOpen, orbitEvents,
-        rectCount: rects.length, y: Number(rects[12].getAttribute("y")) });
+        rectCount: rects.length, y: Number(rects[12].getAttribute("y")),
+        // January in each region, in series order: North, East, South, West.
+        rows: [0, 12, 24, 36].map((i) => ({ z: Number(rects[i].getAttribute("z")), depth: Number(rects[i].getAttribute("depth")) })) });
     } });
+    return () => { delete (window as { __d3BarGrid?: unknown }).__d3BarGrid; };
   }
 }
 
