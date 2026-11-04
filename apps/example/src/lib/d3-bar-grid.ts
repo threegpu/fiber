@@ -16,7 +16,7 @@ const rows = [
   { month: "Dec", North: 36, East: 34, South: 28, West: 22 },
 ];
 
-export function drawBarGrid(root: Element | d3.GpuElement, { width, height }: { width: number; height: number }) {
+export function drawBarGrid(root: Element | d3.GpuElement, { width, height, depthAxis = true }: { width: number; height: number; depthAxis?: boolean }) {
   const svg = d3.select(root as Element).attr("viewBox", `0 0 ${width} ${height}`)
     .append("g").attr("transform", "translate(40,40)");
   const w = width - 80, h = height - 80, zExtent = 240;
@@ -38,9 +38,7 @@ export function drawBarGrid(root: Element | d3.GpuElement, { width, height }: { 
   layout(0);
   svg.append("g").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x));
   svg.append("g").call(d3.axisLeft(y));
-  // SVG cannot apply axisDepth's 3D transform. Its at-rest reference omits the collapsed axis.
-  if ("subtreeRevision" in root) {
-    svg.append("g").attr("transform", `translate(${w},${h})`).call(d3.axisDepth(z));
-  }
+  // SVG cannot apply axisDepth's 3D transform, so the at-rest twin draws without it.
+  if (depthAxis) svg.append("g").attr("transform", `translate(${w},${h})`).call(d3.axisDepth(z));
   return { layout };
 }

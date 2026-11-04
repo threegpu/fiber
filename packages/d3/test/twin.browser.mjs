@@ -313,20 +313,11 @@ try {
     assert.ok(results.every((row) => row.textBboxPassed), "Canonical in-situ text bbox gap; inspect per-label evidence in result.json");
   } else {
 
-  const barGridReference = await captureTwin(page, { fixture: "bar-grid-at-rest", target: "svg", url, width: WIDTH, height: HEIGHT });
-  const barGridSvg = barGridReference.png;
+  await captureTwin(page, { fixture: "bar-grid-at-rest", target: "svg", url, width: WIDTH, height: HEIGHT });
   assert.equal(await page.$$eval("#d3-twin-capture svg rect", (rects) => rects.length), 48, "bar-grid-at-rest must draw all 12 months x 4 regions");
-  const barGridActual = await captureTwin(page, { fixture: "bar-grid-at-rest", target: "gpu", url, width: WIDTH, height: HEIGHT });
-  const barGridGpu = barGridActual.png;
-  const barGrid = await compare(barGridSvg, barGridGpu);
-  // The final four GPU labels belong to the collapsed depth axis, omitted by the SVG reference.
-  const barGridOutsideText = await compare(barGridSvg, barGridGpu,
-    textMasks(barGridReference.textBounds, barGridActual.textBounds.slice(0, barGridReference.textBounds.length)));
+  // A full chart with tick labels: the ratified D13 text contract, as the canonical charts.
+  const barGrid = await canonicalProof(page, "bar-grid-at-rest");
   print("bar-grid-at-rest svg vs gpu", barGrid);
-  print("bar-grid-at-rest outside text (diagnostic only)", barGridOutsideText);
-  writeFileSync(join(artifacts, "bar-grid-at-rest.json"), JSON.stringify({ ...barGrid, outsideText: barGridOutsideText }, null, 2));
-  writeFileSync(join(artifacts, "bar-grid-at-rest-svg.png"), barGridSvg);
-  writeFileSync(join(artifacts, "bar-grid-at-rest-gpu.png"), barGridGpu);
 
   const svg = await screenshot(page, "circles", "svg");
   const gpu = await screenshot(page, "circles", "gpu");
@@ -416,7 +407,7 @@ try {
 
   if (
     errors.length > 0 ||
-    barGrid.differingPixels > MAX_DIFFERING_PIXELS ||
+    barGrid.differingPixels > MAX_DIFFERING_PIXELS || !barGrid.textBboxPassed ||
     exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS || !result.textBboxPassed) ||
     opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||

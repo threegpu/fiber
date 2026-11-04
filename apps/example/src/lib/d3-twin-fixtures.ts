@@ -47,7 +47,9 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
   if (name === "bar-grid-at-rest") {
-    drawBarGrid(root, exampleSize(name));
+    // The collapsed depth axis draws nothing at rest (depth-axis-at-rest proves it), and
+    // its labels would have no SVG pair in the text gate.
+    drawBarGrid(root, { ...exampleSize(name), depthAxis: false });
     return;
   }
   if (name === "opened-depth-axis" || name === "depth-axis-at-rest") {
