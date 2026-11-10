@@ -99,6 +99,31 @@ try {
     assert.ok(actual.every((value)=>Math.abs(value-shade)<=tolerance),`${name} at ${x},${y}: ${actual}, expected ${shade}`);
     return {name,point:[x,y],actual,expected:shade};
   });
+  const order = await captureTwin(page, { fixture: "opened-translucent-order", target: "gpu", url: server.url, width: 400, height: 300 });
+  writeFileSync(`${artifacts}/opened-translucent-order.png`, order.png);
+  const orderPixels = await sharp(order.png).removeAlpha().raw().toBuffer();
+  const opaque = 128, translucent = 255, opacity = 0.5;
+  const blended = Math.round(translucent * opacity + opaque * (1 - opacity));
+  const scenes = [
+    { name: "path splits runs: later far opaque wins", cx: 65, shade: opaque },
+    { name: "one run: near translucent blends over far opaque", cx: 195, shade: blended },
+    { name: "one run: near opaque hides far translucent", cx: 325, shade: opaque },
+  ];
+  const faces = scenes.map(({ cx }) => [0, 20].map((z) => [[cx - 35, 115, z], [cx + 35, 115, z], [cx + 35, 175, z], [cx - 35, 175, z]].map(project)));
+  const ranges = faces.map((pair) => { const xs = pair.flat().map(([x]) => x); return [Math.min(...xs), Math.max(...xs)]; });
+  for (let i = 1; i < ranges.length; i++) assert.ok(ranges[i - 1][1] < ranges[i][0], "paint-order scenes must not overlap on screen");
+  const orderProbes = scenes.map(({ name, cx, shade }, i) => {
+    const point = project([cx, 145, 0]).map(Math.floor), centre = point.map((v) => v + 0.5);
+    assert.ok(point[0] >= 0 && point[0] < 400 && point[1] >= 0 && point[1] < 300, `${name}: probe is outside the viewport`);
+    assert.ok(faces[i].every((face) => inside(centre, face)), `${name}: overlap probe must be inside both projected rects`);
+    const offset = (point[1] * 400 + point[0]) * 3, actual = Array.from(orderPixels.subarray(offset, offset + 3));
+    return { name, point, actual, expected: shade, passed: actual.length === 3 && actual.every((v) => Math.abs(v - shade) <= 1) };
+  });
+  // Record all three outcomes before failing, so the depth-test mutant proves the two controls stay green.
+  writeFileSync(`${artifacts}/opened-translucent-order.json`, JSON.stringify(orderProbes, null, 2));
+  console.log(JSON.stringify({ orderProbes }, null, 2));
+  assert.ok(orderProbes.every((probe) => probe.passed), `opened paint order: ${JSON.stringify(orderProbes)}`);
+
   const lines = await captureTwin(page,{fixture:"opened-lines",target:"gpu",url:server.url,width:400,height:300});
   writeFileSync(`${artifacts}/lines.png`,lines.png);
   const openPoint=([x,y,z])=>{
@@ -196,8 +221,8 @@ try {
   }
   writeFileSync(`${artifacts}/depth-axis.json`,JSON.stringify({axisInk,referenceInk,depthTicks},null,2));console.log(JSON.stringify({axisInk,referenceInk,depthTicks},null,2));
   assert.deepEqual(errors, []);
-  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ roll, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
-  console.log(JSON.stringify({ roll, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ roll, orderProbes, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  console.log(JSON.stringify({ roll, orderProbes, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
 } finally {
   await browser.close(); await server.close();
 }
