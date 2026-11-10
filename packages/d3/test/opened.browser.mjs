@@ -53,6 +53,23 @@ try {
     assert.ok(error.every((value) => value <= 1), `${mark}: centroid ${actual} differs from formula ${expected} by ${error}`);
     return { mark, pixels, actual, expected, error };
   });
+  const rolled = await captureTwin(page, { fixture: "rolled-at-rest", target: "gpu", url: server.url, width: 400, height: 300 });
+  writeFileSync(`${artifacts}/rolled-at-rest.png`, rolled.png);
+  const rolledPixels = await sharp(rolled.png).removeAlpha().raw().toBuffer();
+  const rolledInk = [];
+  for (let y = 0; y < 300; y++) for (let x = 0; x < 400; x++) {
+    const offset = (y * 400 + x) * 3;
+    if ([0, 1, 2].every((c) => rolledPixels[offset + c] === 64)) rolledInk.push([x, y]);
+  }
+  assert.ok(rolledInk.length > 100, "rolled rect must have measurable ink");
+  // A clockwise 90-degree roll takes the original top-left (240,100) to (250,190).
+  const rolledCorner = [Math.max(...rolledInk.map(([x]) => x)) + 1, Math.min(...rolledInk.map(([, y]) => y))];
+  assert.ok(rolledCorner.every((value, i) => Math.abs(value - [250, 190][i]) <= 1), `rolled corner ${rolledCorner}, expected 250,190`);
+  const oldCorner = (101 * 400 + 241) * 3;
+  assert.deepEqual(Array.from(rolledPixels.subarray(oldCorner, oldCorner + 3)), [255, 255, 255], "pre-roll corner must be background");
+  const roll = { rolledCorner, expected: [250, 190], pixels: rolledInk.length };
+  console.log(JSON.stringify(roll));
+
   const boxes = await captureTwin(page, {fixture:"opened-boxes",target:"gpu",url:server.url,width:400,height:300});
   writeFileSync(`${artifacts}/boxes.png`,boxes.png);
   const boxPixels = await sharp(boxes.png).removeAlpha().raw().toBuffer();
@@ -179,8 +196,8 @@ try {
   }
   writeFileSync(`${artifacts}/depth-axis.json`,JSON.stringify({axisInk,referenceInk,depthTicks},null,2));console.log(JSON.stringify({axisInk,referenceInk,depthTicks},null,2));
   assert.deepEqual(errors, []);
-  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
-  console.log(JSON.stringify({ rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  writeFileSync(`${artifacts}/report.json`, JSON.stringify({ roll, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
+  console.log(JSON.stringify({ roll, rows, probes, lineError, circle, editedCircle, rebuiltCircle, rebuiltLineError, errors }, null, 2));
 } finally {
   await browser.close(); await server.close();
 }

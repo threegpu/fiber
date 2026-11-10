@@ -23,6 +23,7 @@ export class ShapeRenderer {
   private readonly camera: THREE.OrthographicCamera;
   private readonly markCamera: THREE.OrthographicCamera;
   private readonly viewCamera = new THREE.Camera();
+  private viewActive = false;
   // Every coverage scene shares this vector: a camera move writes one number.
   private readonly depthScale = new THREE.Vector3(1, 1, 0);
   private zMin = 0;
@@ -101,7 +102,8 @@ export class ShapeRenderer {
     const open = cameraOpen(camera);
     this.depthScale.z = open;
     this.applyRestProjection();
-    if (open === 0) return;
+    this.viewActive = open !== 0 || camera.rz !== 0;
+    if (!this.viewActive) return;
     const [px, py, pz] = camera.pivot ?? [this.width / 2, this.height / 2, 0];
     const pivot = new THREE.Vector3(px - this.width / 2, this.height / 2 - py, pz);
     const r = parseTransform3D(`rotateX(${camera.rx}) rotateY(${camera.ry}) rotateZ(${camera.rz})`);
@@ -132,7 +134,7 @@ export class ShapeRenderer {
   }
 
   private get geometryCamera(): THREE.Camera {
-    return this.depthScale.z > 0 ? this.viewCamera : this.placement ? this.markCamera : this.camera;
+    return this.viewActive ? this.viewCamera : this.placement ? this.markCamera : this.camera;
   }
 
   private geometryScene(meshes: THREE.Object3D[]): THREE.Scene {

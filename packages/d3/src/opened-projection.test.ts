@@ -85,6 +85,75 @@ function userPoint(kind: string, vertex: THREE.Vector3, viewBox: boolean, instan
   return viewBox ? [point[0] * 2, point[1] * 2, point[2]] : point;
 }
 const cameras = [{ rx: 15 }, { rx: 30 }, { ry: 30 }, { rx: 20, ry: 20, rz: 45 }, { rx: 30, pivot: [100, 50, 20] as [number, number, number] }];
+describe("flat camera roll", () => {
+  it.each([{ pivot: null }, { pivot: [160, 120, 0] as [number, number, number] }])("rolls every mark orthographically around pivot $pivot", ({ pivot }) => {
+    const f = fixture(), camera = { ...cameraIdentity, rz: 90, pivot };
+    f.root.__camera = camera; f.frame();
+    expect(cameraOpen(camera)).toBe(0);
+    let tested = 0;
+    for (const draw of f.draws) for (const mesh of meshes(draw.scene)) {
+      const material = mesh.material as THREE.Material;
+      const kind = mesh instanceof THREE.InstancedMesh ? "run" : material.blendEquation === THREE.MaxEquation ? "text" : material.blending === THREE.NoBlending ? "path" : "copy";
+      if (kind === "copy") continue;
+      expect(mesh.parent!.scale.z).toBe(0);
+      for (let instance = 0; instance < (mesh instanceof THREE.InstancedMesh ? mesh.count : 1); instance++) {
+        const matrix = new THREE.Matrix4();
+        if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(instance, matrix);
+        const vertex = kind === "run" ? new THREE.Vector3() : new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute("position"), 0);
+        const actual = gpuProject(vertex, matrix, mesh, draw.camera);
+        const predicted = expected(userPoint(kind, vertex, false, instance), camera);
+        actual.forEach((value, i) => expect(value).toBeCloseTo(predicted[i], 9));
+        expect(draw.camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true);
+        for (const i of [3, 7, 11, 15]) expect(draw.camera.projectionMatrix.elements[i] === (i === 15 ? 1 : 0)).toBe(true);
+        tested++;
+      }
+    }
+    expect(tested).toBe(4); f.cleanup();
+  });
+  it("collapses rect z to zero during a pure roll", () => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, rz: 90 };
+    const projectRect = (z: number) => {
+      f.rect.setAttribute("z", z); f.frame();
+      const draw = f.draws.find(({ scene }) => meshes(scene).some((mesh) => mesh instanceof THREE.InstancedMesh))!;
+      const mesh = meshes(draw.scene)[0] as THREE.InstancedMesh, matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
+      expect(mesh.parent!.scale.z).toBe(0);
+      return gpuProject(new THREE.Vector3(), matrix, mesh, draw.camera);
+    };
+    const flat = projectRect(0), deep = projectRect(40);
+    deep.forEach((value, i) => expect(value).toBeCloseTo(flat[i], 9)); f.cleanup();
+  });
+  it("restores the identical rest cameras and draw list after a roll", () => {
+    const f = fixture(); f.frame();
+    const rest = f.draws.map(({ scene, camera, target, clear }) => ({ scene, camera, target, clear, projection: camera.projectionMatrix.elements.slice() }));
+    f.root.__camera = { ...cameraIdentity, rz: 90 }; f.frame();
+    f.root.__camera = cameraIdentity; f.frame();
+    expect(f.draws).toHaveLength(rest.length);
+    f.draws.forEach((draw, i) => {
+      expect(Object.is(draw.scene, rest[i].scene)).toBe(true);
+      expect(Object.is(draw.camera, rest[i].camera)).toBe(true);
+      expect(Object.is(draw.target, rest[i].target)).toBe(true);
+      expect(draw.clear).toBe(rest[i].clear);
+      draw.camera.projectionMatrix.elements.forEach((value, j) => expect(Object.is(value, rest[i].projection[j])).toBe(true));
+    });
+    const state = f.resource() as unknown as { camera: THREE.Camera; viewCamera: THREE.Camera };
+    const geometry = f.draws.filter(({ scene }) => !(scene instanceof THREE.QuadMesh) && meshes(scene).some((mesh) => mesh.parent !== scene));
+    expect(geometry).toHaveLength(3);
+    expect(geometry.every((draw) => draw.camera === state.camera)).toBe(true); f.cleanup();
+  });
+  it("keeps a rolled box on the ordinary painter path without facing or depth passes", () => {
+    const f = boxFixture(); f.frame(); const rest = [...f.draws];
+    f.root.__camera = { ...cameraIdentity, rz: 90 }; f.frame();
+    expect(f.draws).toHaveLength(rest.length);
+    f.draws.forEach((draw, i) => expect(draw.scene).toBe(rest[i].scene));
+    const drawn = boxMeshes(f); expect(drawn).toHaveLength(1);
+    const material = drawn[0].material as THREE.MeshBasicNodeMaterial;
+    expect(material.vertexNode).toBeNull(); expect(material.depthTest).toBe(false); expect(material.depthWrite).toBe(false);
+    const state = f.resource() as unknown as { viewCamera: THREE.Camera };
+    expect(f.draws.find(({ scene }) => meshes(scene).includes(drawn[0]))!.camera).toBe(state.viewCamera);
+    expect(f.draws[0].camera).toBe(rest[0].camera); f.cleanup();
+  });
+});
+
 describe("opened mark projection", () => {
   it.each(cameras)("projects every mark with CSS rotation and blended perspective: %j", (angles) => {
     for (const fov of [50, 70]) for (const viewBox of [false, true]) for (const placement of [undefined, { x: 12, y: -8, scale: 0.75 }]) {
@@ -225,8 +294,8 @@ describe("opened mark projection", () => {
     expect(Math.abs(actual.x - (50 / 200 - 1))).toBeLessThan(1e-4);
     expect(Math.abs(actual.y - (1 - 38 / 150))).toBeLessThan(1e-4); f.cleanup();
   });
-  it("keeps all copy quads on the rest camera while mark masks use the view camera", () => {
-    const f = fixture(); f.root.__camera = { ...cameraIdentity, rx: 30 }; f.frame();
+  it.each([{ rx: 30 }, { rz: 90 }])("keeps copy quads at rest while mark masks use the view camera: %j", (angles) => {
+    const f = fixture(); f.root.__camera = { ...cameraIdentity, ...angles }; f.frame();
     const cameras = f.resource() as unknown as { camera: THREE.Camera; viewCamera: THREE.Camera };
     let copies = 0, masks = 0;
     for (const { scene, camera } of f.draws) for (const mesh of scene instanceof THREE.QuadMesh ? [] : meshes(scene)) {

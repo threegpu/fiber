@@ -20,7 +20,7 @@ export function exampleSize(name: string): { width: number; height: number } {
 export const TWIN_WIDTH = 400;
 export const TWIN_HEIGHT = 300;
 
-export type TwinFixtureName = "bar-grid-at-rest" | `notebook:${string}` | ExampleFixture | PathFixture | "opened-depth-axis" | "depth-axis-at-rest" | "matrix-consumers" | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
+export type TwinFixtureName = "rolled-at-rest" | "bar-grid-at-rest" | `notebook:${string}` | ExampleFixture | PathFixture | "opened-depth-axis" | "depth-axis-at-rest" | "matrix-consumers" | "opened-lines" | "lines-at-rest" | "opened-boxes" | "boxes-at-rest" | "opened-projection" | "circles" | "circles-shifted" | "shapes" | "depth-at-rest" | "groups" | "paint-order" | "paint-order-reversed" | "root-untransformed" | "nested-opacity" | "element-group-opacity" | "transparent-color" | "translucent-stroke" | "text-translucent" | "text-translucent-reversed";
 type CircleDatum = { id: string; cx: number; cy: number; r: number; fill: string };
 type TwinRoot = Element | GpuElement;
 
@@ -35,7 +35,7 @@ const CIRCLES_SHIFTED: CircleDatum[] = CIRCLES.map((circle) =>
 );
 
 export function twinFixture(name: string | undefined): TwinFixtureName {
-  if (name === "bar-grid-at-rest") return name;
+  if (name === "bar-grid-at-rest" || name === "rolled-at-rest") return name;
   if (name === "opened-depth-axis" || name === "depth-axis-at-rest" || name === "matrix-consumers" || name === "opened-projection" || name === "opened-boxes" || name === "boxes-at-rest" || name === "opened-lines" || name === "lines-at-rest") return name;
   if (name && isNotebookFixture(name)) return name as TwinFixtureName;
   if (name && name in EXAMPLE_DRAWS) return name as ExampleFixture;
@@ -46,6 +46,13 @@ export function twinFixture(name: string | undefined): TwinFixtureName {
 }
 
 export function drawTwinFixture(name: TwinFixtureName, root: TwinRoot): void {
+  if (name === "rolled-at-rest") {
+    (root as GpuElement).__camera = { ...cameraIdentity, rz: 90 };
+    select(root as unknown as Element).append("rect")
+      .attr("x", 240).attr("y", 100).attr("width", 40).attr("height", 20)
+      .attr("z", 40).attr("depth", 25).attr("fill", "#404040");
+    return;
+  }
   if (name === "bar-grid-at-rest") {
     // The collapsed depth axis draws nothing at rest (depth-axis-at-rest proves it), and
     // its labels would have no SVG pair in the text gate.
