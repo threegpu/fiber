@@ -379,6 +379,35 @@ function discarded(material: THREE.MeshBasicNodeMaterial, alpha: number): boolea
   };
   return Boolean(evaluate(predicates[0].condNode!));
 }
+describe("local z through mark transforms", () => {
+  function rectWorld(f: ReturnType<typeof fixture>, z: number) {
+    f.rect.setAttribute("z", z); f.rect.setAttribute("depth", 0); f.frame();
+    const mesh = boxMeshes(f).find((mesh) => mesh.geometry instanceof THREE.PlaneGeometry)!;
+    expect(mesh).toBeDefined(); expect(mesh.count).toBe(1);
+    const matrix = new THREE.Matrix4(); mesh.getMatrixAt(0, matrix);
+    return new THREE.Vector3().applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+  }
+  it("moves local z into x before the camera collapses world z at rest", () => {
+    const f = boxFixture(); f.rect.setAttribute("transform", "rotateY(90deg)");
+    const flat = rectWorld(f, 0), deep = rectWorld(f, 20);
+    expect(deep.x - flat.x).toBeCloseTo(20, 12);
+    expect(deep.y).toBe(flat.y); expect(deep.z).toBe(0); expect(flat.z).toBe(0);
+    f.cleanup();
+  });
+  it("gives local z no screen offset under a 2D transform at rest", () => {
+    const f = boxFixture(); f.rect.setAttribute("transform", "translate(5,0) rotate(30)");
+    const flat = rectWorld(f, 0), deep = rectWorld(f, 20);
+    expect(deep.toArray()).toEqual(flat.toArray()); expect(deep.z).toBe(0); f.cleanup();
+  });
+  it("scales world z linearly at open 0.5", () => {
+    const f = boxFixture(), camera = { ...cameraIdentity, rx: 15 };
+    f.root.__camera = camera;
+    expect(cameraOpen(camera)).toBeCloseTo(0.5, 12);
+    const world = rectWorld(f, 20);
+    expect(world.z).toBeCloseTo(10, 12); f.cleanup();
+  });
+});
+
 describe("opened rect boxes", () => {
   it("projects front and side corners from z to z+depth and uses two depth passes", () => {
     const f = boxFixture(), camera = {...cameraIdentity,rx:30,ry:20}; f.root.__camera=camera; f.frame();
