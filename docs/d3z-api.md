@@ -23,6 +23,9 @@ SVG stays: x right, y down, origin top-left, user units. z is the third user uni
   - `text`: `z`; text lies in its parent's plane, so labels stick to a wall.
   - `path`: points may carry z (`M x,y,z L x,y,z`); 2D paths are unchanged. `depth`
     on a path extrudes it into a ribbon (later).
+  - `z` and `depth` are local units. They pass through the mark's transform as x and y
+    do. `open` scales world z after every transform and never changes what a mark's z
+    means.
 - `transform` accepts the SVG functions plus CSS 3D: `translate3d`, `translateZ`,
   `rotateX`, `rotateY`, `rotateZ`, `rotate3d`, `scale3d`, `matrix3d`. All compose left
   to right as 4x4 matrices. `rotate(a)` is `rotateZ(a)`. The origin is the SVG
@@ -33,11 +36,25 @@ SVG stays: x right, y down, origin top-left, user units. z is the third user uni
   `open` is not set by anyone: it is the angle between the view direction and head-on,
   clamped to 0..30° and divided by 30°. Tilt (`rx`) and turn (`ry`) both count; roll
   (`rz`) does not, so a twist at rest rolls the flat chart and stays flat.
-  - `open = 0`: orthographic, head-on, every z multiplied by 0, painting in document
-    order. A chart that never sets z renders byte-identical to today; one that does
-    renders as SVG would. The SVG twin tests keep gating `open = 0`.
-  - `open > 0`: z unfolds (z × open), perspective blends in, the depth test takes over.
+  - `open = 0`: orthographic, head-on, every world z multiplied by 0, painting in
+    document order. A chart that never sets z renders byte-identical to today. A chart
+    that sets z under SVG transforms renders as SVG would. A chart that uses a CSS 3D
+    transform renders as CSS does with no perspective: z is the mark's innermost
+    `translateZ`, so `rotateY(90deg)` with z = 20 shifts the mark 20 units in x at rest,
+    and a rotated box shows its side face. The SVG twin tests keep gating `open = 0` for
+    SVG transforms.
+  - `open > 0`: z unfolds (z × open), perspective blends in, and rect fills test depth.
     Turning the camera is the reveal; there is no separate "open" gesture.
+  - Paint order at `open > 0`: operations still paint in document order, as at
+    `open = 0`. The depth test applies only to rect fills in a rects-only run. Opaque
+    fragments (alpha = 1) write depth and test against all opaque depth written earlier
+    in the frame. Translucent fragments (0 < alpha < 1) test against that depth and
+    write none; they blend in document order. Inside one run the opaque pass draws
+    before the translucent pass; across runs nothing is reordered. Paths, text, opacity
+    groups and mixed runs neither test nor write depth: each paints over everything
+    before it in document order, whatever its z. A path or text between two rects
+    splits them into two runs, so it decides whether depth or document order settles
+    those two rects. A total z order across operations is out of scope for D3Z.
 
 ## Layer 2: shapes and axes
 
@@ -92,7 +109,12 @@ The document dispatches DOM-shaped events from a GPU hit test: `pointerdown`,
 `pointerType`, `button(s)`, `ctrlKey`, `deltaY/Mode`, `target`, `currentTarget`,
 `preventDefault`, `stopPropagation`) and bubble through the document tree. `target` is
 the nearest hit mark; `pointer-events` is honoured. `d3.select(event.target).datum()`
-gives the datum.
+gives the datum. `clientX/Y` are canvas-local CSS pixels, measured from the canvas's
+top-left corner on every platform.
+
+Slice 1 is pointer-based: the root dispatches `pointer*`, `click`, `dblclick`, `wheel`
+and `contextmenu`. The `touch*` events, with `touches` and `changedTouches` built from
+the active pointers, come in slice 2 with the gesture arbiter.
 
 **The document arbitrates gestures.** Stock `d3.zoom` pans on any two-finger move, and
 its `filter` runs on `touchstart`, before a gesture can be classified. So the document
@@ -121,7 +143,9 @@ kept as the plain name of the two-finger gesture, so the sensor event is `motion
 ## Camera
 
 `d3z.cameraTransform(node)` reads the root's camera, like `d3.zoomTransform`:
-`{rx, ry, rz, open, fov: 50, pivot: [cx, cy, 0]}`. `d3z.cameraIdentity` is the rest
+`{rx, ry, rz, fov: 50, pivot}`. `pivot` is `[x, y, z]`, or `null` for the root's
+centre. `open` is not stored on the camera: it is derived, and orbit events carry it as
+`e.camera.open`. `d3z.cameraIdentity` is the rest
 pose. The view is perspective(open, fov) · rotate(rx, ry, rz about pivot). Content zoom
 composes under it: zoom transform, then group transforms, then camera. Zoom never
 rotates; orbit never translates content. `d3z.interpolateCamera(a, b)` lets
@@ -216,8 +240,8 @@ svg.call(d3.zoom().on("zoom", (e) => g.attr("transform", e.transform))).call(d3.
 **Slice 1, the hero, pixel-matched at rest:** `z` and `depth` on `rect`; `z` on `circle`,
 `text`, `line`; the 3D transform functions; the root camera (`rx`, `ry`, `rz`, with `open`
 derived from the tilt), the orthographic-to-perspective blend, z collapse and
-document-order paint at `open = 0`; root-level `pointer*`, `touch*` and `wheel` (no
-per-mark hit test yet); `@threegpu/d3` re-exporting d3 plus `axisDepth`, `orbit` (two-finger
+document-order paint at `open = 0`; root-level `pointer*`, `click`, `dblclick`, `wheel`
+and `contextmenu` (no `touch*` and no per-mark hit test yet); `@threegpu/d3` re-exporting d3 plus `axisDepth`, `orbit` (two-finger
 tilt, twist and turn; Ctrl-drag; `snap`), `cameraTransform`, `cameraIdentity`,
 `interpolateCamera`. Twin tests: every existing chart unchanged at rest, and the hero at
 `open = 0` matches its SVG twin.
@@ -245,5 +269,14 @@ the hero's rest pose (stacking is the honest marginal).
 - "Orbit", not "rotate"; the sensor event is `motion`, not `tilt`.
 - The taught import is `import * as d3 from "@threegpu/d3"`: all of d3 plus the new parts.
 - A mark's z extent is `depth`, alongside width and height.
+
+## Ratified while building slice 1 (Ty, 2026-11-09)
+
+- z and depth are local units through the mark's transform (see Layer 1).
+- At `open > 0` only rect fills in a rects-only run test depth; everything else paints
+  in document order (see Layer 1).
+- `cameraTransform` returns the stored camera; `open` is on orbit events (see Camera).
+- Slice 1 events are pointer-based, with canvas-local `clientX/Y`; `touch*` is slice 2
+  (see Events).
 
 Nothing remains open. This spec is approved; slice 1 is built from it.
