@@ -96,11 +96,11 @@ Features compose by nesting components, not by passing feature flags.
 Each component owns its own concerns. Terrain doesn't know about grass.
 Grass reads terrain height through the plugin contract.
 
-## 4. GPU-first, CPU-fallback
+## 4. WebGPU-only, GPU-first
 
-New capabilities target WebGPU and TSL. A CPU fallback exists when the
-platform requires it (e.g. WebGL2 on older devices), but the GPU path
-is the primary design target.
+Capabilities target WebGPU and TSL. There is no WebGL2 renderer fallback.
+CPU paths are kept only where a host API boundary requires them or where
+equal-workload measurements justify an explicit, bounded CPU exception.
 
 TSL nodes are the shader authoring system. No raw GLSL/WGSL in the
 library source. Vendor demos may use raw shaders — extraction into

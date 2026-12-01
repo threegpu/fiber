@@ -82,6 +82,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter threegpu check && pnpm --filter threegpu test
 
+      - name: Test decoders packaging and contract
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @threegpu/decoders test
+
       - name: Check the 3D mark against the SVG mark
         if: ${{ !cancelled() }}
         run: node --test docs/brand/mark.test.mjs
