@@ -2,7 +2,7 @@
 
 All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, `@threegpu/decoders`) are documented here.
 
-## Unreleased (v1.0 Release Candidate)
+## 0.1.0 (Unreleased)
 
 ### Highlights
 
@@ -21,7 +21,7 @@ All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, 
   - Eliminated per-mark `Matrix4`/`Vector3` heap allocations in `ShapeRenderer` and closed-form depth-bounds computation.
   - Added in-place updates for mutated `<path>` and `<text>` marks (uniform-backed materials + targeted geometry replacement without whole-document rebuilds or shader recompilation).
   - Lazily allocated fill/stroke MSAA targets, skipped unused passes, eliminated stroke-tessellation heap allocations and `Array.from` float boxing in `path-geometry.ts`, and batched same-opaque-color stroke-only paths and disjoint texts (collapsing `d3z-bargrid` from 157 renders / 94 clears / `20.1 ms` to 13 renders / 6 clears / `5.0 ms` on Apple M5 WebGPU).
-  - Recorded full desktop M5 WebGPU baselines, post-repair deltas, and open native/post-1.0 audit items in `docs/gpu-audit-verdict.md`.
+  - Recorded full desktop M5 WebGPU baselines, post-repair deltas, and open native/future `0.x` audit items in `docs/gpu-audit-verdict.md`.
 - **`@threegpu/fiber` WebGPU-only guards:**
   - `<Canvas gl={{ ... }}>` option objects now merge into `WebGPURenderer` instead of silently falling back to R3F's WebGL path.
   - Missing `navigator.gpu`, non-WebGPU backend fallback, and non-WebGPU overlay contexts now fail loudly with actionable errors.
@@ -29,5 +29,5 @@ All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, 
 ### Known Limits (Measured)
 
 - Physical iOS and Android re-measurements of the post-audit optimizations and A5/A6 native captures remain pending device runs (desktop Apple M5 WebGPU baselines are recorded outside git under `threegpu-measurements/`).
-- `@threegpu/decoders` currently transcodes all KTX2 mip levels to uncompressed RGBA8 on CPU while `@threegpu/fiber` uploads level 0 and generates mips on GPU; level-0-only transcoding and GPU-compressed ASTC/BC7 targets are tracked post-v1.0.
-- D3Z Slice 2 (per-mark GPU hit testing, document gesture arbiter, `d3.brush`/`d3.zoom` on tilted 3D walls) and GPU Crossfilter follow v1.0.
+- `@threegpu/decoders` currently transcodes all KTX2 mip levels to uncompressed RGBA8 on CPU while `@threegpu/fiber` uploads level 0 and generates mips on GPU; level-0-only transcoding and GPU-compressed ASTC/BC7 targets are tracked for a future `0.x` release.
+- D3Z Slice 2 (per-mark GPU hit testing, document gesture arbiter, `d3.brush`/`d3.zoom` on tilted 3D walls) and GPU Crossfilter follow `0.1.0`.

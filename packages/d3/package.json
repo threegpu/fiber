@@ -1,6 +1,6 @@
 {
   "name": "@threegpu/d3",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "GPU-facing DOM adapters for d3 in React Native Three",
   "main": "src/index.ts",
   "types": "src/index.ts",
@@ -49,7 +49,7 @@
     "test:transform3d": "node test/transform3d.browser.mjs"
   },
   "peerDependencies": {
-    "@threegpu/fiber": "^0.2.0",
+    "@threegpu/fiber": "^0.1.0",
     "@react-three/fiber": ">=9",
     "react": ">=19",
     "three": ">=0.185"

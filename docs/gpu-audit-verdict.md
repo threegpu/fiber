@@ -136,7 +136,7 @@ All 16 workloads rendered non-blank pixels with 0 WebGPU/browser errors (9,600 s
    - Same-opaque-color stroke-only path batching and mutually disjoint same-style text batching (`d3z-bargrid-opened-orbit` dropped from `157` renders / `94` clears / `20.1 ms` to `13` renders / `6` clears / `5.0 ms` wall p50).
    - Zero-allocation scalar stroke tessellation in `path-geometry.ts`, skipping unused `ShapePath` construction for stroke-only paths, and eliminating `Array.from(positionArray)` float boxing.
 
-### C. Remaining Open Repairs (Post-1.0 Backlog — Not CPU Exceptions)
+### C. Remaining Open Repairs (Future `0.x` Backlog — Not CPU Exceptions)
 1. **D3 high-count animated marks (`16384-changed` = `49.0 ms` CPU sub / `58.5 ms` wall p50)**: Needs a GPU compute or direct typed-array numeric-update channel bypassing per-element string DOM attributes for >5k animated marks/frame.
 2. **D3 animated complex `<path>` tessellation (`paths-16-animated` = `49.7 ms` CPU sub / `51.2 ms` wall p50)**: Needs adaptive curve subdivision (replacing fixed `getPoints(128)`) and/or GPU stroke expansion.
 3. **`planet-gpu` cold bake (`470.5 ms` at res 257)**: Move 6-face noise/height baking from CPU JS to a WebGPU compute pass.

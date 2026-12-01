@@ -1,6 +1,6 @@
 {
   "name": "threegpu",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "ThreeGPU: three.js on WebGPU for React Native and the web. Alias of @threegpu/fiber.",
   "main": "index.ts",
   "types": "index.ts",
