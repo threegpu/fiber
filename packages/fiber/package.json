@@ -1,6 +1,6 @@
 {
   "name": "@threegpu/fiber",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "three.js + @react-three/fiber that just works in React Native via WebGPU",
   "scripts": {
     "test": "vitest run",
@@ -137,6 +137,8 @@
   },
   "files": [
     "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
     "metro.js",
     "three-compat.js",
     "chunks.js",
@@ -179,6 +181,7 @@
     "hover-physics.d.ts",
     "plugin.js",
     "plugin.d.ts",
+    "README.md",
     "THIRD_PARTY_NOTICES.md",
     "LICENSE"
   ],

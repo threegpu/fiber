@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run npm pack verification without publishing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  pack-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build native package TypeScript outputs
+        run: pnpm --filter @threegpu/decoders typescript
+
+      - name: Run package checks and tests
+        run: |
+          pnpm --filter @threegpu/fiber check
+          pnpm --filter @threegpu/fiber test
+          pnpm --filter @threegpu/d3 check
+          pnpm --filter @threegpu/d3 test
+          pnpm --filter @threegpu/d3 check:pack
+          pnpm --filter threegpu check
+          pnpm --filter threegpu test
+          pnpm --filter @threegpu/decoders test
+
+      - name: Verify npm pack tarballs
+        run: node scripts/verify-pack.mjs
+
+      - name: Publish packages to npm (tag push only)
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          pnpm --filter @threegpu/fiber publish --access public --no-git-checks
+          pnpm --filter threegpu publish --access public --no-git-checks
+          pnpm --filter @threegpu/d3 publish --access public --no-git-checks
+          pnpm --filter @threegpu/decoders publish --access public --no-git-checks

@@ -21,7 +21,7 @@ const mutations = {
   cap: ["path-geometry.ts", "function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null {", 'function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null { mark = { ...mark, cap: "butt" };'],
   join: ["path-geometry.ts", "function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null {", 'function tessellateStroke(input: Vector2[], closed: boolean, mark: PathMark): BufferGeometry | null { mark = { ...mark, join: "bevel" };'],
   order: ["shape-renderer.ts", "for (const operation of operations) {", "for (const operation of [...operations].reverse()) {"],
-  opacity: ["shape-renderer.ts", "material.fragmentNode = vec4(rgb, alpha).mul(mark.opacity);", "material.fragmentNode = vec4(rgb, alpha);"],
+  opacity: ["shape-renderer.ts", "material.fragmentNode = vec4(rgb, alpha).mul(uOpacity);", "material.fragmentNode = vec4(rgb, alpha);"],
 };
 if (mutation) assert.ok(mutations[mutation], "Unknown source mutation");
 let mutationApplied = false;

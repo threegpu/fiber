@@ -68,16 +68,37 @@ export function Canvas({ gl, flat, physical, onCreated, frameloop, pauseOffscree
     }),
   );
   const glFactory = React.useMemo(() => {
-    if (gl !== undefined && typeof gl !== "function") return gl;
-    const custom = gl;
+    const isRendererInstance = (value: unknown) =>
+      typeof value === "object" &&
+      value !== null &&
+      typeof (value as { render?: unknown }).render === "function";
+    if (isRendererInstance(gl)) return gl;
+    const custom = typeof gl === "function" ? gl : undefined;
+    const glOptions =
+      typeof gl === "object" && gl !== null
+        ? (gl as Record<string, unknown>)
+        : undefined;
     return (defaultProps: any) =>
       slot.get(defaultProps.canvas, async () => {
         if (custom) return custom(defaultProps);
+        if (typeof navigator === "undefined" || !("gpu" in navigator) || !navigator.gpu) {
+          throw new Error(
+            "[@threegpu/fiber] WebGPU is unavailable in this browser. ThreeGPU is WebGPU-only and does not fall back to WebGL.",
+          );
+        }
         const r = new THREE.WebGPURenderer({
           antialias: true,
           ...defaultProps,
+          ...glOptions,
+          forceWebGL: false,
         });
         await r.init();
+        if ((r.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend !== true) {
+          r.dispose();
+          throw new Error(
+            "[@threegpu/fiber] WebGPURenderer fell back to a non-WebGPU backend. ThreeGPU requires WebGPU.",
+          );
+        }
         setLastRenderer(r);
         return r;
       });

@@ -277,14 +277,23 @@ paint and geometry properties when rendering.
 
 ## Cost and known limits
 
-Rendering cost is not tuned. Each text mark costs a full-target clear and a
-full-screen composite; each path costs two full-target clears into
-multisampled targets plus a composite. Frames with no document change skip
-mark traversal, but there is no per-mark dirty tracking: changing any path or
-text element rebuilds the GPU resources of the whole document, and fill,
-stroke and opacity are compiled into materials, so a transition on a path
-`d`, text or opacity rebuilds them every frame. Expect this to matter for
-large documents and animated paths. Circles, ellipses and rects update in place.
+Frames with no document change skip mark traversal and GPU uploads. Circles,
+ellipses, and rects update in place and upload only their dirty instance range.
+Changed `<path>` and `<text>` marks update in place without rebuilding the rest
+of the document, and paint changes (`fill`, `stroke`, `opacity`) update shader
+uniforms rather than recompiling composite materials. Fill-only and stroke-only
+paths skip the unused MSAA coverage pass; adjacent opaque stroke-only paths
+sharing a color and mutually disjoint same-style text marks batch into shared
+render passes.
+
+Remaining limits:
+- Animated per-mark attribute writes and path tessellation still run on the CPU
+  before uploading to WebGPU; mutating tens of thousands of marks every frame
+  is CPU-bound.
+- Translucent or filled paths and overlapping text marks still require
+  offscreen coverage and composite passes to match SVG compositing semantics.
+- See [docs/gpu-audit-verdict.md](../../docs/gpu-audit-verdict.md) for measured
+  desktop WebGPU timings and open native audit items.
 
 The `style` attribute string (for example `attr("style", "font: 10px sans-serif")`)
 is stored but not parsed. Set properties with `.style("fill", ...)` or

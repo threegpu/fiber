@@ -310,9 +310,13 @@ export function ownCanvasOutput(
       // Context configuration is lazy in Three. Ask the renderer for its
       // public context only when the first composed frame is ready to render.
       // Matching precision avoids a second rounding on 8-bit surfaces.
-      const format = (
-        renderer.getContext() as GPUCanvasContext
-      ).getCurrentTexture().format;
+      const context = renderer.getContext() as Partial<GPUCanvasContext> | null;
+      if (typeof context?.getCurrentTexture !== "function") {
+        throw new Error(
+          "[@threegpu/fiber] Canvas overlay composition requires a WebGPU renderer context (getCurrentTexture is unavailable).",
+        );
+      }
+      const format = context.getCurrentTexture().format;
       if (
         format !== "rgba16float" &&
         format !== "bgra8unorm" &&

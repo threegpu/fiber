@@ -401,7 +401,7 @@ upstream, not yet reproduced here.
     path, text and isolated-opacity passes (`pnpm test:overlay`, `test:paths`,
     `test:text`, `test:compositing`). Do not move a chart by editing its document.
 
-70. **[V→FIXED in decoders] Android library codegen can include React Native's
+71. **[V→FIXED in decoders] Android library codegen can include React Native's
     own specs from development dependencies.** Leaving `jsRootDir` at the
     package root generated RN-core classes inside the Nitro decoder module.
     Release packaging failed at `mergeDexRelease` because
@@ -412,7 +412,7 @@ upstream, not yet reproduced here.
     the regenerated schema, absent duplicate delegate, decoder typecheck and
     successful ARM64 release APK packaging on React Native 0.86.
 
-71. **[V→FIXED by pinned dependency patch] WebGPU's unqualified `Promise.h`
+72. **[V→FIXED by pinned dependency patch] WebGPU's unqualified `Promise.h`
     can resolve React's bridging header on iOS.** With prebuilt React Native
     0.86 headers, `AsyncTaskHandle.cpp` includes React's `Promise.h` and leaves
     `rnwgpu::Promise` incomplete. Clang reports five member-access errors.
@@ -422,7 +422,7 @@ upstream, not yet reproduced here.
     the patch. Clang's include trace confirms the selected header before and
     after the fix. No Promise runtime behavior changes.
 
-72. **[V→FIXED by regenerating Pods] Stale iOS Release settings can compile
+73. **[V→FIXED by regenerating Pods] Stale iOS Release settings can compile
     React debug headers against production binaries.** After recompiling native
     dependencies, the app failed to link `Sealable` and `ShadowNode` debug
     methods. Generated Release compiler arguments lacked `-DNDEBUG`.
@@ -432,7 +432,7 @@ upstream, not yet reproduced here.
     Release build then links and installs. Do not treat cached object files as
     proof that the current generated settings can rebuild successfully.
 
-71. **[V→FIXED in example] A fixed full-viewport canvas cannot stay aligned with
+74. **[V→FIXED in example] A fixed full-viewport canvas cannot stay aligned with
     scrolling HTML.** The landing mark was drawn by one `position: fixed` canvas
     and placed each frame from `getBoundingClientRect()` read in a scroll
     listener. The page scrolls on the compositor, so the HTML is always ahead of

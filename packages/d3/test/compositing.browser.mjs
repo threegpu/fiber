@@ -18,7 +18,7 @@ if (!executablePath) throw new Error("Set CHROME_PATH to WebGPU Chrome");
 const artifacts = process.argv.find((arg) => arg.startsWith("--artifacts="))?.slice(12) ?? "/private/tmp/d3-c4-compositing-proof";
 const mutation = process.argv.find((arg) => arg.startsWith("--mutation="))?.slice(11);
 const mutations = {
-  encoding: ["shape-batch.ts", "return [rgb.r / 255, rgb.g / 255, rgb.b / 255,", "return [(rgb.r / 255) ** 2.2, (rgb.g / 255) ** 2.2, (rgb.b / 255) ** 2.2,"],
+  encoding: ["shape-batch.ts", "[rgb.r / 255, rgb.g / 255, rgb.b / 255,", "[(rgb.r / 255) ** 2.2, (rgb.g / 255) ** 2.2, (rgb.b / 255) ** 2.2,"],
   element: ["shape-renderer.ts", 'vec4(premultiplied, alpha).mul(attribute<"float">("d3_opacity", "float"))', "vec4(premultiplied, alpha)"],
   group: ["shape-renderer.ts", "sampled.mul(opacity)", "sampled"],
   order: ["shape-batch.ts", "for (const child of element.children)", "for (const child of [...element.children].reverse())"],

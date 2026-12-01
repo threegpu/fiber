@@ -292,13 +292,14 @@ describe("ShapeRenderer Canvas overlay", () => {
     path.setAttribute("d", "M120 120H180V180H120Z");
     f.rendered.length = 0; f.frame();
     expect(geometryDisposed).toHaveBeenCalledOnce();
-    expect(maskDisposed).toHaveBeenCalledOnce();
+    expect(maskDisposed).not.toHaveBeenCalled();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
     const replacement = firstMesh(masks()[0].scene)!.geometry;
     const replacementDisposed = vi.fn();
     replacement.addEventListener("dispose", replacementDisposed);
     f.cleanup();
     expect(replacementDisposed).toHaveBeenCalledOnce();
+    expect(maskDisposed).toHaveBeenCalledOnce();
     expect(geometryDisposed).toHaveBeenCalledOnce();
   });
   it("keeps scratch sample counts stable when structural edits remove paths", () => {
@@ -410,9 +411,9 @@ describe("ShapeRenderer Canvas overlay", () => {
     };
     append(); f.frame();
     const targets = new Set(f.rendered.map(({ target }) => target));
-    expect(targets.size).toBe(4); // two MSAA masks, root, Canvas copy
+    expect(targets.size).toBe(3); // one MSAA mask (fill only; stroke skipped), root, Canvas copy
     const bytes = [...targets].reduce((sum, target) => sum + target.width * target.height * (8 * (target.samples ? target.samples + 1 : 1) + (target.depthBuffer ? 4 : 0)), 0);
-    expect(bytes).toBe(48_000_000);
+    expect(bytes).toBe(28_800_000);
     for (let i = 1; i < 1000; i++) append();
     f.rendered.length = 0; f.frame();
     expect(new Set(f.rendered.map(({ target }) => target))).toEqual(targets);
@@ -429,7 +430,7 @@ describe("ShapeRenderer Canvas overlay", () => {
     f.root.removeChild(f.outer);
     const appendPair = () => {
       const path = f.root.ownerDocument.createElement("path");
-      path.setAttribute("d", "M0 0H20V20Z"); path.setAttribute("opacity", 0.5);
+      path.setAttribute("d", "M0 0H20V20Z"); path.setAttribute("stroke", "red"); path.setAttribute("opacity", 0.5);
       const text = f.root.ownerDocument.createElement("text"); text.textContent = "A";
       text.setAttribute("opacity", 0.5);
       f.root.appendChild(path); f.root.appendChild(text);
@@ -495,5 +496,45 @@ describe("ShapeRenderer Canvas overlay", () => {
     expect(disposed.every((spy) => spy.mock.calls.length === 1)).toBe(true);
     f.cleanup();
     expect(disposed.every((spy) => spy.mock.calls.length === 1)).toBe(true);
+  });
+
+  it("batches same-opaque-color stroke lines and disjoint texts and updates path/text in place without rebuild", () => {
+    const atlas = new THREE.Texture();
+    const f = fixture({ atlas, font: { atlas: "unused", data: {
+      info: { size: 20 }, common: { lineHeight: 24, base: 16, scaleW: 100, scaleH: 100 },
+      chars: [{ id: 65, x: 0, y: 0, width: 10, height: 14, xoffset: 0, yoffset: 2, xadvance: 12 }],
+    } } });
+    f.root.removeChild(f.outer);
+    const lines: ReturnType<typeof f.root.ownerDocument.createElement>[] = [];
+    const texts: ReturnType<typeof f.root.ownerDocument.createElement>[] = [];
+    for (let i = 0; i < 6; i++) {
+      const line = f.root.ownerDocument.createElement("line");
+      line.setAttribute("x1", i * 40); line.setAttribute("y1", 0);
+      line.setAttribute("x2", i * 40); line.setAttribute("y2", 6);
+      line.setAttribute("stroke", "#000");
+      const text = f.root.ownerDocument.createElement("text");
+      text.setAttribute("x", i * 40); text.setAttribute("y", 30);
+      text.setAttribute("fill", "#000");
+      text.textContent = "A";
+      f.root.appendChild(line);
+      f.root.appendChild(text);
+      lines.push(line);
+      texts.push(text);
+    }
+    f.frame();
+    // 1 background + 2 stroke-batch (mask + composite) + 2 text-batch (mask + composite) + 1 final display
+    expect(f.rendered.filter(({ clear }) => !clear)).toHaveLength(2);
+    const rebuild = vi.spyOn(f.resource() as unknown as { rebuild(): void }, "rebuild");
+    // In-place color split and text edit must not rebuild the whole document, and split single mesh keeps its scene populated.
+    lines[0].setAttribute("stroke", "#ff0000");
+    texts[0].textContent = "AA";
+    f.rendered.length = 0;
+    f.frame();
+    expect(rebuild).not.toHaveBeenCalled();
+    const singleStrokeMasks = f.rendered.filter(({ target, clear }) => target.samples === 4 && clear);
+    expect(singleStrokeMasks.length).toBe(2); // 1 red line + 1 batch of 5 black lines
+    expect(firstMesh(singleStrokeMasks[0].scene)).toBeDefined();
+    f.cleanup();
+    atlas.dispose();
   });
 });
