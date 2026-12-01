@@ -31,6 +31,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Build native package TypeScript outputs
+        run: pnpm --filter @threegpu/decoders typescript
+
       - name: Run package checks and tests
         run: |
           pnpm --filter @threegpu/fiber check
@@ -43,13 +46,7 @@ jobs:
           pnpm --filter @threegpu/decoders test
 
       - name: Verify npm pack tarballs
-        run: |
-          mkdir -p /tmp/threegpu-pack
-          pnpm --filter @threegpu/fiber pack --pack-destination /tmp/threegpu-pack
-          pnpm --filter threegpu pack --pack-destination /tmp/threegpu-pack
-          pnpm --filter @threegpu/d3 pack --pack-destination /tmp/threegpu-pack
-          pnpm --filter @threegpu/decoders pack --pack-destination /tmp/threegpu-pack
-          ls -lh /tmp/threegpu-pack
+        run: node scripts/verify-pack.mjs
 
       - name: Publish packages to npm (tag push only)
         if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)

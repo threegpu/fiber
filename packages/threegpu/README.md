@@ -1,6 +1,6 @@
 # threegpu
 
-The short name for [`@threegpu/fiber`](../fiber): three.js on WebGPU for React Native and the web.
+The short name for [`@threegpu/fiber`](https://www.npmjs.com/package/@threegpu/fiber): three.js on WebGPU for React Native and the web.
 
 ```ts
 import { Canvas } from "threegpu";
@@ -11,6 +11,7 @@ Every entry re-exports the same `@threegpu/fiber` entry, so both names share one
 as long as the app has one copy of `@threegpu/fiber`. Install either `threegpu` or
 `@threegpu/fiber`, or both at the same version: two copies have separate React contexts,
 and a plugin scope from one does not reach hooks from the other.
-Setup, peers and Metro config are in the `@threegpu/fiber` README; `threegpu/metro` works the same.
+
+Setup, peer dependencies, bundler notes, and Metro config (`threegpu/metro`) are documented in the [`@threegpu/fiber` README](https://github.com/threegpu/fiber/blob/main/packages/fiber/README.md).
 
 MIT licensed.

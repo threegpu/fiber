@@ -84,7 +84,11 @@ jobs:
 
       - name: Test decoders packaging and contract
         if: ${{ !cancelled() }}
-        run: pnpm --filter @threegpu/decoders test
+        run: pnpm --filter @threegpu/decoders typescript && pnpm --filter @threegpu/decoders test
+
+      - name: Verify npm pack tarballs for all publishable packages
+        if: ${{ !cancelled() }}
+        run: node scripts/verify-pack.mjs
 
       - name: Check the 3D mark against the SVG mark
         if: ${{ !cancelled() }}

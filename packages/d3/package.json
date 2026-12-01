@@ -25,6 +25,26 @@
       "url": "https://github.com/tyrauber"
     }
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/threegpu/fiber",
+    "directory": "packages/d3"
+  },
+  "homepage": "https://github.com/threegpu/fiber/tree/main/packages/d3#readme",
+  "bugs": {
+    "url": "https://github.com/threegpu/fiber/issues"
+  },
+  "keywords": [
+    "d3",
+    "d3z",
+    "webgpu",
+    "three",
+    "threejs",
+    "react-native",
+    "react-three-fiber",
+    "data-visualization",
+    "charts"
+  ],
   "scripts": {
     "test": "vitest run",
     "test:clone": "node test/clone.browser.mjs",

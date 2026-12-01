@@ -5,18 +5,51 @@
 
 # ThreeGPU
 
-three.js + @react-three/fiber that just works in React Native via WebGPU, with a GPU-native D3 for data visualization.
+`three.js` + `@react-three/fiber` that just works in React Native and the web via **WebGPU** — plus a GPU-native **D3** renderer (`@threegpu/d3`) with 3D depth and orbit (**D3Z**).
 
-Games are React components in TypeScript files. No editor, no binary scenes, no click-paths. One codebase runs on iOS, Android, macOS, and web.
+> **Early release (`0.1.0`) · WebGPU only.** ThreeGPU runs exclusively on `THREE.WebGPURenderer` and TSL node materials with no WebGL2 fallback. Desktop Apple Silicon WebGPU baselines and open native/0.x work are recorded in [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md).
+
+3D worlds and interactive charts live as React components in TypeScript files — no editor, no binary scenes, one codebase across iOS, Android, macOS, and web.
+
+| WebGPU Spectral Ocean (`@threegpu/fiber/ocean`) | GPU-Native D3Z Bar Grid (`@threegpu/d3`) |
+| --- | --- |
+| ![WebGPU spectral FFT ocean](docs/images/ocean.png) | ![GPU-native D3Z 3D bar grid](docs/images/d3z-bargrid.png) |
 
 ## Packages
 
 | Package | Description |
 |---------|-------------|
-| `threegpu` | The short name: re-exports `@threegpu/fiber`, so `import { Canvas } from "threegpu"` works |
-| `@threegpu/fiber` | Cross-platform `<Canvas>`, loaders, terrain, voxels, noise, GPU grass, planet, water, wind |
-| `@threegpu/decoders` | Native KTX2/Draco decoders via Nitro |
-| [`@threegpu/d3`](packages/d3/README.md) | D3 selections and transitions for WebGPU circles, ellipses, and rectangles |
+| [`threegpu`](packages/threegpu/README.md) | Short alias that re-exports `@threegpu/fiber` (`import { Canvas } from "threegpu"`) |
+| [`@threegpu/fiber`](packages/fiber/README.md) | Cross-platform WebGPU `<Canvas>`, loaders, MSDF `<Text>`, terrain, spectral FFT ocean, voxels, GPU grass, planets, scatter, wind, effects |
+| [`@threegpu/d3`](packages/d3/README.md) | GPU-native D3 selections, transitions, paths, MSDF text, one-line Observable chart ports (`d3.select(svgRoot)`), and D3Z 3D depth/orbit |
+| [`@threegpu/decoders`](packages/decoders/README.md) | Native C++ KTX2 (`basis_universal`) decoder via Nitro/JSI for React Native |
+
+## Quick start
+
+```tsx
+import { Canvas } from "threegpu";
+import { D3 } from "@threegpu/d3";
+import { select } from "d3-selection";
+
+export function App() {
+  return (
+    <Canvas camera={{ position: [0, 2, 5], fov: 50 }}>
+      <D3 width={400} height={240} draw={(svg) => {
+        select(svg as unknown as Element)
+          .selectAll("circle")
+          .data([80, 200, 320])
+          .join("circle")
+          .attr("cx", (d) => d)
+          .attr("cy", 120)
+          .attr("r", 28)
+          .attr("fill", "steelblue");
+      }} />
+    </Canvas>
+  );
+}
+```
+
+See [`@threegpu/fiber`](packages/fiber/README.md) for Metro (`withThreeFiber`), bundler notes, and native iOS/Android setup, and [`@threegpu/d3`](packages/d3/README.md) for the supported D3 surface.
 
 Canvas users need no overlay setup. Capability authors can use
 [`useCanvasOverlay` and its five types](docs/api-principles.md#canvas-overlays)
@@ -26,17 +59,20 @@ to compose the completed image under Canvas ownership.
 `@threegpu/fiber/internal/text` is unstable, internal to
 `@threegpu/d3`, and has no semver guarantee.
 
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md) for measured WebGPU benchmarks and known limits.
+
 ## Examples
 
 The `apps/example/` app serves two purposes:
 
-- **Spike routes** — isolated scenes for developing and testing individual capabilities (terrain, water, GPU grass, globe displacement, etc.)
+- **Spike routes** — isolated scenes for developing and testing individual capabilities (terrain, ocean, water, GPU grass, globe displacement, D3/D3Z charts, etc.)
 - **Unified world** — an integration scene where every capability composes into one system: terrain, water, vegetation, wind, weather, and planet working together
 
 The goal is a holistic world simulation — eventually driven by real NaturalEarth data with real physics, weather, and plate tectonics.
 
 ```sh
-pnpm --filter example exec expo start --web
+pnpm install
+pnpm --filter fiber-example exec expo start --web
 ```
 
 ## Vendor Examples

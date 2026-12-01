@@ -60,9 +60,11 @@ Each world capability is a separate subpath export for tree-shaking:
 
 ## Platform notes
 
+- **TypeScript source entrypoints:** `@threegpu/fiber`, `threegpu`, and `@threegpu/d3` publish TypeScript source directly (`src/index.ts`). Expo/Metro (`withThreeFiber`) and Vite transpile them out of the box; Next.js apps should include `"@threegpu/fiber"`, `"threegpu"`, and `"@threegpu/d3"` in `transpilePackages`.
 - **Web:** Requires a WebGPU-capable browser. If `navigator.gpu` is unavailable or `WebGPURenderer` falls back to a non-WebGPU backend, `<Canvas>` fails loudly rather than silently switching to WebGL.
 - **iOS / Android:** Requires React Native New Architecture, `react-native-webgpu >= 0.5.0`, and a dev/release native build (not Expo Go). For KTX2 textures on native, install `@threegpu/decoders`.
-- **HTML scroll anchoring:** Put anchored scenes inside scrolling HTML (`<Canvas pauseOffscreen>`), never inside a `position: fixed` full-screen canvas. See `docs/anchoring-canvas.md`.
+  - **Known upstream note (`react-native-webgpu@0.5.16`):** `cpp/rnwgpu/async/AsyncTaskHandle.cpp` includes `"Promise.h"` instead of `"../../jsi/Promise.h"`, which breaks some native C++ builds. If you hit that error on `0.5.16`, apply the one-line patch from [`patches/react-native-webgpu@0.5.16.patch`](https://github.com/threegpu/fiber/blob/main/patches/react-native-webgpu@0.5.16.patch) via `pnpm patch` or `patch-package`.
+- **HTML scroll anchoring:** Put anchored scenes inside scrolling HTML (`<Canvas pauseOffscreen>`), never inside a `position: fixed` full-screen canvas. See [`docs/anchoring-canvas.md`](https://github.com/threegpu/fiber/blob/main/docs/anchoring-canvas.md).
 
 ## License
 
