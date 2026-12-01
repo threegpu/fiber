@@ -32,7 +32,7 @@ try {
     build: { outDir: output, emptyOutDir: true, target: "esnext", rollupOptions: { input: resolve(root, "execution-observation.html") } },
   });
   server = await preview({ configFile: false, root, build: { outDir: output }, preview: { host: "127.0.0.1", port: 0 } });
-  browser = await puppeteer.launch({ executablePath: chrome, headless: false, args: ["--enable-unsafe-webgpu"] });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: arg("headless") === "true", args: ["--enable-unsafe-webgpu"] });
   const page = await browser.newPage();
   await page.setViewport({ width: 800, height: 600, deviceScaleFactor: 1 });
   page.on("pageerror", (e) => errors.push(e.message));

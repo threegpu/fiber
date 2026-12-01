@@ -45,6 +45,12 @@ export class GpuDocument {
   }
 }
 
+const UNSUPPORTED_STYLE_NAMES = new Set([
+  "filter", "mask", "clip-path", "mix-blend-mode", "blend-mode",
+  "stroke-dasharray", "stroke-dashoffset", "vector-effect",
+  "marker-start", "marker-mid", "marker-end",
+]);
+
 export class GpuElement {
   parentNode: GpuElement | null = null;
   readonly children: GpuElement[] = [];
@@ -59,6 +65,10 @@ export class GpuElement {
   private treeRevision = 0;
   private text = "";
   private camera?: Camera;
+  private unsupportedAttrCount = 0;
+  private computedStyleCache?: GpuComputedStyle;
+  get __hasUnsupportedStyle(): boolean { return this.unsupportedAttrCount > 0 || this.style.__hasUnsupportedStyle; }
+  get __computedStyle(): GpuComputedStyle { return this.computedStyleCache ??= new GpuComputedStyle(this); }
   private get eventListeners() { return listenerMaps.get(this); }
   private set eventListeners(listeners: Map<string, GpuListener[]> | undefined) {
     if (listeners) listenerMaps.set(this, listeners); else listenerMaps.delete(this);
@@ -164,7 +174,10 @@ export class GpuElement {
   /** DOM cloning copies content, never application data or renderer state. */
   cloneNode(deep = false): GpuElement {
     const clone = new GpuElement(this.ownerDocument, this.tagName, this.namespaceURI);
-    for (const [name, value] of this.attributes) clone.attributes.set(name, value);
+    for (const [name, value] of this.attributes) {
+      clone.attributes.set(name, value);
+      if (UNSUPPORTED_STYLE_NAMES.has(name)) clone.unsupportedAttrCount++;
+    }
     this.style.copyTo(clone.style);
     if (deep) {
       clone.text = this.text;
@@ -270,13 +283,18 @@ export class GpuElement {
   }
 
   private writeAttribute(name: string, value: string): void {
-    if (this.attributes.get(name) === value) return;
+    const prev = this.attributes.get(name);
+    if (prev === value) return;
+    if (prev === undefined && UNSUPPORTED_STYLE_NAMES.has(name)) this.unsupportedAttrCount++;
     this.attributes.set(name, value);
     this.markChanged();
   }
 
   private deleteAttribute(name: string): void {
-    if (this.attributes.delete(name)) this.markChanged();
+    if (this.attributes.delete(name)) {
+      if (UNSUPPORTED_STYLE_NAMES.has(name)) this.unsupportedAttrCount--;
+      this.markChanged();
+    }
   }
 
   private markChanged(): void {
@@ -358,34 +376,46 @@ const COMPUTED_STYLE_PROPERTIES = new Set([
 
 class GpuStyleDeclaration {
   private readonly properties = new Map<string, string>();
+  private unsupportedCount = 0;
 
   constructor(private readonly changed: () => void) {}
 
+  get size(): number { return this.properties.size; }
+  get __hasUnsupportedStyle(): boolean { return this.unsupportedCount > 0; }
+
   copyTo(target: GpuStyleDeclaration): void {
-    for (const [name, value] of this.properties) target.properties.set(name, value);
+    for (const [name, value] of this.properties) {
+      if (!target.properties.has(name) && UNSUPPORTED_STYLE_NAMES.has(name)) target.unsupportedCount++;
+      target.properties.set(name, value);
+    }
   }
 
   setProperty(name: string, value: string, _priority = ""): void {
     value = String(value);
-    if (this.properties.get(name) === value) return;
+    const prev = this.properties.get(name);
+    if (prev === value) return;
+    if (prev === undefined && UNSUPPORTED_STYLE_NAMES.has(name)) this.unsupportedCount++;
     this.properties.set(name, value);
     this.changed();
   }
 
   getPropertyValue(name: string): string {
-    return this.properties.get(name) ?? "";
+    return this.properties.size === 0 ? "" : (this.properties.get(name) ?? "");
   }
 
   removeProperty(name: string): string {
     const value = this.getPropertyValue(name);
-    if (this.properties.delete(name)) this.changed();
+    if (this.properties.delete(name)) {
+      if (UNSUPPORTED_STYLE_NAMES.has(name)) this.unsupportedCount--;
+      this.changed();
+    }
     return value;
   }
 }
 
 class GpuWindow {
   getComputedStyle(node: GpuElement, _pseudoElement: string | null = null): GpuComputedStyle {
-    return new GpuComputedStyle(node);
+    return node.__computedStyle;
   }
 }
 
@@ -398,9 +428,8 @@ class GpuComputedStyle {
     }
     let current: GpuElement | null = this.element;
     while (current) {
-      const inline = current.style.getPropertyValue(name);
-      const attribute = current.getAttribute(name);
-      const value = inline || attribute;
+      const inline = current.style.size === 0 ? "" : current.style.getPropertyValue(name);
+      const value = inline || current.getAttribute(name);
       if (value !== null && value !== "" && !(name === "color" && value === "currentColor")) return value;
       current = name === "opacity" ? null : current.parentNode;
     }
