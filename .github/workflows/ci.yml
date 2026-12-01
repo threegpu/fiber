@@ -70,6 +70,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @threegpu/d3 test
 
+      - name: Check GPU measurement evidence validation
+        if: ${{ !cancelled() }}
+        run: node --test packages/d3/test/gpu-execution-evidence.test.mjs
+
       - name: Verify d3 corpus
         if: ${{ !cancelled() }}
         run: pnpm --filter @threegpu/d3 compat:verify --require-large

@@ -15,6 +15,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 const SCENES: { href: string; label: string; proves: string }[] = [
   { href: "/d3-bar-grid", label: "📊 D3Z Bar Grid", proves: "Two-finger tilt unstacks regions into depth; release returns to stacked totals" },
   { href: "/d3-force-gpu", label: "GPU force graph (experimental)", proves: "GPU-owned motion and direct node/link drawing; lifecycle checks" },
+  { href: "/d3-execution", label: "🧪 D3 execution observation", proves: "Capture current CPU mark updates and completed WebGPU drawing on this device" },
   { href: "/d3-bar-chart", label: "📊 d3 Bar Chart", proves: "Classic Observable bar chart with one SVG root change" },
   { href: "/d3-line-chart", label: "📈 d3 Line Chart", proves: "Classic Observable line chart, axes and grid through D3" },
   { href: "/d3-scatterplot", label: "🔵 d3 Scatterplot", proves: "Classic Observable scatterplot with axes and labels through D3" },
