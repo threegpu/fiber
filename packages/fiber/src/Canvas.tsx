@@ -9,7 +9,6 @@ import {
   type ViewProps,
   type ViewStyle,
   type GestureResponderHandlers,
-  type GestureResponderEvent,
   type LayoutChangeEvent,
 } from "react-native";
 import {
@@ -28,6 +27,7 @@ import {
 import { FiberProvider, useContextBridge } from "its-fine";
 
 import { CanvasShim } from "./canvas-shim";
+import { createCanvasTouchHandlers } from "./canvas-touch";
 import type { CanvasOutput } from "./canvas-output";
 import { createRendererSlot } from "./renderer-per-root";
 import { createRootUpdateQueue } from "./root-update-queue";
@@ -191,36 +191,9 @@ function CanvasImpl({
 
     // Feed RN touches into R3F's standard pointer-event system by
     // dispatching DOM-shaped events at the shim.
-    function handleTouch(gestureEvent: GestureResponderEvent, type: string): true {
-      gestureEvent.persist();
-      canvasShim.dispatchEvent(
-        Object.assign(gestureEvent.nativeEvent, {
-          type,
-          offsetX: gestureEvent.nativeEvent.locationX,
-          offsetY: gestureEvent.nativeEvent.locationY,
-          pointerType: "touch",
-          pointerId: gestureEvent.nativeEvent.identifier,
-        }) as unknown as Event,
-      );
-      return true;
-    }
-
-    const responder = PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponderCapture: () => true,
-      onPanResponderTerminationRequest: () => true,
-      onStartShouldSetPanResponderCapture: (e) => handleTouch(e, "pointercapture"),
-      onPanResponderStart: (e) => handleTouch(e, "pointerdown"),
-      onPanResponderMove: (e) => handleTouch(e, "pointermove"),
-      onPanResponderEnd: (e, state) => {
-        handleTouch(e, "pointerup");
-        if (Math.hypot(state.dx, state.dy) < 20) handleTouch(e, "click");
-      },
-      onPanResponderRelease: (e) => handleTouch(e, "pointerleave"),
-      onPanResponderTerminate: (e) => handleTouch(e, "lostpointercapture"),
-      onPanResponderReject: (e) => handleTouch(e, "lostpointercapture"),
-    });
+    const responder = PanResponder.create(
+      createCanvasTouchHandlers((event) => canvasShim.dispatchEvent(event)),
+    );
     setBind(responder.panHandlers);
     setShim(canvasShim);
   }, []);

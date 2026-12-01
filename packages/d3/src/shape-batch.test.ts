@@ -432,3 +432,100 @@ describe("ShapeBatch style attribute", () => {
   });
 });
 
+
+describe("ShapeBatch retained 3D transforms", () => {
+  function fixture(transform: string) {
+    const root = new GpuDocument().documentElement;
+    const group = root.ownerDocument.createElement("g");
+    root.appendChild(group);
+    group.setAttribute("transform", transform);
+    const rect = root.ownerDocument.createElement("rect");
+    group.appendChild(rect);
+    rect.setAttribute("width", 10);
+    rect.setAttribute("height", 20);
+    rect.setAttribute("fill", "red");
+    const batch = new ShapeBatch(root);
+    return { root, group, rect, batch };
+  }
+  const bytes = (batch: ShapeBatch) => Object.fromEntries(Object.entries(batch.buffer.channels)
+    .map(([key, data]) => [key, Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))]));
+
+  it("retains rotateX in full while uploading the same flat bytes as an affine scale", () => {
+    const actual = fixture("rotateX(60)"), flat = fixture("matrix(1,0,0,0.5,0,0)");
+    expect(actual.batch.sync()).toEqual(flat.batch.sync());
+    expect(actual.batch.count).toBe(1);
+    expect(actual.batch.buffer.stride).toBe(29);
+    expect(bytes(actual.batch)).toEqual(bytes(flat.batch));
+    const matrix = actual.batch.transform3dFor(actual.rect)!;
+    expect(matrix).toBeDefined();
+    expect(matrix.m23).toBeCloseTo(Math.sqrt(3) / 2, 10);
+    expect(matrix.m32).toBeCloseTo(-Math.sqrt(3) / 2, 10);
+    expect(matrix.m33).toBeCloseTo(0.5, 10);
+  });
+
+  it("composes in 3D before projecting a child translation to the flat plane", () => {
+    const { rect, batch } = fixture("rotateY(90)");
+    rect.setAttribute("transform", "translateZ(10)");
+    batch.sync();
+    const matrix = batch.transform3dFor(rect)!;
+    expect(matrix.m41).toBeCloseTo(10, 10);
+    expect(matrix.m43).toBeCloseTo(0, 10);
+    expect(batch.buffer.channels.e[0]).toBeCloseTo(10, 5);
+  });
+
+  it("retains changed z translations without any new instance bytes or uploads", () => {
+    const { root, group, rect, batch } = fixture("translateZ(3)");
+    batch.sync();
+    const initialBytes = bytes(batch);
+    const revision = root.subtreeRevision;
+    group.setAttribute("transform", "translateZ(8)");
+    group.clearDirty();
+    expect(root.subtreeRevision).toBeGreaterThan(revision);
+    expect(batch.sync()).toEqual({ uploads: 0, ranges: [], capacityChanged: false });
+    expect(batch.transform3dFor(rect)?.m43).toBe(8);
+    expect(bytes(batch)).toEqual(initialBytes);
+    group.removeAttribute("transform");
+    batch.sync();
+    expect(batch.transform3dFor(rect)?.m43).toBe(0);
+    group.removeChild(rect);
+    batch.sync();
+    expect(batch.transform3dFor(rect)).toBeUndefined();
+  });
+
+  it("composes the root viewport origin and viewBox in 3D", () => {
+    const { root, group, rect, batch } = fixture("translateZ(8)");
+    root.setAttribute("transform", "rotateX(60)");
+    root.setAttribute("viewBox", "10 20 200 150");
+    batch.sync([200, 150]);
+    const matrix = batch.transform3dFor(rect)!;
+    expect(matrix.m11).toBe(2);
+    expect(matrix.m22).toBeCloseTo(1, 10);
+    expect(matrix.m41).toBeCloseTo(-20, 10);
+    expect(matrix.m42).toBeCloseTo(55 - 4 * Math.sqrt(3), 10);
+    expect(matrix.m43).toBeCloseTo(-95 * Math.sqrt(3) + 4, 10);
+    group.removeChild(rect);
+    root.appendChild(rect);
+    batch.sync([200, 150]);
+    expect(batch.transform3dFor(rect)?.m43).toBeCloseTo(-95 * Math.sqrt(3), 10);
+  });
+
+  it("carries the full transform on retained text and path operations", () => {
+    const { root, group, batch } = fixture("rotateX(60)");
+    const text = root.ownerDocument.createElement("text");
+    const line = root.ownerDocument.createElement("line");
+    text.textContent = "Label";
+    group.appendChild(text); group.appendChild(line);
+    batch.sync();
+    const operations = batch.pass.operations.filter((operation) => operation.kind === "text" || operation.kind === "path");
+    expect(operations).toHaveLength(2);
+    for (const operation of operations) {
+      expect(operation.mark.transform3d.m23).toBeCloseTo(Math.sqrt(3) / 2, 10);
+      expect(operation.mark.transform.d).toBeCloseTo(0.5, 10);
+    }
+    group.setAttribute("transform", "rotateX(30)");
+    batch.sync();
+    const updated = batch.pass.operations.filter((operation) => operation.kind === "text" || operation.kind === "path");
+    expect(updated).toHaveLength(2);
+    for (const operation of updated) expect(operation.mark.transform3d.m23).toBeCloseTo(0.5, 10);
+  });
+});

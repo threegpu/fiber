@@ -1,10 +1,11 @@
 import { color } from "d3-color";
 import { GpuElement } from "./gpu-document";
 import { InstanceBuffer, type DirtyRange } from "./instance-buffer";
-import { IDENTITY_TRANSFORM, multiplyTransforms, parseTransformList, type AffineTransform } from "./transform";
+import { affineOf, IDENTITY_MATRIX4, IDENTITY_TRANSFORM, matrixOf, multiplyMatrix4, multiplyTransforms, parseTransform3D, type AffineTransform, type Matrix4 } from "./transform";
 import { readPathMark, type PathMark } from "./path-mark";
 import { readTextMark, type TextMark } from "./text-mark";
 import { rootViewBoxTransform } from "./root-viewbox";
+import { readMarkDepth, type MarkDepth } from "./mark-depth";
 
 export type MarkType = "circle" | "ellipse" | "rect";
 type MarkChannel =
@@ -31,6 +32,9 @@ export type ShapePass = { element: GpuElement | null; opacity: number; operation
 export class ShapeBatch {
   readonly buffer = new InstanceBuffer(MARK_CHANNELS, 1);
   private slots = new Map<GpuElement, number>();
+  private marks: RetainedMark[] = [];
+  /** Matrix-only changes do not upload unchanged SVG instance channels. */
+  matrixRanges: DirtyRange[] = [];
   pass: ShapePass = { element: null, opacity: 1, operations: [] };
   passRevision = 0;
   private readonly retained = new WeakMap<GpuElement, RetainedNode>();
@@ -42,6 +46,7 @@ export class ShapeBatch {
   // SVG roots rotate and scale about the viewport center by default. Groups
   // and standalone CPU batches retain the SVG user-space origin.
   sync(rootTransformOrigin: readonly [number, number] = [0, 0]): ShapeBatchSync {
+    this.matrixRanges = [];
     const originChanged = this.origin[0] !== rootTransformOrigin[0] || this.origin[1] !== rootTransformOrigin[1];
     if (!originChanged && this.syncedRevision === this.root.subtreeRevision) {
       return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged: false };
@@ -60,33 +65,54 @@ export class ShapeBatch {
     for (let index = 0; index < marks.length; index++) {
       const values = marks[index].values;
       if (this.slots.get(marks[index].element) !== index || differs(this.buffer, index, values)) this.buffer.write(index, values);
+      if (this.marks[index]?.depth.z !== marks[index].depth.z || this.marks[index]?.depth.depth !== marks[index].depth.depth ||
+        this.marks[index]?.center[0] !== marks[index].center[0] || this.marks[index]?.center[1] !== marks[index].center[1] ||
+        Object.keys(marks[index].transform3d).some((key) => this.marks[index]?.transform3d[key as keyof Matrix4] !== marks[index].transform3d[key as keyof Matrix4])) {
+        const last = this.matrixRanges.at(-1);
+        if (last && last.start + last.count === index) last.count++;
+        else this.matrixRanges.push({ start: index, count: 1 });
+      }
       marks[index].element.clearDirty();
     }
     if (structureChanged) this.slots = new Map(marks.map((mark, index) => [mark.element, index]));
+    this.marks = marks;
     this.syncedRevision = this.root.subtreeRevision;
     this.origin = [rootTransformOrigin[0], rootTransformOrigin[1]];
     return { ranges: this.buffer.takeDirtyRanges(), uploads: this.buffer.uploads, capacityChanged };
   }
+
+  /** Depth retained by the last sync, separate from GPU instance data. */
+  depthFor(element: GpuElement): Readonly<MarkDepth> | undefined {
+    return this.slots.has(element) ? this.retained.get(element)?.marks[0]?.depth : undefined;
+  }
+
+  /** Full transform retained by the last sync, separate from instance channels. */
+  transform3dFor(element: GpuElement): Readonly<Matrix4> | undefined {
+    return this.slots.has(element) ? this.retained.get(element)?.marks[0]?.transform3d : undefined;
+  }
+
+  /** Renderer-only geometry data, in instance order, from the last sync. */
+  markAt(index: number) { return this.marks[index]; }
 
   get count(): number {
     return this.slots.size;
   }
 }
 
-type Mark = { element: GpuElement; transform: AffineTransform };
-type RetainedMark = Mark & { values: Record<MarkChannel, number> };
-type RetainedNode = { parent: GpuElement | null; revision: number; subtreeRevision: number; transform: AffineTransform; marks: RetainedMark[]; pass: ShapePass };
+type Mark = { element: GpuElement; transform: AffineTransform; transform3d: Matrix4 };
+type RetainedMark = Mark & { values: Record<MarkChannel, number>; depth: MarkDepth; center: readonly [number, number] };
+type RetainedNode = { parent: GpuElement | null; revision: number; subtreeRevision: number; transform: AffineTransform; transform3d: Matrix4; marks: RetainedMark[]; pass: ShapePass };
 
 function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, originY]: readonly [number, number], retained: WeakMap<GpuElement, RetainedNode>, originChanged: boolean): RetainedNode {
   // Inherited transform and visibility change only with an ancestor's own
   // revision, which forces its subtree to be revisited below.
-  const visit = (element: GpuElement, inherited: AffineTransform, inheritedVisible: boolean, force: boolean, isRoot = false): RetainedNode => {
+  const visit = (element: GpuElement, inherited: Matrix4, inheritedVisible: boolean, force: boolean, isRoot = false): RetainedNode => {
     const previous = retained.get(element);
     force ||= previous !== undefined && previous.parent !== element.parentNode;
     if (!force && previous?.subtreeRevision === element.subtreeRevision) return previous;
     const localChanged = !previous || previous.revision !== element.revision;
     if (presentation(element, "display") === "none") {
-      const result = { parent: element.parentNode, revision: element.revision, subtreeRevision: element.subtreeRevision, transform: IDENTITY_TRANSFORM, marks: [], pass: { element: null, opacity: 1, operations: [] } };
+      const result = { parent: element.parentNode, revision: element.revision, subtreeRevision: element.subtreeRevision, transform: IDENTITY_TRANSFORM, transform3d: IDENTITY_MATRIX4, marks: [], pass: { element: null, opacity: 1, operations: [] } };
       retained.set(element, result);
       return result;
     }
@@ -95,27 +121,34 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
     const visibility = presentation(element, "visibility");
     const visible = visibility === "hidden" || visibility === "collapse" ? false : visibility === "visible" ? true : inheritedVisible;
     let transform = previous?.transform;
-    if (!transform || force || localChanged) {
-      const local = parseTransformList(element.getAttribute("transform"));
+    let transform3d = previous?.transform3d;
+    if (!transform || !transform3d || force || localChanged) {
+      const local = parseTransform3D(element.getAttribute("transform"));
       if (isRoot) {
-        const origin = { ...IDENTITY_TRANSFORM, e: originX, f: originY };
-        const inverseOrigin = { ...IDENTITY_TRANSFORM, e: -originX, f: -originY };
+        const origin = { ...IDENTITY_MATRIX4, m41: originX, m42: originY };
+        const inverseOrigin = { ...IDENTITY_MATRIX4, m41: -originX, m42: -originY };
         const viewBox = rootViewBoxTransform(element.getAttribute("viewBox"), element.getAttribute("preserveAspectRatio"), originX * 2, originY * 2);
-        transform = multiplyTransforms(multiplyTransforms(multiplyTransforms(origin, local), inverseOrigin), viewBox);
-      } else transform = multiplyTransforms(inherited, local);
+        transform3d = multiplyMatrix4(multiplyMatrix4(multiplyMatrix4(origin, local), inverseOrigin), matrixOf(viewBox));
+      } else transform3d = multiplyMatrix4(inherited, local);
+      transform = affineOf(transform3d);
+    }
+    if (["circle", "ellipse", "rect", "path", "line", "polyline", "text"].includes(element.tagName) &&
+      (transform3d.m14 !== 0 || transform3d.m24 !== 0 || transform3d.m34 !== 0 || transform3d.m44 !== 1)) {
+      throw new Error("SVG transform with a perspective row is not supported in @threegpu/d3: perspective is the camera's");
     }
     const marks: RetainedMark[] = [];
     const pass: ShapePass = { element: null, opacity: 1, operations: [] };
     if (["circle", "ellipse", "rect"].includes(element.tagName)) {
       if (visible && (type === undefined || element.tagName === type)) {
-        const mark = { element, transform };
-        marks.push({ ...mark, values: readMark(mark) });
+        const mark = { element, transform, transform3d };
+        const { cx, cy } = readShape(element, 0);
+        marks.push({ ...mark, values: readMark(mark), depth: readMarkDepth(element), center: [cx, cy] });
         pass.operations.push({ kind: "run", start: 0, count: 1 });
       }
     } else if (["path", "line", "polyline"].includes(element.tagName)) {
-      if (visible && type === undefined) pass.operations.push({ kind: "path", mark: readPathMark(element, transform) });
+      if (visible && type === undefined) pass.operations.push({ kind: "path", mark: readPathMark(element, transform, transform3d) });
     } else if (element.tagName === "text") {
-      if (visible && type === undefined) pass.operations.push({ kind: "text", mark: readTextMark(element, transform) });
+      if (visible && type === undefined) pass.operations.push({ kind: "text", mark: readTextMark(element, transform, transform3d) });
     } else {
       const opacity = localOpacity(element);
       const target: ShapePass = opacity === 1 ? pass : { element, opacity, operations: [] };
@@ -123,17 +156,17 @@ function collectMarks(root: GpuElement, type: MarkType | undefined, [originX, or
       for (const child of element.children) {
         // Ancestor attributes and styles can change inherited paint or transforms.
         // Structural changes alone do not invalidate unchanged child values.
-        const result = visit(child, transform, visible, force || localChanged);
+        const result = visit(child, transform3d, visible, force || localChanged);
         const offset = marks.length;
         for (const mark of result.marks) marks.push(mark);
         appendOperations(target, result.pass, offset);
       }
     }
-    const result = { parent: element.parentNode, revision: element.revision, subtreeRevision: element.subtreeRevision, transform, marks, pass };
+    const result = { parent: element.parentNode, revision: element.revision, subtreeRevision: element.subtreeRevision, transform, transform3d, marks, pass };
     retained.set(element, result);
     return result;
   };
-  return visit(root, IDENTITY_TRANSFORM, true, originChanged, true);
+  return visit(root, IDENTITY_MATRIX4, true, originChanged, true);
 }
 
 function presentation(element: GpuElement, name: string): string {

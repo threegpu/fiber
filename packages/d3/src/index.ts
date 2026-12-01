@@ -1,3 +1,4 @@
+export * from "d3";
 export { GpuDocument, GpuElement, SVG_NAMESPACE } from "./gpu-document";
 export { GpuPathContext, type PathPoint } from "./gpu-path-context";
 export { CircleBatch, type CircleBatchSync } from "./circle-batch";
@@ -11,3 +12,6 @@ export {
   transformPoint,
   type AffineTransform,
 } from "./transform";
+export { axisDepth } from "./axis-depth";
+export { orbit, classifyTwoPointer } from "./orbit";
+export { cameraTransform, cameraIdentity, interpolateCamera, type Camera } from "./camera";

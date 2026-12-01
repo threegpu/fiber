@@ -22,11 +22,24 @@ export interface CanvasOverlayImage extends CanvasOverlaySize {
   readonly alpha: "premultiplied";
 }
 
+/** Input surface shared with the Canvas renderer on web and native. */
+export interface CanvasOverlayInput {
+  addEventListener(type: string, listener: EventListener, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions): void;
+  readonly clientWidth: number;
+  readonly clientHeight: number;
+  readonly style: Record<string, unknown> | CSSStyleDeclaration;
+}
+
 /** Canvas owns every resource given to own() or created by createTarget().
  * These functions are available only during synchronous overlay callbacks.
  * Do not give own() a shared resource or dispose an owned resource yourself.
  * Use releaseTarget() when a target is no longer needed. */
 export interface CanvasOverlayContext {
+  /** Readable throughout this registration's life, including from input listeners.
+   * Remove listeners in dispose. A Canvas remount creates the overlay again with
+   * its new input surface. */
+  readonly input: CanvasOverlayInput;
   own<T extends { dispose(): void }>(resource: T): T;
   /** Full drawing-buffer target, automatically resized with Canvas. Raw RGBA
    * storage; shaders determine its RGB/alpha convention. */

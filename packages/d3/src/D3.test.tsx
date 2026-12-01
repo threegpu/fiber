@@ -1,6 +1,7 @@
+import { inputStub } from "../../fiber/test/input-stub";
 import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { select } from "d3-selection";
+import { pointer, select } from "d3-selection";
 import "d3-transition";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { D3 } from "./D3";
@@ -18,6 +19,7 @@ const fiber = vi.hoisted(() => {
   const state = { camera: null, set: vi.fn(), get: () => state };
   return {
     state, frames: new Set<() => void>(), scenes: [] as THREE.Scene[],
+    input: undefined as TrackedInput | undefined,
     registered: [] as CanvasOverlay[], unregistered: 0,
     // The registration's error channel, as Canvas's useCanvasOverlay supplies it.
     errors: [] as unknown[], invalidate: vi.fn(),
@@ -48,7 +50,7 @@ vi.mock("@threegpu/fiber", async () => {
       fiber.registered.push(overlay);
       const owner = createCanvasOverlays((scene) => {
         if (scene instanceof THREE.Scene) fiber.scenes.push(scene);
-      });
+      }, fiber.input ?? inputStub());
       const unregister = owner.register(overlay, (error) => fiber.errors.push(error));
       const input = { node: vec4(0, 0, 0, 1), width: 100, height: 100, dpr: 1, colorSpace: THREE.NoColorSpace, alpha: "premultiplied" as const };
       const frame = () => owner.compose(input, THREE.HalfFloatType);
@@ -72,15 +74,111 @@ afterEach(() => {
   fiber.errors.length = 0;
   fiber.invalidate.mockClear();
   fiber.atlas = undefined;
+  fiber.input = undefined;
   vi.restoreAllMocks();
   vi.mocked(defaultFont).mockClear();
 });
+
+class TrackedInput extends EventTarget {
+  clientWidth = 100; clientHeight = 80; style = {};
+  readonly listeners = new Map<string, Set<EventListener>>();
+  readonly additions: { type: string; options?: boolean | AddEventListenerOptions }[] = [];
+  addEventListener(type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) {
+    super.addEventListener(type, listener, options); this.additions.push({ type, options });
+    let set = this.listeners.get(type); if (!set) this.listeners.set(type, set = new Set()); set.add(listener);
+  }
+  removeEventListener(type: string, listener: EventListener, options?: boolean | EventListenerOptions) {
+    super.removeEventListener(type, listener, options); this.listeners.get(type)?.delete(listener);
+  }
+  get listenerCount() { return [...this.listeners.values()].reduce((n, set) => n + set.size, 0); }
+}
+function inputEvent(type: string, fields: Record<string, unknown> = {}) {
+  const event = new Event(type, { cancelable: true });
+  for (const [name, value] of Object.entries(fields)) Object.defineProperty(event, name, { configurable: true, value });
+  return event;
+}
+function rootFrame() { act(() => { for (const frame of fiber.frames) frame(); }); expect(fiber.errors).toEqual([]); }
 
 function scheduled(node: GpuElement): boolean {
   return "__transition" in node;
 }
 
 describe("D3 draw lifecycle", () => {
+  it("forwards canvas-local pointer data to root listeners and prevents the source default", () => {
+    const input = fiber.input = new TrackedInput(), received: Event[] = []; let root!: GpuElement;
+    act(() => { renderer = create(<D3 width={100} height={80} draw={(svg) => {
+      root = svg; select(svg as unknown as Element).on("pointerdown", (e: Event) => { received.push(e); e.preventDefault(); });
+    }} />); });
+    rootFrame(); expect(root.ownerDocument.__input).toBe(input); expect(input.listenerCount).toBe(8);
+    const source = inputEvent("pointerdown", { offsetX: 32, offsetY: 24, clientX: 900, clientY: 700, pointerId: 8, pointerType: "touch", button: 2, buttons: 3, ctrlKey: true, shiftKey: true, altKey: true, metaKey: true, timeStamp: 123 });
+    const prevent = vi.spyOn(source, "preventDefault"); expect(input.dispatchEvent(source)).toBe(false);
+    expect(received).toHaveLength(1); expect(received[0]).toMatchObject({ type: "pointerdown", target: root, clientX: 32, clientY: 24, pointerId: 8, pointerType: "touch", button: 2, buttons: 3, ctrlKey: true, shiftKey: true, altKey: true, metaKey: true, timeStamp: 123, defaultPrevented: true });
+    expect(received[0]).not.toBe(source); expect(received[0]).not.toHaveProperty("sourceEvent"); expect(prevent).toHaveBeenCalledOnce();
+  });
+  it("accepts native-shaped input without preventDefault and preserves its pointer identifier", () => {
+    const input = fiber.input = new TrackedInput(), received: Event[] = [];
+    act(() => { renderer = create(<D3 width={100} height={80} draw={(root) => { select(root as unknown as Element).on("pointerdown", (e: Event) => { e.preventDefault(); received.push(e); }); }} />); }); rootFrame();
+    const listeners = input.listeners.get("pointerdown")!; expect(listeners.size).toBe(1);
+    for (const listener of listeners) listener({ type: "pointerdown", offsetX: 3, offsetY: 4, clientX: 300, clientY: 400, pointerId: "native-7", pointerType: "touch" } as unknown as Event);
+    expect(received).toHaveLength(1); expect(received[0]).toMatchObject({ clientX: 3, clientY: 4, pointerId: "native-7", pointerType: "touch", defaultPrevented: true });
+  });
+  it("binds only pointer/mouse/wheel events with non-passive wheel and DOM defaults", () => {
+    const input = fiber.input = new TrackedInput(), received: Event[] = [];
+    const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "click", "dblclick", "wheel", "contextmenu"];
+    act(() => { renderer = create(<D3 width={100} height={80} draw={(root) => { select(root as unknown as Element).on(types.join(" "), (e: Event) => received.push(e)); }} />); }); rootFrame();
+    expect(input.additions.map((v) => v.type).sort()).toEqual([...types].sort()); expect(input.additions.find((v) => v.type === "wheel")?.options).toEqual({ passive: false });
+    for (const type of types) input.dispatchEvent(inputEvent(type));
+    expect(received.map((e) => e.type)).toEqual(types);
+    for (const e of received) expect(e).toMatchObject({ clientX: 0, clientY: 0, button: 0, buttons: 0, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, deltaX: 0, deltaY: 0, deltaMode: 0 });
+    input.dispatchEvent(inputEvent("wheel", { deltaX: 4, deltaY: 120, deltaMode: 1 })); expect(received.at(-1)).toMatchObject({ deltaX: 4, deltaY: 120, deltaMode: 1 });
+    input.dispatchEvent(inputEvent("touchstart")); expect(received).toHaveLength(9);
+  });
+  it("supports stock d3.pointer with live translated and scaled CSS-pixel bounds", () => {
+    fiber.input = new TrackedInput(); const points: [number, number][] = []; let root!: GpuElement;
+    const draw = (svg: GpuElement) => { root = svg; select(svg as unknown as Element).on("pointermove", (e: Event) => points.push(pointer(e))); };
+    const placement = { current: { x: 10, y: 20, scale: 1 } };
+    act(() => { renderer = create(<D3 width={100} height={80} draw={draw} placement={placement} />); }); rootFrame();
+    expect(root.getBoundingClientRect()).toEqual({ x: 10, y: 20, left: 10, top: 20, width: 100, height: 80, right: 110, bottom: 100 });
+    const move = () => fiber.input!.dispatchEvent(inputEvent("pointermove", { offsetX: 40, offsetY: 50, clientX: 900, clientY: 700 }));
+    move(); expect(points.at(-1)).toEqual([30, 30]);
+    placement.current = { x: -5, y: 4, scale: 2 }; move(); expect(points.at(-1)).toEqual([45, 46]);
+    expect(root.getBoundingClientRect()).toEqual({ x: -5, y: 4, left: -5, top: 4, width: 200, height: 160, right: 195, bottom: 164 });
+    const next = { current: { x: 2, y: 3, scale: 0.5 } };
+    act(() => { renderer!.update(<D3 width={100} height={80} draw={draw} placement={next} />); }); move();
+    expect(points.at(-1)).toEqual([38, 47]); expect(root.getBoundingClientRect().width).toBe(50); expect(fiber.registered).toHaveLength(1);
+    expect(root.clientLeft).toBe(0); expect(root.clientTop).toBe(0);
+  });
+  it("removes input listeners on dispose and binds a remount to its new input", () => {
+    const old = fiber.input = new TrackedInput(), roots: GpuElement[] = [], called = vi.fn();
+    const draw = (root: GpuElement) => { roots.push(root); select(root as unknown as Element).on("pointerdown", called); };
+    act(() => { renderer = create(<D3 width={100} height={80} draw={draw} />); }); rootFrame();
+    expect(roots[0].getBoundingClientRect()).toEqual({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 80, right: 100, bottom: 80 });
+    expect(old.listenerCount).toBe(8); act(() => renderer!.unmount()); renderer = undefined;
+    expect(old.listenerCount).toBe(0); expect(roots[0].ownerDocument.__input).toBeUndefined();
+    const fresh = fiber.input = new TrackedInput(); act(() => { renderer = create(<D3 width={100} height={80} draw={draw} />); }); rootFrame();
+    expect(roots).toHaveLength(2); expect(roots[1].ownerDocument.__input).toBe(fresh); expect(fresh.listenerCount).toBe(8);
+    old.dispatchEvent(inputEvent("pointerdown")); expect(called).not.toHaveBeenCalled(); fresh.dispatchEvent(inputEvent("pointerdown")); expect(called).toHaveBeenCalledOnce();
+    act(() => renderer!.unmount()); renderer = undefined; expect(fresh.listenerCount).toBe(0); expect(roots[1].ownerDocument.__input).toBeUndefined();
+  });
+
+  it("rolls back listeners when input binding fails partway through", () => {
+    const input = fiber.input = new TrackedInput(), add = input.addEventListener.bind(input); let root!: GpuElement;
+    vi.spyOn(input, "addEventListener").mockImplementation((type, listener, options) => { if (type === "wheel") throw new Error("input unavailable"); add(type, listener, options); });
+    const dispose = vi.spyOn(ShapeRenderer.prototype, "dispose");
+    act(() => { renderer = create(<D3 width={100} height={80} draw={(svg) => { root = svg; }} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(input.additions.map((v) => v.type)).toEqual(["pointerdown", "pointermove", "pointerup", "pointercancel", "click", "dblclick"]);
+    expect(fiber.errors).toHaveLength(1); expect(String(fiber.errors[0])).toContain("input unavailable");
+    expect(input.listenerCount).toBe(0); expect(root.ownerDocument.__input).toBeUndefined(); expect(dispose).toHaveBeenCalledOnce();
+  });
+  it("unbinds an input when the running overlay fails", () => {
+    const input = fiber.input = new TrackedInput(); let root!: GpuElement;
+    vi.spyOn(ShapeRenderer.prototype, "compose").mockImplementation(() => { throw new Error("render failed"); });
+    act(() => { renderer = create(<D3 width={100} height={80} draw={(svg) => { root = svg; }} />); });
+    act(() => { for (const frame of fiber.frames) frame(); });
+    expect(input.additions).toHaveLength(8); expect(fiber.errors).toHaveLength(1); expect(String(fiber.errors[0])).toContain("render failed");
+    expect(input.listenerCount).toBe(0); expect(root.ownerDocument.__input).toBeUndefined();
+  });
   it("passes live placement through without redrawing or replacing the overlay", () => {
     const compose = vi.spyOn(ShapeRenderer.prototype, "compose");
     const draw = vi.fn((svg: GpuElement) => { select(svg as unknown as Element).append("rect").attr("width", 20).attr("height", 10); });
@@ -112,7 +210,7 @@ describe("D3 draw lifecycle", () => {
     })).not.toThrow();
     expect(draw).toHaveBeenCalledTimes(2);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
 
     expect(() => act(() => { renderer!.unmount(); })).not.toThrow();
     renderer = undefined;
@@ -155,7 +253,7 @@ describe("D3 draw lifecycle", () => {
     expect(scheduled(documents[0].children[0])).toBe(false);
     expect(scheduled(documents[1].children[0])).toBe(true);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).filter((mesh) => mesh instanceof THREE.InstancedMesh).map((mesh) => (mesh as THREE.InstancedMesh).count)).toEqual([1]);
     expect(fiber.state.set).not.toHaveBeenCalled();
 
     act(() => { renderer!.unmount(); });
@@ -219,7 +317,7 @@ describe("D3 draw lifecycle", () => {
 
     act(() => { renderer = create(<D3 width={100} height={100} draw={draw} />); });
     act(() => { for (const frame of fiber.frames) frame(); });
-    const mesh = fiber.scenes.at(-1)!.children.find((mesh) => mesh instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
+    const mesh = fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).find((mesh) => mesh instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
     expect(mesh.instanceMatrix.array[12]).toBe(-50);
     await finished;
     act(() => { for (const frame of fiber.frames) frame(); });
@@ -260,7 +358,7 @@ describe("D3 draw lifecycle", () => {
     act(() => { renderer = create(<D3 width={400} height={300} draw={draw} />); });
     expect(defaultFont).toHaveBeenCalledTimes(1);
     act(() => { for (const frame of fiber.frames) frame(); });
-    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh)).toBe(true);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).some((mesh) => mesh instanceof THREE.Mesh)).toBe(true);
     expect(cleanup).not.toHaveBeenCalled();
   });
 
@@ -340,7 +438,7 @@ describe("D3 draw lifecycle", () => {
     expect(shown()).toContain("sibling-mesh");
     act(() => { for (const frame of fiber.frames) frame(); });
     expect(fiber.frames.size).toBe(1);
-    expect(fiber.scenes.at(-1)!.children.some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
+    expect(fiber.scenes.at(-1)!.getObjectsByProperty("isMesh", true).some((mesh) => mesh instanceof THREE.Mesh && !(mesh instanceof THREE.InstancedMesh))).toBe(true);
   });
 });
 
@@ -357,7 +455,7 @@ describe("D3 overlay registers at mount, before the font atlas", () => {
   const frame = () => {
     fiber.scenes.length = 0;
     act(() => { for (const run of fiber.frames) run(); });
-    const meshes = fiber.scenes.flatMap((scene) => scene.children);
+    const meshes = fiber.scenes.flatMap((scene) => scene.getObjectsByProperty("isMesh", true));
     return {
       shapes: meshes.filter((mesh) => mesh instanceof THREE.InstancedMesh).reduce((sum, mesh) => sum + (mesh as THREE.InstancedMesh).count, 0),
       glyphs: meshes.filter((mesh) => mesh instanceof THREE.Mesh && ((mesh as THREE.Mesh).material as THREE.Material).blendEquation === THREE.MaxEquation).length,

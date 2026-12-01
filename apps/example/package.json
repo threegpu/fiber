@@ -14,6 +14,7 @@
     "world-shaders": "node scripts/world-shaders.mjs",
     "gpu-grass-gate": "node ../../packages/fiber/test/gpu-grass.browser.mjs",
     "d3-twin-gate": "node ../../packages/d3/test/twin.browser.mjs",
+    "d3-bar-grid-gate": "node scripts/d3-bar-grid.browser.mjs",
     "test": "npm run check",
     "docs:build": "node scripts/site-content.mjs",
     "docs:check": "node scripts/site-content.fixture.mjs"

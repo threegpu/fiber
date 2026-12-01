@@ -7,6 +7,7 @@ import { GpuDocument, type GpuElement } from "./gpu-document";
 import { ShapeBatch } from "./shape-batch";
 import { ShapeRenderer, type TextFontSlot } from "./shape-renderer";
 import { defaultFont } from "./default-font";
+import { bindRootInput } from "./gpu-events";
 
 export type D3Props = {
   width: number;
@@ -92,8 +93,9 @@ function D3Overlay({ batch, width, height, text, placement }: { batch: ShapeBatc
       // Register the container before allocating its children, so Canvas also
       // releases partially built resources if construction fails.
       const resource = context.own(new ShapeRenderer(batch, width, height, context, text, slot.current));
+      const unbind = bindRootInput(batch.root, context.input, width, height, () => slot.current?.current);
       renderer.current = resource;
-      return { compose: (input) => resource.compose(input) };
+      return { compose: (input) => resource.compose(input), dispose: unbind };
     },
   }), [batch, width, height, text]);
   useCanvasOverlay(overlay);

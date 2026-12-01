@@ -313,11 +313,25 @@ try {
     assert.ok(results.every((row) => row.textBboxPassed), "Canonical in-situ text bbox gap; inspect per-label evidence in result.json");
   } else {
 
+  await captureTwin(page, { fixture: "bar-grid-at-rest", target: "svg", url, width: WIDTH, height: HEIGHT });
+  assert.equal(await page.$$eval("#d3-twin-capture svg rect", (rects) => rects.length), 48, "bar-grid-at-rest must draw all 12 months x 4 regions");
+  // A full chart with tick labels: the ratified D13 text contract, as the canonical charts.
+  const barGrid = await canonicalProof(page, "bar-grid-at-rest");
+  print("bar-grid-at-rest svg vs gpu", barGrid);
+
   const svg = await screenshot(page, "circles", "svg");
   const gpu = await screenshot(page, "circles", "gpu");
   const shiftedGpu = await screenshot(page, "circles-shifted", "gpu");
   const shapesSvg = await screenshot(page, "shapes", "svg");
   const shapesGpu = await screenshot(page, "shapes", "gpu");
+  const depthAtRestSvg = await screenshot(page, "depth-at-rest", "svg");
+  const depthAtRestGpu = await screenshot(page, "depth-at-rest", "gpu");
+  const boxesAtRestSvg = await screenshot(page, "boxes-at-rest", "svg");
+  const boxesAtRestGpu = await screenshot(page, "boxes-at-rest", "gpu");
+  const linesAtRestSvg = await screenshot(page, "lines-at-rest", "svg");
+  const linesAtRestGpu = await screenshot(page, "lines-at-rest", "gpu");
+  const depthAxisSvg = await screenshot(page, "depth-axis-at-rest", "svg");
+  const depthAxisGpu = await screenshot(page, "depth-axis-at-rest", "gpu");
   const groupsSvg = await screenshot(page, "groups", "svg");
   const groupsGpu = await screenshot(page, "groups", "gpu");
   const pathsSvg = await screenshot(page, "paths", "svg");
@@ -370,25 +384,38 @@ try {
   const matching = await compare(svg, gpu);
   const shifted = await compare(svg, shiftedGpu);
   const shapes = await compare(shapesSvg, shapesGpu);
+  const depthAtRest = await compare(depthAtRestSvg, depthAtRestGpu);
+  const boxesAtRest = await compare(boxesAtRestSvg, boxesAtRestGpu);
+  const linesAtRest = await compare(linesAtRestSvg, linesAtRestGpu);
+  const depthAxis = await compare(depthAxisSvg, depthAxisGpu);
   const groups = await compare(groupsSvg, groupsGpu);
   const paths = await compare(pathsSvg, pathsGpu);
   print("circles svg vs gpu", matching);
   print("circles svg vs shifted gpu", shifted);
   print("shapes svg vs gpu", shapes);
+  print("depth-at-rest svg vs gpu", depthAtRest);
+  print("boxes-at-rest svg vs gpu", boxesAtRest);
+  print("lines-at-rest svg vs gpu", linesAtRest);
+  print("depth-axis-at-rest svg vs gpu", depthAxis);
   print("groups svg vs gpu", groups);
   print("paths svg vs gpu", paths);
   print("paint-order svg vs gpu", paintOrder);
   print("paint-order svg vs reversed gpu", reversed);
   print("paint-order svg vs untransformed gpu", untransformed);
   writeFileSync(join(artifacts, "result.json"), JSON.stringify({ channelTolerance: CHANNEL_TOLERANCE, maxDifferingPixels: MAX_DIFFERING_PIXELS,
-    results: exampleResults, opacityResults, matching, shifted, shapes, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
+    results: exampleResults, opacityResults, barGrid, matching, shifted, shapes, depthAtRest, boxesAtRest, linesAtRest, depthAxis, groups, paths, paintOrder, reversed, untransformed, errors }, null, 2));
 
   if (
     errors.length > 0 ||
+    barGrid.differingPixels > MAX_DIFFERING_PIXELS || !barGrid.textBboxPassed ||
     exampleResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS || !result.textBboxPassed) ||
     opacityResults.some((result) => result.differingPixels > MAX_DIFFERING_PIXELS) ||
     matching.differingPixels > MAX_DIFFERING_PIXELS ||
     shapes.differingPixels > MAX_DIFFERING_PIXELS ||
+    depthAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
+    boxesAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
+    linesAtRest.differingPixels > MAX_DIFFERING_PIXELS ||
+    depthAxis.differingPixels > MAX_DIFFERING_PIXELS ||
     groups.differingPixels > MAX_DIFFERING_PIXELS ||
     paths.differingPixels > MAX_DIFFERING_PIXELS ||
     paintOrder.differingPixels > MAX_DIFFERING_PIXELS ||
@@ -403,11 +430,16 @@ try {
       channelTolerance: CHANNEL_TOLERANCE,
       maxDifferingPixels: MAX_DIFFERING_PIXELS,
       opacityResults,
+      barGrid,
       exampleResults: exampleResults.map(({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed }) =>
         ({ fixture, differingPixels, geometry, maxMeasuredTextEdgeDifference, missingInkBoxes, textBboxPassed })),
       matching,
       shifted,
       shapes,
+      depthAtRest,
+      boxesAtRest,
+      linesAtRest,
+      depthAxis,
       groups,
       paths,
       paintOrder,
