@@ -86,6 +86,7 @@ export async function observeExistingRenderer(renderer: THREE.WebGPURenderer, si
         if (mode === "changed") marks.forEach((mark, i) => mark.setAttribute("cx", i === 0 ? 16 + phase * 16 : 64 + (i % 128) * 3.4 + phase));
         const mutated = performance.now();
         renderCalls = 0;
+        batch.buffer.uploads = 0;
         const next = retained.compose(input);
         if (next !== outputNode) { material.fragmentNode = next; material.needsUpdate = true; outputNode = next; }
         renderer.setRenderTarget(null);
