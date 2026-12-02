@@ -95,10 +95,8 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/gpu-audit-verdict.m
 
 The `apps/example/` app serves two purposes:
 
-- **Spike routes** — isolated scenes for developing and testing individual capabilities (terrain, ocean, water, GPU grass, globe displacement, D3/D3Z charts, etc.)
-- **Unified world** — an integration scene where every capability composes into one system: terrain, water, vegetation, wind, weather, and planet working together
-
-The goal is a holistic world simulation — eventually driven by real NaturalEarth data with real physics, weather, and plate tectonics.
+- **Spike routes** — isolated scenes for testing individual capabilities (terrain, ocean, water, GPU grass, globe displacement, D3/D3Z charts, etc.)
+- **Unified world** — an integration scene where terrain, water, vegetation, wind, and sky compose in one `<Canvas>`
 
 ```sh
 pnpm install

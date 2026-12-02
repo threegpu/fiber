@@ -1,55 +1,41 @@
-# Architecture — DRAFT
-
-> Status: Draft. This document describes the current state and the target
-> architecture. It will be updated as the plugin system lands.
+# Architecture
 
 ## What this is
 
-@threegpu/fiber is a developer framework for building 3D
-applications with React Native and Three.js on WebGPU. It provides
-cross-platform rendering (iOS, Android, macOS, web) from one codebase,
-with GPU-first capabilities for terrain, water, vegetation, and more.
+ThreeGPU is a **cross-platform 3D GPU bus** for React and React Native, built on WebGPU and Three.js. It owns one `<Canvas>`, one WebGPU device, and one composition loop across web, iOS, and Android — so 3D world capabilities, custom TSL shaders, and GPU-native D3 (`@threegpu/d3` / D3Z) compose in the same scene without fighting over the renderer or presentation.
 
-The library is the product. The example app proves it works as one
-integrated system. The vendor demos are the techniques it draws from.
-
-## The goal
-
-One holistic world simulation where every capability composes:
-tectonic plates drive terrain, erosion carves valleys, climate drives
-vegetation, wind drives weather, water fills basins. Eventually fed
-by real NaturalEarth data — real coastlines, real elevation, real
-climate zones — with real physics underneath.
-
-The vendor demos each solve one piece. The library unifies them.
-The example app is where they meet.
+The library is the product. The example app proves its capabilities compose inside one `<Canvas>`. The vendor demos are reference material.
 
 ## Current state
 
 ### Package structure
 
 ```
-@threegpu/fiber     the core library
-@threegpu/decoders  native KTX2/Draco decoders (Nitro)
-@threegpu/d3        D3 document and WebGPU shape overlays
+threegpu            short alias re-exporting @threegpu/fiber
+@threegpu/fiber     core WebGPU <Canvas>, overlay & plugin bus, loaders, world capabilities
+@threegpu/d3        GPU-native D3 selections, transitions, paths, MSDF text, and D3Z depth/orbit
+@threegpu/decoders  native C++ KTX2 (basis_universal) decoder via Nitro/JSI
 ```
 
 ### Capability modules (subpath exports)
 
-Each capability is a separate subpath export from the fiber package.
-Components are React components that compose inside a `<Canvas>`.
+Each capability is a separate subpath export from `@threegpu/fiber` (and mirrored under `threegpu/*`). Components compose inside a shared `<Canvas>`.
 
 ```
-@threegpu/fiber              Canvas, loaders, model, sky, environment
-@threegpu/fiber/terrain      Terrain, NoiseProvider, heightfield
-@threegpu/fiber/voxels       VoxelWorld, voxel editing
+@threegpu/fiber              Canvas, useCanvasOverlay, loaders, Model, Sky, Environment, Text, MorphPoints
+@threegpu/fiber/metro        withThreeFiber Metro configuration wrapper
+@threegpu/fiber/plugin       definePlugin, PluginScope, Plugin, useChannel
+@threegpu/fiber/terrain      Terrain, ChunkedTerrain, NoiseProvider, heightfield
+@threegpu/fiber/ocean        3-cascade spectral FFT ocean, presets, HeightProbe
 @threegpu/fiber/water        Water surface
+@threegpu/fiber/voxels       VoxelWorld, greedy mesher, voxel editing
 @threegpu/fiber/gpu-grass    GPU compute grass (cull + indirect draw)
-@threegpu/fiber/grass        CPU grass (WebGL compatible)
+@threegpu/fiber/grass        Unified grass wrapper
 @threegpu/fiber/planet       Cube-sphere globe, deterministic bake
-@threegpu/fiber/planet-gpu   GPU vertex displacement via cube-map
-@threegpu/fiber/wind         Wind system, TSL sway nodes
-@threegpu/fiber/scatter      Instanced sphere scatter
+@threegpu/fiber/planet-gpu   GPU vertex displacement via cube-map textures
+@threegpu/fiber/wind         WindBus, TSL sway and gust nodes
+@threegpu/fiber/scatter      Bridson blue-noise scatter, branchingPlant, foliage
+@threegpu/fiber/impostor     Octahedral impostors
 @threegpu/fiber/lighting     Physical sky lighting
 @threegpu/fiber/focus        Depth of field
 @threegpu/fiber/effects      Post-processing graph
@@ -57,29 +43,20 @@ Components are React components that compose inside a `<Canvas>`.
 @threegpu/fiber/detmath      Deterministic math utilities
 ```
 
-### How capabilities talk to each other today
+### How capabilities talk to each other
 
-Two patterns exist:
+Three patterns compose capabilities without tight cross-module imports:
 
-1. **Bus pattern** — `WindBus` and `FocusBus` are plain objects with
-   typed fields that capabilities subscribe to. The wind system writes
-   wind direction/strength; grass reads it for sway. Allocation-free,
-   identity-stable (React refs).
-
-2. **Provider pattern** — `NoiseProvider` wraps a context that terrain
-   and voxels read. Height queries go through the provider.
-
-Both work but are ad-hoc. Each new capability invents its own
-communication path. The plugin contract (see `plugin-contract.md`)
-replaces this with a standard registration and data-sharing protocol.
+1. **Plugin & channel bus (`@threegpu/fiber/plugin`)** — `definePlugin`, `PluginScope`, and `useChannel` provide typed registration and data sharing across capabilities (see `plugin-contract.md`).
+2. **Identity-stable refs (`WindBus`, `FocusBus`)** — plain objects with typed fields written and read per frame with zero allocations.
+3. **Providers (`NoiseProvider`)** — shared height/field queries consumed by terrain, voxels, and scatter.
 
 ### Rendering
 
-- `WebGPURenderer` only. No WebGL2 fallback for new work.
-- Three.js TSL (node-based shading) for all shader authoring.
-- Materials use `MeshStandardNodeMaterial` with TSL node overrides
-  (`positionNode`, `normalNode`, `colorNode`, `fragmentNode`).
-- GPU compute via TSL `computeNode` for grass culling, indirect draw.
+- **`WebGPURenderer` only.** No WebGL2 fallback paths.
+- Three.js TSL (node-based shading) for shader authoring.
+- Materials use `MeshStandardNodeMaterial` / `MeshBasicNodeMaterial` with TSL node overrides (`positionNode`, `normalNode`, `colorNode`, `fragmentNode`).
+- GPU compute via TSL `computeNode` for ocean FFT, grass culling/indirect draw, and `force-gpu` graph layout.
 
 Canvas owns the completed scene image, overlay ordering, final display, and
 native presentation. The scene and built-in `Effects` finish before overlays run.

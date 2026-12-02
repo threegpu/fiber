@@ -1,6 +1,6 @@
 # threegpu
 
-The short name for [`@threegpu/fiber`](https://www.npmjs.com/package/@threegpu/fiber): three.js on WebGPU for React Native and the web.
+The short name for [`@threegpu/fiber`](https://www.npmjs.com/package/@threegpu/fiber): a cross-platform 3D GPU bus for React and React Native built on WebGPU and Three.js.
 
 ```ts
 import { Canvas } from "threegpu";

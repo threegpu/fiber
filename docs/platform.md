@@ -38,16 +38,18 @@ module.exports = withThreeFiber(getDefaultConfig(__dirname));
 
 The wrapper configures Three.js resolution and asset extensions. The repository app also runs its own content and corpus generation; those extra steps serve this example app.
 
-Load supported assets as URLs, Metro `require` values, or `{ uri }` objects. Draco and KTX2 native decoding use `@threegpu/decoders`. Check both the asset format and its actual device load.
+Load supported assets as URLs, Metro `require` values, or `{ uri }` objects. Native KTX2 decoding uses `@threegpu/decoders`; native Draco decoding uses `@callstack/react-native-draco`. Check both the asset format and its actual device load.
+
+> **Known upstream note (`react-native-webgpu@0.5.16`):** `cpp/rnwgpu/async/AsyncTaskHandle.cpp` includes `"Promise.h"` instead of `"../../jsi/Promise.h"`, which breaks some native C++ builds. Apply `patches/react-native-webgpu@0.5.16.patch` if you hit that include error on `0.5.16`.
 
 ## Check your target
 
 | Target | What this documentation establishes |
 | --- | --- |
-| Web | This site provides browser examples and targeted WebGPU checks. Browser, GPU and driver support still matter. |
+| Web | Browser examples, targeted WebGPU pixel/mutation gates, and Apple Silicon desktop baselines ([GPU audit verdict](gpu-audit-verdict.md)). Browser, GPU and driver support still matter. |
 | iOS and Android | Native example targets exist. Build and run each scene on your target device; web checks do not prove native behavior. |
-| macOS | Named in the project architecture. This guide does not provide a separately verified macOS app build. |
-| Windows | No verified Windows build is established by this site work. Treat support as unverified here. |
+| macOS | Runs via WebGPU browsers; no separately verified native macOS app build is established here. |
+| Windows | No verified Windows build is established here. Treat support as unverified. |
 
 For a native run, check initial render, controls, navigation away and back, resize/orientation and asset loads. Record device, OS and result. The [native Canvas verification notes](native-canvas-verification.md) give the existing device checklist.
 

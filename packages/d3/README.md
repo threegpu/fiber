@@ -1,6 +1,6 @@
 # @threegpu/d3
 
-Render D3 selections and transitions in a React Native Three WebGPU canvas.
+GPU-native D3 for ThreeGPU — render D3 selections, transitions, paths, MSDF text, and 3D depth/orbit (**D3Z**) on the shared WebGPU `<Canvas>` across web, iOS, and Android.
 The renderer supports the shapes and properties below. This is a small SVG-shaped
 in-memory document, not a browser DOM or a general SVG/CSS renderer.
 
@@ -292,7 +292,7 @@ Remaining limits:
   is CPU-bound.
 - Translucent or filled paths and overlapping text marks still require
   offscreen coverage and composite passes to match SVG compositing semantics.
-- See [docs/gpu-audit-verdict.md](../../docs/gpu-audit-verdict.md) for measured
+- See [docs/gpu-audit-verdict.md](https://github.com/threegpu/fiber/blob/main/docs/gpu-audit-verdict.md) for measured
   desktop WebGPU timings and open native audit items.
 
 The `style` attribute string (for example `attr("style", "font: 10px sans-serif")`)
@@ -309,7 +309,7 @@ and is not yet explained.
 
 Run `pnpm --filter @threegpu/d3 check:text` for the text box baseline
 and anchor, dx, dy, and inherited-size source mutations. Test font notices and
-reproduction instructions are in [test/fonts/README.md](test/fonts/README.md).
+reproduction instructions are in [test/fonts/README.md](https://github.com/threegpu/fiber/blob/main/packages/d3/test/fonts/README.md).
 
 Run unit tests and the lightweight core typecheck with:
 
