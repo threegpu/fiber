@@ -26,14 +26,36 @@
 
 ## Quick start
 
+### 3D scene (`threegpu`)
+
 ```tsx
 import { Canvas } from "threegpu";
-import { D3 } from "@threegpu/d3";
-import { select } from "d3-selection";
 
-export function App() {
+export function Scene() {
   return (
     <Canvas camera={{ position: [0, 2, 5], fov: 50 }}>
+      <ambientLight intensity={0.6} />
+      <directionalLight position={[5, 8, 5]} intensity={2} />
+      <mesh>
+        <boxGeometry />
+        <meshStandardMaterial color="steelblue" />
+      </mesh>
+    </Canvas>
+  );
+}
+```
+
+### GPU-native D3 (`@threegpu/d3`)
+
+Drop unmodified D3 code into the same WebGPU `<Canvas>` (one-line change from `d3.create("svg")` to `select(svgRoot)`):
+
+```tsx
+import { Canvas } from "threegpu";
+import { D3, select } from "@threegpu/d3";
+
+export function Chart() {
+  return (
+    <Canvas>
       <D3 width={400} height={240} draw={(svg) => {
         select(svg as unknown as Element)
           .selectAll("circle")
