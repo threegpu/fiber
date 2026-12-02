@@ -4,7 +4,7 @@
 >
 > - **Completed wall time is wall-clock time, not GPU elapsed time.** Chrome WebGPU does not expose `timestamp-query` without opt-in flags, so GPU elapsed time remains `null` rather than inferred from host clocks.
 > - **Desktop timings do not prove mobile performance.** Physical iPhone (Metal Release) and Android (Vulkan Release) audit runs remain **OPEN / UNMEASURED** until devices are attached.
-> - **Raw measurement JSONs live outside git** under `/Users/tyrauber/Sites/threegpu-measurements/` (per repository rule `device-samples-not-in-repo`).
+> - **Raw measurement JSONs live outside git** under `../threegpu-measurements/` (per repository rule `device-samples-not-in-repo`).
 > - **`cpuExceptionApproved: false`** across all workloads: remaining CPU-bound paths are recorded honestly as deferred engineering repairs, never exempted.
 
 ---
