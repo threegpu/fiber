@@ -1,5 +1,10 @@
 name: Release
 
+# Zero-token npm Trusted Publishing (OIDC) with a protected `npm` GitHub Environment.
+# Prerequisites on npmjs.com (one-time per package after initial 0.1.0 bootstrap):
+#   Trusted Publisher -> GitHub Actions:
+#     Owner: threegpu | Repo: fiber | Workflow: release.yml | Environment: npm
+#   Publishing access -> "Require two-factor authentication and disallow tokens"
 on:
   push:
     tags:
@@ -7,17 +12,18 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run npm pack verification without publishing"
+        description: "Verify checks and packed tarballs without publishing"
         type: boolean
         default: true
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  pack-and-publish:
+  verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -27,9 +33,18 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: "https://registry.npmjs.org"
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./packages/fiber/package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag v$TAG_VERSION does not match package.json version $PKG_VERSION"
+            exit 1
+          fi
 
       - name: Build native package TypeScript outputs
         run: pnpm --filter @threegpu/decoders typescript
@@ -48,10 +63,35 @@ jobs:
       - name: Verify npm pack tarballs
         run: node scripts/verify-pack.mjs
 
-      - name: Publish packages to npm (tag push only)
-        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+  publish:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      # Omit registry-url so setup-node does not write an empty _authToken into .npmrc,
+      # allowing npm/pnpm to authenticate natively via GitHub OIDC Trusted Publishing.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g npm@^11.5.1
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build native package TypeScript outputs
+        run: pnpm --filter @threegpu/decoders typescript
+
+      - name: Publish packages via npm Trusted Publishing (OIDC + Provenance)
         run: |
           pnpm --filter @threegpu/fiber publish --access public --no-git-checks
           pnpm --filter threegpu publish --access public --no-git-checks
