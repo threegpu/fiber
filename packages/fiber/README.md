@@ -1,6 +1,6 @@
 # @threegpu/fiber
 
-`three.js` + `@react-three/fiber` on WebGPU for React Native (iOS, Android) and the web — one codebase, zero copy-paste glue.
+Core package of **ThreeGPU** — a cross-platform 3D GPU bus for React and React Native (web, iOS, Android) built on WebGPU and Three.js.
 
 > **WebGPU only.** `@threegpu/fiber` uses `THREE.WebGPURenderer` and TSL node materials. There is no WebGL2 renderer fallback.
 

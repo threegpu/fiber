@@ -1,19 +1,19 @@
 # Get started
 
-Build GPU-powered experiences with React. ThreeGPU brings Three.js and React Three Fiber to React Native through WebGPU.
+ThreeGPU is a cross-platform 3D GPU bus for React and React Native, built on WebGPU and Three.js.
 
 ## Choose your path
 
 | Build | Start here | Package |
 | --- | --- | --- |
-| 3D scenes, interactive worlds and games | [Your first scene](/docs/first-scene) | `@threegpu/fiber` |
-| Charts and data visualization | [D3 on the GPU](/docs/d3-guide) | `@threegpu/d3` |
+| 3D scenes, shaders, and worlds | [Your first scene](/docs/first-scene) | `threegpu` / `@threegpu/fiber` |
+| Charts, data visualization, and D3Z 3D depth | [D3 on the GPU](/docs/d3-guide) | `@threegpu/d3` |
 
-You can use the 3D library without D3. You can build a two-dimensional chart without learning 3D scene design.
+You can use the 3D bus without D3. You can build a two-dimensional chart without learning 3D scene design, or tilt it into 3D with D3Z.
 
 ## Run the repository
 
-The packages are being prepared for release. Start with the repository example rather than assuming published package versions:
+Start with the repository example app to try every scene and chart locally:
 
 ```sh
 git clone https://github.com/threegpu/fiber.git
@@ -26,9 +26,9 @@ Open the local address printed by Expo in a browser with WebGPU support. The [fi
 
 ## Understand the foundation
 
-Three.js supplies scene objects, cameras, materials and lights. React Three Fiber lets you describe and update those objects with React. ThreeGPU supplies the WebGPU Canvas and native integration, plus components for assets and worlds.
+Three.js supplies scene objects, cameras, materials, lights, and TSL shaders. ThreeGPU supplies the shared WebGPU `<Canvas>`, single-device overlay and plugin bus, native integration, and composable world modules.
 
-D3 describes charts using scales, selections and data joins. `@threegpu/d3` draws supported chart marks through that same GPU foundation. Charts can stay two-dimensional, or compose with a 3D scene.
+D3 describes charts using scales, selections, and data joins. `@threegpu/d3` draws supported chart marks through that same WebGPU bus — pixel-exact to SVG at rest, with optional 3D depth and orbit (D3Z), or composed directly over a 3D scene.
 
 ## Continue on your platform
 
