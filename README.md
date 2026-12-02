@@ -5,15 +5,23 @@
 
 # ThreeGPU
 
-`three.js` + `@react-three/fiber` that just works in React Native and the web via **WebGPU** — plus a GPU-native **D3** renderer (`@threegpu/d3`) with 3D depth and orbit (**D3Z**).
+**A cross-platform 3D GPU bus for React and React Native — built on WebGPU and Three.js.**
 
-> **Early release (`0.1.0`) · WebGPU only.** ThreeGPU runs exclusively on `THREE.WebGPURenderer` and TSL node materials with no WebGL2 fallback. Desktop Apple Silicon WebGPU baselines and open native/0.x work are recorded in [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md).
+One `<Canvas>`, one WebGPU device, and one composition loop across web, iOS, and Android — so 3D worlds, custom TSL shaders, and GPU-native D3 (`@threegpu/d3` / D3Z) compose cleanly in the same scene without fighting over the renderer.
 
-3D worlds and interactive charts live as React components in TypeScript files — no editor, no binary scenes, one codebase across iOS, Android, macOS, and web.
+> **Early release (`0.1.0`) · WebGPU only.** Runs exclusively on `THREE.WebGPURenderer` and TSL node materials (no WebGL2 fallback; native requires React Native New Architecture + `react-native-webgpu`, not Expo Go). Desktop WebGPU benchmarks and open `0.x` items are recorded in [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md).
 
-| WebGPU Spectral Ocean (`@threegpu/fiber/ocean`) | GPU-Native D3Z Bar Grid (`@threegpu/d3`) |
+| 3D Shaders & Post-Processing (`@threegpu/fiber/effects`) | Spectral FFT Ocean (`@threegpu/fiber/ocean`) |
 | --- | --- |
-| ![WebGPU spectral FFT ocean](docs/images/ocean.png) | ![GPU-native D3Z 3D bar grid](docs/images/d3z-bargrid.png) |
+| ![ThreeGPU 3D mark with WebGPU bloom](docs/images/hero.png) | ![WebGPU spectral FFT ocean](docs/images/ocean.png) |
+
+| Composable Worlds (`@threegpu/fiber/terrain` · `scatter`) | Greedy-Meshed Voxels (`@threegpu/fiber/voxels`) |
+| --- | --- |
+| ![Unified WebGPU world with terrain, water, and trees](docs/images/world.png) | ![WebGPU greedy-meshed voxel terrain](docs/images/voxel.png) |
+
+| GPU-Native D3Z Bar Grid (`@threegpu/d3`) | GPU-Resident 3D Force Graph (`@threegpu/d3`) |
+| --- | --- |
+| ![GPU-native D3Z 3D bar grid](docs/images/d3z-bargrid.png) | ![GPU-resident 3D force-directed graph](docs/images/d3-force-gpu.png) |
 
 ## Packages
 
