@@ -37,4 +37,4 @@ const result = decoders.transcodeKTX2ToRGBA(arrayBuffer);
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. Copyright Scalable Technology, Inc. Provided as-is with no support SLA. See [LICENSE](LICENSE) and [SUPPORT.md](https://github.com/threegpu/fiber/blob/main/SUPPORT.md).

@@ -68,4 +68,4 @@ Each world capability is a separate subpath export for tree-shaking:
 
 ## License
 
-MIT. Copyright Scalable Technology, Inc. and ThreeGPU contributors. See [LICENSE](LICENSE).
+MIT. Copyright Scalable Technology, Inc. Provided as-is with no support SLA. See [LICENSE](LICENSE) and [SUPPORT.md](https://github.com/threegpu/fiber/blob/main/SUPPORT.md).

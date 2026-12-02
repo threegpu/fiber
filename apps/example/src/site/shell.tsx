@@ -76,7 +76,8 @@ export function SiteShell({
         </main>
         <footer className="sg-footer">
           <span>
-            ThreeGPU <b>·</b> Scalable Technology and contributors
+            ThreeGPU <b>·</b> Scalable Technology, Inc. <b>·</b> MIT, provided
+            as-is
           </span>
           <div>
             <Link href="/docs" asChild>
@@ -85,6 +86,9 @@ export function SiteShell({
             <Link href="/lab" asChild>
               <WebAnchor>Lab</WebAnchor>
             </Link>
+            <a href="https://github.com/threegpu/fiber/blob/main/SUPPORT.md">
+              Support ↗
+            </a>
             <a href="https://github.com/threegpu/fiber">Source ↗</a>
           </div>
         </footer>
