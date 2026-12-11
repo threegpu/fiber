@@ -112,17 +112,14 @@ test("happy: next for a prerelease at the trusted version passes", () => {
   assert.equal(run(a, { distTag: "next", version: "0.2.0-alpha.1", trusted: trustedCheckout("0.2.0-alpha.1") }).stableVersion, "0.2.0-alpha.1");
 });
 
-test("happy: directory entries, a ustar prefix and a pax path inside package/ are read", () => {
-  const r = runEntries([
-    { path: "package/", type: "5" },
-    { path: "index.js", prefix: "package/lib", data: "1" },
-    { path: "PaxHeader", type: "x", data: paxRecord("path", "package/long/name.js") },
-    { path: "package/short", data: "2" },
-    fiberJson,
-  ]);
+test("happy: directory entries and a ustar prefix inside package/ are read", () => {
+  const r = runEntries([{ path: "package/", type: "5" }, { path: "index.js", prefix: "package/lib", data: "1" }, fiberJson]);
   assert.equal(r.packages.length, 1);
-  const { entries } = readTarball(tgz([{ path: "index.js", prefix: "package/lib" }, { path: "PaxHeader", type: "x", data: paxRecord("path", "package/long/name.js") }, { path: "package/short" }, fiberJson]), "t");
-  assert.deepEqual(entries, ["package/lib/index.js", "package/long/name.js", "package/package.json"]);
+});
+
+test("happy: a ustar prefix is joined to the name with one slash", () => {
+  const { entries } = readTarball(tgz([{ path: "index.js", prefix: "package/lib" }, { path: "package/short" }, fiberJson]), "t");
+  assert.deepEqual(entries, ["package/lib/index.js", "package/short", "package/package.json"]);
 });
 
 // ---- artifact file set ----
@@ -230,8 +227,19 @@ test("tar: a GNU long-name entry fails", () => {
   assert.throws(() => runEntries([{ path: "././@LongLink", type: "L", data: "package/x" }, fiberJson]), /tar type "L"/);
 });
 
-test("tar: a pax global header fails", () => {
-  assert.throws(() => runEntries([{ path: "g", type: "g", data: paxRecord("path", "x") }, fiberJson]), /tar type "g"/);
+test("tar: a PAX global header (type g) fails", () => {
+  assert.throws(() => runEntries([{ path: "g", type: "g", data: paxRecord("comment", "x") }, fiberJson]), /PAX header \(tar type "g"\); PAX is not allowed/);
+});
+
+test("tar: a PAX extended header (type x) fails, even with harmless metadata", () => {
+  assert.throws(() => runEntries([{ path: "P", type: "x", data: paxRecord("mtime", "1") }, fiberJson]), /PAX header \(tar type "x"\); PAX is not allowed/);
+});
+
+test("tar: a PAX value with an embedded newline that smuggles path=package/package.json fails", () => {
+  // node-tar splits PAX records on newlines, so it would read the second line as its own path record.
+  const smuggle = paxRecord("comment", "x\n30 path=package/package.json");
+  const second = { path: "package/readme.md", data: manifest("@evil/pkg", CANARY) };
+  assert.throws(() => runEntries([fiberJson, { path: "P", type: "x", data: smuggle }, second]), /PAX header \(tar type "x"\); PAX is not allowed/);
 });
 
 test("tar: a duplicate entry fails", () => {
@@ -246,15 +254,11 @@ test("tar: no package/package.json fails", () => {
   assert.throws(() => runEntries([{ path: "package/index.js" }]), /no package\/package\.json/);
 });
 
-test("tar: a pax path is applied, so a pax ../ escape fails", () => {
+test("tar: a prefix and name that join to a second package/package.json fail as a duplicate", () => {
   assert.throws(
-    () => runEntries([fiberJson, { path: "PaxHeader", type: "x", data: paxRecord("path", "package/../../x") }, { path: "package/ok.js" }]),
-    /"package\/\.\.\/\.\.\/x" has an empty/,
+    () => runEntries([fiberJson, { path: "package.json", prefix: "package", data: manifest("@evil/pkg", CANARY) }]),
+    /"package\/package\.json" appears more than once/,
   );
-});
-
-test("tar: a pax key other than metadata (linkpath, size) fails", () => {
-  assert.throws(() => runEntries([{ path: "P", type: "x", data: paxRecord("linkpath", "/etc") }, fiberJson]), /pax header key "linkpath" is not allowed/);
 });
 
 test("tar: a ustar prefix is applied, so a prefix outside package/ fails", () => {
@@ -272,6 +276,22 @@ test("tar: a header that is not POSIX ustar fails", () => {
 test("tar: data after the end-of-archive block fails", () => {
   const trailer = Buffer.concat([Buffer.alloc(512), header({ path: "package/hidden.js", data: "x" }), Buffer.alloc(1024)]);
   assert.throws(() => runEntries([fiberJson], trailer), /data after the end-of-archive block/);
+});
+
+test("gzip: a second gzip member fails", () => {
+  const two = Buffer.concat([tgz([fiberJson]), gzipSync(Buffer.alloc(1024))]);
+  assert.throws(() => run(artifact({ "x.tgz": two })), /bytes after the first gzip member/);
+});
+
+test("gzip: trailing bytes after the gzip member fail", () => {
+  const trailing = Buffer.concat([tgz([fiberJson]), Buffer.from("junk")]);
+  assert.throws(() => run(artifact({ "x.tgz": trailing })), /4 bytes after the first gzip member/);
+});
+
+test("gzip: a corrupt gzip trailer (CRC) fails", () => {
+  const bad = Buffer.from(tgz([fiberJson]));
+  bad[bad.length - 8] ^= 0xff;
+  assert.throws(() => run(artifact({ "x.tgz": bad })), /gzip CRC32 or size does not match/);
 });
 
 test("tar: a file that is not gzip fails", () => {

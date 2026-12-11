@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
+import { crc32, inflateRawSync } from "node:zlib";
 
 /** The publishable packages, by folder. Their names and versions come from the trusted checkout. */
 export const PACKAGE_DIRS = ["packages/fiber", "packages/d3", "packages/decoders"];
@@ -24,8 +24,6 @@ export const NPM_REGISTRY = "https://registry.npmjs.org/";
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const SUMS_LINE = /^([0-9a-f]{64}) {2}([A-Za-z0-9][A-Za-z0-9._-]*\.tgz)$/;
 const BLOCK = 512;
-// Pax keys that only carry metadata. Any other key (size, linkpath, vendor keys) fails the tarball.
-const PAX_KEYS = new Set(["path", "mtime", "atime", "ctime", "uid", "gid", "uname", "gname"]);
 
 class Rejected extends Error {}
 const fail = (msg) => {
@@ -46,48 +44,48 @@ function headerOctal(h, off, len, what, where) {
   return parseInt(s, 8);
 }
 
-function parsePax(data, where) {
-  // Records are "<length> <key>=<value>\n", the length counting the whole record in bytes.
-  const out = {};
-  let off = 0;
-  while (off < data.length) {
-    const sp = data.indexOf(0x20, off);
-    const lenText = sp < 0 ? "" : data.subarray(off, sp).toString("latin1");
-    if (!/^[1-9]\d*$/.test(lenText)) fail(`${where}: malformed pax header`);
-    const end = off + Number(lenText);
-    if (end <= sp + 1 || end > data.length || data[end - 1] !== 0x0a) fail(`${where}: malformed pax header`);
-    const kv = data.subarray(sp + 1, end - 1).toString("utf8");
-    const eq = kv.indexOf("=");
-    if (eq < 1) fail(`${where}: malformed pax header`);
-    const key = kv.slice(0, eq);
-    if (!PAX_KEYS.has(key)) fail(`${where}: pax header key "${key}" is not allowed`);
-    if (key in out) fail(`${where}: pax header sets "${key}" twice`);
-    out[key] = kv.slice(eq + 1);
-    off = end;
+/**
+ * Decompresses exactly one gzip member (RFC 1952). Bytes after it, such as a second member, fail: a parser that
+ * reads every member could see entries this one did not check.
+ */
+function gunzipOne(gz, where) {
+  if (gz.length < 18 || gz[0] !== 0x1f || gz[1] !== 0x8b || gz[2] !== 8) fail(`${where}: not a gzip file`);
+  const flags = gz[3];
+  if (flags & 0xe0) fail(`${where}: gzip header has reserved flags set`);
+  let off = 10;
+  if (flags & 4) off += 2 + gz.readUInt16LE(off); // FEXTRA
+  for (const bit of [8, 16]) if (flags & bit) off = gz.indexOf(0, off) + 1 || gz.length + 1; // FNAME, FCOMMENT
+  if (flags & 2) off += 2; // FHCRC
+  if (off + 8 > gz.length) fail(`${where}: gzip header runs past the end of the file`);
+  let out;
+  try {
+    out = inflateRawSync(gz.subarray(off), { info: true });
+  } catch (e) {
+    fail(`${where}: gzip does not decompress: ${e.message}`);
   }
-  return out;
+  const end = off + out.engine.bytesWritten + 8;
+  if (end > gz.length) fail(`${where}: gzip member has no trailer`);
+  if (end < gz.length) fail(`${where}: ${gz.length - end} bytes after the first gzip member`);
+  const tar = out.buffer;
+  if (gz.readUInt32LE(end - 8) !== crc32(tar) || gz.readUInt32LE(end - 4) !== tar.length % 2 ** 32) {
+    fail(`${where}: gzip CRC32 or size does not match the data`);
+  }
+  return tar;
 }
 
 /**
  * Lists a .tgz's entries and returns them with package/package.json's bytes. Refuses anything but POSIX ustar
- * regular files and directories, with optional per-entry pax headers that only set metadata.
+ * regular files and directories. PAX headers are refused: node-tar reads their records differently from a strict
+ * parser (it splits on newlines), so a PAX value could hide a path npm would use. pnpm pack writes none.
  */
 export function readTarball(gz, where) {
-  if (gz.length < 2 || gz[0] !== 0x1f || gz[1] !== 0x8b) fail(`${where}: not a gzip file`);
-  let tar;
-  try {
-    tar = gunzipSync(gz);
-  } catch (e) {
-    fail(`${where}: gzip does not decompress: ${e.message}`);
-  }
+  const tar = gunzipOne(gz, where);
   const entries = [];
-  let pax = null;
   let off = 0;
   for (;;) {
     if (off + BLOCK > tar.length) fail(`${where}: tar ends without an end-of-archive block`);
     const h = tar.subarray(off, off + BLOCK);
     if (h.every((b) => b === 0)) {
-      if (pax) fail(`${where}: pax header with no entry after it`);
       if (!tar.subarray(off).every((b) => b === 0)) fail(`${where}: data after the end-of-archive block`);
       break;
     }
@@ -103,15 +101,11 @@ export function readTarball(gz, where) {
     const data = tar.subarray(dataStart, dataEnd);
     off = dataStart + Math.ceil(size / BLOCK) * BLOCK;
 
-    if (type === "x") {
-      if (pax) fail(`${where}: two pax headers in a row`);
-      pax = parsePax(data, where);
-      continue;
-    }
+    if (type === "x" || type === "g") fail(`${where}: PAX header (tar type ${JSON.stringify(type)}); PAX is not allowed`);
+    // The standard ustar join, as node-tar reads a header with no PAX.
     const prefix = headerString(h, 345, 155);
     const name = headerString(h, 0, 100);
-    const path = pax?.path ?? (prefix ? `${prefix}/${name}` : name);
-    pax = null;
+    const path = prefix ? `${prefix}/${name}` : name;
     let kind;
     if (type === "0" || type === "\0") kind = "file";
     else if (type === "5") kind = "dir";

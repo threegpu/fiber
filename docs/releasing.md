@@ -88,6 +88,7 @@ publish directly.
   - the artifact holds only `SHA256SUMS`, the tarballs it lists, and `release.json` (which
     is never read);
   - `SHA256SUMS` matches the pack job's hash, and each tarball matches its line;
+  - each tarball is one gzip member of plain POSIX tar, with no PAX headers;
   - every tarball entry is a plain file or folder under `package/`, with no links, no `..`,
     no duplicates, and one `package/package.json`;
   - each package name is one of the three in the released commit, at most once;
