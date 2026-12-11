@@ -6,7 +6,9 @@
 // the artifact folder until this passes.
 //
 //   node scripts/verify-release-artifact.mjs --artifact <dir> --trusted <dir> --sha <GITHUB_SHA>
-//     --sums-sha256 <hex> --dist-tag <latest|next|canary> --version <version>
+//     --sums-sha256 <hex> --dist-tag <latest|next|canary> --version <version> [--require-canary]
+//
+// --require-canary (a dispatch with canary on): fail unless the dist-tag is canary.
 //
 // Prints the verified tarballs, then writes stable_version=<version> to $GITHUB_OUTPUT for latest and next, and
 // stable_version= (empty) for canary.
@@ -32,9 +34,12 @@ const fail = (msg) => {
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 
-/** A NUL-terminated header string, as node-tar reads it. */
-function headerString(h, off, len) {
-  return h.subarray(off, off + len).toString("utf8").replace(/\0.*$/s, "");
+/** A NUL-terminated header string. Bytes after the first NUL must all be NUL: readers differ on what they keep. */
+function headerString(h, off, len, what, where) {
+  const field = h.subarray(off, off + len);
+  const nul = field.indexOf(0);
+  if (nul >= 0 && !field.subarray(nul).every((b) => b === 0)) fail(`${where}: tar header ${what} field has bytes after its first NUL`);
+  return field.subarray(0, nul < 0 ? len : nul).toString("utf8");
 }
 
 /** A NUL- or space-terminated octal header number. Base-256 (high bit) numbers are refused. */
@@ -103,14 +108,15 @@ export function readTarball(gz, where) {
 
     if (type === "x" || type === "g") fail(`${where}: PAX header (tar type ${JSON.stringify(type)}); PAX is not allowed`);
     // The standard ustar join, as node-tar reads a header with no PAX.
-    const prefix = headerString(h, 345, 155);
-    const name = headerString(h, 0, 100);
+    const prefix = headerString(h, 345, 155, "prefix", where);
+    const name = headerString(h, 0, 100, "name", where);
     const path = prefix ? `${prefix}/${name}` : name;
     let kind;
     if (type === "0" || type === "\0") kind = "file";
     else if (type === "5") kind = "dir";
     else fail(`${where}: ${JSON.stringify(path)} is tar type ${JSON.stringify(type)}; only files and directories are allowed`);
-    if (kind === "dir" && size !== 0) fail(`${where}: directory ${JSON.stringify(path)} has data`);
+    if (kind === "file" && path.endsWith("/")) fail(`${where}: file ${JSON.stringify(path)} ends in "/"`);
+    if (kind === "dir" && size !== 0) fail(`${where}: directory ${JSON.stringify(path)} has size ${size}, not 0`);
     entries.push({ path, kind, data });
   }
 
@@ -147,12 +153,14 @@ export function readTrusted(trustedDir) {
 }
 
 /**
- * @param {{artifactDir: string, trustedDir: string, sha: string, sumsSha256: string, distTag: string, version: string}} o
+ * @param {{artifactDir: string, trustedDir: string, sha: string, sumsSha256: string, distTag: string, version: string,
+ *   requireCanary?: boolean}} o
  * @returns {{packages: {file: string, name: string, version: string, sha256: string}[], stableVersion: string}}
  */
-export function verifyReleaseArtifact({ artifactDir, trustedDir, sha, sumsSha256, distTag, version }) {
+export function verifyReleaseArtifact({ artifactDir, trustedDir, sha, sumsSha256, distTag, version, requireCanary = false }) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? "")) fail(`--sha is not a 40-character commit sha: ${JSON.stringify(sha)}`);
   if (!DIST_TAGS.includes(distTag)) fail(`dist-tag ${JSON.stringify(distTag)} is not one of ${DIST_TAGS.join(", ")}`);
+  if (requireCanary && distTag !== "canary") fail(`canary was requested, but the dist-tag is ${JSON.stringify(distTag)}`);
   if (typeof version !== "string" || !SEMVER.test(version)) fail(`claimed version ${JSON.stringify(version)} is not semver`);
 
   const trusted = readTrusted(trustedDir);
@@ -224,8 +232,13 @@ export function verifyReleaseArtifact({ artifactDir, trustedDir, sha, sumsSha256
 
 function args(argv) {
   const keys = { "--artifact": "artifactDir", "--trusted": "trustedDir", "--sha": "sha", "--sums-sha256": "sumsSha256", "--dist-tag": "distTag", "--version": "version" };
-  const o = {};
+  const o = { requireCanary: false };
   for (let i = 0; i < argv.length; i += 2) {
+    if (argv[i] === "--require-canary") {
+      o.requireCanary = true;
+      i -= 1;
+      continue;
+    }
     if (!(argv[i] in keys) || i + 1 >= argv.length) throw new Error(`usage: unknown or incomplete argument ${argv[i]}`);
     o[keys[argv[i]]] = argv[i + 1];
   }

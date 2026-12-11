@@ -88,8 +88,8 @@ function canaryTarballs(version = CANARY) {
     "threegpu-decoders.tgz": tgz(pkgEntries(NAMES[2], version, { publishConfig: { registry: "https://registry.npmjs.org/" } })),
   };
 }
-function run(a, { distTag = "canary", version = CANARY, trusted = trustedCheckout(), sha = SHA, sumsSha256 } = {}) {
-  return verifyReleaseArtifact({ artifactDir: a.dir, trustedDir: trusted, sha, sumsSha256: sumsSha256 ?? a.sumsSha256, distTag, version });
+function run(a, { distTag = "canary", version = CANARY, trusted = trustedCheckout(), sha = SHA, sumsSha256, requireCanary = false } = {}) {
+  return verifyReleaseArtifact({ artifactDir: a.dir, trustedDir: trusted, sha, sumsSha256: sumsSha256 ?? a.sumsSha256, distTag, version, requireCanary });
 }
 /** One tarball for fiber at CANARY, built from the given entries, run as a canary. */
 const runEntries = (entries, trailer) => run(artifact({ "x.tgz": tgz(entries, trailer) }));
@@ -292,6 +292,43 @@ test("gzip: a corrupt gzip trailer (CRC) fails", () => {
   const bad = Buffer.from(tgz([fiberJson]));
   bad[bad.length - 8] ^= 0xff;
   assert.throws(() => run(artifact({ "x.tgz": bad })), /gzip CRC32 or size does not match/);
+});
+
+test("gzip: member A, member B, then A's 8-byte trailer as the last bytes fails on the bytes after A", () => {
+  const a = tgz([fiberJson]);
+  const b = gzipSync(Buffer.alloc(1024));
+  const shaped = Buffer.concat([a, b, a.subarray(a.length - 8)]);
+  assert.throws(() => run(artifact({ "x.tgz": shaped })), new RegExp(`${b.length + 8} bytes after the first gzip member`));
+});
+
+test("tar: a byte after the first NUL in the name field fails", () => {
+  // node-tar cuts the name at its first NUL; a later "\n/" would still be hidden from a /s regex but not from it.
+  assert.throws(() => runEntries([fiberJson, { path: "package/x.js\u0000\n/" }]), /tar header name field has bytes after its first NUL/);
+});
+
+test("tar: a byte after the first NUL in the prefix field fails", () => {
+  assert.throws(() => runEntries([fiberJson, { path: "x.js", prefix: "package\u0000evil" }]), /tar header prefix field has bytes after its first NUL/);
+});
+
+test("tar: a regular file whose path ends in / fails", () => {
+  assert.throws(() => runEntries([fiberJson, { path: "package/x/" }]), /file "package\/x\/" ends in "\/"/);
+});
+
+test("tar: a NUL-typeflag (old-style) file whose path ends in / fails", () => {
+  assert.throws(() => runEntries([fiberJson, { path: "package/x/", type: "\0" }]), /file "package\/x\/" ends in "\/"/);
+});
+
+test("tar: a directory with data fails", () => {
+  assert.throws(() => runEntries([fiberJson, { path: "package/d/", type: "5", data: "x" }]), /directory "package\/d\/" has size 1, not 0/);
+});
+
+test("require-canary: a canary dispatch that receives latest fails", () => {
+  const a = artifact({ "d.tgz": tgz(pkgEntries(NAMES[2], "0.1.0")) });
+  assert.throws(() => run(a, { distTag: "latest", version: "0.1.0", requireCanary: true }), /canary was requested, but the dist-tag is "latest"/);
+});
+
+test("require-canary: a canary dispatch that receives canary passes", () => {
+  assert.equal(run(artifact(canaryTarballs()), { requireCanary: true }).stableVersion, "");
 });
 
 test("tar: a file that is not gzip fails", () => {
