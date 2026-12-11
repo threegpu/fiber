@@ -31,7 +31,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -78,7 +78,7 @@ jobs:
       # allowing npm/pnpm to authenticate natively via GitHub OIDC Trusted Publishing.
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
