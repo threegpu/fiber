@@ -6,7 +6,7 @@
 //
 // stable: the lockstep version is not on npm for some package -> publish exactly those, dist-tag latest
 //         (next for a prerelease such as 0.2.0-alpha.1). A version bump merged to main is a release.
-// canary: the version is on npm, and packages/ changed between --before and --sha (or --force-canary)
+// canary: --force-canary (always), or the version is on npm and packages/ changed between --before and --sha
 //         -> all three as 0.0.0-canary-<UTC yyyymmddHHMMSS of the commit>-<sha7>, dist-tag canary.
 // skip:   otherwise (a docs or site change). Nothing is packed.
 //
@@ -104,8 +104,10 @@ export function distTagFor(version) {
 
 /** @param {{version: string, missing: string[], packagesChanged: boolean, forceCanary?: boolean, all?: string[]}} o */
 export function decide({ version, missing, packagesChanged, forceCanary = false, all = PACKAGES.map((p) => p.name) }) {
+  // A dispatch that asks for a canary always gets one, so the publish job can insist on the canary dist-tag.
+  if (forceCanary) return { mode: "canary", distTag: "canary", publish: [...all] };
   if (missing.length) return { mode: "stable", distTag: distTagFor(version), publish: [...missing] };
-  if (packagesChanged || forceCanary) return { mode: "canary", distTag: "canary", publish: [...all] };
+  if (packagesChanged) return { mode: "canary", distTag: "canary", publish: [...all] };
   return { mode: "skip", distTag: null, publish: [] };
 }
 

@@ -118,6 +118,11 @@ test("decide: published version + only docs/site changed = skip", () => {
   assert.deepEqual(decide({ version: "0.1.0", missing: [], packagesChanged: false, all: ["a"] }), { mode: "skip", distTag: null, publish: [] });
 });
 
+test("decide: forceCanary always makes a canary, even when the version is missing from npm", () => {
+  const d = decide({ version: "0.2.0", missing: ["@threegpu/fiber"], packagesChanged: false, forceCanary: true, all: ["a", "b"] });
+  assert.deepEqual(d, { mode: "canary", distTag: "canary", publish: ["a", "b"] });
+});
+
 test("decide: forceCanary makes a canary with no package change (manual dispatch)", () => {
   assert.equal(decide({ version: "0.1.0", missing: [], packagesChanged: false, forceCanary: true, all: ["a"] }).mode, "canary");
 });
