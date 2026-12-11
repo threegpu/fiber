@@ -90,6 +90,15 @@ to compose the completed image under Canvas ownership.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes and [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md) for measured WebGPU benchmarks and known limits.
 
+Every merge to `main` that changes a package also publishes a canary build. A canary passes CI
+but is not a reviewed release: install it to try unreleased work, and pin the exact version.
+
+```sh
+npm install @threegpu/fiber@canary @threegpu/d3@canary
+```
+
+See [docs/releasing.md](docs/releasing.md) for how releases work.
+
 ## Examples
 
 The `apps/example/` app serves two purposes:

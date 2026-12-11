@@ -1,7 +1,11 @@
 # Releasing
 
-Publishing to npm cannot be undone: a version number can never be reused. A maintainer
-with npm publish rights runs these steps by hand, from a clean `main`.
+A merge to `main` releases. Nobody publishes from a laptop, and no npm token exists.
+The [Release workflow](../.github/workflows/release.yml) runs on every push to `main`.
+It runs the CI suite, then publishes through npm Trusted Publishing, so every
+package carries a provenance attestation.
+
+Publishing to npm cannot be undone: a version number can never be reused.
 
 ## Packages
 
@@ -13,26 +17,57 @@ All three publish together at the same version:
 | `@threegpu/d3` | `packages/d3` |
 | `@threegpu/decoders` | `packages/decoders` |
 
-Use `pnpm publish`, never `npm publish`.
+## What a merge publishes
 
-## Steps
+[`scripts/release-plan.mjs`](../scripts/release-plan.mjs) decides. It asks the npm registry,
+not git.
 
-1. **Start clean.** `git switch main && git pull`. CI is green on the head commit.
-2. **Check versions.** Each `packages/*/package.json` has the new version. `CHANGELOG.md`
-   has `## <version> (<today's date>)`.
-3. **Build native TypeScript outputs & verify packs.**
-   `pnpm --filter @threegpu/decoders typescript && node scripts/verify-pack.mjs`.
-4. **Log in.** `npm login`, then `npm whoami`. For the first release, the `threegpu` org must
-   exist on npmjs.com, and you must be an owner (`npm org ls threegpu`).
-5. **Dry run.** `pnpm -r publish --dry-run --access public --no-git-checks`. Read the file
-   list for each package. Look for test files, secrets, or missing assets.
-6. **Publish.** `pnpm -r publish --access public`.
-7. **Check the registry.** `npm view <name> version` for each of the three packages.
-8. **Tag.** `git tag v<version> && git push origin v<version>`, then
-   `gh release create v<version> --notes-file <the CHANGELOG section>`.
+| The merge... | Publishes | npm dist-tag | Git tag and GitHub release |
+| --- | --- | --- | --- |
+| sets a version that is not on npm yet | that version | `latest` (`next` for a prerelease such as `0.2.0-alpha.1`) | yes: `v<version>`, notes from `CHANGELOG.md` |
+| changes anything under `packages/` | `0.0.0-canary-<UTC commit time>-<sha7>` | `canary` | no |
+| changes nothing under `packages/` | nothing | | no |
 
-## Consumer smoke test (before step 5)
+## Cut a release
 
-Run `pnpm pack` in each package folder. Install the tarballs into a blank Vite app with the
-config in `packages/fiber/README.md` (Platform notes), then run `vite build`. For 0.1.0 this
-built clean; a Vite app without that config does not build.
+1. Open a pull request that sets the same new version in all three
+   `packages/*/package.json`. The release fails if the versions differ.
+2. If the version leaves a range another package uses, update that range. For example,
+   `@threegpu/d3` has a peer dependency `"@threegpu/fiber": "^0.1.0"`. A `0.2.0` release
+   must change it to `^0.2.0`, or the release fails.
+3. Add `## <version> (<date>)` to `CHANGELOG.md`. Its text becomes the GitHub release notes.
+   Without it, the release uses generated notes and the run shows a warning.
+4. Merge. The Release run publishes the version, then tags `v<version>` and creates the
+   GitHub release.
+5. Check: `npm view @threegpu/fiber dist-tags`.
+
+## If a release stops partway
+
+Re-run the failed Release run from the Actions tab. It publishes only the packages that are
+still missing, and it leaves an existing tag or GitHub release alone.
+
+## Try it without publishing
+
+Run the workflow by hand: Actions, Release, Run workflow, with `dry_run` on. Set `canary`
+to pack a canary when `packages/` did not change. A dry run uses the `npm-dry-run`
+environment, which npm does not trust, and adds `--dry-run` to every publish.
+
+## How it is protected
+
+- The jobs that run tests and dependency install scripts hold no npm credential.
+- The publish job holds the credential. It runs no repository code and installs nothing.
+  It publishes only tarballs whose sha256 matches what the pack job reported.
+- Only the `npm` GitHub environment can publish. It accepts the `main` branch only.
+- Only the release-tag job can write to the repository, and only after a stable publish.
+
+## One-time setup (done)
+
+For each package, a maintainer with npm 11 or later runs:
+
+```sh
+npm trust github @threegpu/<package> --repo threegpu/fiber --file release.yml --env npm --allow-publish
+npm trust list @threegpu/<package>
+```
+
+On npmjs.com, each package's Publishing access is set to require two-factor authentication
+and disallow tokens.
