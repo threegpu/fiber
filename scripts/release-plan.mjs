@@ -2,6 +2,7 @@
 // credential; the publish job only uploads the tarballs this writes, after checking their sha256.
 //
 //   node scripts/release-plan.mjs --sha <commit> [--before <commit>] [--force-canary] [--out dist/release]
+//   node scripts/release-plan.mjs --check-lockstep   (CI on pull requests: lockstep check only; no npm, no git)
 //
 // stable: the lockstep version is not on npm for some package -> publish exactly those, dist-tag latest
 //         (next for a prerelease such as 0.2.0-alpha.1). A version bump merged to main is a release.
@@ -156,14 +157,23 @@ function packagesChanged(repo, before, sha) {
   throw new Error(`git diff ${before} ${sha} failed (status ${r.status}): ${r.stderr}`);
 }
 
-function main() {
-  const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  const o = args(process.argv.slice(2));
-  const pkgs = PACKAGES.map((p) => {
+function readPackages(repo) {
+  return PACKAGES.map((p) => {
     const manifest = JSON.parse(readFileSync(join(repo, p.dir, "package.json"), "utf8"));
     if (manifest.name !== p.name) throw new Error(`${p.dir}/package.json is ${manifest.name}, expected ${p.name}`);
     return { ...p, version: manifest.version, manifest };
   });
+}
+
+function main() {
+  const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const argv = process.argv.slice(2);
+  if (argv.length === 1 && argv[0] === "--check-lockstep") {
+    console.log(`lockstep: all packages at ${checkLockstep(readPackages(repo))}; internal ranges include it`);
+    return;
+  }
+  const o = args(argv);
+  const pkgs = readPackages(repo);
   const version = checkLockstep(pkgs);
 
   const missing = pkgs

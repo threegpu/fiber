@@ -1,6 +1,8 @@
 // Tests for scripts/release-plan.mjs: the pure decisions the Release workflow's pack job makes.
 // Run: node --test scripts/release-plan.test.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   canaryVersion,
@@ -58,6 +60,18 @@ test("caretSatisfies follows npm's caret rules for 0.x and 1.x+", () => {
   // A prerelease only satisfies a caret range on the same major.minor.patch, as in npm.
   assert.equal(caretSatisfies("^0.1.0", "0.2.0-alpha.1"), false);
   assert.equal(caretSatisfies("^0.2.0-alpha.0", "0.2.0-alpha.1"), true);
+});
+
+test("caretSatisfies compares prerelease identifiers by npm's rules, not as plain strings", () => {
+  // Numeric identifiers compare as numbers: alpha.10 is after alpha.2 (a string compare puts "10" first).
+  assert.equal(caretSatisfies("^0.2.0-alpha.2", "0.2.0-alpha.10"), true);
+  assert.equal(caretSatisfies("^0.2.0-alpha.10", "0.2.0-alpha.2"), false);
+  // A numeric identifier is lower than a text one.
+  assert.equal(caretSatisfies("^0.2.0-alpha.1", "0.2.0-alpha.beta"), true);
+  assert.equal(caretSatisfies("^0.2.0-alpha.beta", "0.2.0-alpha.1"), false);
+  // With an equal prefix, the shorter prerelease is lower.
+  assert.equal(caretSatisfies("^0.2.0-alpha", "0.2.0-alpha.1"), true);
+  assert.equal(caretSatisfies("^0.2.0-alpha.1", "0.2.0-alpha"), false);
 });
 
 test("canaryVersion: 0.0.0 base, UTC commit time to the second, 7-char sha", () => {
@@ -128,4 +142,11 @@ test("isPublished: the version printed means published; E404 means not; anything
   assert.throws(() => isPublished({ status: 1, stdout: '{"error":{"code":"ETIMEDOUT"}}' }, "0.1.0"), /ETIMEDOUT/);
   assert.throws(() => isPublished({ status: 0, stdout: "" }, "0.1.0"), /unexpected/);
   assert.throws(() => isPublished({ status: 1, stdout: "not json" }, "0.1.0"), /npm view/);
+});
+
+test("--check-lockstep checks the real packages/*/package.json and exits 0 when they agree", () => {
+  const script = fileURLToPath(new URL("./release-plan.mjs", import.meta.url));
+  const r = spawnSync(process.execPath, [script, "--check-lockstep"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^lockstep: all packages at \d+\.\d+\.\d+/);
 });
