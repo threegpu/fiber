@@ -1,12 +1,12 @@
 name: CI
 
 # Ubuntu runners only (macOS bills at 10x). Every pull request runs it, whatever its base, so a stacked PR is
-# checked too; main runs it on push. workflow_dispatch stays for a branch without a PR. A new push cancels the
-# run it supersedes (see concurrency below).
+# checked too. On main, release.yml calls it (workflow_call) before it publishes, so main runs the suite once.
+# workflow_dispatch stays for a branch without a PR. A new push cancels the run it supersedes (see concurrency
+# below; when called, github.workflow is the caller's name, so the group is per caller and per ref).
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 # The corpus tests run vendored notebook code. It gets a token that can read the repo and nothing else, and the
@@ -85,6 +85,10 @@ jobs:
       - name: Verify npm pack tarballs for all publishable packages
         if: ${{ !cancelled() }}
         run: node scripts/verify-pack.mjs
+
+      - name: Check d3 pack file list
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @threegpu/d3 check:pack
 
       - name: Check the 3D mark against the SVG mark
         if: ${{ !cancelled() }}
