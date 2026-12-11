@@ -1,6 +1,6 @@
 # Core API
 
-Use `@threegpu/fiber` for the Canvas and shared scene components. The bare `threegpu` package re-exports the same root API. Capability modules have separate imports.
+Use `@threegpu/fiber` for the Canvas and shared scene components. Capability modules have separate imports.
 
 ## Canvas
 

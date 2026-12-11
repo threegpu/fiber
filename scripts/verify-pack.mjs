@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const packages = [
   { name: "@threegpu/fiber", dir: "packages/fiber" },
-  { name: "threegpu", dir: "packages/threegpu" },
   { name: "@threegpu/d3", dir: "packages/d3" },
   { name: "@threegpu/decoders", dir: "packages/decoders" },
 ];
