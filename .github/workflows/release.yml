@@ -5,23 +5,27 @@ name: Release
 #   Trusted Publisher -> GitHub Actions:
 #     Owner: threegpu | Repo: fiber | Workflow: release.yml | Environment: npm
 #   Publishing access -> "Require two-factor authentication and disallow tokens"
+# A merge to main releases: a version bump that is not on npm yet publishes it; any other change under
+# packages/ publishes a canary; anything else publishes nothing (scripts/release-plan.mjs decides).
 on:
   push:
     branches: [main]
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Verify checks and packed tarballs without publishing"
         type: boolean
         default: true
+      canary:
+        description: "Pack a canary even if packages/ did not change"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# No workflow-level concurrency: cancelling a whole run could stop the publish job between packages. The test
-# job inherits ci.yml's group (Release + ref, cancel-in-progress), so a new push still cancels superseded tests.
+# No workflow-level concurrency: cancelling a whole run could stop the publish job between packages. ci.yml's
+# test job carries its own group (cancel-in-progress), so a new push still cancels superseded tests.
 jobs:
   # The whole CI suite, including the large d3 corpus fetch. Main runs it here instead of in ci.yml.
   test:
@@ -29,26 +33,56 @@ jobs:
     permissions:
       contents: read
 
-  verify:
+  # Decides stable / canary / skip and packs the tarballs. No id-token here: this job runs pnpm install, so
+  # third-party install scripts, and must never hold a publish credential.
+  pack:
     needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      dist_tag: ${{ steps.plan.outputs.dist_tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git diff against the push's previous head
 
-      - name: Verify tag matches package versions
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION="$(node -p "require('./packages/fiber/package.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "Tag v$TAG_VERSION does not match package.json version $PKG_VERSION"
-            exit 1
-          fi
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build native package TypeScript outputs
+        run: pnpm --filter @threegpu/decoders typescript
+
+      - name: Decide what to release and pack it
+        id: plan
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          FORCE_CANARY: ${{ inputs.canary && '--force-canary' || '' }}
+        run: node scripts/release-plan.mjs --sha "$GITHUB_SHA" ${BEFORE:+--before "$BEFORE"} $FORCE_CANARY --out dist/release
+
+      - name: Verify npm pack tarballs
+        if: steps.plan.outputs.mode != 'skip'
+        run: node scripts/verify-pack.mjs
+
+      - name: Upload tarballs and checksums
+        if: steps.plan.outputs.mode != 'skip'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 7
 
   publish:
-    needs: verify
+    needs: pack
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
     runs-on: ubuntu-latest
     environment: npm

@@ -2,8 +2,9 @@ name: CI
 
 # Ubuntu runners only (macOS bills at 10x). Every pull request runs it, whatever its base, so a stacked PR is
 # checked too. On main, release.yml calls it (workflow_call) before it publishes, so main runs the suite once.
-# workflow_dispatch stays for a branch without a PR. A new push cancels the run it supersedes (see concurrency
-# below; when called, github.workflow is the caller's name, so the group is per caller and per ref).
+# workflow_dispatch stays for a branch without a PR. A new push cancels the test job it supersedes. The
+# concurrency sits on the job, not the workflow, so when release.yml calls this file it cancels only tests,
+# never a publish.
 on:
   pull_request:
   workflow_call:
@@ -14,13 +15,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-test-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
 
@@ -93,6 +93,10 @@ jobs:
       - name: Check the 3D mark against the SVG mark
         if: ${{ !cancelled() }}
         run: node --test docs/brand/mark.test.mjs
+
+      - name: Test release planning
+        if: ${{ !cancelled() }}
+        run: node --test scripts/release-plan.test.mjs
 
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
