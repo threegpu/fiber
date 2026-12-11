@@ -5,30 +5,30 @@ with npm publish rights runs these steps by hand, from a clean `main`.
 
 ## Packages
 
-All four publish together at the same version:
+All three publish together at the same version:
 
 | Package | Folder |
 | --- | --- |
 | `@threegpu/fiber` | `packages/fiber` |
 | `@threegpu/d3` | `packages/d3` |
 | `@threegpu/decoders` | `packages/decoders` |
-| `threegpu` | `packages/threegpu` (depends on `@threegpu/fiber` via `workspace:*`) |
 
-Use `pnpm publish`, never `npm publish`. Only pnpm rewrites `workspace:*` to the real version.
+Use `pnpm publish`, never `npm publish`.
 
 ## Steps
 
 1. **Start clean.** `git switch main && git pull`. CI is green on the head commit.
 2. **Check versions.** Each `packages/*/package.json` has the new version. `CHANGELOG.md`
    has `## <version> (<today's date>)`.
-3. **Log in.** `npm login`, then `npm whoami`. For the first release, the `threegpu` org must
+3. **Build native TypeScript outputs & verify packs.**
+   `pnpm --filter @threegpu/decoders typescript && node scripts/verify-pack.mjs`.
+4. **Log in.** `npm login`, then `npm whoami`. For the first release, the `threegpu` org must
    exist on npmjs.com, and you must be an owner (`npm org ls threegpu`).
-4. **Dry run.** `pnpm -r publish --dry-run --access public --no-git-checks`. Read the file
+5. **Dry run.** `pnpm -r publish --dry-run --access public --no-git-checks`. Read the file
    list for each package. Look for test files, secrets, or missing assets.
-5. **Publish.** `pnpm -r publish --access public`. pnpm publishes in dependency order, so
-   `@threegpu/fiber` goes out before `threegpu`.
-6. **Check the registry.** `npm view <name> version` for each of the four packages.
-7. **Tag.** `git tag v<version> && git push origin v<version>`, then
+6. **Publish.** `pnpm -r publish --access public`.
+7. **Check the registry.** `npm view <name> version` for each of the three packages.
+8. **Tag.** `git tag v<version> && git push origin v<version>`, then
    `gh release create v<version> --notes-file <the CHANGELOG section>`.
 
 ## Consumer smoke test (before step 5)

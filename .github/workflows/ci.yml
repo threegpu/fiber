@@ -78,10 +78,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm --filter @threegpu/d3 compat:verify --require-large
 
-      - name: Typecheck and test the threegpu alias
-        if: ${{ !cancelled() }}
-        run: pnpm --filter threegpu check && pnpm --filter threegpu test
-
       - name: Test decoders packaging and contract
         if: ${{ !cancelled() }}
         run: pnpm --filter @threegpu/decoders typescript && pnpm --filter @threegpu/decoders test

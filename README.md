@@ -27,17 +27,16 @@ One `<Canvas>`, one WebGPU device, and one composition loop across web, iOS, and
 
 | Package | Description |
 |---------|-------------|
-| [`threegpu`](packages/threegpu/README.md) | Short alias that re-exports `@threegpu/fiber` (`import { Canvas } from "threegpu"`) |
 | [`@threegpu/fiber`](packages/fiber/README.md) | Cross-platform WebGPU `<Canvas>`, loaders, MSDF `<Text>`, terrain, spectral FFT ocean, voxels, GPU grass, planets, scatter, wind, effects |
 | [`@threegpu/d3`](packages/d3/README.md) | GPU-native D3 selections, transitions, paths, MSDF text, one-line Observable chart ports (`d3.select(svgRoot)`), and D3Z 3D depth/orbit |
 | [`@threegpu/decoders`](packages/decoders/README.md) | Native C++ KTX2 (`basis_universal`) decoder via Nitro/JSI for React Native |
 
 ## Quick start
 
-### 3D scene (`threegpu`)
+### 3D scene (`@threegpu/fiber`)
 
 ```tsx
-import { Canvas } from "threegpu";
+import { Canvas } from "@threegpu/fiber";
 
 export function Scene() {
   return (
@@ -58,7 +57,7 @@ export function Scene() {
 Drop unmodified D3 code into the same WebGPU `<Canvas>` (one-line change from `d3.create("svg")` to `select(svgRoot)`):
 
 ```tsx
-import { Canvas } from "threegpu";
+import { Canvas } from "@threegpu/fiber";
 import { D3, select } from "@threegpu/d3";
 
 export function Chart() {

@@ -37,7 +37,6 @@ packages/fiber/          @threegpu/fiber (the core GPU bus)
   metro.js               withThreeFiber (three resolution, asset exts)
 packages/decoders/       @threegpu/decoders (native C++ KTX2 decoder via Nitro)
 packages/d3/             @threegpu/d3 (GPU-native D3 + D3Z depth/orbit)
-packages/threegpu/       threegpu: alias of @threegpu/fiber (generate.mjs)
 docs/brand/              ThreeGPU logo (light + dark SVG)
 apps/example/            spike routes + unified world integration test
 vendor/                  MIT-licensed demos (git submodules)

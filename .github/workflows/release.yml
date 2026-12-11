@@ -56,8 +56,6 @@ jobs:
           pnpm --filter @threegpu/d3 check
           pnpm --filter @threegpu/d3 test
           pnpm --filter @threegpu/d3 check:pack
-          pnpm --filter threegpu check
-          pnpm --filter threegpu test
           pnpm --filter @threegpu/decoders test
 
       - name: Verify npm pack tarballs
@@ -94,6 +92,5 @@ jobs:
       - name: Publish packages via npm Trusted Publishing (OIDC + Provenance)
         run: |
           pnpm --filter @threegpu/fiber publish --access public --no-git-checks
-          pnpm --filter threegpu publish --access public --no-git-checks
           pnpm --filter @threegpu/d3 publish --access public --no-git-checks
           pnpm --filter @threegpu/decoders publish --access public --no-git-checks

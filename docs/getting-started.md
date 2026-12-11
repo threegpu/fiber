@@ -8,7 +8,7 @@ ThreeGPU is a cross-platform 3D GPU bus for React and React Native, built on Web
 
 | Build | Start here | Package |
 | --- | --- | --- |
-| 3D scenes, shaders, and worlds | [Your first scene](/docs/first-scene) | `threegpu` / `@threegpu/fiber` |
+| 3D scenes, shaders, and worlds | [Your first scene](/docs/first-scene) | `@threegpu/fiber` |
 | Charts, data visualization, and D3Z 3D depth | [D3 on the GPU](/docs/d3-guide) | `@threegpu/d3` |
 
 You can use the 3D bus without D3. You can build a two-dimensional chart without learning 3D scene design, or tilt it into 3D with D3Z.
