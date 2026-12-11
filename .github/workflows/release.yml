@@ -44,6 +44,9 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       version: ${{ steps.plan.outputs.version }}
       dist_tag: ${{ steps.plan.outputs.dist_tag }}
+      node_version: ${{ steps.plan.outputs.node_version }}
+      sums_sha256: ${{ steps.sums.outputs.sums_sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,13 +69,22 @@ jobs:
         env:
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
           FORCE_CANARY: ${{ inputs.canary && '--force-canary' || '' }}
-        run: node scripts/release-plan.mjs --sha "$GITHUB_SHA" ${BEFORE:+--before "$BEFORE"} $FORCE_CANARY --out dist/release
+        run: |
+          node scripts/release-plan.mjs --sha "$GITHUB_SHA" ${BEFORE:+--before "$BEFORE"} $FORCE_CANARY --out dist/release
+          echo "node_version=$(cat .nvmrc)" >> "$GITHUB_OUTPUT"
 
       - name: Verify npm pack tarballs
         if: steps.plan.outputs.mode != 'skip'
         run: node scripts/verify-pack.mjs
 
+      # The publish job checks SHA256SUMS against this hash, so it publishes only what this job packed.
+      - name: Hash the checksum list
+        id: sums
+        if: steps.plan.outputs.mode != 'skip'
+        run: echo "sums_sha256=$(sha256sum dist/release/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Upload tarballs and checksums
+        id: upload
         if: steps.plan.outputs.mode != 'skip'
         uses: actions/upload-artifact@v4
         with:
@@ -81,36 +93,64 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Holds the npm credential (the OIDC id-token), so it runs no repository or third-party code: no checkout,
+  # no install, no npm install -g. It checks the artifact against the pack job's hash and uploads the tarballs.
+  # A push to main publishes in the `npm` environment, the only one npm's Trusted Publisher accepts. A manual
+  # dry run uses `npm-dry-run`, which npm does not trust, and adds --dry-run.
   publish:
     needs: pack
-    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
+    if: >-
+      needs.pack.outputs.mode != 'skip' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    environment: npm
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'npm' || 'npm-dry-run' }}
     permissions:
-      contents: read
       id-token: write
+    # One publish at a time, never cancelled midway: a cancel could publish fiber and not d3. A newer run that
+    # waits here replaces an older waiting one, which is safe: the pack job re-asks npm what is missing.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      # Omit registry-url so setup-node does not write an empty _authToken into .npmrc,
-      # allowing npm/pnpm to authenticate natively via GitHub OIDC Trusted Publishing.
+      # No registry-url: setup-node would write an empty _authToken into .npmrc and block OIDC.
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          node-version: ${{ needs.pack.outputs.node_version }}
 
-      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
-        run: npm install -g npm@^11.5.1
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact_id }}
+          path: release
+          merge-multiple: true
 
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build native package TypeScript outputs
-        run: pnpm --filter @threegpu/decoders typescript
-
-      - name: Publish packages via npm Trusted Publishing (OIDC + Provenance)
+      - name: Verify and publish
+        working-directory: release
+        env:
+          SUMS_SHA256: ${{ needs.pack.outputs.sums_sha256 }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
+          DRY_RUN: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'false' || 'true' }}
         run: |
-          pnpm --filter @threegpu/fiber publish --access public --no-git-checks
-          pnpm --filter @threegpu/d3 publish --access public --no-git-checks
-          pnpm --filter @threegpu/decoders publish --access public --no-git-checks
+          set -euo pipefail
+          npm_version="$(npm --version)"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$npm_version" \
+            || { echo "npm $npm_version is older than 11.5.1, which Trusted Publishing needs"; exit 1; }
+          [ -n "$SUMS_SHA256" ] && [ -n "$VERSION" ] && [ -n "$DIST_TAG" ] || { echo "missing pack job outputs"; exit 1; }
+          echo "$SUMS_SHA256  SHA256SUMS" | sha256sum --strict -c -
+          sha256sum --strict -c SHA256SUMS
+          if [ "$(ls -1 ./*.tgz | xargs -n1 basename | sort)" != "$(awk '{print $2}' SHA256SUMS | sort)" ]; then
+            echo "the tarballs present are not exactly the ones listed in SHA256SUMS"; exit 1
+          fi
+          while read -r _ file; do
+            spec="$(tar -xOzf "$file" package/package.json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(`${j.name}@${j.version}`)')"
+            if [ "${spec##*@}" != "$VERSION" ]; then echo "$file is $spec, expected version $VERSION"; exit 1; fi
+            if [ "$(npm view "$spec" version 2>/dev/null || true)" = "$VERSION" ]; then
+              echo "$spec is already on npm; skipping"
+              continue
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish "./$file" --access public --tag "$DIST_TAG" --dry-run
+            else
+              npm publish "./$file" --access public --tag "$DIST_TAG" --provenance
+            fi
+          done < SHA256SUMS
