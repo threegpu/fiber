@@ -154,3 +154,55 @@ jobs:
               npm publish "./$file" --access public --tag "$DIST_TAG" --provenance
             fi
           done < SHA256SUMS
+
+  # Stable releases only: tag v<version> at the released commit and create the GitHub release, with notes from
+  # the CHANGELOG.md section `## <version>`. contents: write lives on this job alone; it runs no installed code.
+  # A dry run prints what it would create. Re-running is safe: an existing release is left alone.
+  release-tag:
+    needs: [pack, publish]
+    if: needs.pack.outputs.mode == 'stable' && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag and create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+          DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
+          DRY_RUN: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'false' || 'true' }}
+        run: |
+          set -euo pipefail
+          [ -n "$VERSION" ] && [ -n "$DIST_TAG" ] || { echo "missing pack job outputs"; exit 1; }
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "release $tag already exists; nothing to do"
+            exit 0
+          fi
+          if git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" 2> /dev/null; then
+            at="$(git rev-parse "$tag^{commit}")"
+            if [ "$at" != "$GITHUB_SHA" ]; then
+              echo "tag $tag already points at $at, not the released commit $GITHUB_SHA"
+              exit 1
+            fi
+          fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v h="## $VERSION" 'index($0, "## ") == 1 { if (on) exit; on = ($0 == h || index($0, h " ") == 1); next } on' CHANGELOG.md > "$notes"
+          if grep -q '[^[:space:]]' "$notes"; then
+            notes_args=(--notes-file "$notes")
+          else
+            echo "::warning::CHANGELOG.md has no '## $VERSION' section; the release uses generated notes"
+            notes_args=(--generate-notes)
+          fi
+          pre=()
+          if [ "$DIST_TAG" = next ]; then pre=(--prerelease); fi
+          cmd=(gh release create "$tag" --target "$GITHUB_SHA" --title "ThreeGPU $VERSION" "${notes_args[@]}" "${pre[@]}")
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "dry run; would run: ${cmd[*]}"
+            echo "--- notes ---"
+            cat "$notes"
+          else
+            "${cmd[@]}"
+          fi
