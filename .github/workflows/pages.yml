@@ -1,0 +1,86 @@
+name: Deploy threegpu.com (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/example/**"
+      - "packages/**"
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Keep an in-flight Pages deployment intact; queue the newest commit behind it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache large d3 corpus files
+        uses: actions/cache@v4
+        with:
+          path: packages/d3/compat/corpus/.cache/files
+          key: d3-corpus-large-${{ hashFiles('packages/d3/compat/corpus/manifest.json') }}
+          restore-keys: d3-corpus-large-
+
+      - name: Fetch large d3 corpus files
+        working-directory: packages/d3
+        run: node compat/corpus/ingest.mjs --fetch-large
+
+      - name: Compile site documentation
+        working-directory: apps/example
+        run: node scripts/site-content.mjs
+
+      - name: Bundle D3 corpus for example routes
+        run: pnpm --filter @threegpu/d3 compat:bundle
+
+      - name: Export static web site
+        working-directory: apps/example
+        run: pnpm exec expo export -p web --output-dir dist --clear
+
+      - name: Prepare GitHub Pages files (.nojekyll, 404.html, CNAME)
+        working-directory: apps/example/dist
+        run: |
+          touch .nojekyll
+          if [ -f "+not-found.html" ]; then
+            cp "+not-found.html" 404.html
+          fi
+          printf "threegpu.com\n" > CNAME
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/example/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
