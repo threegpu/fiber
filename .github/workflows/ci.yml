@@ -1,12 +1,13 @@
 name: CI
 
 # Ubuntu runners only (macOS bills at 10x). Every pull request runs it, whatever its base, so a stacked PR is
-# checked too; main runs it on push. workflow_dispatch stays for a branch without a PR. A new push cancels the
-# run it supersedes (see concurrency below).
+# checked too. On main, release.yml calls it (workflow_call) before it publishes, so main runs the suite once.
+# workflow_dispatch stays for a branch without a PR. On a pull request, a new push cancels the test job it
+# supersedes. Anywhere else (release.yml on main, a dispatch) the group is per run, so nothing is cancelled: a
+# cancelled test job on main would skip that push's release. The concurrency sits on the job, not the workflow.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 # The corpus tests run vendored notebook code. It gets a token that can read the repo and nothing else, and the
@@ -14,13 +15,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -86,9 +86,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/verify-pack.mjs
 
+      - name: Check d3 pack file list
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @threegpu/d3 check:pack
+
       - name: Check the 3D mark against the SVG mark
         if: ${{ !cancelled() }}
         run: node --test docs/brand/mark.test.mjs
+
+      - name: Test release scripts
+        if: ${{ !cancelled() }}
+        run: >-
+          node --test scripts/release-plan.test.mjs scripts/verify-release-artifact.test.mjs
+          scripts/publish-release.test.mjs scripts/release-tag.test.mjs
+
+      # The release fails if package versions differ or an internal range leaves the version out. Catch it on the
+      # pull request, before the merge. Reads packages/*/package.json only: no npm, no git.
+      - name: Check lockstep package versions
+        if: ${{ !cancelled() }}
+        run: node scripts/release-plan.mjs --check-lockstep
 
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
