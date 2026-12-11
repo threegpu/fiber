@@ -641,7 +641,7 @@ export default function Landing() {
           >
             Build with ThreeGPU <Arrow diagonal />
           </a>
-          <span>Open source. MIT licensed.</span>
+          <span>v0.1.0 · MIT · Provided as-is.</span>
         </section>
       </main>
       <footer className="tg-footer">
@@ -649,7 +649,17 @@ export default function Landing() {
           <a className="tg-brand" href="/">
             Three<span className="tg-brand-gpu">GPU</span>
           </a>
-          <p>Made by Scalable Technology and the ThreeGPU contributors.</p>
+          <p>
+            Scalable Technology, Inc. · MIT · Provided as-is.{" "}
+            <a
+              href={`${GITHUB}/blob/main/SUPPORT.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Support
+            </a>
+            .
+          </p>
         </div>
         <div>
           <h2>Thanks &amp; Credits</h2>

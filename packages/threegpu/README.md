@@ -14,4 +14,4 @@ and a plugin scope from one does not reach hooks from the other.
 
 Setup, peer dependencies, bundler notes, and Metro config (`threegpu/metro`) are documented in the [`@threegpu/fiber` README](https://github.com/threegpu/fiber/blob/main/packages/fiber/README.md).
 
-MIT licensed.
+MIT. Copyright Scalable Technology, Inc. Provided as-is with no support SLA. See [SUPPORT.md](https://github.com/threegpu/fiber/blob/main/SUPPORT.md).

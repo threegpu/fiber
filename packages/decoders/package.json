@@ -49,12 +49,6 @@
   },
   "license": "MIT",
   "author": "Scalable Technology, Inc.",
-  "contributors": [
-    {
-      "name": "Ty Rauber",
-      "url": "https://github.com/tyrauber"
-    }
-  ],
   "bugs": {
     "url": "https://github.com/threegpu/fiber/issues"
   },

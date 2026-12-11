@@ -2,7 +2,7 @@
 
 All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, `@threegpu/decoders`) are documented here.
 
-## 0.1.0 (Unreleased)
+## 0.1.0 (2026-12-10)
 
 ### Highlights
 

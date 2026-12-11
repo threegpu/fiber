@@ -9,7 +9,7 @@
 
 One `<Canvas>`, one WebGPU device, and one composition loop across web, iOS, and Android — so 3D worlds, custom TSL shaders, and GPU-native D3 (`@threegpu/d3` / D3Z) compose cleanly in the same scene without fighting over the renderer.
 
-> **Early release (`0.1.0`) · WebGPU only.** Runs exclusively on `THREE.WebGPURenderer` and TSL node materials (no WebGL2 fallback; native requires React Native New Architecture + `react-native-webgpu`, not Expo Go). Desktop WebGPU benchmarks and open `0.x` items are recorded in [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md).
+> **v0.1.0 · WebGPU only · MIT · Provided as-is.** Runs exclusively on `THREE.WebGPURenderer` and TSL node materials (no WebGL2 fallback; native requires React Native New Architecture + `react-native-webgpu`, not Expo Go). Desktop WebGPU benchmarks and open `0.x` items are recorded in [docs/gpu-audit-verdict.md](docs/gpu-audit-verdict.md). See [SUPPORT.md](SUPPORT.md).
 
 | 3D Shaders & Post-Processing (`@threegpu/fiber/effects`) | Spectral FFT Ocean (`@threegpu/fiber/ocean`) |
 | --- | --- |
@@ -139,6 +139,10 @@ Thank you to these authors whose work inspires and informs this project:
 | three-stylized-water | norio (port), MatrixRex (original) | [norio/three-stylized-water](https://github.com/norio/three-stylized-water) | MIT |
 | tiamat | owenyuwono | [owenyuwono/tiamat](https://github.com/owenyuwono/tiamat) | MIT |
 
+## Support
+
+Published by **Scalable Technology, Inc.** under the MIT License, provided as-is — no support SLA, guaranteed response time, roadmap, or backwards-compatibility commitment. Fork freely. See [SUPPORT.md](SUPPORT.md). Commercial inquiries: `licensing@scalable.technology`.
+
 ## License
 
-MIT. Copyright Scalable Technology, Inc. and ThreeGPU contributors. Created by Ty Rauber. See [LICENSE](LICENSE).
+MIT. Copyright Scalable Technology, Inc. See [LICENSE](LICENSE).
