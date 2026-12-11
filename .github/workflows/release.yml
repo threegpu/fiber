@@ -91,10 +91,10 @@ jobs:
           retention-days: 7
 
   # Holds the npm credential (the OIDC id-token), so it runs no third-party code and trusts nothing the pack job
-  # made. Its only repository code is scripts/verify-release-artifact.mjs, from a sparse checkout of the released
-  # commit (node builtins only). That script checks the artifact's file set, hashes, tar entries, package names,
-  # publishConfig, dist-tag and versions against the released commit; nothing is published unless all pass. npm
-  # then runs in a new empty folder, so no .npmrc from the artifact can reach it.
+  # made. Its only repository code is scripts/verify-release-artifact.mjs and scripts/publish-release.mjs, from a
+  # sparse checkout of the released commit (node builtins only). The verifier checks the artifact's file set,
+  # hashes, tar entries, package names, publishConfig, dist-tag and versions against the released commit; nothing
+  # is published unless all pass. npm then runs in a new empty folder, so no .npmrc from the artifact can reach it.
   # A push to main publishes in the `npm` environment, the only one npm's Trusted Publisher accepts. A manual
   # dry run uses `npm-dry-run`, which npm does not trust, and adds --dry-run.
   publish:
@@ -114,7 +114,8 @@ jobs:
       group: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release-publish' || format('release-dry-{0}', github.run_id) }}
       cancel-in-progress: false
     outputs:
-      stable_version: ${{ steps.verify.outputs.stable_version }}
+      # From the Publish step, not verify: set only when this run uploaded something for a stable version.
+      stable_version: ${{ steps.publish.outputs.stable_version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,6 +128,7 @@ jobs:
             packages/d3/package.json
             packages/decoders/package.json
             scripts/verify-release-artifact.mjs
+            scripts/publish-release.mjs
 
       # No cache and no registry-url: setup-node would write an empty _authToken into .npmrc and block OIDC.
       - uses: actions/setup-node@v4
@@ -139,41 +141,36 @@ jobs:
           path: release
           merge-multiple: true
 
+      # A dispatch with canary on must publish on the canary dist-tag, whatever the pack job claims.
       - name: Verify the artifact against the released commit
         id: verify
         env:
           SUMS_SHA256: ${{ needs.pack.outputs.sums_sha256 }}
           VERSION: ${{ needs.pack.outputs.version }}
           DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
+          REQUIRE_CANARY: ${{ inputs.canary && '--require-canary' || '' }}
         run: |
           node trusted/scripts/verify-release-artifact.mjs --artifact "$GITHUB_WORKSPACE/release" \
             --trusted "$GITHUB_WORKSPACE/trusted" --sha "$GITHUB_SHA" --sums-sha256 "$SUMS_SHA256" \
-            --dist-tag "$DIST_TAG" --version "$VERSION"
+            --dist-tag "$DIST_TAG" --version "$VERSION" $REQUIRE_CANARY
 
-      # TAG is the dist-tag the verify step accepted (latest, next or canary). Every npm call runs in a new empty
-      # folder with absolute tarball paths, stdin closed, and the registry named.
+      # TAG is the dist-tag the verify step accepted (latest, next or canary). scripts/publish-release.mjs runs every
+      # npm call in a new empty folder with absolute tarball paths, stdin closed, the registry named and install
+      # scripts off. It sets stable_version only if it uploaded at least one tarball (a dry run counts the
+      # `npm publish --dry-run` calls), so a run where every package is already on npm tags nothing.
       - name: Publish
+        id: publish
         env:
           TAG: ${{ needs.pack.outputs.dist_tag }}
+          STABLE_VERSION: ${{ steps.verify.outputs.stable_version }}
           DRY_RUN: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'false' || 'true' }}
         run: |
           set -euo pipefail
-          release="$GITHUB_WORKSPACE/release"
+          dry=()
+          if [ "$DRY_RUN" = "true" ]; then dry=(--dry-run); fi
           cd "$(mktemp -d)"
-          registry=https://registry.npmjs.org/
-          npm_version="$(npm --version < /dev/null)"
-          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$npm_version" \
-            || { echo "npm $npm_version is older than 11.5.1, which Trusted Publishing needs"; exit 1; }
-          if [ "$DRY_RUN" = "true" ]; then mode=--dry-run; else mode=--provenance; fi
-          while read -r _ file; do
-            tgz="$release/$file"
-            spec="$(tar -xOzf "$tgz" package/package.json | node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(`${j.name}@${j.version}`)')"
-            if [ "$(npm view "$spec" version --registry "$registry" < /dev/null 2>/dev/null || true)" = "${spec##*@}" ]; then
-              echo "$spec is already on npm; skipping"
-              continue
-            fi
-            npm publish "$tgz" --access public --tag "$TAG" --registry "$registry" --ignore-scripts "$mode" < /dev/null
-          done < "$release/SHA256SUMS"
+          node "$GITHUB_WORKSPACE/trusted/scripts/publish-release.mjs" --artifact "$GITHUB_WORKSPACE/release" \
+            --tag "$TAG" --stable-version "$STABLE_VERSION" "${dry[@]}"
 
   # Stable releases only: tag v<version> at the released commit and create the GitHub release, with notes from
   # the CHANGELOG.md section `## <version>`. contents: write lives on this job alone; it runs no installed code

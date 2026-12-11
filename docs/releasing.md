@@ -43,9 +43,15 @@ not git.
 
 ## If a release stops partway
 
-Open the failed Release run in the Actions tab and choose **Re-run failed jobs**. The pack
-job runs again and publishes only the packages that are still missing. The release-tag job
-leaves an existing GitHub release alone, and fails if the tag points at another commit.
+Open the failed Release run in the Actions tab and choose **Re-run failed jobs**. This runs
+the failed publish job again with the same tarballs; the pack job does not run, and it never
+publishes. The publish job skips each package that is already on npm and uploads the rest.
+The release-tag job leaves an existing GitHub release alone, and fails if the tag points at
+another commit.
+
+The release-tag job tags only when the run uploaded at least one package. If every package
+was already on npm, for example because the first attempt uploaded them all and then failed,
+no tag is made. Create the release by hand, as below.
 
 Do not choose **Re-run all jobs** after a stable version is on npm. The pack job then finds
 nothing missing, so it publishes a canary of the same commit, and no job tags the release.
@@ -100,7 +106,9 @@ publish directly.
 - Only the `npm` GitHub environment can publish. It accepts the `main` branch only.
 - Only the release-tag job can write to the repository. It reads no pack job output. It takes
   the version from its own checkout, and it runs only when the publish job verified a
-  `latest` or `next` version equal to it.
+  `latest` or `next` version equal to it and uploaded at least one package.
+- A manual run with `canary` on must publish on the `canary` dist-tag, or the publish job
+  fails.
 - One live publish runs at a time and is never cancelled. Tests on `main` are never
   cancelled either, so every merge gets its release.
 

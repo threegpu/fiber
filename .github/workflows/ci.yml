@@ -96,7 +96,9 @@ jobs:
 
       - name: Test release scripts
         if: ${{ !cancelled() }}
-        run: node --test scripts/release-plan.test.mjs scripts/verify-release-artifact.test.mjs scripts/release-tag.test.mjs
+        run: >-
+          node --test scripts/release-plan.test.mjs scripts/verify-release-artifact.test.mjs
+          scripts/publish-release.test.mjs scripts/release-tag.test.mjs
 
       # The release fails if package versions differ or an internal range leaves the version out. Catch it on the
       # pull request, before the merge. Reads packages/*/package.json only: no npm, no git.
