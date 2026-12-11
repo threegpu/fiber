@@ -43,8 +43,25 @@ not git.
 
 ## If a release stops partway
 
-Re-run the failed Release run from the Actions tab. It publishes only the packages that are
-still missing, and it leaves an existing tag or GitHub release alone.
+Open the failed Release run in the Actions tab and choose **Re-run failed jobs**. The pack
+job runs again and publishes only the packages that are still missing. The release-tag job
+leaves an existing GitHub release alone, and fails if the tag points at another commit.
+
+Do not choose **Re-run all jobs** after a stable version is on npm. The pack job then finds
+nothing missing, so it publishes a canary of the same commit, and no job tags the release.
+
+If the packages are on npm but the GitHub release is missing, create it by hand. Save the
+`## <version>` section of `CHANGELOG.md` to a file, then run:
+
+```sh
+gh release create v<V> --target <sha> --title "ThreeGPU <V>" --notes-file <section>
+```
+
+Add `--prerelease` for a prerelease version such as `0.2.0-alpha.1`.
+
+A run can go red without a bad publish. The npm registry can take a minute to show a new
+version, so a re-run soon after a publish may try the same version again and fail. Check
+`npm view @threegpu/fiber@<V> version` before you do anything else.
 
 ## Try it without publishing
 
@@ -54,11 +71,37 @@ environment, which npm does not trust, and adds `--dry-run` to every publish.
 
 ## How it is protected
 
-- The jobs that run tests and dependency install scripts hold no npm credential.
-- The publish job holds the credential. It runs no repository code and installs nothing.
-  It publishes only tarballs whose sha256 matches what the pack job reported.
+Hostile: a pull request author (a fork included), a compromised npm dependency, or the
+vendored d3 notebook code that the corpus tests run. They must never get the npm publish
+credential or the power to push tags or releases. Out of scope: anyone with write access to
+`main`, or admin on the repository or the npm org. They can already edit the workflow or
+publish directly.
+
+- The test and pack jobs run dependency install scripts and vendored code. They hold no npm
+  credential, and the publish job trusts nothing they make: not the pack job's outputs, and
+  not any file in the artifact.
+- The publish job holds the credential. It runs one repository script,
+  `scripts/verify-release-artifact.mjs`, from a sparse checkout of the released commit. The
+  script uses Node built-ins only. Node comes from that checkout's `.nvmrc`. Nothing is
+  installed.
+- Before any upload, the script checks:
+  - the artifact holds only `SHA256SUMS`, the tarballs it lists, and `release.json` (which
+    is never read);
+  - `SHA256SUMS` matches the pack job's hash, and each tarball matches its line;
+  - every tarball entry is a plain file or folder under `package/`, with no links, no `..`,
+    no duplicates, and one `package/package.json`;
+  - each package name is one of the three in the released commit, at most once;
+  - `publishConfig` is absent or names only the public npm registry;
+  - the dist-tag is `latest`, `next` or `canary`. `latest` and `next` need the version in
+    the released commit; `canary` needs `0.0.0-canary-<time>-<sha7>` of that commit.
+- npm runs in a new empty folder, with the registry named and install scripts off, so no
+  `.npmrc` from the artifact can reach it.
 - Only the `npm` GitHub environment can publish. It accepts the `main` branch only.
-- Only the release-tag job can write to the repository, and only after a stable publish.
+- Only the release-tag job can write to the repository. It reads no pack job output. It takes
+  the version from its own checkout, and it runs only when the publish job verified a
+  `latest` or `next` version equal to it.
+- One live publish runs at a time and is never cancelled. Tests on `main` are never
+  cancelled either, so every merge gets its release.
 
 ## One-time setup (done)
 
