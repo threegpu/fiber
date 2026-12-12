@@ -10,6 +10,7 @@ export function flockSamples(seed: number, age: number) {
   camera.position.fromArray(state.camera); camera.lookAt(new THREE.Vector3(...state.target)); camera.updateMatrixWorld();
   const visible = (v: THREE.Vector3) => { const p = v.clone().project(camera); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z > -1 && p.z < 1; };
   let birds = 0, waterSamples = 0, highest = -Infinity, minimumClearance = Infinity, minimumBirdScreenY = Infinity;
+  let minimumBirdClearance = Infinity;
   for (let i = 0; i < 9; i++) {
     const transforms = flockTransforms(seed, state, i);
     for (let part = 0; part < shapes.length; part++) {
@@ -20,7 +21,11 @@ export function flockSamples(seed: number, age: number) {
         const vertex = new THREE.Vector3().fromBufferAttribute(vertices, k);
         const bird = vertex.clone().applyMatrix4(birdMatrix);
         minimumBirdScreenY = Math.min(minimumBirdScreenY, bird.clone().project(camera).y);
-        if (visible(bird)) birds++;
+        const ground = surfacePoint(seed, bird.x, bird.z)[1];
+        const waterBelowBird = Math.sqrt((RADIUS + state.tide) ** 2 - bird.x ** 2 - bird.z ** 2);
+        const clearance = bird.y - Math.max(ground, waterBelowBird);
+        minimumBirdClearance = Math.min(minimumBirdClearance, clearance);
+        if (visible(bird) && clearance > 0) birds++;
         if (!shadowMatrix) continue;
         const shadow = vertex.applyMatrix4(shadowMatrix);
         const land = surfacePoint(seed, shadow.x, shadow.z)[1];
@@ -40,7 +45,7 @@ export function flockSamples(seed: number, age: number) {
       }
     }
   }
-  return { seed, age, gate: flockVisible(state), birds, waterSamples, highest, minimumClearance, minimumBirdScreenY };
+  return { seed, age, gate: flockVisible(state), birds, waterSamples, highest, minimumClearance, minimumBirdScreenY, minimumBirdClearance };
 }
 if (!process.argv.includes("--shadow")) {
   for (const age of [60 * HOUR + 20, 71 * HOUR, 72 * HOUR - 0.001]) {
@@ -59,7 +64,10 @@ if (!process.argv.includes("--gate")) {
     const after = flockSamples(seed, 72 * HOUR + 20);
     console.log({ subsequent: after });
     assert(after.gate && after.birds > 20, "a subsequent age must expose actual bird geometry");
+    const laterThatWeek = flockSamples(seed, 78 * HOUR + 60);
+    assert(laterThatWeek.minimumBirdClearance > 0, "the flock must clear the terrain and water during the later low-sun flight");
     const returnFlight = flockSamples(seed, 30 * DAY + 69 * HOUR + 20);
+    assert(returnFlight.minimumBirdClearance > 0, "the return flight must clear the terrain and water");
     assert(returnFlight.gate && returnFlight.birds > 20, "later bay returns must expose actual birds, not only an open gate");
   }
   assert(flockVisible(evaluateWorld(seeds[0], 30 * DAY + 69 * HOUR)), "later bay returns retain the flock");

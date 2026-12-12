@@ -161,10 +161,15 @@ export function flockPose(seed: number, age: number, i: number, state = evaluate
   const hitY = Math.sqrt((RADIUS + state.tide) ** 2 - hitX * hitX - hitZ * hitZ);
   const height = 2.4 + Math.floor(i / 3) * 0.1 + Math.sin(age * 0.8 + i) * 0.08;
   const alongRay = Math.min(4.2, height / Math.max(0.15, light[1]));
+  const x = hitX + light[0] * alongRay;
+  const z = hitZ + light[2] * alongRay;
+  const water = Math.sqrt((RADIUS + state.tide) ** 2 - x * x - z * z);
+  // Leave room for the wings when shallow light sends the flight toward a slope.
+  const flightFloor = Math.max(surfacePoint(seed, x, z)[1], water) + 0.8;
   return {
-    x: hitX + light[0] * alongRay,
-    y: hitY + light[1] * alongRay,
-    z: hitZ + light[2] * alongRay,
+    x,
+    y: Math.max(hitY + light[1] * alongRay, flightFloor),
+    z,
     heading: Math.atan2(-0.06 * Math.sin(phase), 7.64 * Math.cos(phase)),
     flap: Math.sin(age * 3.2 + i * 1.3) * 0.5,
   };
