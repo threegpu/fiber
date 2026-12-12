@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import pngjs from "pngjs";
+
+export function paintedMarker(fullColor, weight, blue) {
+  return fullColor >= 12 && weight >= 12 * blue;
+}
+
+export async function decodedDifference(a, b) {
+  const [am, bm] = await Promise.all([sharp(a).metadata(), sharp(b).metadata()]);
+  assert.equal(am.space, bm.space, "capture color spaces differ");
+  assert.equal(am.depth, "uchar"); assert.equal(bm.depth, "uchar");
+  assert.equal(Boolean(am.icc), Boolean(bm.icc), "capture color profiles differ");
+  if (am.icc) assert(am.icc.equals(bm.icc), "capture color profiles differ");
+  // Preserve encoded sample values. Sharp's raw pipeline can apply the PNG's
+  // ICC profile; that changes the measured channel deltas on these captures.
+  const left = pngjs.PNG.sync.read(a), right = pngjs.PNG.sync.read(b);
+  assert.equal(left.width, right.width, "capture widths differ");
+  assert.equal(left.height, right.height, "capture heights differ");
+  let changedPixels = 0, maxChannelDifference = 0, nonEdgeChanges = 0;
+  let minX = left.width, minY = left.height, maxX = -1, maxY = -1;
+  for (let i = 0; i < left.data.length; i += 4) {
+    let changed = false;
+    for (let c = 0; c < 4; c++) {
+      const delta = Math.abs(left.data[i + c] - right.data[i + c]);
+      maxChannelDifference = Math.max(maxChannelDifference, delta);
+      changed ||= delta > 0;
+    }
+    if (changed) {
+      changedPixels++;
+      const x = (i / 4) % left.width, y = Math.floor(i / 4 / left.width);
+      minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      let edgeContrast = 0;
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(left.height - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(left.width - 1, x + 1); nx++) {
+          for (let c = 0; c < 3; c++) edgeContrast = Math.max(edgeContrast, Math.abs(left.data[i + c] - left.data[(ny * left.width + nx) * 4 + c]));
+        }
+      }
+      if (edgeContrast < 8) nonEdgeChanges++;
+    }
+  }
+  return { width: left.width, height: left.height, changedPixels, maxChannelDifference, nonEdgeChanges, bounds: changedPixels ? { minX, minY, maxX, maxY } : null };
+}
+
+/** Exact unless completed, held repeats actually measure edge variation. Never learn from the candidate. */
+export function heldPixelMatch(candidate, repeats) {
+  for (const repeat of repeats) {
+    assert.equal(repeat.width, candidate.width); assert.equal(repeat.height, candidate.height);
+  }
+  const measured = repeats.some(r => r.nonEdgeChanges > 0) ? 0 : Math.max(0, ...repeats.map(r => r.changedPixels));
+  const measuredChannel = Math.max(0, ...repeats.map(r => r.maxChannelDifference));
+  const allowedPixels = measured === 0 ? 0 : Math.min(Math.floor(candidate.width * candidate.height * 0.0005), Math.ceil(measured * 1.25) + 4);
+  const allowedChannel = measuredChannel === 0 ? 0 : Math.min(32, measuredChannel + 1);
+  return { pass: !(candidate.nonEdgeChanges > 0) && candidate.changedPixels <= allowedPixels && candidate.maxChannelDifference <= allowedChannel, allowedPixels, allowedChannel, candidate, repeats };
+}

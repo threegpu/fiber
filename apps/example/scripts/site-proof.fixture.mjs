@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { paintedMarker, heldPixelMatch, decodedDifference } from "./site-proof.mjs";
+import sharp from "sharp";
+
+assert(paintedMarker(16, 1920, 120), "the measured real painted marker must pass");
+assert(!paintedMarker(11, 1920, 120), "keep the exact marker pixel gate");
+assert(!paintedMarker(16, 1000, 120), "keep the weighted evidence gate");
+const exact = { width: 1440, height: 900, changedPixels: 0, maxChannelDifference: 0, nonEdgeChanges: 0 };
+assert(heldPixelMatch(exact, [exact]).pass);
+const reported = { ...exact, changedPixels: 570, maxChannelDifference: 31 };
+assert(!heldPixelMatch(reported, [exact]).pass, "do not excuse the reported mismatch without measured jitter");
+const edge = { ...exact, changedPixels: 8, maxChannelDifference: 2 };
+assert(heldPixelMatch(edge, [edge, exact]).pass);
+assert(!heldPixelMatch({ ...edge, nonEdgeChanges: 1 }, [edge]).pass, "only existing contrast edges can receive a jitter bound");
+assert(!heldPixelMatch({ ...edge, changedPixels: 2000 }, [edge]).pass, "a pose shift must fail");
+assert(!heldPixelMatch({ ...edge, maxChannelDifference: 33 }, [edge]).pass, "a changed light must fail");
+assert(!heldPixelMatch({ ...edge, changedPixels: 1000 }, [{ ...edge, changedPixels: 2000 }]).pass, "large repeat variation never expands the cap");
+const width = 640, height = 480;
+const object = shift => {
+  const data = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if ((x - 320 - shift) ** 2 + (y - 240) ** 2 < 100 ** 2) data.fill(160, (y * width + x) * 3, (y * width + x) * 3 + 3);
+  return sharp(data, { raw: { width, height, channels: 3 } });
+};
+const original = await object(0).png({ compressionLevel: 1 }).toBuffer();
+const encodedAgain = await object(0).png({ compressionLevel: 9 }).toBuffer();
+assert(!original.equals(encodedAgain), "use genuinely different PNG encodings");
+assert.equal((await decodedDifference(original, encodedAgain)).changedPixels, 0, "encoding differences are not pixel changes");
+const shifted = await object(1).png().toBuffer();
+assert(!heldPixelMatch(await decodedDifference(original, shifted), [{ width, height, changedPixels: 8, maxChannelDifference: 2 }]).pass, "a rendered one-pixel pose shift must fail");
+console.log("PASS: measured marker, strict captures, calibrated edge bounds and pose/light negative controls");
