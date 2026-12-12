@@ -12,6 +12,8 @@ import Head from "expo-router/head";
 import { SiteHeader } from "./shell";
 import { CHART_HEIGHT, CHART_WIDTH, DATA, xScale, yScale } from "./chart";
 import type { JourneyControl } from "./experience-scene";
+import { readingVeilOpacity, sceneShade } from "./page-readability";
+import { browserWorldClock, evaluateWorld } from "./world-state";
 import "./landing.css";
 
 const ExperienceScene = lazy(() => import("./experience-scene"));
@@ -39,6 +41,7 @@ function Arrow({ diagonal = false }: { diagonal?: boolean }) {
 }
 
 function Stage() {
+  const visit = useRef<ReturnType<typeof browserWorldClock> | null>(null);
   const control = useRef<JourneyControl>({
     target: 0,
     progress: 0,
@@ -72,6 +75,7 @@ function Stage() {
   );
 
   useEffect(() => {
+    visit.current ??= browserWorldClock();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     const start = () => {
@@ -110,7 +114,11 @@ function Stage() {
     const measure = () => {
       const page = container.current?.closest(".tg-page");
       if (page) {
+        // Read both positions before writing a style, so a scroll costs one layout.
         const box = page.getBoundingClientRect();
+        const heroEnd = page.querySelector(".tg-foundation")?.getBoundingClientRect().top;
+        (page as HTMLElement).style.setProperty("--tg-reading-veil", String(readingVeilOpacity(-box.top, innerHeight)));
+        if (heroEnd !== undefined) (page as HTMLElement).style.setProperty("--tg-reading-top", `${Math.round(heroEnd)}px`);
         control.current.scroll = Math.max(
           0,
           Math.min(1, -box.top / Math.max(1, box.height - innerHeight)),
@@ -124,6 +132,7 @@ function Stage() {
     const observer = new ResizeObserver(measure);
     if (container.current) observer.observe(container.current);
     measure();
+    update();
     document.addEventListener("scroll", measure, {
       capture: true,
       passive: true,
@@ -139,6 +148,20 @@ function Stage() {
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
+
+  // Shade the hero only as much as the scene needs: none over the nebula or
+  // the still opening, all of it once a sun or daylight is behind the text.
+  useEffect(() => {
+    const page = container.current?.closest<HTMLElement>(".tg-page");
+    if (!page) return;
+    const shade = () => {
+      const clock = status === "live" ? visit.current : null;
+      page.style.setProperty("--tg-scene-shade", clock ? sceneShade(evaluateWorld(clock.seed, clock.age())).toFixed(3) : "0");
+    };
+    shade();
+    const timer = setInterval(shade, 1000);
+    return () => clearInterval(timer);
+  }, [status]);
 
   const go = (target: 0 | 1 | 2) => {
     if (status !== "live") return;
@@ -239,10 +262,12 @@ function Stage() {
             <StageBoundary onError={failed}>
               <Suspense fallback={null}>
                 <ExperienceScene
+                  visit={visit.current!}
                   control={control.current}
                   active={active}
                   onReady={ready}
                   onSettled={settled}
+                  onFailed={failed}
                 />
               </Suspense>
             </StageBoundary>
@@ -523,7 +548,10 @@ export default function Landing() {
           content="One codebase. A new dimension of possibility. Explore Three.js and D3 running on WebGPU."
         />
         <meta name="theme-color" content="#06080e" />
+        <link rel="preload" as="image" href="/world-opening.png" fetchPriority="high" />
       </Head>
+      <div className="tg-world-still" aria-hidden="true" />
+      <div className="tg-reading-veil" aria-hidden="true" />
       <a className="tg-skip" href="#main">
         Skip to content
       </a>

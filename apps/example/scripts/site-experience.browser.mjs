@@ -1,12 +1,13 @@
 // Targeted production proof for the landing experience. Uses the real, visible Chrome GPU.
 // Run: node scripts/site-experience.browser.mjs <static-export> [artifact-dir]
 import assert from "node:assert/strict";
-import { setSiteViewport } from "./site-browser.mjs";
+import { completedSiteFrame, setSiteViewport } from "./site-browser.mjs";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import { assertMovingBackground, decodedDifference } from "./site-proof.mjs";
 import { tsImport } from "tsx/esm/api";
 import { serve, hydrationProblem } from "./web-smoke.mjs";
 const { DATA, CHART_WIDTH, CHART_HEIGHT, xScale, yScale } = await tsImport(
@@ -42,6 +43,7 @@ const problems = [];
 async function pageAt(width, height) {
   const page = await browser.newPage();
   pages.push(page);
+  await page.emulateFocusedPage(true);
   await setSiteViewport(page, {
     width,
     height,
@@ -95,6 +97,7 @@ async function coloredFrame(page, file) {
 try {
   const desktop = await pageAt(1440, 1050);
   await desktop.evaluateOnNewDocument(() => {
+    window.__THREEGPU_WORLD_CLOCK__ = () => window.__siteHeldNow ?? Date.now() + (window.__siteLiveEpoch ?? 0);
     window.__siteGpuDevices = 0;
     window.__siteBuffers = { created: 0, destroyed: 0, liveBytes: 0 };
     const ownedBuffers = new WeakMap();
@@ -127,9 +130,11 @@ try {
     const adapter = globalThis.GPUAdapter?.prototype;
     if (adapter) {
       const request = adapter.requestDevice;
-      adapter.requestDevice = function (...args) {
+      adapter.requestDevice = async function (...args) {
         window.__siteGpuDevices++;
-        return request.apply(this, args);
+        const device = await request.apply(this, args);
+        window.__siteGpuDevice = device;
+        return device;
       };
     }
   });
@@ -167,14 +172,14 @@ try {
   const backgroundPose = () =>
     desktop.evaluate(() => {
       const object = window.__siteScenes
-        .map((scene) => scene.getObjectByName("ScrollAtmosphere"))
+        .map((scene) => scene.getObjectByName("WorldSky"))
         .find(Boolean);
       if (!object) return null;
       return {
-        x: object.rotation.x,
-        y: object.rotation.y,
-        z: object.rotation.z,
-        elevation: object.position.y,
+        x: object.position.x,
+        y: object.position.y,
+        z: object.position.z,
+        world: window.__siteScenes.find(scene => scene.userData.world)?.userData.world,
       };
     });
   await desktop.mouse.move(40, 60);
@@ -185,16 +190,37 @@ try {
   await new Promise((done) => setTimeout(done, 800));
   const pointerAfter = await backgroundPose();
   assert.ok(
-    Math.abs(pointerAfter.y - pointerBefore.y) > 0.1,
-    "mouse motion did not turn the 3D background",
+    Math.abs(pointerAfter.x - pointerBefore.x) > 0.01,
+    "mouse motion did not produce subtle background parallax",
   );
-  const idleBefore = await backgroundPose();
-  await new Promise((done) => setTimeout(done, 1100));
-  const idleAfter = await backgroundPose();
-  assert.ok(
-    Math.abs(idleAfter.z - idleBefore.z) > 0.0001,
-    "the background stopped animating at rest",
-  );
+  // Remove the real foreground mark and DOM ink so only world pixels count.
+  await desktop.evaluate(() => {
+    const mark = window.__siteScenes.map(scene => scene.getObjectByName("ImpossibleMark")).find(Boolean);
+    if (!mark?.parent) throw new Error("at-rest probe requires the rendered foreground mark");
+    window.__idleMark = { mark, parent: mark.parent }; mark.parent.remove(mark);
+    const visit = JSON.parse(localStorage.getItem("threegpu.world.v1"));
+    window.__siteHeldNow = visit.firstVisit + 2000;
+    window.__siteLiveEpoch = window.__siteHeldNow - Date.now();
+  });
+  const idleCss = await desktop.addStyleTag({ content: "*{visibility:hidden!important}.tg-canvas,.tg-canvas *{visibility:visible!important}" });
+  let idleDifference;
+  try {
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    const idleBefore = await backgroundPose();
+    const held = await desktop.screenshot({ path: join(artifacts, "idle-background-before.png") });
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    assert.equal((await decodedDifference(held, await desktop.screenshot())).changedPixels, 0, "held background must be stable before the at-rest motion check");
+    await desktop.evaluate(() => { delete window.__siteHeldNow; });
+    await new Promise((done) => setTimeout(done, 1100));
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    const idleAfter = await backgroundPose();
+    assert(idleAfter.world.age - idleBefore.world.age > 0.8, "the world clock stopped advancing at rest");
+    idleDifference = await decodedDifference(held, await desktop.screenshot({ path: join(artifacts, "idle-background-after.png") }));
+    assertMovingBackground(idleDifference);
+  } finally {
+    await idleCss.evaluate(node => node.remove()); await idleCss.dispose();
+    await desktop.evaluate(() => { const { mark, parent } = window.__idleMark; parent.add(mark); delete window.__idleMark; });
+  }
   const first = await coloredFrame(desktop, "desktop-mark.png");
   await desktop.screenshot({
     path: join(artifacts, "desktop-page.png"),
@@ -283,8 +309,13 @@ try {
   );
   await desktop.click('[data-testid="show-chart"]');
   await settle(desktop, "chart");
+  // Compare the same warmed mode. Chart and mark retain different pipelines.
+  await desktop.click('[data-testid="show-mark"]');
+  await settle(desktop, "mark");
+  await completedSiteFrame(desktop, "__siteGpuDevice");
   const buffersBefore = await desktop.evaluate(() => ({
     ...window.__siteBuffers,
+    mode: document.querySelector(".tg-stage").dataset.sceneState,
   }));
   for (let i = 0; i < 3; i++) {
     await desktop.click('[data-testid="show-mark"]');
@@ -304,9 +335,13 @@ try {
   );
   const devices = await desktop.evaluate(() => window.__siteGpuDevices);
   assert.equal(devices, 1, "the whole sequence must keep one GPU device");
+  await completedSiteFrame(desktop, "__siteGpuDevice");
   const buffersAfter = await desktop.evaluate(() => ({
     ...window.__siteBuffers,
+    mode: document.querySelector(".tg-stage").dataset.sceneState,
   }));
+  assert.equal(buffersBefore.mode, "mark");
+  assert.equal(buffersAfter.mode, buffersBefore.mode, "retention must compare the same warmed scene mode");
   assert.ok(
     buffersBefore.created > 0,
     "GPU buffer instrumentation did not observe allocations",
@@ -343,26 +378,17 @@ try {
   ).screenshot({ path: join(artifacts, "desktop-capabilities.png") });
   // Scroll the actual React Native scroll host; the fixed canvas must remain in place.
   await desktop.evaluate(() => {
+    window.__siteHeldNow = Date.now();
     document.getElementById("threegpu-site-scroll").scrollTop = 0;
   });
-  await desktop.waitForFunction(() =>
-    window.__siteScenes.some(
-      (scene) =>
-        (scene.getObjectByName("ScrollAtmosphere")?.position.y ?? 1) < 0.01,
-    ),
-  );
+  await new Promise(done => setTimeout(done, 100));
   const scrollPose = await backgroundPose();
   await desktop.evaluate(() => {
     document.getElementById("threegpu-site-scroll").scrollTop = 620;
   });
-  await desktop.waitForFunction(() =>
-    window.__siteScenes.some(
-      (scene) =>
-        (scene.getObjectByName("ScrollAtmosphere")?.position.y ?? 0) > 0.15,
-    ),
-  );
+  await new Promise(done => setTimeout(done, 100));
   const afterScroll = await backgroundPose();
-  assert.ok(afterScroll.elevation > scrollPose.elevation + 0.1);
+  assert.deepEqual(afterScroll.world, scrollPose.world, "scroll must not change the held age-driven route");
   const scrolledCanvas = await canvas.boundingBox();
   assert.equal(scrolledCanvas.y, 0, "the full-page background scrolled away");
   assert.equal(scrolledCanvas.height, 1050);
@@ -388,7 +414,7 @@ try {
     "phone page overflows sideways",
   );
   await phone.screenshot({
-    path: join(artifacts, "phone-page.png"),
+    path: join(artifacts, "emulated-mobile-width-page.png"),
     fullPage: true,
   });
   assert.equal(
@@ -434,10 +460,10 @@ try {
   await touch.detach();
   await phone.click('[data-testid="show-chart"]');
   await settle(phone, "chart");
-  await coloredFrame(phone, "phone-chart.png");
+  await coloredFrame(phone, "emulated-mobile-width-chart.png");
   await phone.click('[data-testid="show-globe"]');
   await settle(phone, "globe");
-  await coloredFrame(phone, "phone-globe.png");
+  await coloredFrame(phone, "emulated-mobile-width-globe.png");
   assert.ok(
     await phone.$$eval(".tg-modes button", (buttons) =>
       buttons.every((button) => {
@@ -498,6 +524,7 @@ try {
     JSON.stringify({
       result: "PASS",
       devices,
+      idleDifference,
       timings,
       cadence,
       buffersBefore,
@@ -515,7 +542,7 @@ try {
         .evaluate(() => ({
           status: { ...document.querySelector(".tg-stage")?.dataset },
           hidden: document.hidden,
-          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["ImpossibleMark", "GeographicGlobe", "ScrollAtmosphere"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
+          scenes: window.__siteScenes?.map(scene => ({ children: scene.children.length, objects: ["ImpossibleMark", "GeographicGlobe", "ProceduralWorld"].map(name => { const object = scene.getObjectByName(name); return object && {name, visible: object.visible, position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray()}; }) })),
           text: document.body.innerText.slice(0, 200),
         }))
         .catch(() => null),

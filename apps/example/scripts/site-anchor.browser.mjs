@@ -4,6 +4,7 @@
 // Run from the repo root: node apps/example/scripts/site-anchor.browser.mjs <export> <artifacts>
 import assert from "node:assert/strict";
 import { setSiteViewport } from "./site-browser.mjs";
+import { paintedMarker } from "./site-proof.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import puppeteer from "puppeteer-core";
@@ -156,7 +157,7 @@ try {
               referenceWeight+=data[k+2]; referenceMoment+=(y+0.5)*data[k+2];
             }
           }
-          if (fullColor < 12 || referenceWeight < 2000) return null; // Initial image may predate the painted handshake.
+          if (!paintedMarker(fullColor, referenceWeight, paintColor[2])) return null; // Initial image may predate the painted handshake.
           const html = referenceMoment / referenceWeight;
           const features = {}, rowSets = {};
           const ranges = mode === "mark" ? [["mark-tip", 0.25, 0.75]] : [["chart-left-labels", 0.14, 0.47], ["chart-right-labels", 0.5, 0.79]];

@@ -114,7 +114,43 @@ html:has(.tg-page, .sg-page) {
 .tg-hero-heading {
   padding-top: 64px;
   position: relative;
-  z-index: 2;
+  z-index: 3;
+  text-shadow: 0 2px 12px #020409;
+}
+/* One fixed shade sits between the world and the page. It belongs only to the
+   landing page. Space is already dark, so the hero shade follows the brightness
+   of the scene; the flat veil follows the scroll into the reading sections.
+   --tg-reading-top is where the hero ends in this window, whatever its size. */
+.tg-reading-veil,
+.tg-reading-veil::before {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.tg-reading-veil {
+  background: rgb(6 8 14 / var(--tg-reading-veil, 0));
+}
+.tg-reading-veil::before {
+  content: "";
+  opacity: calc(0.25 + 0.75 * var(--tg-scene-shade, 0));
+  transition: opacity 0.7s;
+  background:
+    linear-gradient(to bottom, #06080ed1, #06080eb8 90px, #06080e8c 165px, transparent 290px),
+    linear-gradient(to bottom, transparent calc(var(--tg-reading-top, 100vh - 130px) - 120px), #06080ebf var(--tg-reading-top, calc(100vh - 130px)), #06080ed1 calc(var(--tg-reading-top, 100vh - 130px) + 130px)),
+    linear-gradient(to right, #06080ec7, #06080eb3 max(34%, 50% - 230px), transparent max(54%, 50% + 60px));
+}
+.tg-page > .sg-header {
+  position: relative;
+  z-index: 3;
+}
+.tg-page .tg-stage-canvas { z-index: 2; }
+@media (max-width: 900px) {
+  .tg-reading-veil::before {
+    background:
+      linear-gradient(to bottom, #06080ed1, #06080eb8 420px, #06080e66 560px, transparent 660px),
+      linear-gradient(to bottom, transparent calc(var(--tg-reading-top, 100vh - 130px) - 120px), #06080ebf var(--tg-reading-top, calc(100vh - 130px)), #06080ed1 calc(var(--tg-reading-top, 100vh - 130px) + 130px));
+  }
 }
 .tg-eyebrow {
   font:
@@ -122,7 +158,7 @@ html:has(.tg-page, .sg-page) {
     SFMono-Regular,
     monospace;
   letter-spacing: 2px;
-  color: #8c9bb5;
+  color: #a9bad4;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -152,6 +188,7 @@ html:has(.tg-page, .sg-page) {
   color: transparent;
   background-clip: text;
   -webkit-background-clip: text;
+  text-shadow: none;
 }
 .tg-hero-copy {
   padding: 0 10px 10px 0;
@@ -229,6 +266,18 @@ html:has(.tg-page, .sg-page) {
   position: fixed;
   inset: 0;
 }
+.tg-world-still {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* These coded curves paint with the HTML, while the full opening still decodes. */
+  background:
+    url("/world-opening.png") center / cover no-repeat,
+    radial-gradient(ellipse 26% 65% at -6% 65%, transparent 59%, #8151be24 65%, #60369022 70%, transparent 78%),
+    radial-gradient(ellipse 22% 70% at -7% 58%, transparent 59.6%, #b7794a22 60%, transparent 60.5%),
+    #020309;
+}
 .tg-stage-canvas {
   position: absolute;
   inset: calc(-1 * var(--tg-stage-top)) calc(-1 * var(--tg-stage-side))
@@ -277,7 +326,7 @@ html:has(.tg-page, .sg-page) {
     9px/1.4 ui-monospace,
     monospace;
   letter-spacing: 1.7px;
-  color: #8899b6;
+  color: #c0cfe5;
   pointer-events: none;
 }
 .tg-live-dot,
@@ -298,7 +347,9 @@ html:has(.tg-page, .sg-page) {
     9px/1.4 ui-monospace,
     monospace;
   letter-spacing: 1.7px;
-  color: #65728c;
+  color: #ced9eb;
+  padding: 5px 8px;
+  margin-right: -8px;
   pointer-events: none;
 }
 .tg-tooltip {
@@ -351,7 +402,7 @@ html:has(.tg-page, .sg-page) {
   font:
     9px ui-monospace,
     monospace;
-  opacity: 0.5;
+  opacity: 1;
 }
 .tg-modes button[aria-pressed="true"] {
   background: #1b2435;
@@ -368,10 +419,17 @@ html:has(.tg-page, .sg-page) {
 }
 .tg-stage-hint {
   font-size: 11px;
-  color: #6f7e98;
+  color: #9daec5;
+  background: #06080ed9;
+  border-radius: 6px;
+  padding: 6px 10px;
   text-align: center;
   min-height: 16px;
   line-height: 1.6;
+}
+.tg-stage-label,
+.tg-stage-coordinate {
+  text-shadow: 0 1px 6px #020409, 0 0 3px #020409;
 }
 .tg-foundation {
   padding-block: 55px 62px;
@@ -386,14 +444,14 @@ html:has(.tg-page, .sg-page) {
     8px/1.8 ui-monospace,
     monospace;
   letter-spacing: 1.6px;
-  color: #5e6d88;
+  color: #ced9eb;
   max-width: 160px;
 }
 .tg-foundation > div {
   display: flex;
   align-items: center;
   gap: 38px;
-  color: #a5b1c6;
+  color: #d3deef;
   font-size: 19px;
   letter-spacing: -0.6px;
   font-weight: 600;
@@ -401,7 +459,7 @@ html:has(.tg-page, .sg-page) {
 .tg-foundation i {
   font-size: 13px;
   font-style: normal;
-  color: #3a4861;
+  color: #ced9eb;
 }
 .tg-capabilities {
   padding-block: 64px;
@@ -456,7 +514,7 @@ html:has(.tg-page, .sg-page) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: #7788a3;
+  color: #a0afc7;
   font:
     8px/1.5 ui-monospace,
     monospace;
@@ -483,7 +541,7 @@ html:has(.tg-page, .sg-page) {
 .tg-card p {
   font-size: 11px;
   line-height: 1.8;
-  color: #7f8ca3;
+  color: #a0afc7;
   margin-top: 8px;
   max-width: 230px;
 }
@@ -558,6 +616,7 @@ html:has(.tg-page, .sg-page) {
   font-weight: 500;
 }
 .tg-primary {
+  color: #fff !important;
   display: inline-flex;
   align-items: center;
   gap: 29px;
@@ -577,7 +636,7 @@ html:has(.tg-page, .sg-page) {
     9px ui-monospace,
     monospace;
   letter-spacing: 0.4px;
-  color: #60708c;
+  color: #a0afc7;
 }
 .tg-footer {
   display: flex;
@@ -592,7 +651,7 @@ html:has(.tg-page, .sg-page) {
 .tg-footer p {
   font-size: 10px;
   line-height: 1.8;
-  color: #5f6f8a;
+  color: #a0afc7;
   margin-top: 10px;
 }
 .tg-footer h2 {
@@ -842,7 +901,7 @@ html:has(.tg-page, .sg-page) {
     width: 100%;
     padding: 0 0 35px 3.4%;
     margin: 0;
-    z-index: 2;
+    z-index: 3;
   }
   .tg-hero-heading .tg-eyebrow {
     font-size: 8px;
@@ -967,7 +1026,7 @@ html:has(.tg-page, .sg-page) {
     8px/1.5 ui-monospace,
     monospace;
   letter-spacing: 1px;
-  color: #8daccd;
+  color: #a9bad4;
 }
 .tg-data-panel strong {
   display: block;
@@ -980,7 +1039,7 @@ html:has(.tg-page, .sg-page) {
 .tg-panel-caption {
   display: block;
   font-size: 9px;
-  color: #8d9db8;
+  color: #a9bad4;
   line-height: 1.6;
 }
 .tg-panel-colors {
@@ -1102,12 +1161,12 @@ html:has(.tg-page, .sg-page) {
 .tg-footer .tg-asset-credits {
   margin-top: 13px;
   font-size: 9px;
-  color: #65758e;
+  color: #a0afc7;
   max-width: 430px;
   line-height: 1.7;
 }
 .tg-footer .tg-asset-credits a {
   font-size: inherit;
-  color: #8b9bb6;
+  color: #b4c3da;
   display: inline;
 }
