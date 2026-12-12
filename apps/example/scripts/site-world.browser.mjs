@@ -122,6 +122,7 @@ async function wholePageTextContrast(page, age) {
   // The page updates its hero shade once a second. Wait for this age's value.
   // The still opening shows through until the live scene has faded in.
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".tg-canvas")).opacity === "1");
+  assert.deepEqual(await page.evaluate(() => [".tg-hero-heading", ".tg-page > .sg-header"].map(q => Number(getComputedStyle(document.querySelector(q)).zIndex) > Number(getComputedStyle(document.querySelector(".tg-stage-canvas")).zIndex))), [true, true], "the heading and the header must paint above the stage canvas");
   const shade = sceneShade(evaluateWorld(seed, age)).toFixed(3);
   await page.waitForFunction(shade => document.querySelector(".tg-page").style.getPropertyValue("--tg-scene-shade") === shade, { timeout: 5000 }, shade);
   report.textContrast ??= { coverage: [], lines: [], failures: [] };
@@ -356,14 +357,14 @@ try {
   for (const age of textAges) { await seek(mobile, age); await wholePageTextContrast(mobile, age); }
   // The shade is fixed to the window, so a tall or a tablet window puts the
   // same text over a different part of it.
-  for (const [width, height] of [[1920, 1080], [1440, 1200], [768, 1024]]) {
+  for (const [width, height] of [[2560, 1440], [1920, 1080], [1440, 1200], [768, 1024]]) {
     const page = await open(width, height);
     for (const age of textAges) { await seek(page, age); await wholePageTextContrast(page, age); }
     await page.close(); pages.splice(pages.indexOf(page), 1);
   }
   report.textContrast.uniqueItems = textCoverage.size;
-  assert(textCoverage.size >= 100, "measure at least 100 distinct text items across the five windows");
-  assert.equal(report.textContrast.coverage.length, textAges.length * 5, "every age and window must be measured");
+  assert(textCoverage.size >= 100, "measure at least 100 distinct text items across the six windows");
+  assert.equal(report.textContrast.coverage.length, textAges.length * 6, "every age and window must be measured");
   for (const age of textAges) assert(report.textContrast.coverage.filter(item => item.age === age).reduce((sum, item) => sum + item.items, 0) >= 100, "every age must have at least 100 measured items");
   assert.equal(report.textContrast.failures.length, 0, `page text must reach 4.5:1 mean and 3:1 worst-pixel contrast; first failures: ${JSON.stringify(report.textContrast.failures.slice(0, 8))}`);
   report.mobileGpuErrors = await mobile.evaluate(() => window.__gpuErrors ?? []);

@@ -138,7 +138,7 @@ html:has(.tg-page, .sg-page) {
   background:
     linear-gradient(to bottom, #06080ed1, #06080eb8 90px, #06080e8c 165px, transparent 290px),
     linear-gradient(to bottom, transparent calc(var(--tg-reading-top, 100vh - 130px) - 120px), #06080ebf var(--tg-reading-top, calc(100vh - 130px)), #06080ed1 calc(var(--tg-reading-top, 100vh - 130px) + 130px)),
-    linear-gradient(to right, #06080ec7, #06080eb3 34%, transparent 54%);
+    linear-gradient(to right, #06080ec7, #06080eb3 max(34%, 50% - 230px), transparent max(54%, 50% + 60px));
 }
 .tg-page > .sg-header {
   position: relative;
@@ -901,7 +901,7 @@ html:has(.tg-page, .sg-page) {
     width: 100%;
     padding: 0 0 35px 3.4%;
     margin: 0;
-    z-index: 2;
+    z-index: 3;
   }
   .tg-hero-heading .tg-eyebrow {
     font-size: 8px;

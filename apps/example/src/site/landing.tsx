@@ -114,10 +114,11 @@ function Stage() {
     const measure = () => {
       const page = container.current?.closest(".tg-page");
       if (page) {
+        // Read both positions before writing a style, so a scroll costs one layout.
         const box = page.getBoundingClientRect();
+        const heroEnd = page.querySelector(".tg-foundation")?.getBoundingClientRect().top;
         (page as HTMLElement).style.setProperty("--tg-reading-veil", String(readingVeilOpacity(-box.top, innerHeight)));
-        const hero = page.querySelector(".tg-foundation");
-        if (hero) (page as HTMLElement).style.setProperty("--tg-reading-top", `${Math.round(hero.getBoundingClientRect().top)}px`);
+        if (heroEnd !== undefined) (page as HTMLElement).style.setProperty("--tg-reading-top", `${Math.round(heroEnd)}px`);
         control.current.scroll = Math.max(
           0,
           Math.min(1, -box.top / Math.max(1, box.height - innerHeight)),
