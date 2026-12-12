@@ -75,6 +75,14 @@ function Journey({ control, onReady, onSettled }: Omit<Props, "active" | "onFail
   const progress = useMemo(() => ({ value: 0 }), []);
   const pointOpacity = useMemo(() => ({ value: 0 }), []);
   const pry = useMemo(createPry, []);
+  const eventSource = control.eventSource;
+  useEffect(() => {
+    if (!eventSource) return;
+    // Native capture can end without the mesh receiving pointer-up.
+    const endCapture = (event: PointerEvent) => release(pry, event.pointerId);
+    eventSource.addEventListener("lostpointercapture", endCapture);
+    return () => eventSource.removeEventListener("lostpointercapture", endCapture);
+  }, [eventSource, pry]);
   const origin = useRef({ x: 0, y: 0 });
   const ready = useRef(false);
   const settled = useRef(0);
