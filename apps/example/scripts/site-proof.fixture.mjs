@@ -55,3 +55,15 @@ assert.equal(typeof assertMovingBackground, "function", "at-rest proof must insp
 assert.throws(() => assertMovingBackground({ changedPixels: 0 }), /background/);
 assertMovingBackground({ changedPixels: 200 });
 console.log("PASS: isolated bird/shadow and at-rest background pixel gates reject absent artwork");
+
+const { meanFrameColour, assertMeanColourStep } = await import("./site-proof.mjs");
+assert.equal(typeof meanFrameColour, "function", "transition proof must measure rendered frame means");
+assert.equal(typeof assertMeanColourStep, "function");
+const solid = rgb => sharp({ create: { width: 3, height: 2, channels: 3, background: { r: rgb[0], g: rgb[1], b: rgb[2] } } }).png().toBuffer();
+assert.deepEqual(meanFrameColour(await solid([20, 78, 86])), [20, 78, 86]);
+assert.throws(() => assertMeanColourStep([20, 78, 86], [93, 96, 86], "reported dive"), /8/);
+assert.throws(() => assertMeanColourStep([10, 20, 30], [19, 20, 30], "sand pop"), /8/);
+assertMeanColourStep([20, 78, 86], [28, 70, 94], "allowed neighbouring frame");
+console.log("PASS: 8-level transition mean-colour gate rejects the reported water cut and a sand pop");
+
+await import("./site-label-backing.fixture.mjs");

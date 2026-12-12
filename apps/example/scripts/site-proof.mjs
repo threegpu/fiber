@@ -93,3 +93,15 @@ export function assertFlockPixels(label, visible, birds, shadows) {
 export function assertMovingBackground(difference) {
   assert(difference.changedPixels >= 100, "the rendered background must change while the pointer is at rest");
 }
+
+export function meanFrameColour(bytes) {
+  const { data, width, height } = pngjs.PNG.sync.read(bytes), sums = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4) for (let channel = 0; channel < 3; channel++) sums[channel] += data[i + channel];
+  return sums.map(sum => sum / (width * height));
+}
+
+export function assertMeanColourStep(before, after, label) {
+  const change = after.map((value, channel) => Math.abs(value - before[channel]));
+  assert(change.every(value => value <= 8), `${label}: neighbouring frame mean changes exceed 8 levels: ${JSON.stringify(change)}`);
+  return change;
+}

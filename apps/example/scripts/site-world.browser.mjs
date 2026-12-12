@@ -10,7 +10,7 @@ import pngjs from "pngjs";
 import { tsImport } from "tsx/esm/api";
 import { serve } from "./web-smoke.mjs";
 import { completedSiteFrame, setSiteViewport } from "./site-browser.mjs";
-import { assertFlockPixels, decodedDifference, heldPixelMatch, minimumTextContrast } from "./site-proof.mjs";
+import { assertMeanColourStep, meanFrameColour, assertFlockPixels, decodedDifference, heldPixelMatch, minimumTextContrast } from "./site-proof.mjs";
 
 const HOUR = 3600, DAY = 86400, seed = 0x53ab192, epoch = 1700000000000;
 const { evaluateWorld } = await tsImport("../src/site/world-state.ts", import.meta.url);
@@ -141,7 +141,7 @@ async function labelContrast(page, age, selector, label) {
   const results = labels.map(item => ({ text: item.text, ratio: minimumTextContrast(item.color, pixels, item.rects) }));
   report.contrast ??= [];
   report.contrast.push({ age, width: page.viewport().width, label, results });
-  for (const item of results) assert(item.ratio >= 4.5, `${label}: ${item.text} contrast=${item.ratio} at age=${age}`);
+  for (const item of results) assert(item.ratio >= 5, `${label}: ${item.text} contrast=${item.ratio} at age=${age}`);
 }
 async function flockPixels(page, label, bytes) {
   const visible = await page.evaluate(() => {
@@ -164,6 +164,37 @@ async function flockPixels(page, label, bytes) {
   report.flockPixelProof ??= {};
   report.flockPixelProof[label] = { visible, birds, shadows };
   assertFlockPixels(label, visible, birds, shadows);
+}
+async function smoothWindow(page, label, center) {
+  const samples = [], maximumChange = [0, 0, 0];
+  let previous;
+  for (let tick = -20; tick <= 20; tick++) {
+    const age = Math.round((center + tick / 10) * 1000) / 1000;
+    await seek(page, age);
+    const colour = meanFrameColour(await art(page, `transition-${label}-${String(tick + 20).padStart(2, "0")}.png`));
+    const sample = { age, colour };
+    samples.push(sample);
+    // Record every sample before asserting, including the first failing pair.
+    report.transitions ??= {};
+    report.transitions[label] = { center, maximumChange, samples };
+    if (previous) {
+      colour.forEach((value, channel) => { maximumChange[channel] = Math.max(maximumChange[channel], Math.abs(value - previous[channel])); });
+      assertMeanColourStep(previous, colour, `${label} at ${age}s`);
+    }
+    previous = colour;
+  }
+  assert.equal(samples.length, 41, "0.1s samples must span both full two-second windows");
+}
+function sedimentSwitches() {
+  return [[9.5 * DAY - 30, 9.5 * DAY + 30], [20.5 * DAY - 30, 20.5 * DAY + 30]].map(([low, high]) => {
+    const side = evaluateWorld(seed, low).distance > 0.04;
+    assert.notEqual(evaluateWorld(seed, high).distance > 0.04, side);
+    for (let i = 0; i < 32; i++) {
+      const middle = (low + high) / 2;
+      if ((evaluateWorld(seed, middle).distance > 0.04) === side) low = middle; else high = middle;
+    }
+    return (low + high) / 2;
+  });
 }
 function waterCrossings() {
   const result = [];
@@ -201,7 +232,13 @@ try {
   assert.equal(report.environment.adapter.isFallbackAdapter, false, "A software adapter is not real GPU proof");
   const ages = [["0s", 0], ["2s", 2], ["6s", 6], ["10s", 10], ["ignition-before", HOUR - 1], ["ignition-after", HOUR + 120], ["planets-before", 2 * HOUR], ["planets-after", 3 * HOUR], ["dawn-10h", 10 * HOUR], ["dawn-10h-plus20m", 10 * HOUR + 1200], ["green-48h", 48 * HOUR], ["flock-gate-60h", 60 * HOUR + 20], ["flock-before", 72 * HOUR - 1], ["shadows", 72 * HOUR], ["flock", 72 * HOUR + 20], ["later-low-sun", 78 * HOUR + 60], ["return-flight", 30 * DAY + 69 * HOUR + 20], ["7d-descent", 7 * DAY], ["14d-micro", 14 * DAY], ["22d-tide", 22 * DAY], ["26d-ascent", 26 * DAY], ["30d-orbit", 30 * DAY], ["180d", 180 * DAY], ["2years", 730 * DAY]];
   for (const day of [7.5, 8, 8.5, 9.5, 11, 13, 16, 20, 21.4]) ages.push([`${day}d`, day * DAY]);
-  for (const [i, crossing] of waterCrossings().entries()) for (const seconds of [-60, -1, 1, 60]) ages.push([`water-${i}-${seconds < 0 ? "before" : "after"}-${Math.abs(seconds)}s`, crossing + seconds]);
+  const crossings = waterCrossings();
+  for (const [i, crossing] of crossings.entries()) for (const seconds of [-60, -1, 1, 60]) ages.push([`water-${i}-${seconds < 0 ? "before" : "after"}-${Math.abs(seconds)}s`, crossing + seconds]);
+  ages.push(["sand-disc-descent", 9.5 * DAY + 60], ["sand-disc-ascent", 20.5 * DAY - 60]);
+  for (const [i, crossing] of crossings.entries()) await smoothWindow(desktop, `desktop-water-${i}`, crossing);
+  const switches = sedimentSwitches();
+  report.sedimentSwitches = switches;
+  for (const [i, crossing] of switches.entries()) await smoothWindow(desktop, `desktop-sediment-${i}`, crossing);
   ages.sort((a, b) => a[1] - b[1]);
   const sheets = [];
   for (const [label, age] of ages) {
@@ -275,6 +312,8 @@ try {
     execFileSync("ffmpeg", ["-y", "-framerate", "10", "-i", join(folder, "%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", join(captures, `motion-${label}.mp4`)], { stdio: "ignore" });
   }
   const mobile = await open(390, 844);
+  for (const [i, crossing] of crossings.entries()) await smoothWindow(mobile, `mobile-water-${i}`, crossing);
+  for (const [i, crossing] of switches.entries()) await smoothWindow(mobile, `mobile-sediment-${i}`, crossing);
   for (const [label, age] of ages) { await seek(mobile, age); await art(mobile, `emulated-mobile-width-${label}.png`); }
   for (const age of [48 * HOUR, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 730 * DAY]) {
     await seek(mobile, age);

@@ -4,8 +4,8 @@ import * as THREE from "three/webgpu";
 import { positionLocal, sin, vec3 } from "three/tsl";
 import type { JourneyControl } from "./experience-scene";
 import { animalGeometry, flockBodyGeometry, flockTransforms, sandGeometry, wingGeometry, worldGeometry } from "./world-geometry";
-import { worldMaterials } from "./world-materials";
-import { browserWorldClock, evaluateWorld, flockVisible, noise, poolPoint, RADIUS, smooth, updateWorldProjection, waterHeight, worldLight, worldSunColor } from "./world-state";
+import { updateWorldWater, worldMaterials } from "./world-materials";
+import { browserWorldClock, evaluateWorld, flockVisible, noise, poolPoint, RADIUS, smooth, updateWorldProjection, worldLight, worldSunColor } from "./world-state";
 
 type Clock = ReturnType<typeof browserWorldClock>;
 
@@ -30,7 +30,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     const silt = new THREE.PointsNodeMaterial({ color: "#a1c7c8", transparent: true, opacity: 0.45, size: 1.8, sizeAttenuation: false, depthWrite: false });
     const shaft = positionLocal.x.add(positionLocal.z.mul(0.6)).sub(0.00015).abs().mul(-8500).exp();
     silt.colorNode = vec3(0.12, 0.18, 0.25).add(vec3(0.35, 0.65, 0.62).mul(shaft));
-    silt.opacityNode = shaft.mul(0.55).add(0.18);
+    silt.opacityNode = shaft.mul(0.55).add(0.18).mul(m.microReveal);
     // The same nested sine curl as the opening wisp, now flowing around a sand grain.
     const curl = sin(positionLocal.z.mul(18000).add(m.time.mul(0.02))).mul(0.000035);
     silt.positionNode = positionLocal.add(vec3(curl, sin(positionLocal.x.mul(9000).add(m.time.mul(0.01))).mul(0.000025), 0));
@@ -58,7 +58,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
   const projection = useMemo(() => new THREE.Vector3(), []);
   const { m } = resources;
   useEffect(() => () => {
-    for (const material of [m.sky, m.land, m.water, m.cloud, m.glass, resources.wingMat, resources.birdMat, resources.shadowMat, resources.sand, resources.organs, resources.silt]) material.dispose();
+    for (const material of [m.sky, m.land, m.water, m.cloud, m.glass, m.grain, resources.wingMat, resources.birdMat, resources.shadowMat, resources.sand, resources.organs, resources.silt]) material.dispose();
     for (const geometry of [resources.terrain.globe, resources.terrain.cap, resources.wing, resources.particles, resources.body, resources.birdBody, resources.floor, resources.grain]) geometry.dispose();
   }, [resources]);
 
@@ -89,11 +89,8 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     m.weather.value = state.weather;
     m.season.value = state.season;
     m.micro.value = state.micro;
-    m.underwaterMix.value = smooth(-0.025, 0.025,
-      waterHeight(camera.position.x + p.x, camera.position.z + p.z, state.tide, state.motion) - camera.position.y - p.y);
-    m.tide.value = state.tide;
+    updateWorldWater(m, state);
     m.land.opacity = state.planets;
-    m.water.opacity = state.planets * 0.92;
     if (world.current) world.current.visible = state.planets > 0;
     if (sky.current) {
       camera.getWorldDirection(forward);
@@ -131,7 +128,8 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
         });
       });
     }
-    if (micro.current) micro.current.visible = state.distance < 0.04;
+    if (micro.current) micro.current.visible = state.distance < 0.08;
+    resources.organs.opacity = 0.18 * m.microReveal.value;
     if (animal.current) {
       const time = state.motion;
       animal.current.position.set(Math.sin(time * 0.04) * 0.00018, 0.00016 + Math.sin(time * 0.08) * 0.000025, Math.cos(time * 0.04) * 0.00012);
@@ -147,10 +145,11 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     <ambientLight ref={ambient} intensity={0.7} color="#b4cdd0" />
     <directionalLight ref={sun} position={[80, 25, 45]} intensity={1.5} />
     <group ref={world} name="ProceduralWorld">
-      <mesh name="WorldGlobe" geometry={resources.terrain.globe} material={m.land} dispose={null} />
-      <mesh name="SplitHeadland" geometry={resources.terrain.cap} material={m.land} dispose={null} />
+      <mesh name="WorldGlobe" renderOrder={-1} geometry={resources.terrain.globe} material={m.land} dispose={null} />
+      <mesh name="SplitHeadland" renderOrder={-1} geometry={resources.terrain.cap} material={m.land} dispose={null} />
+      <mesh name="PoolSand" geometry={resources.floor} material={resources.sand} dispose={null} />
       <group position={center}>
-        <mesh material={m.water}><sphereGeometry args={[RADIUS, 128, 96]} /></mesh>
+        <mesh name="WorldWater" material={m.water}><sphereGeometry args={[RADIUS, 128, 96]} /></mesh>
         <mesh material={m.cloud}><sphereGeometry args={[RADIUS + 3.6, 96, 64]} /></mesh>
         {Array.from({ length: 5 }, (_, i) => <mesh key={i} position={[-100 - i * 36, -55 + noise(visit.seed, i) * 80, -180 - i * 70]}>
           <sphereGeometry args={[2 + noise(visit.seed, i + 8) * 7, 32, 24]} />
@@ -173,8 +172,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
       </group>
     </group>
     <group ref={micro} name="TidePoolMicrocosm">
-      <mesh geometry={resources.floor} material={resources.sand} dispose={null} />
-      <mesh position={[-0.0004, -0.00004, -0.00015]} geometry={resources.grain} material={resources.sand} dispose={null} />
+      <mesh position={[-0.0004, -0.00004, -0.00015]} geometry={resources.grain} material={m.grain} dispose={null} />
       <points geometry={resources.particles} material={resources.silt} dispose={null} frustumCulled={false} />
       <group ref={animal} name="ProceduralCopepod" scale={0.00009}>
         <mesh geometry={resources.body} material={m.glass} dispose={null} />

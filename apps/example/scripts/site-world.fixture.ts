@@ -7,6 +7,8 @@ import { worldMaterials } from "../src/site/world-materials";
 import "./site-flock.fixture";
 import "./site-path.fixture";
 import "./site-water.fixture";
+import "./site-underwater.fixture";
+import "./site-sediment.fixture";
 import "./site-sand.fixture";
 import "./site-light.fixture";
 

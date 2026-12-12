@@ -4,6 +4,7 @@
   --tg-muted: #8996ac;
   --tg-white: #f1f4fc;
   --tg-cyan: #5de4f7;
+  --tg-label-backing: #06080e99;
 }
 /* The web export loads this sheet on every route. Page-wide rules apply only
    where the site renders, so lab and test routes keep the browser defaults
@@ -320,11 +321,19 @@ html:has(.tg-page, .sg-page) {
     9px/1.4 ui-monospace,
     monospace;
   letter-spacing: 1.7px;
-  color: #b9c8df;
+  color: #ced9eb;
   padding: 5px 8px;
   margin-right: -8px;
-  background: #06080eee;
-  box-shadow: 0 0 12px 7px #06080eee;
+  pointer-events: none;
+}
+.tg-stage-coordinate::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -30px -36px;
+  border-radius: 16px;
+  background: var(--tg-label-backing);
+  filter: blur(12px);
   pointer-events: none;
 }
 .tg-tooltip {
@@ -418,24 +427,24 @@ html:has(.tg-page, .sg-page) {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 12px -36px;
+  inset: -8px -80px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, #06080eee 3%, #06080eee 97%, transparent);
-  filter: blur(9px);
+  background: linear-gradient(90deg, transparent, var(--tg-label-backing) 40px, var(--tg-label-backing) calc(100% - 40px), transparent);
+  filter: blur(16px);
 }
 .tg-foundation > span {
   font:
     8px/1.8 ui-monospace,
     monospace;
   letter-spacing: 1.6px;
-  color: #b9c8df;
+  color: #ced9eb;
   max-width: 160px;
 }
 .tg-foundation > div {
   display: flex;
   align-items: center;
   gap: 38px;
-  color: #c1cde0;
+  color: #d3deef;
   font-size: 19px;
   letter-spacing: -0.6px;
   font-weight: 600;
@@ -443,7 +452,7 @@ html:has(.tg-page, .sg-page) {
 .tg-foundation i {
   font-size: 13px;
   font-style: normal;
-  color: #b9c8df;
+  color: #ced9eb;
 }
 .tg-capabilities {
   padding-block: 64px;

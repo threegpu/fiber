@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { DAY, HOUR, RADIUS, evaluateWorld, noise, surfacePoint } from "../src/site/world-state";
-import { worldMaterials } from "../src/site/world-materials";
+import { updateWorldWater, worldMaterials } from "../src/site/world-materials";
 import * as THREE from "three/webgpu";
 
 // Independent copy of the rendered radial wave equation, sampled at the camera ray.
@@ -9,6 +9,7 @@ function depth(state: ReturnType<typeof evaluateWorld>, camera = state.camera) {
   const wave = Math.sin(x * 13 + state.motion * 0.06) * Math.sin(z * 19 - state.motion * 0.08) * 0.006;
   return RADIUS + state.tide + wave - length;
 }
+const waterProbe = worldMaterials(0x53ab192);
 const seeds = [0x53ab192, ...Array.from({ length: 299 }, (_, i) => Math.floor(noise(i, 191) * 0x100000000))];
 const crossings: { seed: number; age: number; depth: number }[] = [];
 if (!process.argv.includes("--water")) {
@@ -48,7 +49,7 @@ if (!process.argv.includes("--terrain")) {
     }
     assert.equal(count, 2, `exactly one descent and ascent, tide and waves included, seed=${seed}`);
     for (const [before, after, state] of tintSamples) {
-      const tint = (s: typeof state) => s.underwater;
+      const tint = (s: typeof state) => { updateWorldWater(waterProbe, s); return waterProbe.underwaterMix.value; };
       assert.equal(typeof tint(before), "number", "underwater tint must follow camera depth");
       const fine = Math.abs(tint(before) - tint(after));
       const coarse = Math.abs(tint(evaluateWorld(seed, before.age - 0.009)) - tint(evaluateWorld(seed, after.age + 0.009)));
