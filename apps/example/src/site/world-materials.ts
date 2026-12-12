@@ -4,7 +4,7 @@ import { attribute, cameraPosition, float, fract, mix, normalLocal, normalWorld,
 /** Stable uniform identities. Neither seeking nor seasons replace materials or geometry. */
 export function worldMaterials(seed: number) {
   const time = uniform(0), skyTime = uniform(0), drift = uniform(0), opening = uniform(0), ignition = uniform(0), growth = uniform(0);
-  const season = uniform(0.5), weather = uniform(0.5), micro = uniform(0), tide = uniform(0);
+  const season = uniform(0.5), weather = uniform(0.5), micro = uniform(0), underwaterMix = uniform(0), tide = uniform(0);
   const pocketCenter = uniform(new THREE.Vector2(0.23, 0.03));
   const surface = uniform(0), sunOn = uniform(0), sunDirection = uniform(new THREE.Vector3(0, 0.2, -1).normalize());
   const sky = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, toneMapped: false });
@@ -39,8 +39,8 @@ export function worldMaterials(seed: number) {
   const horizon = ray.y.sub(0.01).abs().mul(-8).exp();
   const air = vec3(0.012, 0.038, 0.065).add(vec3(0.13, 0.067, 0.032).mul(horizon));
   const underwater = vec3(0.003, 0.027, 0.036).add(vec3(0.015, 0.045, 0.05).mul(ray.y.max(0)));
-  sky.colorNode = mix(mix(space, air, surface), underwater, micro)
-    .add(vec3(1, 0.56, 0.27).mul(disc).mul(sunOn).mul(float(1).sub(micro)));
+  sky.colorNode = mix(mix(space, air, surface), underwater, underwaterMix)
+    .add(vec3(1, 0.56, 0.27).mul(disc).mul(sunOn).mul(float(1).sub(underwaterMix)));
 
   const land = new THREE.MeshStandardNodeMaterial({ roughness: 0.94 });
   const green = mix(vec3(0.025, 0.11, 0.065), vec3(0.17, 0.12, 0.045), season);
@@ -49,7 +49,7 @@ export function worldMaterials(seed: number) {
   const spreading = smoothstep(front, front.add(0.15), growth);
   land.colorNode = mix(vertexColor(), green, attribute<"float">("vegetation", "float").mul(spreading).mul(0.88)).mul(grain);
 
-  const water = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0.08, transparent: true, opacity: 0.92 });
+  const water = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.32, metalness: 0.08, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
   const wave = sin(positionLocal.x.mul(13).add(time.mul(0.06)))
     .mul(sin(positionLocal.z.mul(19).sub(time.mul(0.08))));
   const fresnel = float(1).sub(normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs()).pow(3);
@@ -73,9 +73,11 @@ export function worldMaterials(seed: number) {
   const sand = new THREE.MeshStandardNodeMaterial({ roughness: 0.78 });
   const grit = sin(positionLocal.x.mul(170000).add(sin(positionLocal.z.mul(130000))))
     .mul(sin(positionLocal.z.mul(190000).add(positionLocal.y.mul(210000)))).mul(0.5).add(0.5);
-  sand.colorNode = mix(vec3(0.12, 0.14, 0.13), vec3(0.37, 0.34, 0.24), grit);
+  const sediment = float(1).sub(smoothstep(0.011, 0.0145, positionLocal.xz.length()));
+  sand.colorNode = mix(land.colorNode, mix(vec3(0.12, 0.14, 0.13), vec3(0.37, 0.34, 0.24), grit), sediment);
+  sand.roughnessNode = mix(float(0.94), float(0.78), sediment);
   const caustic = sin(positionLocal.x.mul(18000).add(sin(positionLocal.z.mul(11000).add(time.mul(0.08)))).add(time.mul(0.04)))
     .add(sin(positionLocal.z.mul(16000).sub(time.mul(0.06)))).abs().mul(-9).exp();
-  sand.emissiveNode = vec3(0.025, 0.065, 0.075).add(vec3(0.16, 0.3, 0.28).mul(caustic)).mul(micro);
-  return { time, skyTime, drift, opening, ignition, growth, season, weather, micro, tide, pocketCenter, surface, sunOn, sunDirection, sky, land, water, cloud, glass, sand };
+  sand.emissiveNode = vec3(0.025, 0.065, 0.075).add(vec3(0.16, 0.3, 0.28).mul(caustic)).mul(micro).mul(sediment);
+  return { time, skyTime, drift, opening, ignition, growth, season, weather, micro, underwaterMix, tide, pocketCenter, surface, sunOn, sunDirection, sky, land, water, cloud, glass, sand };
 }

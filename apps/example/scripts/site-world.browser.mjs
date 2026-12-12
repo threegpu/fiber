@@ -6,11 +6,15 @@ import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import pngjs from "pngjs";
+import { tsImport } from "tsx/esm/api";
 import { serve } from "./web-smoke.mjs";
 import { completedSiteFrame, setSiteViewport } from "./site-browser.mjs";
-import { decodedDifference, heldPixelMatch } from "./site-proof.mjs";
+import { assertFlockPixels, decodedDifference, heldPixelMatch, minimumTextContrast } from "./site-proof.mjs";
 
 const HOUR = 3600, DAY = 86400, seed = 0x53ab192, epoch = 1700000000000;
+const { evaluateWorld } = await tsImport("../src/site/world-state.ts", import.meta.url);
+const { renderedWaterDepth } = await tsImport("./site-water-surface.ts", import.meta.url);
 const captures = resolve(process.argv[3]);
 mkdirSync(captures, { recursive: true });
 const report = { coverage: "Desktop Chrome and emulated mobile width; no physical mobile coverage", samples: [], errors: [] };
@@ -103,23 +107,120 @@ async function view(page) {
   assert.equal(observed.scroll, 0);
   return observed;
 }
+async function labelContrast(page, age, selector, label) {
+  await page.$eval(selector, node => node.scrollIntoView({ block: "center" }));
+  await completedSiteFrame(page, "__worldDevice");
+  const labels = (await page.evaluate(selector => {
+    const root = document.querySelector(selector);
+    const nodes = root.matches(".tg-foundation") ? [...root.querySelectorAll(":scope > span, a, i")] : [root];
+    return nodes.map(node => {
+      const color = getComputedStyle(node).color.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const rects = [];
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (!walker.currentNode.textContent.trim()) continue;
+        const range = document.createRange(); range.selectNodeContents(walker.currentNode);
+        for (const rect of range.getClientRects()) rects.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      }
+      node.classList.add("tg-contrast-probe");
+      return { text: node.textContent.trim(), color, rects };
+    });
+  }, selector)).filter(item => item.rects.some(rect => rect.width > 0 && rect.height > 0));
+  assert(labels.length > 0, "real page labels must exist");
+  if (selector === ".tg-foundation") assert.equal(labels.filter(item => item.text !== "×").length, 5, "measure the foundation heading and all four partner names");
+  const css = await page.addStyleTag({ content: ".tg-contrast-probe{color:transparent!important;text-shadow:none!important}.tg-contrast-probe img{visibility:hidden!important}" });
+  let pixels;
+  try {
+    await completedSiteFrame(page, "__worldDevice");
+    pixels = pngjs.PNG.sync.read(await page.screenshot({ path: join(captures, `contrast-${page.viewport().width}-${age}-${label}-background.png`) }));
+  } finally {
+    await css.evaluate(node => node.remove()); await css.dispose();
+    await page.$$eval(".tg-contrast-probe", nodes => nodes.forEach(node => node.classList.remove("tg-contrast-probe")));
+  }
+  await page.screenshot({ path: join(captures, `contrast-${page.viewport().width}-${age}-${label}-labels.png`) });
+  const results = labels.map(item => ({ text: item.text, ratio: minimumTextContrast(item.color, pixels, item.rects) }));
+  report.contrast ??= [];
+  report.contrast.push({ age, width: page.viewport().width, label, results });
+  for (const item of results) assert(item.ratio >= 4.5, `${label}: ${item.text} contrast=${item.ratio} at age=${age}`);
+}
+async function flockPixels(page, label, bytes) {
+  const visible = await page.evaluate(() => {
+    const scene = window.__worldScenes.findLast(item => item.userData.world);
+    return ["HeadlandFlock", "FlockShadows"].map(name => scene.getObjectByName(name).visible);
+  });
+  const removeOne = async name => {
+    await page.evaluate(name => {
+      const scene = window.__worldScenes.findLast(item => item.userData.world), group = scene.getObjectByName(name);
+      window.__flockProbe = { group, parent: group.parent }; group.parent.remove(group);
+    }, name);
+    try {
+      return await decodedDifference(bytes, await art(page, `desktop-${label}-without-${name}.png`));
+    } finally {
+      await page.evaluate(() => { const { group, parent } = window.__flockProbe; parent.add(group); delete window.__flockProbe; });
+    }
+  };
+  const closed = ["flock-gate-60h", "flock-before"].includes(label);
+  const birds = closed ? null : await removeOne("HeadlandFlock"), shadows = closed ? null : await removeOne("FlockShadows");
+  report.flockPixelProof ??= {};
+  report.flockPixelProof[label] = { visible, birds, shadows };
+  assertFlockPixels(label, visible, birds, shadows);
+}
+function waterCrossings() {
+  const result = [];
+  let before = evaluateWorld(seed, 3 * HOUR);
+  for (let age = 3 * HOUR + 600; age <= 30 * DAY; age += 600) {
+    const after = evaluateWorld(seed, age);
+    if ((before.waterDepth > 0) !== (after.waterDepth > 0)) {
+      let low = age - 600, high = age;
+      for (let i = 0; i < 30; i++) {
+        const middle = (low + high) / 2;
+        if ((evaluateWorld(seed, middle).waterDepth > 0) === (before.waterDepth > 0)) low = middle; else high = middle;
+      }
+      // Refine against the actual displaced triangle mesh, whose surface
+      // differs from the ideal sphere by more than a wave at some vertices.
+      const ideal = (low + high) / 2;
+      low = ideal - 60; high = ideal + 60;
+      const side = renderedWaterDepth(evaluateWorld(seed, low)) > 0;
+      assert.notEqual(renderedWaterDepth(evaluateWorld(seed, high)) > 0, side);
+      for (let i = 0; i < 30; i++) {
+        const middle = (low + high) / 2;
+        if ((renderedWaterDepth(evaluateWorld(seed, middle)) > 0) === side) low = middle; else high = middle;
+      }
+      result.push((low + high) / 2);
+    }
+    before = after;
+  }
+  assert.equal(result.length, 2, "capture both actual water crossings");
+  report.waterCrossings = result;
+  return result;
+}
 try {
   const desktop = await open(1440, 900);
   report.environment = await desktop.evaluate(() => ({ browser: navigator.userAgent, adapter: window.__adapter, devices: window.__devices, sceneReadyMs: performance.getEntriesByName("threegpu:scene-ready").at(-1)?.startTime, firstPaintMs: performance.getEntriesByName("first-contentful-paint")[0]?.startTime }));
   assert.equal(report.environment.devices, 1);
   assert.equal(report.environment.adapter.isFallbackAdapter, false, "A software adapter is not real GPU proof");
-  const ages = [["0s", 0], ["2s", 2], ["6s", 6], ["10s", 10], ["ignition-before", HOUR - 1], ["ignition-after", HOUR + 120], ["planets-before", 2 * HOUR], ["planets-after", 3 * HOUR], ["dawn-10h", 10 * HOUR], ["dawn-10h-plus20m", 10 * HOUR + 1200], ["green-48h", 48 * HOUR], ["flock-gate-60h", 60 * HOUR + 20], ["flock-before", 72 * HOUR - 1], ["shadows", 72 * HOUR], ["flock", 72 * HOUR + 20], ["7d-descent", 7 * DAY], ["14d-micro", 14 * DAY], ["22d-tide", 22 * DAY], ["26d-ascent", 26 * DAY], ["30d-orbit", 30 * DAY], ["180d", 180 * DAY], ["2years", 730 * DAY]];
+  const ages = [["0s", 0], ["2s", 2], ["6s", 6], ["10s", 10], ["ignition-before", HOUR - 1], ["ignition-after", HOUR + 120], ["planets-before", 2 * HOUR], ["planets-after", 3 * HOUR], ["dawn-10h", 10 * HOUR], ["dawn-10h-plus20m", 10 * HOUR + 1200], ["green-48h", 48 * HOUR], ["flock-gate-60h", 60 * HOUR + 20], ["flock-before", 72 * HOUR - 1], ["shadows", 72 * HOUR], ["flock", 72 * HOUR + 20], ["later-low-sun", 78 * HOUR + 60], ["return-flight", 30 * DAY + 69 * HOUR + 20], ["7d-descent", 7 * DAY], ["14d-micro", 14 * DAY], ["22d-tide", 22 * DAY], ["26d-ascent", 26 * DAY], ["30d-orbit", 30 * DAY], ["180d", 180 * DAY], ["2years", 730 * DAY]];
+  for (const day of [7.5, 8, 8.5, 9.5, 11, 13, 16, 20, 21.4]) ages.push([`${day}d`, day * DAY]);
+  for (const [i, crossing] of waterCrossings().entries()) for (const seconds of [-60, -1, 1, 60]) ages.push([`water-${i}-${seconds < 0 ? "before" : "after"}-${Math.abs(seconds)}s`, crossing + seconds]);
+  ages.sort((a, b) => a[1] - b[1]);
   const sheets = [];
   for (const [label, age] of ages) {
     await seek(desktop, age);
     if (["dawn-10h", "14d-micro", "2years"].includes(label)) await desktop.screenshot({ path: join(captures, `desktop-${label}-with-page.png`) });
     const bytes = await art(desktop, `desktop-${label}.png`);
+    if (["flock-gate-60h", "flock-before", "shadows", "flock", "return-flight"].includes(label)) await flockPixels(desktop, label, bytes);
     const thumb = await sharp(bytes).resize(360, 225).png().toBuffer();
     const title = Buffer.from(`<svg width="360" height="28"><rect width="360" height="28" fill="#0d1020"/><text x="12" y="19" fill="#ccd6ec" font-size="13">Desktop Chrome · ${label}</text></svg>`);
     sheets.push({ input: await sharp({ create: { width: 360, height: 253, channels: 3, background: "#06080e" } }).composite([{ input: thumb }, { input: title, top: 225, left: 0 }]).png().toBuffer(), left: ((sheets.length % 4) * 360), top: Math.floor(sheets.length / 4) * 253 });
-    report.samples.push({ label, age, state: await state(desktop) });
+    const sampled = await state(desktop);
+    report.samples.push({ label, age, state: sampled, renderedWaterDepth: label.startsWith("water-") ? renderedWaterDepth(sampled) : undefined });
   }
   await sharp({ create: { width: 1440, height: Math.ceil(sheets.length / 4) * 253, channels: 3, background: "#06080e" } }).composite(sheets).png().toFile(join(captures, "contact-sheet.png"));
+  for (const age of [48 * HOUR, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 730 * DAY]) {
+    await seek(desktop, age);
+    await labelContrast(desktop, age, ".tg-stage-coordinate", "coordinate");
+    await labelContrast(desktop, age, ".tg-foundation", "foundation");
+  }
   await seek(desktop, 14 * DAY);
   const held = await art(desktop, "held-a.png");
   await pause(250);
@@ -175,6 +276,11 @@ try {
   }
   const mobile = await open(390, 844);
   for (const [label, age] of ages) { await seek(mobile, age); await art(mobile, `emulated-mobile-width-${label}.png`); }
+  for (const age of [48 * HOUR, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 730 * DAY]) {
+    await seek(mobile, age);
+    await labelContrast(mobile, age, ".tg-stage-coordinate", "coordinate");
+    await labelContrast(mobile, age, ".tg-foundation", "foundation");
+  }
   report.mobileGpuErrors = await mobile.evaluate(() => window.__gpuErrors ?? []);
   assert.deepEqual(report.mobileGpuErrors, []);
   await mobile.close(); pages.splice(pages.indexOf(mobile), 1);

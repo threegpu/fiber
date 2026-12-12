@@ -5,6 +5,10 @@ import { lights } from "three/tsl";
 import { worldGeometry, animalGeometry, sandGeometry } from "../src/site/world-geometry";
 import { worldMaterials } from "../src/site/world-materials";
 import "./site-flock.fixture";
+import "./site-path.fixture";
+import "./site-water.fixture";
+import "./site-sand.fixture";
+import "./site-light.fixture";
 
 const seed = 0x53ab192;
 // The real browser found a small resume/reopen image difference. A fresh
@@ -26,14 +30,14 @@ assert.equal(at(0).atmosphere, 0);
 assert(at(10 * HOUR).atmosphere > 0.9, "dawn must have a surface atmosphere");
 assert(Math.hypot(...poolPoint(seed)) < RADIUS - 0.035, "the micro bed must lie below the spherical water at low tide");
 for (let visitSeed = 0; visitSeed < 256; visitSeed++) assert(Math.hypot(...poolPoint(visitSeed)) < RADIUS - 0.045, "the pool stays wet across seeds, low tide and wave troughs");
-for (const age of [0, 2, 6, 10, HOUR, 3 * HOUR, 10 * HOUR, 48 * HOUR, 72 * HOUR, 7 * DAY, 14 * DAY, 30 * DAY, 180 * DAY, 730 * DAY]) {
+for (const age of [0, 2, 6, 10, HOUR, 3 * HOUR, 10 * HOUR, 48 * HOUR, 72 * HOUR, 7 * DAY, 8.5 * DAY, 9.5 * DAY - 30, 9.5 * DAY, 9.5 * DAY + 30, 11 * DAY, 13 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 20.5 * DAY - 30, 20.5 * DAY, 20.5 * DAY + 30, 21.5 * DAY, 22 * DAY, 30 * DAY, 180 * DAY, 730 * DAY]) {
   const state = at(age);
   assert.deepEqual(state, at(age), `direct jump must be deterministic at ${age}`);
   assert.notDeepEqual(state, evaluateWorld(seed + 1, age));
   assert(Object.values(state).flat().every(v => typeof v !== "number" || Number.isFinite(v)));
   for (const delta of [-0.001, 0.001]) {
     const near = at(age + delta);
-    assert(Math.hypot(...state.camera.map((v, i) => v - near.camera[i])) < 0.01, `continuous camera at ${age}`);
+    assert(Math.hypot(...state.camera.map((v, i) => v - near.camera[i])) < Math.min(state.distance, near.distance) * 0.001, `continuous camera at ${age}`);
     assert(Math.hypot(...worldLight(state).map((v, i) => v - worldLight(near)[i])) < 0.01, `continuous light at ${age}`);
   }
 }

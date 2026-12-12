@@ -5,7 +5,7 @@ import { positionLocal, sin, vec3 } from "three/tsl";
 import type { JourneyControl } from "./experience-scene";
 import { animalGeometry, flockBodyGeometry, flockTransforms, sandGeometry, wingGeometry, worldGeometry } from "./world-geometry";
 import { worldMaterials } from "./world-materials";
-import { browserWorldClock, evaluateWorld, flockVisible, noise, poolPoint, RADIUS, smooth, updateWorldProjection, worldLight } from "./world-state";
+import { browserWorldClock, evaluateWorld, flockVisible, noise, poolPoint, RADIUS, smooth, updateWorldProjection, waterHeight, worldLight, worldSunColor } from "./world-state";
 
 type Clock = ReturnType<typeof browserWorldClock>;
 
@@ -44,6 +44,11 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
       grainPos.setXYZ(i, x * roughness, y * 0.7 * roughness, z * roughness);
     }
     grain.computeVertexNormals();
+    // The grain shares the sediment material, including its land-edge attributes.
+    const grainColors = new Float32Array(grainPos.count * 3), grainVegetation = new Float32Array(grainPos.count);
+    for (let i = 0; i < grainPos.count; i++) grainColors.set([0.2, 0.17, 0.13], i * 3);
+    grain.setAttribute("color", new THREE.BufferAttribute(grainColors, 3));
+    grain.setAttribute("vegetation", new THREE.BufferAttribute(grainVegetation, 1));
     return { m, terrain, wing, wingMat, birdMat, shadowMat, sand, organs, particles, silt, body, birdBody, floor, grain };
   }, [visit.seed]);
   const p = useMemo(() => new THREE.Vector3(...poolPoint(visit.seed)), [visit.seed]);
@@ -84,6 +89,8 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     m.weather.value = state.weather;
     m.season.value = state.season;
     m.micro.value = state.micro;
+    m.underwaterMix.value = smooth(-0.025, 0.025,
+      waterHeight(camera.position.x + p.x, camera.position.z + p.z, state.tide, state.motion) - camera.position.y - p.y);
     m.tide.value = state.tide;
     m.land.opacity = state.planets;
     m.water.opacity = state.planets * 0.92;
@@ -102,7 +109,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
       sun.current.target.position.copy(center);
       sun.current.target.updateMatrixWorld();
       sun.current.intensity = (1.8 + lightY) * (1.5 - state.weather * 0.35);
-      sun.current.color.set(lightY < 0.4 ? "#e6ac82" : "#d0e5ed");
+      sun.current.color.setRGB(...worldSunColor(lightY), THREE.SRGBColorSpace);
     }
     if (ambient.current) ambient.current.intensity = 0.7 + state.atmosphere * 0.95 + state.micro * 0.3;
     if (birds.current && shadows.current) {

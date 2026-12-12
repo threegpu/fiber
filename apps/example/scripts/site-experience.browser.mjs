@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import puppeteer from "puppeteer-core";
 import sharp from "sharp";
+import { assertMovingBackground, decodedDifference } from "./site-proof.mjs";
 import { tsImport } from "tsx/esm/api";
 import { serve, hydrationProblem } from "./web-smoke.mjs";
 const { DATA, CHART_WIDTH, CHART_HEIGHT, xScale, yScale } = await tsImport(
@@ -96,7 +97,7 @@ async function coloredFrame(page, file) {
 try {
   const desktop = await pageAt(1440, 1050);
   await desktop.evaluateOnNewDocument(() => {
-    window.__THREEGPU_WORLD_CLOCK__ = () => window.__siteHeldNow ?? Date.now();
+    window.__THREEGPU_WORLD_CLOCK__ = () => window.__siteHeldNow ?? Date.now() + (window.__siteLiveEpoch ?? 0);
     window.__siteGpuDevices = 0;
     window.__siteBuffers = { created: 0, destroyed: 0, liveBytes: 0 };
     const ownedBuffers = new WeakMap();
@@ -192,13 +193,34 @@ try {
     Math.abs(pointerAfter.x - pointerBefore.x) > 0.01,
     "mouse motion did not produce subtle background parallax",
   );
-  const idleBefore = await backgroundPose();
-  await new Promise((done) => setTimeout(done, 1100));
-  const idleAfter = await backgroundPose();
-  assert.ok(
-    idleAfter.world.age - idleBefore.world.age > 0.8,
-    "the world clock stopped advancing at rest",
-  );
+  // Remove the real foreground mark and DOM ink so only world pixels count.
+  await desktop.evaluate(() => {
+    const mark = window.__siteScenes.map(scene => scene.getObjectByName("ImpossibleMark")).find(Boolean);
+    if (!mark?.parent) throw new Error("at-rest probe requires the rendered foreground mark");
+    window.__idleMark = { mark, parent: mark.parent }; mark.parent.remove(mark);
+    const visit = JSON.parse(localStorage.getItem("threegpu.world.v1"));
+    window.__siteHeldNow = visit.firstVisit + 2000;
+    window.__siteLiveEpoch = window.__siteHeldNow - Date.now();
+  });
+  const idleCss = await desktop.addStyleTag({ content: "*{visibility:hidden!important}.tg-canvas,.tg-canvas *{visibility:visible!important}" });
+  let idleDifference;
+  try {
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    const idleBefore = await backgroundPose();
+    const held = await desktop.screenshot({ path: join(artifacts, "idle-background-before.png") });
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    assert.equal((await decodedDifference(held, await desktop.screenshot())).changedPixels, 0, "held background must be stable before the at-rest motion check");
+    await desktop.evaluate(() => { delete window.__siteHeldNow; });
+    await new Promise((done) => setTimeout(done, 1100));
+    await completedSiteFrame(desktop, "__siteGpuDevice");
+    const idleAfter = await backgroundPose();
+    assert(idleAfter.world.age - idleBefore.world.age > 0.8, "the world clock stopped advancing at rest");
+    idleDifference = await decodedDifference(held, await desktop.screenshot({ path: join(artifacts, "idle-background-after.png") }));
+    assertMovingBackground(idleDifference);
+  } finally {
+    await idleCss.evaluate(node => node.remove()); await idleCss.dispose();
+    await desktop.evaluate(() => { const { mark, parent } = window.__idleMark; parent.add(mark); delete window.__idleMark; });
+  }
   const first = await coloredFrame(desktop, "desktop-mark.png");
   await desktop.screenshot({
     path: join(artifacts, "desktop-page.png"),
@@ -502,6 +524,7 @@ try {
     JSON.stringify({
       result: "PASS",
       devices,
+      idleDifference,
       timings,
       cadence,
       buffersBefore,

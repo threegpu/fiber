@@ -28,3 +28,30 @@ assert.equal((await decodedDifference(original, encodedAgain)).changedPixels, 0,
 const shifted = await object(1).png().toBuffer();
 assert(!heldPixelMatch(await decodedDifference(original, shifted), [{ width, height, changedPixels: 8, maxChannelDifference: 2 }]).pass, "a rendered one-pixel pose shift must fail");
 console.log("PASS: measured marker, strict captures, calibrated edge bounds and pose/light negative controls");
+
+// The same pixel gate used by the real browser must reject the reported colors
+// on brown terrain and reject bright pixels beneath an otherwise dark label.
+const { minimumTextContrast } = await import("./site-proof.mjs");
+assert.equal(typeof minimumTextContrast, "function", "rendered label contrast gate must exist");
+const brown = { data: Buffer.from([125, 113, 101, 255]), width: 1, height: 1 };
+const dark = { data: Buffer.from([6, 8, 14, 255]), width: 1, height: 1 };
+const white = { data: Buffer.from([255, 255, 255, 255]), width: 1, height: 1 };
+const rects = [{ x: 0, y: 0, width: 1, height: 1 }];
+assert(minimumTextContrast([94, 109, 136], brown, rects) < 4.5);
+assert(minimumTextContrast([165, 177, 198], brown, rects) < 4.5);
+assert(minimumTextContrast([185, 200, 223], dark, rects) >= 4.5);
+assert(minimumTextContrast([185, 200, 223], white, rects) < 4.5);
+assert.throws(() => minimumTextContrast([185, 200, 223], dark, []), /sample/);
+console.log("PASS: rendered contrast gate rejects old brown-scene labels, bright backgrounds and empty samples");
+
+const { assertFlockPixels, assertMovingBackground } = await import("./site-proof.mjs");
+assert.equal(typeof assertFlockPixels, "function", "committed bird/shadow isolation gate must exist");
+assert.throws(() => assertFlockPixels("shadows", [true, true], { changedPixels: 1 }, { changedPixels: 200 }), /before/);
+assert.throws(() => assertFlockPixels("shadows", [true, true], { changedPixels: 0 }, { changedPixels: 0 }), /shadows/);
+assert.throws(() => assertFlockPixels("flock", [true, true], { changedPixels: 0 }, { changedPixels: 200 }), /birds/);
+assertFlockPixels("shadows", [true, true], { changedPixels: 0 }, { changedPixels: 200 });
+assertFlockPixels("return-flight", [true, true], { changedPixels: 200 }, { changedPixels: 200 });
+assert.equal(typeof assertMovingBackground, "function", "at-rest proof must inspect pixels");
+assert.throws(() => assertMovingBackground({ changedPixels: 0 }), /background/);
+assertMovingBackground({ changedPixels: 200 });
+console.log("PASS: isolated bird/shadow and at-rest background pixel gates reject absent artwork");

@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { flockPose, noise, poolPoint, projectFlockShadow, RADIUS, surfacePoint, terrainHeight, worldLight, type V3, type WorldState } from "./world-state";
+import { flockPose, noise, poolPoint, projectFlockShadow, RADIUS, smooth, surfacePoint, terrainHeight, worldLight, type V3, type WorldState } from "./world-state";
 
 export const flockBodyGeometry = () => new THREE.SphereGeometry(1, 8, 8);
 export function flockPartMatrices(flap: number) {
@@ -122,18 +122,28 @@ export function animalGeometry() {
   return geometry;
 }
 
-/** A local seabed converges to the exact parent height, including its first derivative. */
+/** A raised sediment layer retains the cap beneath the pool wall. Its circular edge blends into land. */
 export function sandGeometry(seed: number) {
   const p = poolPoint(seed);
   const geometry = new THREE.PlaneGeometry(0.03, 0.03, 80, 80);
   geometry.rotateX(-Math.PI / 2);
   const pos = geometry.getAttribute("position");
+  const colors: number[] = [], vegetation: number[] = [];
+  const base = new THREE.Color("#7d7165"), stone = new THREE.Color("#323443"), color = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const fade = Math.max(0, 1 - Math.hypot(x, z) / 0.015) ** 2;
-    const detail = Math.sin(x * 42000 + Math.sin(z * 27000)) * Math.cos(z * 36000) * 0.000007 * fade;
-    pos.setXYZ(i, x, surfacePoint(seed, p[0] + x, p[2] + z)[1] - p[1] + detail, z);
+    const fade = 1 - smooth(0.011, 0.0145, Math.hypot(x, z));
+    const detail = (1 + Math.sin(x * 42000 + Math.sin(z * 27000)) * Math.cos(z * 36000)) * 0.000007 * fade;
+    // The fixed lift clears the cap's piecewise-linear triangles as well as
+    // negative grit. It stays below the closest camera key.
+    pos.setXYZ(i, x, surfacePoint(seed, p[0] + x, p[2] + z)[1] - p[1] + 0.00005 + detail, z);
+    const wx = p[0] + x, wz = p[2] + z, h = terrainHeight(seed, wx, wz);
+    color.copy(base).lerp(stone, Math.min(1, Math.max(0, h) / 1.6));
+    color.multiplyScalar(0.92 + Math.sin(wx * 3 + wz * 2 + noise(seed, 2) * 2) * 0.08).toArray(colors, colors.length);
+    vegetation.push(Math.max(0, Math.min(1, h * 2)));
   }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("vegetation", new THREE.Float32BufferAttribute(vegetation, 1));
   geometry.computeVertexNormals();
   return geometry;
 }

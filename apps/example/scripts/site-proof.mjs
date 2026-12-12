@@ -53,3 +53,43 @@ export function heldPixelMatch(candidate, repeats) {
   const allowedChannel = measuredChannel === 0 ? 0 : Math.min(32, measuredChannel + 1);
   return { pass: !(candidate.nonEdgeChanges > 0) && candidate.changedPixels <= allowedPixels && candidate.maxChannelDifference <= allowedChannel, allowedPixels, allowedChannel, candidate, repeats };
 }
+
+/** WCAG sRGB contrast against every rendered background pixel beneath text. */
+export function minimumTextContrast(foreground, image, rects) {
+  const luminance = rgb => rgb.map(v => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+  const text = luminance(foreground);
+  let minimum = Infinity, samples = 0;
+  for (const rect of rects) {
+    for (let y = Math.max(0, Math.floor(rect.y)); y < Math.min(image.height, Math.ceil(rect.y + rect.height)); y++) {
+      for (let x = Math.max(0, Math.floor(rect.x)); x < Math.min(image.width, Math.ceil(rect.x + rect.width)); x++) {
+        const i = (y * image.width + x) * 4;
+        const background = luminance([image.data[i], image.data[i + 1], image.data[i + 2]]);
+        minimum = Math.min(minimum, (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05));
+        samples++;
+      }
+    }
+  }
+  assert(samples > 0, "contrast needs visible rendered pixel samples");
+  return minimum;
+}
+
+export function assertFlockPixels(label, visible, birds, shadows) {
+  if (["flock-gate-60h", "flock-before"].includes(label)) {
+    assert.deepEqual(visible, [false, false], "reveal must stay closed before 72h");
+  } else {
+    assert.deepEqual(visible, [true, true], "pixel isolation requires an open production gate");
+    if (label === "shadows") {
+      assert.equal(birds.changedPixels, 0, "a bird must not paint before the shadow lead-in");
+      assert(shadows.changedPixels >= 100, "the shadows must paint on open water");
+    } else {
+      assert(birds.changedPixels >= 100, "the birds must paint during the reveal");
+    }
+  }
+}
+
+export function assertMovingBackground(difference) {
+  assert(difference.changedPixels >= 100, "the rendered background must change while the pointer is at rest");
+}

@@ -79,20 +79,43 @@ export function surfacePoint(seed: number, x: number, z: number): V3 {
 export const POOL: V3 = [0.7, 0, -3];
 export function poolPoint(seed: number): V3 { return surfacePoint(seed, POOL[0], POOL[2]); }
 
+/** Local height of the same radially displaced sphere used by the water shader. */
+export function waterHeight(x: number, z: number, tide: number, motion: number, waves = true) {
+  let radius = RADIUS + tide;
+  // Three fixed-point steps resolve the shader's base-sphere x/z coordinates.
+  for (let i = 0; i < 3; i++) {
+    const wave = waves ? Math.sin(x / radius * RADIUS * 13 + motion * 0.06) * Math.sin(z / radius * RADIUS * 19 - motion * 0.08) * 0.006 : 0;
+    radius = RADIUS + tide + wave;
+  }
+  return Math.sqrt(Math.max(0, radius * radius - x * x - z * z));
+}
+
 type Key = { at: number; position: V3; target: V3; micro: number };
 function keys(seed: number): Key[] {
   const p = poolPoint(seed);
+  // Clear the rim before descending almost vertically into the pool.
+  const rim: V3 = [0.72, Math.max(surfacePoint(seed, 0.72, -2.5)[1], waterHeight(0.72, -2.5, 0, 0) + 0.041) + 0.4, -2.5];
+  const abovePool: V3 = [p[0] + 0.003, waterHeight(p[0] + 0.003, p[2] + 0.005, 0, 0) + 0.3, p[2] + 0.005];
+  const diveTop: V3 = [abovePool[0], waterHeight(abovePool[0], abovePool[2], 0, 0, false) + 0.08, abovePool[2]];
+  const diveBottom: V3 = [abovePool[0], waterHeight(abovePool[0], abovePool[2], 0, 0, false) - 0.044, abovePool[2]];
   return [
     { at: 0, position: [145, 105, 160], target: [22, 15, 0], micro: 0 },
     { at: 3 * HOUR, position: [68, 100, 100], target: [0, 20, 0], micro: 0 },
     { at: 10 * HOUR, position: [3, 44.8, 18], target: [0, 40.3, -8], micro: 0 },
     { at: 48 * HOUR, position: [0, 44.2, 10], target: [0, 40, -6], micro: 0 },
     { at: 72 * HOUR, position: [0, 40.65, 3], target: [0.3, 40.1, -7], micro: 0 },
-    { at: 7 * DAY, position: [0.72, 40.12, -2.5], target: p, micro: 0 },
+    { at: 7 * DAY, position: rim, target: p, micro: 0 },
+    { at: 8.5 * DAY, position: abovePool, target: p, micro: 0 },
+    // Cross in one smooth minute; the camera outruns the rendered waves.
+    { at: 9.5 * DAY - 30, position: diveTop, target: p, micro: 0 },
+    { at: 9.5 * DAY + 30, position: diveBottom, target: p, micro: 0 },
     { at: 12 * DAY, position: [p[0] + 0.003, p[1] + 0.003, p[2] + 0.005], target: p, micro: 0 },
     { at: 14 * DAY, position: [p[0] + 0.00012, p[1] + 0.00016, p[2] + 0.0005], target: [p[0] - 0.00012, p[1] + 0.00008, p[2] - 0.00006], micro: 1 },
     { at: 18 * DAY, position: [p[0] - 0.0002, p[1] + 0.00017, p[2] + 0.00048], target: [p[0] - 0.00012, p[1] + 0.00008, p[2] - 0.00006], micro: 1 },
-    { at: 22 * DAY, position: [0.72, 40.12, -2.5], target: p, micro: 0 },
+    { at: 20.5 * DAY - 30, position: diveBottom, target: p, micro: 0 },
+    { at: 20.5 * DAY + 30, position: diveTop, target: p, micro: 0 },
+    { at: 21.5 * DAY, position: abovePool, target: p, micro: 0 },
+    { at: 22 * DAY, position: rim, target: p, micro: 0 },
     { at: 26 * DAY, position: [0, 50, 18], target: [0, 40, -4], micro: 0 },
     { at: 30 * DAY, position: [68, 100, 100], target: [0, 20, 0], micro: 0 },
   ];
@@ -116,20 +139,30 @@ export function evaluateWorld(seed: number, elapsed: number) {
   const norm = Math.hypot(...direction);
   const camera = t === 0 ? [...a.position] as V3 : t === 1 ? [...b.position] as V3 : direction.map((v, k) => target[k] + v / norm * distance) as V3;
   const tide = Math.sin((age / (12.42 * HOUR)) * Math.PI * 2) * 0.035;
+  const motion = age % (Math.PI * 2000);
+  // Follow the tide through a broad band. The one-minute dive/ascent
+  // crosses the faster waves once each way, including the actual mesh facets.
+  const meanWater = waterHeight(camera[0], camera[2], 0, 0, false);
+  // Anchor the bottom of this band below the lowest possible tide + wave.
+  // Motion compresses the water column without moving the microscopic bed.
+  const follow = clamp((camera[1] - meanWater + 0.044) / 0.044) * smooth(7 * DAY, 8.5 * DAY, routeAge) * (1 - smooth(21.5 * DAY, 22 * DAY, routeAge));
+  camera[1] += (waterHeight(camera[0], camera[2], tide, motion, false) - meanWater) * follow;
+  const waterDepth = waterHeight(camera[0], camera[2], tide, motion) - camera[1];
+  const underwater = smooth(-0.025, 0.025, waterDepth);
   return {
-    seed, age, routeAge, camera, target, distance,
+    seed, age, routeAge, camera, target, distance: Math.hypot(...camera.map((v, k) => v - target[k])),
     atmosphere: 1 - smooth(4, 55, Math.hypot(...camera) - RADIUS),
     ignition: smooth(HOUR, HOUR + 120, age),
     planets: smooth(2 * HOUR, 3 * HOUR, age),
     growth: smooth(30 * HOUR, 60 * HOUR, age),
     micro: a.micro * (1 - t) + b.micro * t,
-    tide,
+    tide, waterDepth, underwater,
     sun: ((age - 10 * HOUR) / (26 * HOUR)) * Math.PI * 2,
     weather: climate(seed + 13, age, 2 * DAY),
     season: climate(seed + 29, age, 30 * DAY),
     route: climate(seed + 43, age, 3 * DAY),
     // Reduce huge shader time without a visible seam: all oscillations use integer harmonics.
-    motion: age % (Math.PI * 2000),
+    motion,
   };
 }
 export type WorldState = ReturnType<typeof evaluateWorld>;
@@ -195,4 +228,9 @@ export function projectFlockShadow(pose: { x: number; y: number; z: number }, li
     return (row === column ? 1 : 0) - d[row] * normal[column] / dot;
   });
   return { center, normal, matrix };
+}
+
+/** sRGB sunlight, blended across the low-sun transition. */
+export function worldSunColor(lightY: number): V3 {
+  return mixV([230 / 255, 172 / 255, 130 / 255], [208 / 255, 229 / 255, 237 / 255], smooth(0.3, 0.5, lightY));
 }
