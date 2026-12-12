@@ -103,7 +103,7 @@ export function worldMaterials(seed: number) {
   }
   const grainMaterial = sand.clone();
   grainMaterial.transparent = true;
-  grainMaterial.depthWrite = false;
+  grainMaterial.depthWrite = true;
   grainMaterial.normalNode = null;
   grainMaterial.opacityNode = microReveal;
   return { waterColour, grain: grainMaterial, sedimentReveal, microReveal, cameraWaterDepth, time, skyTime, drift, opening, ignition, growth, season, weather, micro, underwaterMix, tide, pocketCenter, surface, sunOn, sunDirection, sky, land, water, cloud, glass, sand };

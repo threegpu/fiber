@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { DAY, HOUR, RADIUS, evaluateWorld, noise, surfacePoint } from "../src/site/world-state";
+import { DAY, HOUR, RADIUS, evaluateWorld, noise, poolPoint, surfacePoint } from "../src/site/world-state";
 import { updateWorldWater, worldMaterials } from "../src/site/world-materials";
+import { sandGeometry } from "../src/site/world-geometry";
 import * as THREE from "three/webgpu";
 
 // Independent copy of the rendered radial wave equation, sampled at the camera ray.
@@ -17,16 +18,44 @@ if (!process.argv.includes("--water")) {
   const ages: number[] = [];
   for (let age = 3 * HOUR; age <= 30 * DAY; age += 600) ages.push(age);
   for (const crossing of [9.5 * DAY, 20.5 * DAY]) for (let second = -60; second <= 60; second++) ages.push(crossing + second);
-  for (const seed of seeds) for (const age of ages) {
-    const state = evaluateWorld(seed, age), offset = Math.min(0.12, state.distance * 0.006);
-    if (Math.abs(state.camera[0]) > 10 || state.camera[2] < -12 || state.camera[2] > 12) continue;
-    // Bound every x offset by the maximum analytic terrain slope (under 5
-    // over this bay). y's lowest value is the worst possible pointer value.
-    const clearance = state.camera[1] - offset - surfacePoint(seed, state.camera[0], state.camera[2])[1] - offset * 5;
-    minimumRatio = Math.min(minimumRatio, clearance / state.distance);
-    assert(clearance >= state.distance * 0.05, `terrain clearance seed=${seed} day=${age / DAY} ratio=${clearance / state.distance}`);
+  for (const seed of seeds) {
+    const origin = poolPoint(seed), geometry = sandGeometry(seed), positions = geometry.getAttribute("position");
+    const half = geometry.parameters.width / 2, segments = geometry.parameters.widthSegments, stride = segments + 1;
+    const sandHeight = (x: number, z: number) => {
+      const u = (x + half) / (2 * half) * segments, v = (z + half) / (2 * half) * segments;
+      const column = Math.min(segments - 1, Math.max(0, Math.floor(u))), row = Math.min(segments - 1, Math.max(0, Math.floor(v)));
+      const fx = u - column, fz = v - row, a = row * stride + column;
+      // The actual PlaneGeometry triangles are (a,b,d) and (b,c,d).
+      return origin[1] + (fx + fz <= 1
+        ? positions.getY(a) * (1 - fx - fz) + positions.getY(a + 1) * fx + positions.getY(a + stride) * fz
+        : positions.getY(a + 1) * (1 - fz) + positions.getY(a + stride) * (1 - fx) + positions.getY(a + stride + 1) * (fx + fz - 1));
+    };
+    assert(sandHeight(0, 0) > surfacePoint(seed, origin[0], origin[2])[1] + 0.000049, "clearance must include the real raised sand, not the bare field");
+    for (const age of ages) {
+      const state = evaluateWorld(seed, age), offset = Math.min(0.12, state.distance * 0.006);
+      if (Math.abs(state.camera[0]) > 10 || state.camera[2] < -12 || state.camera[2] > 12) continue;
+      // Bare terrain's slope is under 5 in this bay. For the real sand
+      // triangles, test every endpoint and triangle boundary along the full
+      // parallax interval; a linear triangle cannot peak between them.
+      let highest = surfacePoint(seed, state.camera[0], state.camera[2])[1] + offset * 5;
+      const x = state.camera[0] - origin[0], z = state.camera[2] - origin[2];
+      if (Math.abs(z) <= half && Math.abs(x) <= half + offset) {
+        const left = Math.max(-half, x - offset), right = Math.min(half, x + offset), cell = 2 * half / segments;
+        highest = Math.max(highest, sandHeight(left, z), sandHeight(right, z));
+        const rowFraction = (z + half) / cell - Math.floor((z + half) / cell);
+        for (let column = Math.max(0, Math.floor((left + half) / cell)); column <= Math.min(segments, Math.ceil((right + half) / cell)); column++) {
+          for (const sample of [-half + column * cell, -half + (column + 1 - rowFraction) * cell]) {
+            if (sample >= left && sample <= right) highest = Math.max(highest, sandHeight(sample, z));
+          }
+        }
+      }
+      const clearance = state.camera[1] - offset - highest;
+      minimumRatio = Math.min(minimumRatio, clearance / state.distance);
+      assert(clearance >= state.distance * 0.05, `raised-sand clearance seed=${seed} day=${age / DAY} ratio=${clearance / state.distance}`);
+    }
+    geometry.dispose();
   }
-  console.log(`PASS: camera clearance for all parallax offsets, 300 seeds, 600s cycle steps and 1s crossing steps; minimum ratio=${minimumRatio}`);
+  console.log(`PASS: camera clearance above terrain and raised sand for all parallax offsets, 300 seeds, 600s cycle steps and 1s crossing steps; minimum ratio=${minimumRatio}`);
 }
 if (!process.argv.includes("--terrain")) {
   for (const seed of seeds) {

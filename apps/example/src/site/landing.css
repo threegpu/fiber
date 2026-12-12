@@ -4,7 +4,6 @@
   --tg-muted: #8996ac;
   --tg-white: #f1f4fc;
   --tg-cyan: #5de4f7;
-  --tg-label-backing: #06080e99;
 }
 /* The web export loads this sheet on every route. Page-wide rules apply only
    where the site renders, so lab and test routes keep the browser defaults
@@ -118,13 +117,40 @@ html:has(.tg-page, .sg-page) {
   z-index: 2;
   text-shadow: 0 2px 12px #020409;
 }
-.tg-hero-heading::before {
-  content: "";
-  position: absolute;
-  inset: 0 -5vw;
-  z-index: -1;
+/* One fixed shade sits between the world and the page. It belongs only to the
+   landing page. Space is already dark, so the hero shade follows the brightness
+   of the scene; the flat veil follows the scroll into the reading sections. */
+.tg-reading-veil,
+.tg-reading-veil::before {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
-  background: linear-gradient(90deg, #06080ed9, #06080e88 72%, transparent);
+}
+.tg-reading-veil {
+  background: rgb(6 8 14 / var(--tg-reading-veil, 0));
+}
+.tg-reading-veil::before {
+  content: "";
+  opacity: calc(0.25 + 0.75 * var(--tg-scene-shade, 0));
+  transition: opacity 0.7s;
+  background:
+    linear-gradient(to bottom, #06080ed1, #06080eb8 90px, #06080e8c 165px, transparent 290px),
+    linear-gradient(to top, #06080ed1, #06080ebf 140px, transparent 270px),
+    linear-gradient(to right, #06080ec7, #06080eb3 34%, transparent 54%);
+}
+.tg-page > .sg-header {
+  position: relative;
+  z-index: 2;
+}
+.tg-page .tg-stage-canvas { z-index: 2; }
+.tg-page .tg-stage-toolbar { position: relative; z-index: 2; }
+@media (max-width: 900px) {
+  .tg-reading-veil::before {
+    background:
+      linear-gradient(to bottom, #06080ed1, #06080eb8 420px, #06080e66 560px, transparent 660px),
+      linear-gradient(to top, #06080ed1, #06080ea6 150px, transparent 290px);
+  }
 }
 .tg-eyebrow {
   font:
@@ -132,7 +158,7 @@ html:has(.tg-page, .sg-page) {
     SFMono-Regular,
     monospace;
   letter-spacing: 2px;
-  color: #8c9bb5;
+  color: #a9bad4;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -300,7 +326,7 @@ html:has(.tg-page, .sg-page) {
     9px/1.4 ui-monospace,
     monospace;
   letter-spacing: 1.7px;
-  color: #8899b6;
+  color: #c0cfe5;
   pointer-events: none;
 }
 .tg-live-dot,
@@ -324,16 +350,6 @@ html:has(.tg-page, .sg-page) {
   color: #ced9eb;
   padding: 5px 8px;
   margin-right: -8px;
-  pointer-events: none;
-}
-.tg-stage-coordinate::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -30px -36px;
-  border-radius: 16px;
-  background: var(--tg-label-backing);
-  filter: blur(12px);
   pointer-events: none;
 }
 .tg-tooltip {
@@ -386,7 +402,7 @@ html:has(.tg-page, .sg-page) {
   font:
     9px ui-monospace,
     monospace;
-  opacity: 0.5;
+  opacity: 1;
 }
 .tg-modes button[aria-pressed="true"] {
   background: #1b2435;
@@ -399,7 +415,7 @@ html:has(.tg-page, .sg-page) {
 }
 .tg-modes button:disabled {
   cursor: default;
-  opacity: 0.45;
+  opacity: 1;
 }
 .tg-stage-hint {
   font-size: 11px;
@@ -422,15 +438,6 @@ html:has(.tg-page, .sg-page) {
   justify-content: space-between;
   gap: 25px;
   border-bottom: 1px solid var(--tg-line);
-}
-.tg-foundation::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -8px -80px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--tg-label-backing) 40px, var(--tg-label-backing) calc(100% - 40px), transparent);
-  filter: blur(16px);
 }
 .tg-foundation > span {
   font:
@@ -507,7 +514,7 @@ html:has(.tg-page, .sg-page) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: #7788a3;
+  color: #a0afc7;
   font:
     8px/1.5 ui-monospace,
     monospace;
@@ -534,7 +541,7 @@ html:has(.tg-page, .sg-page) {
 .tg-card p {
   font-size: 11px;
   line-height: 1.8;
-  color: #7f8ca3;
+  color: #a0afc7;
   margin-top: 8px;
   max-width: 230px;
 }
@@ -609,6 +616,7 @@ html:has(.tg-page, .sg-page) {
   font-weight: 500;
 }
 .tg-primary {
+  color: #fff !important;
   display: inline-flex;
   align-items: center;
   gap: 29px;
@@ -628,7 +636,7 @@ html:has(.tg-page, .sg-page) {
     9px ui-monospace,
     monospace;
   letter-spacing: 0.4px;
-  color: #60708c;
+  color: #a0afc7;
 }
 .tg-footer {
   display: flex;
@@ -643,7 +651,7 @@ html:has(.tg-page, .sg-page) {
 .tg-footer p {
   font-size: 10px;
   line-height: 1.8;
-  color: #5f6f8a;
+  color: #a0afc7;
   margin-top: 10px;
 }
 .tg-footer h2 {
@@ -1018,7 +1026,7 @@ html:has(.tg-page, .sg-page) {
     8px/1.5 ui-monospace,
     monospace;
   letter-spacing: 1px;
-  color: #8daccd;
+  color: #a9bad4;
 }
 .tg-data-panel strong {
   display: block;
@@ -1031,7 +1039,7 @@ html:has(.tg-page, .sg-page) {
 .tg-panel-caption {
   display: block;
   font-size: 9px;
-  color: #8d9db8;
+  color: #a9bad4;
   line-height: 1.6;
 }
 .tg-panel-colors {
@@ -1153,12 +1161,12 @@ html:has(.tg-page, .sg-page) {
 .tg-footer .tg-asset-credits {
   margin-top: 13px;
   font-size: 9px;
-  color: #65758e;
+  color: #a0afc7;
   max-width: 430px;
   line-height: 1.7;
 }
 .tg-footer .tg-asset-credits a {
   font-size: inherit;
-  color: #8b9bb6;
+  color: #b4c3da;
   display: inline;
 }

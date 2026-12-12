@@ -1,3 +1,5 @@
+import * as THREE from "three/webgpu";
+import { normalLocal, transformNormalToView, vec4 } from "three/tsl";
 import assert from "node:assert/strict";
 import { worldMaterials, updateWorldWater } from "../src/site/world-materials";
 import { evaluateWorld, DAY } from "../src/site/world-state";
@@ -29,3 +31,20 @@ assert(normal?.count === geometry.getAttribute("position").count, "far sediment 
 assert(m.sand.normalNode, "the sediment shader must blend bed and detail normals");
 assert(m.grain.opacityNode === m.microReveal, "grain must fade rather than appear at a group visibility switch");
 console.log("PASS: distance fade crosses 0.04 without detail; colour and normals match land at both disc-proof ages");
+
+assert.equal(m.grain.depthWrite, true, "grain must occlude the animal and silt");
+
+function checkNormalShader(node: NonNullable<typeof m.sand.normalNode>) {
+  const material = new THREE.MeshBasicNodeMaterial();
+  material.fragmentNode = vec4(node, 1);
+  const renderer = new THREE.WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+  renderer.backend.capabilities.getUniformBufferLimit = () => 65536;
+  renderer.hasFeature = () => false;
+  const builder = new THREE.WGSLNodeBuilder(new THREE.Mesh(geometry, material), renderer);
+  builder.camera = new THREE.PerspectiveCamera(); builder.scene = new THREE.Scene(); builder.build();
+  assert((builder.vertexShader + builder.fragmentShader).includes("bedNormal"), "normal shader must consume bedNormal");
+  assert(builder.fragmentShader.includes("sedimentReveal"), "normal shader must blend using sedimentReveal");
+}
+checkNormalShader(m.sand.normalNode!);
+assert.throws(() => checkNormalShader(transformNormalToView(normalLocal)), /bedNormal/, "unblended normals must fail even if the colour shader still fades");
+console.log("PASS: compiled normal-only shader consumes bedNormal and sedimentReveal; unblended negative control fails");

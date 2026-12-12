@@ -105,3 +105,32 @@ export function assertMeanColourStep(before, after, label) {
   assert(change.every(value => value <= 8), `${label}: neighbouring frame mean changes exceed 8 levels: ${JSON.stringify(change)}`);
   return change;
 }
+
+export const DECORATIVE_TEXT = new Set(["·", "/", "×", "→", "↗", "←", "↑", "↓"]);
+
+/** Sample the background under a whole text line, before any text is painted. */
+export function textContrastStats(foreground, image, rects) {
+  const luminance = rgb => rgb.map(v => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+  const alpha = foreground[3] ?? 1;
+  const contrast = background => {
+    const text = luminance(background.map((value, i) => foreground[i] * alpha + value * (1 - alpha))), back = luminance(background);
+    return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05);
+  };
+  const sums = [0, 0, 0]; let minimum = Infinity, samples = 0;
+  for (const rect of rects) for (let y = Math.max(0, Math.floor(rect.y)); y < Math.min(image.height, Math.ceil(rect.y + rect.height)); y++) {
+    for (let x = Math.max(0, Math.floor(rect.x)); x < Math.min(image.width, Math.ceil(rect.x + rect.width)); x++) {
+      const i = (y * image.width + x) * 4, colour = [image.data[i], image.data[i + 1], image.data[i + 2]];
+      minimum = Math.min(minimum, contrast(colour)); colour.forEach((value, channel) => { sums[channel] += value; }); samples++;
+    }
+  }
+  assert(samples > 0, "text contrast needs real visible line samples");
+  return { minimum, mean: contrast(sums.map(value => value / samples)), samples };
+}
+
+export function transitionOffsets(radius, step) {
+  const count = Math.round(radius / step);
+  return Array.from({ length: count * 2 + 1 }, (_, i) => Math.round((i - count) * step * 1000) / 1000);
+}

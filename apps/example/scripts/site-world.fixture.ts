@@ -9,6 +9,7 @@ import "./site-path.fixture";
 import "./site-water.fixture";
 import "./site-underwater.fixture";
 import "./site-sediment.fixture";
+import "./site-page-readability.fixture";
 import "./site-sand.fixture";
 import "./site-light.fixture";
 

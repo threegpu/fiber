@@ -66,4 +66,18 @@ assert.throws(() => assertMeanColourStep([10, 20, 30], [19, 20, 30], "sand pop")
 assertMeanColourStep([20, 78, 86], [28, 70, 94], "allowed neighbouring frame");
 console.log("PASS: 8-level transition mean-colour gate rejects the reported water cut and a sand pop");
 
-await import("./site-label-backing.fixture.mjs");
+
+
+const { textContrastStats, transitionOffsets, DECORATIVE_TEXT } = await import("./site-proof.mjs");
+assert.equal(typeof textContrastStats, "function", "whole-page contrast needs both line means and worst pixels");
+const mixedLine = { width: 2, height: 1, data: Buffer.from([6, 8, 14, 255, 125, 113, 101, 255]) };
+const lineRects = [{ x: 0, y: 0, width: 2, height: 1 }];
+const measured = textContrastStats([160, 175, 199], mixedLine, lineRects);
+assert(measured.mean > measured.minimum && measured.samples === 2);
+assert(textContrastStats([94, 109, 136], brown, rects).mean < 4.5, "the reported unreadable line must fail");
+assert.deepEqual([...DECORATIVE_TEXT], ["·", "/", "×", "→", "↗", "←", "↑", "↓"]);
+assert(!DECORATIVE_TEXT.has("."), "ordinary punctuation is still measured");
+assert.deepEqual(transitionOffsets(2, 0.1), Array.from({ length: 41 }, (_, i) => (i - 20) / 10));
+assert.deepEqual(transitionOffsets(15, 0.5), Array.from({ length: 61 }, (_, i) => (i - 30) / 2));
+console.log("PASS: whole-line contrast statistics, explicit decorative list, and 41/61-frame transition windows");
+await import("./site-transition-window.fixture.mjs");

@@ -12,7 +12,8 @@ import Head from "expo-router/head";
 import { SiteHeader } from "./shell";
 import { CHART_HEIGHT, CHART_WIDTH, DATA, xScale, yScale } from "./chart";
 import type { JourneyControl } from "./experience-scene";
-import { browserWorldClock } from "./world-state";
+import { readingVeilOpacity, sceneShade } from "./page-readability";
+import { browserWorldClock, evaluateWorld } from "./world-state";
 import "./landing.css";
 
 const ExperienceScene = lazy(() => import("./experience-scene"));
@@ -114,6 +115,7 @@ function Stage() {
       const page = container.current?.closest(".tg-page");
       if (page) {
         const box = page.getBoundingClientRect();
+        (page as HTMLElement).style.setProperty("--tg-reading-veil", String(readingVeilOpacity(-box.top, innerHeight)));
         control.current.scroll = Math.max(
           0,
           Math.min(1, -box.top / Math.max(1, box.height - innerHeight)),
@@ -143,6 +145,20 @@ function Stage() {
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
+
+  // Shade the hero only as much as the scene needs: none over the nebula or
+  // the still opening, all of it once a sun or daylight is behind the text.
+  useEffect(() => {
+    const page = container.current?.closest<HTMLElement>(".tg-page");
+    if (!page) return;
+    const shade = () => {
+      const clock = status === "live" ? visit.current : null;
+      page.style.setProperty("--tg-scene-shade", clock ? sceneShade(evaluateWorld(clock.seed, clock.age())).toFixed(3) : "0");
+    };
+    shade();
+    const timer = setInterval(shade, 1000);
+    return () => clearInterval(timer);
+  }, [status]);
 
   const go = (target: 0 | 1 | 2) => {
     if (status !== "live") return;
@@ -532,6 +548,7 @@ export default function Landing() {
         <link rel="preload" as="image" href="/world-opening.png" fetchPriority="high" />
       </Head>
       <div className="tg-world-still" aria-hidden="true" />
+      <div className="tg-reading-veil" aria-hidden="true" />
       <a className="tg-skip" href="#main">
         Skip to content
       </a>

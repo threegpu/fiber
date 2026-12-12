@@ -10,7 +10,7 @@ import pngjs from "pngjs";
 import { tsImport } from "tsx/esm/api";
 import { serve } from "./web-smoke.mjs";
 import { completedSiteFrame, setSiteViewport } from "./site-browser.mjs";
-import { assertMeanColourStep, meanFrameColour, assertFlockPixels, decodedDifference, heldPixelMatch, minimumTextContrast } from "./site-proof.mjs";
+import { assertMeanColourStep, meanFrameColour, assertFlockPixels, decodedDifference, heldPixelMatch, textContrastStats, DECORATIVE_TEXT, transitionOffsets } from "./site-proof.mjs";
 
 const HOUR = 3600, DAY = 86400, seed = 0x53ab192, epoch = 1700000000000;
 const { evaluateWorld } = await tsImport("../src/site/world-state.ts", import.meta.url);
@@ -107,41 +107,76 @@ async function view(page) {
   assert.equal(observed.scroll, 0);
   return observed;
 }
-async function labelContrast(page, age, selector, label) {
-  await page.$eval(selector, node => node.scrollIntoView({ block: "center" }));
-  await completedSiteFrame(page, "__worldDevice");
-  const labels = (await page.evaluate(selector => {
-    const root = document.querySelector(selector);
-    const nodes = root.matches(".tg-foundation") ? [...root.querySelectorAll(":scope > span, a, i")] : [root];
-    return nodes.map(node => {
-      const color = getComputedStyle(node).color.match(/[\d.]+/g).slice(0, 3).map(Number);
-      const rects = [];
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        if (!walker.currentNode.textContent.trim()) continue;
-        const range = document.createRange(); range.selectNodeContents(walker.currentNode);
-        for (const rect of range.getClientRects()) rects.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
-      }
-      node.classList.add("tg-contrast-probe");
-      return { text: node.textContent.trim(), color, rects };
-    });
-  }, selector)).filter(item => item.rects.some(rect => rect.width > 0 && rect.height > 0));
-  assert(labels.length > 0, "real page labels must exist");
-  if (selector === ".tg-foundation") assert.equal(labels.filter(item => item.text !== "×").length, 5, "measure the foundation heading and all four partner names");
-  const css = await page.addStyleTag({ content: ".tg-contrast-probe{color:transparent!important;text-shadow:none!important}.tg-contrast-probe img{visibility:hidden!important}" });
-  let pixels;
-  try {
+const textCoverage = new Set();
+async function wholePageTextContrast(page, age) {
+  const width = page.viewport().width, height = page.viewport().height;
+  const maximum = await page.evaluate(() => {
+    const host = document.getElementById("threegpu-site-scroll");
+    return Math.max(0, host.scrollHeight - host.clientHeight);
+  });
+  const seen = new Set(), failures = [];
+  // Hiding and restoring text starts the page's own colour fades. Reading a
+  // colour during one would measure the fade, not the text.
+  const still = await page.addStyleTag({ content: ".tg-page *, .tg-reading-veil::before{transition:none!important}" });
+  // The page updates its hero shade once a second.
+  await pause(1100);
+  report.textContrast ??= { coverage: [], lines: [], failures: [] };
+  const stops = Array.from({ length: Math.ceil(maximum / (height * 0.75)) + 1 }, (_, i) => Math.min(maximum, i * height * 0.75));
+  for (const top of stops) {
+    await page.evaluate(top => { document.getElementById("threegpu-site-scroll").scrollTop = top; }, top);
     await completedSiteFrame(page, "__worldDevice");
-    pixels = pngjs.PNG.sync.read(await page.screenshot({ path: join(captures, `contrast-${page.viewport().width}-${age}-${label}-background.png`) }));
-  } finally {
-    await css.evaluate(node => node.remove()); await css.dispose();
-    await page.$$eval(".tg-contrast-probe", nodes => nodes.forEach(node => node.classList.remove("tg-contrast-probe")));
+    const items = await page.evaluate(() => {
+      const root = document.querySelector(".tg-page"), walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), result = [];
+      let id = 0;
+      while (walker.nextNode()) {
+        const node = walker.currentNode, parent = node.parentElement, text = node.textContent.trim();
+        if (!text) continue;
+        const itemId = id++, style = getComputedStyle(parent);
+        if (style.visibility !== "visible" || parent.closest('[data-visible="false"]')) continue;
+        let opacity = 1;
+        for (let element = parent; element && element !== root.parentElement; element = element.parentElement) opacity *= Number(getComputedStyle(element).opacity);
+        if (opacity === 0) continue;
+        const parse = colour => colour.match(/[\d.]+/g).map(Number);
+        let colours = [parse(style.color)];
+        const gradient = style.backgroundClip === "text" || style.webkitBackgroundClip === "text";
+        if (gradient) {
+          colours = [...style.backgroundImage.matchAll(/rgba?\([^)]+\)/g)].map(match => parse(match[0]));
+          if (!colours.length) throw new Error("visible gradient text needs sampled colour stops");
+          parent.classList.add("tg-contrast-gradient");
+        }
+        colours = colours.map(colour => [colour[0], colour[1], colour[2], (colour[3] ?? 1) * opacity]);
+        if (colours.every(colour => colour[3] === 0)) continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        [...range.getClientRects()].forEach((rect, line) => {
+          if (rect.width <= 0 || rect.height <= 0 || rect.top < 0 || rect.bottom > innerHeight || rect.left < 0 || rect.right > innerWidth) return;
+          result.push({ id: `${itemId}:${line}`, text, selector: parent.tagName.toLowerCase() + (parent.className ? "." + String(parent.className).trim().split(/\s+/).join(".") : ""), colours,
+            rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } });
+        });
+      }
+      return result;
+    });
+    const css = await page.addStyleTag({ content: ".tg-page *{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}.tg-page .tg-contrast-gradient{background-image:none!important}" });
+    let pixels;
+    try {
+      await completedSiteFrame(page, "__worldDevice");
+      pixels = pngjs.PNG.sync.read(await page.screenshot({ path: join(captures, `text-${width}-${age}-${Math.round(top)}-background.png`) }));
+    } finally {
+      await css.evaluate(node => node.remove()); await css.dispose();
+      await page.$$eval(".tg-contrast-gradient", nodes => nodes.forEach(node => node.classList.remove("tg-contrast-gradient")));
+    }
+    for (const item of items) {
+      if (DECORATIVE_TEXT.has(item.text)) continue;
+      seen.add(item.id); textCoverage.add(`${width}:${item.id}`);
+      const colours = item.colours.map(colour => textContrastStats(colour, pixels, [item.rect]));
+      const entry = { age, width, top, id: item.id, text: item.text, selector: item.selector,
+        mean: Math.min(...colours.map(value => value.mean)), minimum: Math.min(...colours.map(value => value.minimum)) };
+      report.textContrast.lines.push(entry);
+      if (entry.mean < 4.5 || entry.minimum < 3) failures.push(entry);
+    }
   }
-  await page.screenshot({ path: join(captures, `contrast-${page.viewport().width}-${age}-${label}-labels.png`) });
-  const results = labels.map(item => ({ text: item.text, ratio: minimumTextContrast(item.color, pixels, item.rects) }));
-  report.contrast ??= [];
-  report.contrast.push({ age, width: page.viewport().width, label, results });
-  for (const item of results) assert(item.ratio >= 5, `${label}: ${item.text} contrast=${item.ratio} at age=${age}`);
+  report.textContrast.coverage.push({ age, width, items: seen.size, scrollStops: stops.length });
+  report.textContrast.failures.push(...failures);
+  await still.evaluate(node => node.remove()); await still.dispose();
 }
 async function flockPixels(page, label, bytes) {
   const visible = await page.evaluate(() => {
@@ -165,13 +200,14 @@ async function flockPixels(page, label, bytes) {
   report.flockPixelProof[label] = { visible, birds, shadows };
   assertFlockPixels(label, visible, birds, shadows);
 }
-async function smoothWindow(page, label, center) {
+async function smoothWindow(page, label, center, radius = 2, step = 0.1) {
   const samples = [], maximumChange = [0, 0, 0];
   let previous;
-  for (let tick = -20; tick <= 20; tick++) {
-    const age = Math.round((center + tick / 10) * 1000) / 1000;
+  const offsets = transitionOffsets(radius, step);
+  for (const [frame, offset] of offsets.entries()) {
+    const age = Math.round((center + offset) * 1000) / 1000;
     await seek(page, age);
-    const colour = meanFrameColour(await art(page, `transition-${label}-${String(tick + 20).padStart(2, "0")}.png`));
+    const colour = meanFrameColour(await art(page, `transition-${label}-${String(frame).padStart(2, "0")}.png`));
     const sample = { age, colour };
     samples.push(sample);
     // Record every sample before asserting, including the first failing pair.
@@ -183,7 +219,7 @@ async function smoothWindow(page, label, center) {
     }
     previous = colour;
   }
-  assert.equal(samples.length, 41, "0.1s samples must span both full two-second windows");
+  assert.equal(samples.length, offsets.length, "every frame in the full transition window must be sampled");
 }
 function sedimentSwitches() {
   return [[9.5 * DAY - 30, 9.5 * DAY + 30], [20.5 * DAY - 30, 20.5 * DAY + 30]].map(([low, high]) => {
@@ -236,6 +272,7 @@ try {
   for (const [i, crossing] of crossings.entries()) for (const seconds of [-60, -1, 1, 60]) ages.push([`water-${i}-${seconds < 0 ? "before" : "after"}-${Math.abs(seconds)}s`, crossing + seconds]);
   ages.push(["sand-disc-descent", 9.5 * DAY + 60], ["sand-disc-ascent", 20.5 * DAY - 60]);
   for (const [i, crossing] of crossings.entries()) await smoothWindow(desktop, `desktop-water-${i}`, crossing);
+  for (const [i, crossing] of crossings.entries()) await smoothWindow(desktop, `desktop-water-wide-${i}`, crossing, 15, 0.5);
   const switches = sedimentSwitches();
   report.sedimentSwitches = switches;
   for (const [i, crossing] of switches.entries()) await smoothWindow(desktop, `desktop-sediment-${i}`, crossing);
@@ -253,11 +290,8 @@ try {
     report.samples.push({ label, age, state: sampled, renderedWaterDepth: label.startsWith("water-") ? renderedWaterDepth(sampled) : undefined });
   }
   await sharp({ create: { width: 1440, height: Math.ceil(sheets.length / 4) * 253, channels: 3, background: "#06080e" } }).composite(sheets).png().toFile(join(captures, "contact-sheet.png"));
-  for (const age of [48 * HOUR, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 730 * DAY]) {
-    await seek(desktop, age);
-    await labelContrast(desktop, age, ".tg-stage-coordinate", "coordinate");
-    await labelContrast(desktop, age, ".tg-foundation", "foundation");
-  }
+  const textAges = [0, 3 * HOUR, 6 * HOUR, 10 * HOUR, 2 * DAY, 3 * DAY, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 26 * DAY, 28 * DAY, 730 * DAY];
+  for (const age of textAges) { await seek(desktop, age); await wholePageTextContrast(desktop, age); }
   await seek(desktop, 14 * DAY);
   const held = await art(desktop, "held-a.png");
   await pause(250);
@@ -315,11 +349,12 @@ try {
   for (const [i, crossing] of crossings.entries()) await smoothWindow(mobile, `mobile-water-${i}`, crossing);
   for (const [i, crossing] of switches.entries()) await smoothWindow(mobile, `mobile-sediment-${i}`, crossing);
   for (const [label, age] of ages) { await seek(mobile, age); await art(mobile, `emulated-mobile-width-${label}.png`); }
-  for (const age of [48 * HOUR, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 730 * DAY]) {
-    await seek(mobile, age);
-    await labelContrast(mobile, age, ".tg-stage-coordinate", "coordinate");
-    await labelContrast(mobile, age, ".tg-foundation", "foundation");
-  }
+  for (const age of textAges) { await seek(mobile, age); await wholePageTextContrast(mobile, age); }
+  report.textContrast.uniqueItems = textCoverage.size;
+  assert(textCoverage.size >= 100, "measure at least 100 distinct text items across both widths");
+  assert.equal(report.textContrast.coverage.length, textAges.length * 2, "every age and both widths must be measured");
+  for (const age of textAges) assert(report.textContrast.coverage.filter(item => item.age === age).reduce((sum, item) => sum + item.items, 0) >= 100, "every age must have at least 100 measured items");
+  assert.equal(report.textContrast.failures.length, 0, `page text must reach 4.5:1 mean and 3:1 worst-pixel contrast; first failures: ${JSON.stringify(report.textContrast.failures.slice(0, 8))}`);
   report.mobileGpuErrors = await mobile.evaluate(() => window.__gpuErrors ?? []);
   assert.deepEqual(report.mobileGpuErrors, []);
   await mobile.close(); pages.splice(pages.indexOf(mobile), 1);
@@ -328,6 +363,14 @@ try {
     if (mode !== "storage-denied") assert.equal(await page.$("canvas"), null);
     else { await seek(page, 6); assert.equal((await state(page)).age, 6); }
     assert.equal(await page.$eval(".tg-world-still", n => getComputedStyle(n).pointerEvents), "none");
+    if (["reduced", "unsupported", "failed"].includes(mode)) {
+      await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 500; });
+      await page.waitForFunction(() => Number(document.querySelector(".tg-page").style.getPropertyValue("--tg-reading-veil")) >= 0.89);
+      assert.equal(await page.$eval(".tg-reading-veil", node => getComputedStyle(node).pointerEvents), "none");
+      await page.screenshot({ path: join(captures, `${mode}-reading-veil.png`) });
+      await page.evaluate(() => { document.getElementById("threegpu-site-scroll").scrollTop = 0; });
+      await page.waitForFunction(() => Number(document.querySelector(".tg-page").style.getPropertyValue("--tg-reading-veil")) === 0);
+    }
     await page.screenshot({ path: join(captures, `${mode}.png`) });
     if (mode === "storage-denied") {
       await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
@@ -340,7 +383,7 @@ try {
   assert.deepEqual(report.errors.filter(e => !(e.mode === "failed" && /adapter unavailable/.test(e.error))), []);
   for (const page of pages) assert.deepEqual(await page.evaluate(() => window.__gpuErrors ?? []), []);
   report.result = "PASS";
-  console.log(JSON.stringify(report));
+  console.log(JSON.stringify({ ...report, textContrast: { coverage: report.textContrast.coverage, uniqueItems: report.textContrast.uniqueItems, failingLines: report.textContrast.failures.length, fullMeasurements: join(captures, "world-result.json") } }));
 } finally {
   writeFileSync(join(captures, "world-result.json"), JSON.stringify(report, null, 2));
   await Promise.all(pages.map(p => p.close())); browser.disconnect();
