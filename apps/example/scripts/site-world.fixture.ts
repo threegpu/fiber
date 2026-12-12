@@ -4,6 +4,7 @@ import * as THREE from "three/webgpu";
 import { lights } from "three/tsl";
 import { worldGeometry, animalGeometry, sandGeometry } from "../src/site/world-geometry";
 import { worldMaterials } from "../src/site/world-materials";
+import "./site-flock.fixture";
 
 const seed = 0x53ab192;
 // The real browser found a small resume/reopen image difference. A fresh
@@ -71,7 +72,6 @@ assert(shadow, "flock must project onto the bay");
 assert(Math.abs(Math.hypot(...shadow.center) - RADIUS) < 1e-9);
 const ray = [shadow.center[0] - bird.x, shadow.center[1] - bird.y, shadow.center[2] - bird.z];
 assert(Math.hypot(ray[1] * light[2] - ray[2] * light[1], ray[2] * light[0] - ray[0] * light[2], ray[0] * light[1] - ray[1] * light[0]) < 1e-9, "shadow follows the same light ray");
-const revealAge = 72 * HOUR - 10, reveal = at(revealAge);
 for (const hours of [3, 5, 8, 10]) {
   const approach = at(hours * HOUR);
   const camera = new THREE.PerspectiveCamera(48, 1440 / 900, 0.1, 2400);
@@ -79,19 +79,6 @@ for (const hours of [3, 5, 8, 10]) {
   const star = camera.position.clone().addScaledVector(new THREE.Vector3(...worldLight(approach)).normalize(), 1000).project(camera);
   assert(Math.abs(star.x) < 1 && Math.abs(star.y) < 1, `the light source stays in the approach frame at ${hours}h`);
 }
-const revealCamera = new THREE.PerspectiveCamera(48, 1440 / 900, 0.1, 800);
-revealCamera.position.fromArray(reveal.camera);
-revealCamera.lookAt(new THREE.Vector3(...reveal.target)); revealCamera.updateMatrixWorld();
-let seenBirds = 0, seenShadows = 0;
-for (let i = 0; i < 9; i++) {
-  const pose = flockPose(seed, revealAge, i);
-  const projected = projectFlockShadow(pose, worldLight(reveal), reveal.tide);
-  const visible = (p: number[]) => { const v = new THREE.Vector3(...p).project(revealCamera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1; };
-  if (visible([pose.x, pose.y, pose.z])) seenBirds++;
-  if (projected && visible(projected.center)) seenShadows++;
-}
-assert.equal(seenBirds, 0, "flock must still be outside the camera");
-assert(seenShadows > 0, "its projected shadows must arrive first");
 console.log("PASS: thresholds, finite ages, direct jumps, cycle seam, reload, rollback, storage denial and corrupt records");
 
 const terrain = worldGeometry(seed);

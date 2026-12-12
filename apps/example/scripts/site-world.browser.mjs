@@ -108,7 +108,7 @@ try {
   report.environment = await desktop.evaluate(() => ({ browser: navigator.userAgent, adapter: window.__adapter, devices: window.__devices, sceneReadyMs: performance.getEntriesByName("threegpu:scene-ready").at(-1)?.startTime, firstPaintMs: performance.getEntriesByName("first-contentful-paint")[0]?.startTime }));
   assert.equal(report.environment.devices, 1);
   assert.equal(report.environment.adapter.isFallbackAdapter, false, "A software adapter is not real GPU proof");
-  const ages = [["0s", 0], ["2s", 2], ["6s", 6], ["10s", 10], ["ignition-before", HOUR - 1], ["ignition-after", HOUR + 120], ["planets-before", 2 * HOUR], ["planets-after", 3 * HOUR], ["dawn-10h", 10 * HOUR], ["dawn-10h-plus20m", 10 * HOUR + 1200], ["green-48h", 48 * HOUR], ["shadows", 72 * HOUR - 10], ["flock", 72 * HOUR + 20], ["7d-descent", 7 * DAY], ["14d-micro", 14 * DAY], ["22d-tide", 22 * DAY], ["26d-ascent", 26 * DAY], ["30d-orbit", 30 * DAY], ["180d", 180 * DAY], ["2years", 730 * DAY]];
+  const ages = [["0s", 0], ["2s", 2], ["6s", 6], ["10s", 10], ["ignition-before", HOUR - 1], ["ignition-after", HOUR + 120], ["planets-before", 2 * HOUR], ["planets-after", 3 * HOUR], ["dawn-10h", 10 * HOUR], ["dawn-10h-plus20m", 10 * HOUR + 1200], ["green-48h", 48 * HOUR], ["flock-gate-60h", 60 * HOUR + 20], ["flock-before", 72 * HOUR - 1], ["shadows", 72 * HOUR], ["flock", 72 * HOUR + 20], ["7d-descent", 7 * DAY], ["14d-micro", 14 * DAY], ["22d-tide", 22 * DAY], ["26d-ascent", 26 * DAY], ["30d-orbit", 30 * DAY], ["180d", 180 * DAY], ["2years", 730 * DAY]];
   const sheets = [];
   for (const [label, age] of ages) {
     await seek(desktop, age);
@@ -168,7 +168,7 @@ try {
     requestAnimationFrame(frame);
   }));
   // Advance the held clock over short transitions; each numbered frame carries an exact age.
-  for (const [label, start, span] of [["opening", 0, 10], ["dawn", 10 * HOUR, 20], ["flock", 72 * HOUR - 45, 75], ["micro", 14 * DAY, 25]]) {
+  for (const [label, start, span] of [["opening", 0, 10], ["dawn", 10 * HOUR, 20], ["flock", 72 * HOUR - 1, 25], ["micro", 14 * DAY, 25]]) {
     const folder = join(captures, `motion-${label}`); mkdirSync(folder, { recursive: true });
     for (let frame = 0; frame < 40; frame++) { await seek(reopened, start + frame / 39 * span); await art(reopened, `motion-${label}/${String(frame).padStart(3, "0")}.png`); }
     execFileSync("ffmpeg", ["-y", "-framerate", "10", "-i", join(folder, "%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", join(captures, `motion-${label}.mp4`)], { stdio: "ignore" });

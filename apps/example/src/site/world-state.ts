@@ -133,6 +133,9 @@ export function evaluateWorld(seed: number, elapsed: number) {
   };
 }
 export type WorldState = ReturnType<typeof evaluateWorld>;
+export function flockVisible(state: WorldState) {
+  return state.age >= 72 * HOUR && state.routeAge >= 72 * HOUR && state.routeAge < 9 * DAY;
+}
 
 /** The visible star and the scene light use one direction through the approach. */
 export function worldLight(state: WorldState): V3 {
@@ -148,13 +151,21 @@ export function worldLight(state: WorldState): V3 {
 }
 
 /** Analytic flight. The shadows use this exact pose and the scene's light direction. */
-export function flockPose(seed: number, age: number, i: number) {
-  const phase = ((age - 72 * HOUR) % 240 + 240) % 240;
-  const travel = phase > 180 ? phase - 240 : phase;
+export function flockPose(seed: number, age: number, i: number, state = evaluateWorld(seed, age)) {
+  const light = worldLight(state);
+  const phase = (age - 72 * HOUR) * Math.PI * 2 / 240;
+  // Start with a water hit in the central channel, then walk back along the
+  // current light ray. The projected flock therefore leads its real birds.
+  const hitX = (i % 3 - 1) * 0.12 + (1 - Math.cos(phase)) * 0.06 + (noise(seed, i + 11) - 0.5) * 0.02;
+  const hitZ = -0.25 - Math.floor(i / 3) * 0.4 - Math.sin(phase) * 7.64 + (climate(seed + i, age, 3 * DAY) - 0.5) * 0.1;
+  const hitY = Math.sqrt((RADIUS + state.tide) ** 2 - hitX * hitX - hitZ * hitZ);
+  const height = 2.4 + Math.floor(i / 3) * 0.1 + Math.sin(age * 0.8 + i) * 0.08;
+  const alongRay = Math.min(4.2, height / Math.max(0.15, light[1]));
   return {
-    x: -3.2 + travel * 0.22 + (i % 3) * 0.75,
-    y: 42.1 + Math.sin(age * 0.8 + i) * 0.12 + Math.floor(i / 3) * 0.2,
-    z: -1.5 - Math.floor(i / 3) * 0.9 + climate(seed + i, age, 3 * DAY) * 0.7,
+    x: hitX + light[0] * alongRay,
+    y: hitY + light[1] * alongRay,
+    z: hitZ + light[2] * alongRay,
+    heading: Math.atan2(-0.06 * Math.sin(phase), 7.64 * Math.cos(phase)),
     flap: Math.sin(age * 3.2 + i * 1.3) * 0.5,
   };
 }

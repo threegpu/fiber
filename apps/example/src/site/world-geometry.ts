@@ -1,5 +1,25 @@
 import * as THREE from "three/webgpu";
-import { noise, poolPoint, RADIUS, surfacePoint, terrainHeight, type V3 } from "./world-state";
+import { flockPose, noise, poolPoint, projectFlockShadow, RADIUS, surfacePoint, terrainHeight, worldLight, type V3, type WorldState } from "./world-state";
+
+export const flockBodyGeometry = () => new THREE.SphereGeometry(1, 8, 8);
+export function flockPartMatrices(flap: number) {
+  return [new THREE.Matrix4().makeRotationZ(flap), new THREE.Matrix4().makeRotationZ(-flap).scale(new THREE.Vector3(-1, 1, 1)), new THREE.Matrix4().makeScale(0.04, 0.035, 0.15)];
+}
+/** These are the actual rendered parent and articulated part transforms, also sampled by the fixture. */
+export function flockTransforms(seed: number, state: WorldState, index: number, origin = new THREE.Vector3()) {
+  const pose = flockPose(seed, state.age, index, state);
+  const heading = new THREE.Matrix4().makeRotationY(pose.heading);
+  const bird = new THREE.Matrix4().makeTranslation(pose.x - origin.x, pose.y - origin.y, pose.z - origin.z).multiply(heading);
+  const projected = projectFlockShadow(pose, worldLight(state), state.tide);
+  let shadow: THREE.Matrix4 | null = null;
+  if (projected) {
+    const a = projected.matrix, q = projected.center, n = projected.normal;
+    shadow = new THREE.Matrix4().set(a[0], a[1], a[2], q[0] + n[0] * 0.009 - origin.x,
+      a[3], a[4], a[5], q[1] + n[1] * 0.009 - origin.y,
+      a[6], a[7], a[8], q[2] + n[2] * 0.009 - origin.z, 0, 0, 0, 1).multiply(heading);
+  }
+  return { bird, shadow, parts: flockPartMatrices(pose.flap) };
+}
 
 /** Fixed topology. The cap and globe share the same boundary vertices and height function. */
 export function worldGeometry(seed: number, origin: V3 = [0, 0, 0]) {

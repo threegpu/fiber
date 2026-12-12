@@ -3,9 +3,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { positionLocal, sin, vec3 } from "three/tsl";
 import type { JourneyControl } from "./experience-scene";
-import { animalGeometry, sandGeometry, wingGeometry, worldGeometry } from "./world-geometry";
+import { animalGeometry, flockBodyGeometry, flockTransforms, sandGeometry, wingGeometry, worldGeometry } from "./world-geometry";
 import { worldMaterials } from "./world-materials";
-import { browserWorldClock, evaluateWorld, flockPose, noise, poolPoint, projectFlockShadow, RADIUS, smooth, updateWorldProjection, worldLight } from "./world-state";
+import { browserWorldClock, evaluateWorld, flockVisible, noise, poolPoint, RADIUS, smooth, updateWorldProjection, worldLight } from "./world-state";
 
 type Clock = ReturnType<typeof browserWorldClock>;
 
@@ -19,6 +19,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     const m = worldMaterials(visit.seed), terrain = worldGeometry(visit.seed, poolPoint(visit.seed)), wing = wingGeometry();
     m.land.transparent = true;
     const wingMat = new THREE.MeshStandardNodeMaterial({ color: "#272938", roughness: 0.9, side: THREE.DoubleSide });
+    const birdMat = new THREE.MeshStandardNodeMaterial({ color: "#34313b" });
     const shadowMat = new THREE.MeshBasicNodeMaterial({ color: "#02050a", transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const sand = m.sand;
     const organs = new THREE.MeshBasicNodeMaterial({ color: "#8aa7a9", transparent: true, opacity: 0.18 });
@@ -33,7 +34,7 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     // The same nested sine curl as the opening wisp, now flowing around a sand grain.
     const curl = sin(positionLocal.z.mul(18000).add(m.time.mul(0.02))).mul(0.000035);
     silt.positionNode = positionLocal.add(vec3(curl, sin(positionLocal.x.mul(9000).add(m.time.mul(0.01))).mul(0.000025), 0));
-    const body = animalGeometry();
+    const body = animalGeometry(), birdBody = flockBodyGeometry();
     const floor = sandGeometry(visit.seed);
     const grain = new THREE.IcosahedronGeometry(0.0004, 3);
     const grainPos = grain.getAttribute("position");
@@ -43,18 +44,17 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
       grainPos.setXYZ(i, x * roughness, y * 0.7 * roughness, z * roughness);
     }
     grain.computeVertexNormals();
-    return { m, terrain, wing, wingMat, shadowMat, sand, organs, particles, silt, body, floor, grain };
+    return { m, terrain, wing, wingMat, birdMat, shadowMat, sand, organs, particles, silt, body, birdBody, floor, grain };
   }, [visit.seed]);
   const p = useMemo(() => new THREE.Vector3(...poolPoint(visit.seed)), [visit.seed]);
   const forward = useMemo(() => new THREE.Vector3(), []);
   const target = useMemo(() => new THREE.Vector3(), []);
   const center = useMemo(() => new THREE.Vector3().copy(p).negate(), [p]);
   const projection = useMemo(() => new THREE.Vector3(), []);
-  const heading = useMemo(() => new THREE.Matrix4().makeRotationY(-Math.PI / 2), []);
   const { m } = resources;
   useEffect(() => () => {
-    for (const material of [m.sky, m.land, m.water, m.cloud, m.glass, resources.wingMat, resources.shadowMat, resources.sand, resources.organs, resources.silt]) material.dispose();
-    for (const geometry of [resources.terrain.globe, resources.terrain.cap, resources.wing, resources.particles, resources.body, resources.floor, resources.grain]) geometry.dispose();
+    for (const material of [m.sky, m.land, m.water, m.cloud, m.glass, resources.wingMat, resources.birdMat, resources.shadowMat, resources.sand, resources.organs, resources.silt]) material.dispose();
+    for (const geometry of [resources.terrain.globe, resources.terrain.cap, resources.wing, resources.particles, resources.body, resources.birdBody, resources.floor, resources.grain]) geometry.dispose();
   }, [resources]);
 
   useFrame(() => {
@@ -106,30 +106,22 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
     }
     if (ambient.current) ambient.current.intensity = 0.7 + state.atmosphere * 0.95 + state.micro * 0.3;
     if (birds.current && shadows.current) {
-      const show = state.routeAge > 60 * 3600 && state.routeAge < 9 * 86400;
+      const show = flockVisible(state);
       birds.current.visible = shadows.current.visible = show;
-      birds.current.children.forEach((bird, i) => {
-        const pose = flockPose(visit.seed, state.age, i);
-        bird.position.set(pose.x, pose.y, pose.z).sub(p);
-        bird.rotation.y = -Math.PI / 2;
-        bird.children[0].rotation.z = pose.flap;
-        bird.children[1].rotation.z = -pose.flap;
+      if (show) birds.current.children.forEach((bird, i) => {
+        const transforms = flockTransforms(visit.seed, state, i, p);
+        bird.matrixAutoUpdate = false;
+        bird.matrix.copy(transforms.bird);
         const shadow = shadows.current!.children[i];
         // Project both articulated wings from the same bird along the real light ray.
-        const projected = projectFlockShadow(pose, [lightX, lightY, lightZ], state.tide);
-        shadow.visible = Boolean(projected);
-        if (!projected) return;
-        const a = projected.matrix, q = projected.center, n = projected.normal;
+        shadow.visible = Boolean(transforms.shadow);
         shadow.matrixAutoUpdate = false;
-        shadow.matrix.set(
-          a[0], a[1], a[2], q[0] + n[0] * 0.009 - p.x,
-          a[3], a[4], a[5], q[1] + n[1] * 0.009 - p.y,
-          a[6], a[7], a[8], q[2] + n[2] * 0.009 - p.z,
-          0, 0, 0, 1,
-        );
-        shadow.matrix.multiply(heading);
-        shadow.children[0].rotation.z = pose.flap;
-        shadow.children[1].rotation.z = -pose.flap;
+        if (transforms.shadow) shadow.matrix.copy(transforms.shadow);
+        transforms.parts.forEach((matrix, part) => {
+          for (const object of [bird.children[part], shadow.children[part]]) {
+            object.matrixAutoUpdate = false; object.matrix.copy(matrix);
+          }
+        });
       });
     }
     if (micro.current) micro.current.visible = state.distance < 0.04;
@@ -162,14 +154,14 @@ export function WorldScene({ control, visit }: { control: JourneyControl; visit:
         {Array.from({ length: 9 }, (_, i) => <group key={i}>
           <mesh geometry={resources.wing} material={resources.wingMat} dispose={null} />
           <mesh geometry={resources.wing} material={resources.wingMat} scale={[-1, 1, 1]} dispose={null} />
-          <mesh scale={[0.04, 0.035, 0.15]}><sphereGeometry args={[1, 8, 8]} /><meshStandardMaterial color="#34313b" /></mesh>
+          <mesh geometry={resources.birdBody} material={resources.birdMat} scale={[0.04, 0.035, 0.15]} dispose={null} />
         </group>)}
       </group>
       <group ref={shadows} name="FlockShadows">
         {Array.from({ length: 9 }, (_, i) => <group key={i}>
           <mesh geometry={resources.wing} material={resources.shadowMat} dispose={null} />
           <mesh geometry={resources.wing} material={resources.shadowMat} scale={[-1, 1, 1]} dispose={null} />
-          <mesh scale={[0.04, 0.035, 0.15]} material={resources.shadowMat} dispose={null}><sphereGeometry args={[1, 8, 8]} /></mesh>
+          <mesh geometry={resources.birdBody} scale={[0.04, 0.035, 0.15]} material={resources.shadowMat} dispose={null} />
         </group>)}
       </group>
     </group>
