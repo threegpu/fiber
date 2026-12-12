@@ -70,10 +70,11 @@ console.log("PASS: 8-level transition mean-colour gate rejects the reported wate
 
 const { textContrastStats, transitionOffsets, DECORATIVE_TEXT } = await import("./site-proof.mjs");
 assert.equal(typeof textContrastStats, "function", "whole-page contrast needs both line means and worst pixels");
-const mixedLine = { width: 2, height: 1, data: Buffer.from([6, 8, 14, 255, 125, 113, 101, 255]) };
-const lineRects = [{ x: 0, y: 0, width: 2, height: 1 }];
+// Half dark, half brown, and wide enough that the 3x3 average keeps both.
+const mixedLine = { width: 12, height: 1, data: Buffer.from(Array.from({ length: 12 }, (_, x) => x < 6 ? [6, 8, 14, 255] : [125, 113, 101, 255]).flat()) };
+const lineRects = [{ x: 0, y: 0, width: 12, height: 1 }];
 const measured = textContrastStats([160, 175, 199], mixedLine, lineRects);
-assert(measured.mean > measured.minimum && measured.samples === 2);
+assert(measured.mean > measured.minimum && measured.samples === 12);
 assert(textContrastStats([94, 109, 136], brown, rects).mean < 4.5, "the reported unreadable line must fail");
 assert.deepEqual([...DECORATIVE_TEXT], ["·", "/", "×", "→", "↗", "←", "↑", "↓"]);
 assert(!DECORATIVE_TEXT.has("."), "ordinary punctuation is still measured");
@@ -81,3 +82,12 @@ assert.deepEqual(transitionOffsets(2, 0.1), Array.from({ length: 41 }, (_, i) =>
 assert.deepEqual(transitionOffsets(15, 0.5), Array.from({ length: 61 }, (_, i) => (i - 30) / 2));
 console.log("PASS: whole-line contrast statistics, explicit decorative list, and 41/61-frame transition windows");
 await import("./site-transition-window.fixture.mjs");
+
+const night = size => {
+  const data = Buffer.alloc(40 * 20 * 4, 255);
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 40; x++) data.set(Math.abs(x - 20) < size / 2 && Math.abs(y - 10) < size / 2 ? [235, 240, 250] : [6, 8, 14], (y * 40 + x) * 4);
+  return textContrastStats([169, 186, 212], { data, width: 40, height: 20 }, [{ x: 0, y: 0, width: 40, height: 20 }]);
+};
+assert(night(1).minimum >= 3, "a one-pixel star behind text is not a reading problem");
+assert(night(5).minimum < 3, "a small bright disc behind text must fail");
+console.log("PASS: the worst-pixel text gate ignores single stars and rejects a five-pixel disc");

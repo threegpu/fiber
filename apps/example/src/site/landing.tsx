@@ -116,6 +116,8 @@ function Stage() {
       if (page) {
         const box = page.getBoundingClientRect();
         (page as HTMLElement).style.setProperty("--tg-reading-veil", String(readingVeilOpacity(-box.top, innerHeight)));
+        const hero = page.querySelector(".tg-foundation");
+        if (hero) (page as HTMLElement).style.setProperty("--tg-reading-top", `${Math.round(hero.getBoundingClientRect().top)}px`);
         control.current.scroll = Math.max(
           0,
           Math.min(1, -box.top / Math.max(1, box.height - innerHeight)),

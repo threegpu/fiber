@@ -108,7 +108,8 @@ export function assertMeanColourStep(before, after, label) {
 
 export const DECORATIVE_TEXT = new Set(["·", "/", "×", "→", "↗", "←", "↑", "↓"]);
 
-/** Sample the background under a whole text line, before any text is painted. */
+/** Sample the background under a whole text line, before any text is painted.
+    The minimum reads 3x3 averages: a one-pixel star is not a reading problem, a sun or a light band is. */
 export function textContrastStats(foreground, image, rects) {
   const luminance = rgb => rgb.map(v => {
     const s = v / 255;
@@ -119,11 +120,19 @@ export function textContrastStats(foreground, image, rects) {
     const text = luminance(background.map((value, i) => foreground[i] * alpha + value * (1 - alpha))), back = luminance(background);
     return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05);
   };
+  const around = (x, y) => {
+    const sum = [0, 0, 0]; let count = 0;
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(image.height - 1, y + 1); ny++) for (let nx = Math.max(0, x - 1); nx <= Math.min(image.width - 1, x + 1); nx++) {
+      const i = (ny * image.width + nx) * 4; count++;
+      for (let channel = 0; channel < 3; channel++) sum[channel] += image.data[i + channel];
+    }
+    return sum.map(value => value / count);
+  };
   const sums = [0, 0, 0]; let minimum = Infinity, samples = 0;
   for (const rect of rects) for (let y = Math.max(0, Math.floor(rect.y)); y < Math.min(image.height, Math.ceil(rect.y + rect.height)); y++) {
     for (let x = Math.max(0, Math.floor(rect.x)); x < Math.min(image.width, Math.ceil(rect.x + rect.width)); x++) {
       const i = (y * image.width + x) * 4, colour = [image.data[i], image.data[i + 1], image.data[i + 2]];
-      minimum = Math.min(minimum, contrast(colour)); colour.forEach((value, channel) => { sums[channel] += value; }); samples++;
+      minimum = Math.min(minimum, contrast(around(x, y))); colour.forEach((value, channel) => { sums[channel] += value; }); samples++;
     }
   }
   assert(samples > 0, "text contrast needs real visible line samples");

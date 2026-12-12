@@ -15,6 +15,7 @@ import { assertMeanColourStep, meanFrameColour, assertFlockPixels, decodedDiffer
 const HOUR = 3600, DAY = 86400, seed = 0x53ab192, epoch = 1700000000000;
 const { evaluateWorld } = await tsImport("../src/site/world-state.ts", import.meta.url);
 const { renderedWaterDepth } = await tsImport("./site-water-surface.ts", import.meta.url);
+const { sceneShade } = await tsImport("../src/site/page-readability.ts", import.meta.url);
 const captures = resolve(process.argv[3]);
 mkdirSync(captures, { recursive: true });
 const report = { coverage: "Desktop Chrome and emulated mobile width; no physical mobile coverage", samples: [], errors: [] };
@@ -109,7 +110,7 @@ async function view(page) {
 }
 const textCoverage = new Set();
 async function wholePageTextContrast(page, age) {
-  const width = page.viewport().width, height = page.viewport().height;
+  const { width, height } = page.viewport();
   const maximum = await page.evaluate(() => {
     const host = document.getElementById("threegpu-site-scroll");
     return Math.max(0, host.scrollHeight - host.clientHeight);
@@ -118,8 +119,11 @@ async function wholePageTextContrast(page, age) {
   // Hiding and restoring text starts the page's own colour fades. Reading a
   // colour during one would measure the fade, not the text.
   const still = await page.addStyleTag({ content: ".tg-page *, .tg-reading-veil::before{transition:none!important}" });
-  // The page updates its hero shade once a second.
-  await pause(1100);
+  // The page updates its hero shade once a second. Wait for this age's value.
+  // The still opening shows through until the live scene has faded in.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".tg-canvas")).opacity === "1");
+  const shade = sceneShade(evaluateWorld(seed, age)).toFixed(3);
+  await page.waitForFunction(shade => document.querySelector(".tg-page").style.getPropertyValue("--tg-scene-shade") === shade, { timeout: 5000 }, shade);
   report.textContrast ??= { coverage: [], lines: [], failures: [] };
   const stops = Array.from({ length: Math.ceil(maximum / (height * 0.75)) + 1 }, (_, i) => Math.min(maximum, i * height * 0.75));
   for (const top of stops) {
@@ -159,22 +163,22 @@ async function wholePageTextContrast(page, age) {
     let pixels;
     try {
       await completedSiteFrame(page, "__worldDevice");
-      pixels = pngjs.PNG.sync.read(await page.screenshot({ path: join(captures, `text-${width}-${age}-${Math.round(top)}-background.png`) }));
+      pixels = pngjs.PNG.sync.read(await page.screenshot({ path: join(captures, `text-${width}x${height}-${age}-${Math.round(top)}-background.png`) }));
     } finally {
       await css.evaluate(node => node.remove()); await css.dispose();
       await page.$$eval(".tg-contrast-gradient", nodes => nodes.forEach(node => node.classList.remove("tg-contrast-gradient")));
     }
     for (const item of items) {
       if (DECORATIVE_TEXT.has(item.text)) continue;
-      seen.add(item.id); textCoverage.add(`${width}:${item.id}`);
+      seen.add(item.id); textCoverage.add(`${width}x${height}:${item.id}`);
       const colours = item.colours.map(colour => textContrastStats(colour, pixels, [item.rect]));
-      const entry = { age, width, top, id: item.id, text: item.text, selector: item.selector,
+      const entry = { age, width, height, top, id: item.id, text: item.text, selector: item.selector,
         mean: Math.min(...colours.map(value => value.mean)), minimum: Math.min(...colours.map(value => value.minimum)) };
       report.textContrast.lines.push(entry);
       if (entry.mean < 4.5 || entry.minimum < 3) failures.push(entry);
     }
   }
-  report.textContrast.coverage.push({ age, width, items: seen.size, scrollStops: stops.length });
+  report.textContrast.coverage.push({ age, width, height, items: seen.size, scrollStops: stops.length });
   report.textContrast.failures.push(...failures);
   await still.evaluate(node => node.remove()); await still.dispose();
 }
@@ -290,7 +294,7 @@ try {
     report.samples.push({ label, age, state: sampled, renderedWaterDepth: label.startsWith("water-") ? renderedWaterDepth(sampled) : undefined });
   }
   await sharp({ create: { width: 1440, height: Math.ceil(sheets.length / 4) * 253, channels: 3, background: "#06080e" } }).composite(sheets).png().toFile(join(captures, "contact-sheet.png"));
-  const textAges = [0, 3 * HOUR, 6 * HOUR, 10 * HOUR, 2 * DAY, 3 * DAY, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 26 * DAY, 28 * DAY, 730 * DAY];
+  const textAges = [0, HOUR + 120, 2.5 * HOUR, 3 * HOUR, 6 * HOUR, 10 * HOUR, 2 * DAY, 3 * DAY, 8 * DAY, 11 * DAY, 14 * DAY, 16 * DAY, 20 * DAY, 26 * DAY, 28 * DAY, 730 * DAY];
   for (const age of textAges) { await seek(desktop, age); await wholePageTextContrast(desktop, age); }
   await seek(desktop, 14 * DAY);
   const held = await art(desktop, "held-a.png");
@@ -350,9 +354,16 @@ try {
   for (const [i, crossing] of switches.entries()) await smoothWindow(mobile, `mobile-sediment-${i}`, crossing);
   for (const [label, age] of ages) { await seek(mobile, age); await art(mobile, `emulated-mobile-width-${label}.png`); }
   for (const age of textAges) { await seek(mobile, age); await wholePageTextContrast(mobile, age); }
+  // The shade is fixed to the window, so a tall or a tablet window puts the
+  // same text over a different part of it.
+  for (const [width, height] of [[1920, 1080], [1440, 1200], [768, 1024]]) {
+    const page = await open(width, height);
+    for (const age of textAges) { await seek(page, age); await wholePageTextContrast(page, age); }
+    await page.close(); pages.splice(pages.indexOf(page), 1);
+  }
   report.textContrast.uniqueItems = textCoverage.size;
-  assert(textCoverage.size >= 100, "measure at least 100 distinct text items across both widths");
-  assert.equal(report.textContrast.coverage.length, textAges.length * 2, "every age and both widths must be measured");
+  assert(textCoverage.size >= 100, "measure at least 100 distinct text items across the five windows");
+  assert.equal(report.textContrast.coverage.length, textAges.length * 5, "every age and window must be measured");
   for (const age of textAges) assert(report.textContrast.coverage.filter(item => item.age === age).reduce((sum, item) => sum + item.items, 0) >= 100, "every age must have at least 100 measured items");
   assert.equal(report.textContrast.failures.length, 0, `page text must reach 4.5:1 mean and 3:1 worst-pixel contrast; first failures: ${JSON.stringify(report.textContrast.failures.slice(0, 8))}`);
   report.mobileGpuErrors = await mobile.evaluate(() => window.__gpuErrors ?? []);

@@ -114,12 +114,13 @@ html:has(.tg-page, .sg-page) {
 .tg-hero-heading {
   padding-top: 64px;
   position: relative;
-  z-index: 2;
+  z-index: 3;
   text-shadow: 0 2px 12px #020409;
 }
 /* One fixed shade sits between the world and the page. It belongs only to the
    landing page. Space is already dark, so the hero shade follows the brightness
-   of the scene; the flat veil follows the scroll into the reading sections. */
+   of the scene; the flat veil follows the scroll into the reading sections.
+   --tg-reading-top is where the hero ends in this window, whatever its size. */
 .tg-reading-veil,
 .tg-reading-veil::before {
   position: fixed;
@@ -136,20 +137,19 @@ html:has(.tg-page, .sg-page) {
   transition: opacity 0.7s;
   background:
     linear-gradient(to bottom, #06080ed1, #06080eb8 90px, #06080e8c 165px, transparent 290px),
-    linear-gradient(to top, #06080ed1, #06080ebf 140px, transparent 270px),
+    linear-gradient(to bottom, transparent calc(var(--tg-reading-top, 100vh - 130px) - 120px), #06080ebf var(--tg-reading-top, calc(100vh - 130px)), #06080ed1 calc(var(--tg-reading-top, 100vh - 130px) + 130px)),
     linear-gradient(to right, #06080ec7, #06080eb3 34%, transparent 54%);
 }
 .tg-page > .sg-header {
   position: relative;
-  z-index: 2;
+  z-index: 3;
 }
 .tg-page .tg-stage-canvas { z-index: 2; }
-.tg-page .tg-stage-toolbar { position: relative; z-index: 2; }
 @media (max-width: 900px) {
   .tg-reading-veil::before {
     background:
       linear-gradient(to bottom, #06080ed1, #06080eb8 420px, #06080e66 560px, transparent 660px),
-      linear-gradient(to top, #06080ed1, #06080ea6 150px, transparent 290px);
+      linear-gradient(to bottom, transparent calc(var(--tg-reading-top, 100vh - 130px) - 120px), #06080ebf var(--tg-reading-top, calc(100vh - 130px)), #06080ed1 calc(var(--tg-reading-top, 100vh - 130px) + 130px));
   }
 }
 .tg-eyebrow {
@@ -415,7 +415,7 @@ html:has(.tg-page, .sg-page) {
 }
 .tg-modes button:disabled {
   cursor: default;
-  opacity: 1;
+  opacity: 0.45;
 }
 .tg-stage-hint {
   font-size: 11px;
