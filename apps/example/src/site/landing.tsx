@@ -12,6 +12,7 @@ import Head from "expo-router/head";
 import { SiteHeader } from "./shell";
 import { CHART_HEIGHT, CHART_WIDTH, DATA, xScale, yScale } from "./chart";
 import type { JourneyControl } from "./experience-scene";
+import { browserWorldClock } from "./world-state";
 import "./landing.css";
 
 const ExperienceScene = lazy(() => import("./experience-scene"));
@@ -39,6 +40,7 @@ function Arrow({ diagonal = false }: { diagonal?: boolean }) {
 }
 
 function Stage() {
+  const visit = useRef<ReturnType<typeof browserWorldClock> | null>(null);
   const control = useRef<JourneyControl>({
     target: 0,
     progress: 0,
@@ -72,6 +74,7 @@ function Stage() {
   );
 
   useEffect(() => {
+    visit.current ??= browserWorldClock();
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     const start = () => {
@@ -124,6 +127,7 @@ function Stage() {
     const observer = new ResizeObserver(measure);
     if (container.current) observer.observe(container.current);
     measure();
+    update();
     document.addEventListener("scroll", measure, {
       capture: true,
       passive: true,
@@ -239,10 +243,12 @@ function Stage() {
             <StageBoundary onError={failed}>
               <Suspense fallback={null}>
                 <ExperienceScene
+                  visit={visit.current!}
                   control={control.current}
                   active={active}
                   onReady={ready}
                   onSettled={settled}
+                  onFailed={failed}
                 />
               </Suspense>
             </StageBoundary>
@@ -523,7 +529,9 @@ export default function Landing() {
           content="One codebase. A new dimension of possibility. Explore Three.js and D3 running on WebGPU."
         />
         <meta name="theme-color" content="#06080e" />
+        <link rel="preload" as="image" href="/world-opening.png" fetchPriority="high" />
       </Head>
+      <div className="tg-world-still" aria-hidden="true" />
       <a className="tg-skip" href="#main">
         Skip to content
       </a>

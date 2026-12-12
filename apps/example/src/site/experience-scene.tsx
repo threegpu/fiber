@@ -41,7 +41,8 @@ import {
 } from "./chart";
 
 import { Globe } from "./globe";
-import { Atmosphere } from "./atmosphere";
+import { WorldScene } from "./world-scene";
+import { browserWorldClock } from "./world-state";
 import { STAGE_PADDING, stageViewport } from "./viewport";
 
 const MARK = require("../../../../docs/brand/ThreeGPU_Mark.glb");
@@ -54,17 +55,19 @@ export type JourneyControl = {
   eventSource?: HTMLElement;
 };
 type Props = {
+  visit: ReturnType<typeof browserWorldClock>;
   control: JourneyControl;
   active: boolean;
   onReady: () => void;
   onSettled: (mode: "mark" | "chart" | "globe") => void;
+  onFailed: () => void;
 };
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-function Journey({ control, onReady, onSettled }: Omit<Props, "active">) {
+function Journey({ control, onReady, onSettled }: Omit<Props, "active" | "onFailed" | "visit">) {
   const { scene } = useGLTF(MARK);
   const group = useRef<THREE.Group>(null);
   const floor = useRef<THREE.Group>(null);
@@ -319,21 +322,19 @@ function StageBloom() {
   return null;
 }
 
-function BackgroundCamera() {
-  const { camera, size } = useThree();
-  useLayoutEffect(() => {
-    camera.zoom = size.width / WORLD_WIDTH;
-    camera.updateProjectionMatrix();
-  }, [camera, size.width]);
-  return null;
-}
-
 export default function ExperienceScene({
+  visit,
   control,
   active,
   onReady,
   onSettled,
+  onFailed,
 }: Props) {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const [started, setStarted] = useState(false);
   const [visible, setVisible] = useState(true);
   const ready = useCallback(() => {
@@ -368,15 +369,24 @@ export default function ExperienceScene({
     return async (
       props: ConstructorParameters<typeof THREE.WebGPURenderer>[0],
     ) => {
-      const renderer = new THREE.WebGPURenderer({
-        ...props,
-        antialias: true,
-        device: await sharedDevice(),
-      });
-      await renderer.init();
-      return renderer;
+      try {
+        const ownedDevice = await sharedDevice();
+        void ownedDevice.lost.then((info) => {
+          if (alive.current && info.reason !== "destroyed") onFailed();
+        });
+        const renderer = new THREE.WebGPURenderer({
+          ...props,
+          antialias: true,
+          device: ownedDevice,
+        });
+        await renderer.init();
+        return renderer;
+      } catch (error) {
+        if (alive.current) onFailed();
+        throw error;
+      }
     };
-  }, []);
+  }, [onFailed]);
   const webEvents: Pick<WebCanvasProps, "eventSource"> = {
     eventSource: control.eventSource,
   };
@@ -386,8 +396,7 @@ export default function ExperienceScene({
         <Canvas
           style={{ pointerEvents: "none" }}
           gl={gl}
-          orthographic
-          camera={{ position: [0, 0, 15], near: 0.1, far: 60 }}
+          camera={{ position: [145, 105, 160], fov: 48, near: 0.1, far: 2400 }}
           dpr={[1, 1.25]}
           frameloop={active ? "always" : "never"}
           onCreated={({ gl }) => {
@@ -395,8 +404,7 @@ export default function ExperienceScene({
           }}
         >
           <color attach="background" args={["#06080e"]} />
-          <BackgroundCamera />
-          <Atmosphere control={control} />
+          <WorldScene control={control} visit={visit} />
           <Effects strength={0.36} radius={0.32} threshold={0.7} />
         </Canvas>
       </div>

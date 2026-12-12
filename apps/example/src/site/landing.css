@@ -115,6 +115,15 @@ html:has(.tg-page, .sg-page) {
   padding-top: 64px;
   position: relative;
   z-index: 2;
+  text-shadow: 0 2px 12px #020409;
+}
+.tg-hero-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5vw;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, #06080ed9, #06080e88 72%, transparent);
 }
 .tg-eyebrow {
   font:
@@ -152,6 +161,7 @@ html:has(.tg-page, .sg-page) {
   color: transparent;
   background-clip: text;
   -webkit-background-clip: text;
+  text-shadow: none;
 }
 .tg-hero-copy {
   padding: 0 10px 10px 0;
@@ -228,6 +238,18 @@ html:has(.tg-page, .sg-page) {
 .tg-canvas {
   position: fixed;
   inset: 0;
+}
+.tg-world-still {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* These coded curves paint with the HTML, while the full opening still decodes. */
+  background:
+    url("/world-opening.png") center / cover no-repeat,
+    radial-gradient(ellipse 26% 65% at -6% 65%, transparent 59%, #8151be24 65%, #60369022 70%, transparent 78%),
+    radial-gradient(ellipse 22% 70% at -7% 58%, transparent 59.6%, #b7794a22 60%, transparent 60.5%),
+    #020309;
 }
 .tg-stage-canvas {
   position: absolute;
@@ -368,10 +390,17 @@ html:has(.tg-page, .sg-page) {
 }
 .tg-stage-hint {
   font-size: 11px;
-  color: #6f7e98;
+  color: #9daec5;
+  background: #06080ed9;
+  border-radius: 6px;
+  padding: 6px 10px;
   text-align: center;
   min-height: 16px;
   line-height: 1.6;
+}
+.tg-stage-label,
+.tg-stage-coordinate {
+  text-shadow: 0 1px 6px #020409, 0 0 3px #020409;
 }
 .tg-foundation {
   padding-block: 55px 62px;
