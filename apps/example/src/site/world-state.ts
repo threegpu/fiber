@@ -1,0 +1,182 @@
+/** Browser-local artwork. Every pose is sampled directly; elapsed frames are never replayed. */
+export const HOUR = 3600;
+export const DAY = 24 * HOUR;
+export const RADIUS = 40;
+export type V3 = [number, number, number];
+export function updateWorldProjection(camera: { near: number; far: number; updateProjectionMatrix(): void }, distance: number) {
+  const near = Math.max(0.0000005, Math.min(0.1, distance * 0.01));
+  const far = Math.max(800, distance * 8);
+  if (camera.near !== near || camera.far !== far) {
+    camera.near = near;
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  }
+}
+export const clamp = (x: number) => Math.max(0, Math.min(1, x));
+export const smooth = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+export function noise(seed: number, index: number) {
+  let x = (seed ^ Math.imul(index + 1, 0x45d9f3b)) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+/** Blend adjacent seeded states, with zero slope at their shared endpoints. */
+export function climate(seed: number, age: number, period: number) {
+  const n = Math.floor(age / period);
+  const t = smooth(0, 1, (age % period) / period);
+  return noise(seed, n) * (1 - t) + noise(seed, n + 1) * t;
+}
+
+type StorageLike = Pick<Storage, "getItem" | "setItem">;
+type ClockInput = { now: () => number; storage: () => StorageLike; entropy: () => number };
+export function createWorldClock({ now, storage, entropy }: ClockInput) {
+  const initial = now();
+  const fallback = { seed: entropy() >>> 0, firstVisit: Number.isFinite(initial) ? initial : 0 };
+  let visit = fallback;
+  try {
+    const store = storage();
+    const saved = JSON.parse(store.getItem("threegpu.world.v1") ?? "null");
+    if (saved && Number.isInteger(saved.seed) && saved.seed >= 0 && saved.seed <= 0xffffffff &&
+        typeof saved.firstVisit === "number" && Number.isFinite(saved.firstVisit) && saved.firstVisit >= 0) visit = saved;
+    else store.setItem("threegpu.world.v1", JSON.stringify(visit));
+  } catch { /* Private mode and blocked storage keep the same in-memory visit. */ }
+  return { ...visit, age: () => {
+    const age = (now() - visit.firstVisit) / 1000;
+    return Number.isFinite(age) ? Math.max(0, age) : 0;
+  } };
+}
+
+/** The harness injects a wall clock before import, only on a local test host. No UI or URL control. */
+export function browserWorldClock() {
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const injected = local ? (window as Window & { __THREEGPU_WORLD_CLOCK__?: () => number }).__THREEGPU_WORLD_CLOCK__ : undefined;
+  return createWorldClock({
+    now: injected ?? Date.now,
+    storage: () => localStorage,
+    entropy: () => crypto.getRandomValues(new Uint32Array(1))[0],
+  });
+}
+
+/** Two long rocky arms surround a drowned central valley. Same field for globe and close patches. */
+export function terrainHeight(seed: number, x: number, z: number) {
+  const phase = noise(seed, 7) * 2;
+  const left = Math.exp(-(((x + 3.4 + z * 0.19) / 1.8) ** 2) - ((z + 0.8) / 8) ** 2) * 2.6;
+  const right = Math.exp(-(((x - 3.5 - z * 0.12) / 2.1) ** 2) - ((z + 1.8) / 7) ** 2) * 3.1;
+  const mainland = smooth(-4, -13, z) * 2;
+  const rock = (Math.sin(x * 2.4 + phase) * Math.cos(z * 1.7) * 0.07 + Math.sin(x * 8 + z * 3) * 0.025);
+  const poolDistance = ((x - 0.7) ** 2 + (z + 3) ** 2);
+  const poolRim = 0.16 * Math.exp(-poolDistance / 0.42) - 0.43 * Math.exp(-poolDistance / 0.09);
+  return -0.65 + left + right + mainland + rock + poolRim;
+}
+export function surfacePoint(seed: number, x: number, z: number): V3 {
+  const y = Math.sqrt(Math.max(0, RADIUS * RADIUS - x * x - z * z));
+  return [x, y + terrainHeight(seed, x, z), z];
+}
+// The sand grain sits in the central pool, beneath the same split headland.
+export const POOL: V3 = [0.7, 0, -3];
+export function poolPoint(seed: number): V3 { return surfacePoint(seed, POOL[0], POOL[2]); }
+
+type Key = { at: number; position: V3; target: V3; micro: number };
+function keys(seed: number): Key[] {
+  const p = poolPoint(seed);
+  return [
+    { at: 0, position: [145, 105, 160], target: [22, 15, 0], micro: 0 },
+    { at: 3 * HOUR, position: [68, 100, 100], target: [0, 20, 0], micro: 0 },
+    { at: 10 * HOUR, position: [3, 44.8, 18], target: [0, 40.3, -8], micro: 0 },
+    { at: 48 * HOUR, position: [0, 44.2, 10], target: [0, 40, -6], micro: 0 },
+    { at: 72 * HOUR, position: [0, 40.65, 3], target: [0.3, 40.1, -7], micro: 0 },
+    { at: 7 * DAY, position: [0.72, 40.12, -2.5], target: p, micro: 0 },
+    { at: 12 * DAY, position: [p[0] + 0.003, p[1] + 0.003, p[2] + 0.005], target: p, micro: 0 },
+    { at: 14 * DAY, position: [p[0] + 0.00012, p[1] + 0.00016, p[2] + 0.0005], target: [p[0] - 0.00012, p[1] + 0.00008, p[2] - 0.00006], micro: 1 },
+    { at: 18 * DAY, position: [p[0] - 0.0002, p[1] + 0.00017, p[2] + 0.00048], target: [p[0] - 0.00012, p[1] + 0.00008, p[2] - 0.00006], micro: 1 },
+    { at: 22 * DAY, position: [0.72, 40.12, -2.5], target: p, micro: 0 },
+    { at: 26 * DAY, position: [0, 50, 18], target: [0, 40, -4], micro: 0 },
+    { at: 30 * DAY, position: [68, 100, 100], target: [0, 20, 0], micro: 0 },
+  ];
+}
+const mixV = (a: V3, b: V3, t: number): V3 => a.map((v, i) => v * (1 - t) + b[i] * t) as V3;
+export function evaluateWorld(seed: number, elapsed: number) {
+  const age = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
+  const routeAge = age < 30 * DAY ? age : 3 * HOUR + ((age - 30 * DAY) % (30 * DAY - 3 * HOUR));
+  const path = keys(seed);
+  let i = 1;
+  while (i < path.length - 1 && routeAge > path[i].at) i++;
+  const a = path[i - 1], b = path[i];
+  const t = smooth(a.at, b.at, routeAge);
+  // A logarithmic approach retains visible movement over six orders of magnitude.
+  const target = mixV(a.target, b.target, t);
+  const av = a.position.map((v, k) => v - a.target[k]) as V3;
+  const bv = b.position.map((v, k) => v - b.target[k]) as V3;
+  const al = Math.hypot(...av), bl = Math.hypot(...bv);
+  const distance = Math.exp(Math.log(al) * (1 - t) + Math.log(bl) * t);
+  const direction = mixV(av.map(v => v / al) as V3, bv.map(v => v / bl) as V3, t);
+  const norm = Math.hypot(...direction);
+  const camera = t === 0 ? [...a.position] as V3 : t === 1 ? [...b.position] as V3 : direction.map((v, k) => target[k] + v / norm * distance) as V3;
+  const tide = Math.sin((age / (12.42 * HOUR)) * Math.PI * 2) * 0.035;
+  return {
+    seed, age, routeAge, camera, target, distance,
+    atmosphere: 1 - smooth(4, 55, Math.hypot(...camera) - RADIUS),
+    ignition: smooth(HOUR, HOUR + 120, age),
+    planets: smooth(2 * HOUR, 3 * HOUR, age),
+    growth: smooth(30 * HOUR, 60 * HOUR, age),
+    micro: a.micro * (1 - t) + b.micro * t,
+    tide,
+    sun: ((age - 10 * HOUR) / (26 * HOUR)) * Math.PI * 2,
+    weather: climate(seed + 13, age, 2 * DAY),
+    season: climate(seed + 29, age, 30 * DAY),
+    route: climate(seed + 43, age, 3 * DAY),
+    // Reduce huge shader time without a visible seam: all oscillations use integer harmonics.
+    motion: age % (Math.PI * 2000),
+  };
+}
+export type WorldState = ReturnType<typeof evaluateWorld>;
+
+/** The visible star and the scene light use one direction through the approach. */
+export function worldLight(state: WorldState): V3 {
+  const f = state.target.map((v, i) => v - state.camera[i]) as V3;
+  const fl = Math.hypot(...f); for (let i = 0; i < 3; i++) f[i] /= fl;
+  const r: V3 = [-f[2], 0, f[0]];
+  const rl = Math.hypot(...r); for (let i = 0; i < 3; i++) r[i] /= rl;
+  const up: V3 = [-r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1]];
+  const approach = f.map((v, i) => v + up[i] * 0.3 - r[i] * 0.05) as V3;
+  const base: V3 = [Math.cos(state.sun) * 0.8, Math.max(0.15, 0.22 + Math.sin(state.sun) * 0.65), 0.45];
+  const blend = smooth(10 * HOUR, 60 * HOUR, state.routeAge) * (1 - smooth(26 * DAY, 30 * DAY, state.routeAge));
+  return mixV(approach, base, blend);
+}
+
+/** Analytic flight. The shadows use this exact pose and the scene's light direction. */
+export function flockPose(seed: number, age: number, i: number) {
+  const phase = ((age - 72 * HOUR) % 240 + 240) % 240;
+  const travel = phase > 180 ? phase - 240 : phase;
+  return {
+    x: -3.2 + travel * 0.22 + (i % 3) * 0.75,
+    y: 42.1 + Math.sin(age * 0.8 + i) * 0.12 + Math.floor(i / 3) * 0.2,
+    z: -1.5 - Math.floor(i / 3) * 0.9 + climate(seed + i, age, 3 * DAY) * 0.7,
+    flap: Math.sin(age * 3.2 + i * 1.3) * 0.5,
+  };
+}
+
+/** Ray/sphere projection plus its tangent-plane derivative, shared by both articulated wings. */
+export function projectFlockShadow(pose: { x: number; y: number; z: number }, light: V3, tide: number) {
+  const length = Math.hypot(...light);
+  const d = light.map(v => -v / length) as V3;
+  const p: V3 = [pose.x, pose.y, pose.z];
+  const b = p.reduce((sum, v, i) => sum + v * d[i], 0);
+  const c = p.reduce((sum, v) => sum + v * v, 0) - (RADIUS + tide) ** 2;
+  const discriminant = b * b - c;
+  if (discriminant < 0) return null;
+  const t = -b - Math.sqrt(discriminant);
+  if (t < 0) return null;
+  const center = p.map((v, i) => v + d[i] * t) as V3;
+  const normal = center.map(v => v / (RADIUS + tide)) as V3;
+  const dot = normal.reduce((sum, v, i) => sum + v * d[i], 0);
+  if (Math.abs(dot) < 0.0001) return null;
+  const matrix = Array.from({ length: 9 }, (_, k) => {
+    const row = Math.floor(k / 3), column = k % 3;
+    return (row === column ? 1 : 0) - d[row] * normal[column] / dot;
+  });
+  return { center, normal, matrix };
+}
