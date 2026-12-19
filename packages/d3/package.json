@@ -7,8 +7,18 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "publishConfig": {
+    "types": "types/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./types/index.d.ts",
+        "default": "./src/index.ts"
+      }
+    }
+  },
   "files": [
     "src",
+    "types",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "src/fonts/Roboto-msdf.png",
@@ -54,6 +64,8 @@
     "test:compositing": "node test/compositing.browser.mjs",
     "check:compositing": "node --test test/compositing-gate.test.mjs && node test/compositing-gate.mjs",
     "test:watch": "vitest",
+    "build:types": "rm -rf types && tsc -p tsconfig.types.json",
+    "prepack": "pnpm run build:types",
     "compat:modules": "node compat/inventory.mjs",
     "compat:probes": "node compat/probes/run.mjs --write",
     "compat:bundle": "node compat/corpus/bundle.mjs",

@@ -80,7 +80,7 @@ Each world capability is a separate subpath export for tree-shaking:
 
 ## Platform notes
 
-- **TypeScript source entrypoints:** `@threegpu/fiber` and `@threegpu/d3` publish TypeScript source as their runtime entry (`src/index.ts`). Types for `@threegpu/fiber` are built `.d.ts` files, tested with TypeScript 5.9, 6 and 7; you do not need your own `declare module` shim. Expo/Metro (`withThreeFiber`), including Expo web, works out of the box. Vite needs the plugin below.
+- **TypeScript source entrypoints:** `@threegpu/fiber` and `@threegpu/d3` publish TypeScript source as their runtime entry (`src/index.ts`). Their types are built `.d.ts` files, tested with TypeScript 5.9, 6 and 7; you do not need your own `declare module` shim. Expo/Metro (`withThreeFiber`), including Expo web, works out of the box. Vite needs the plugin below.
 - **Next.js** is untested. Expect to need `.web.tsx`, `.web.ts` and `.web.js` first in the resolve extensions, `react-native` aliased to `react-native-web`, and `"@threegpu/fiber"` and `"@threegpu/d3"` in `transpilePackages`.
 - **Web:** Requires a WebGPU-capable browser. If `navigator.gpu` is unavailable or `WebGPURenderer` falls back to a non-WebGPU backend, `<Canvas>` fails loudly rather than silently switching to WebGL.
 - **iOS / Android:** Requires React Native New Architecture, `react-native-webgpu >= 0.5.0`, and a dev/release native build (not Expo Go). For KTX2 textures on native, install `@threegpu/decoders`.

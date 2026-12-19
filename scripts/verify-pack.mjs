@@ -5,6 +5,7 @@
 // - main / module / types / react-native / exports targets resolve to packed files
 // - an export map swapped in at pack time (publishConfig.exports) differs from the source one only in its types,
 //   and those are declaration files
+// - built types import only packages whose types an installer gets: a peer, or a dependency that brings them
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -115,6 +116,16 @@ try {
       assert.deepEqual(runtime(source.publishConfig.exports), runtime(source.exports), `${pkg.name} publishConfig.exports does not match exports`);
       for (const [key, value] of Object.entries(manifest.exports)) {
         if (value.types) assert.match(value.types, /\.d\.m?ts$/, `${pkg.name} ${key} publishes TypeScript source as its types: ${value.types}`);
+      }
+      // Otherwise a strict install (pnpm) cannot find them, and the type silently becomes `any`.
+      const declarations = execFileSync("tar", ["-xOf", tgzPath, "package/types"], { encoding: "utf8", maxBuffer: 1 << 26 });
+      const imported = new Set([...declarations.matchAll(/(?:from |import\()["']((?:@[\w.-]+\/)?[a-z0-9][\w.-]*)(?:\/[^"'\n]*)?["']/g)].map((match) => match[1]));
+      for (const name of imported) {
+        // Doc comments show imports of the package itself.
+        if (name === pkg.name || manifest.peerDependencies?.[name]) continue;
+        assert.ok(manifest.dependencies?.[name], `${pkg.name} types import ${name}, which is not a dependency or a peer`);
+        const types = `@types/${name}`;
+        assert.ok(!source.devDependencies?.[types] || manifest.dependencies[types], `${pkg.name} types import ${name}, but ${types} is only a devDependency`);
       }
     }
 

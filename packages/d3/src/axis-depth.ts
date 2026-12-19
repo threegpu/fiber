@@ -1,6 +1,6 @@
-import { axisBottom, type Axis, type AxisContainerElement, type AxisDomain, type AxisScale } from "d3-axis";
-import type { BaseType, Selection } from "d3-selection";
-import type { Transition } from "d3-transition";
+import { axisBottom } from "d3-axis";
+// Types come through d3: it is the dependency whose declarations a consumer gets.
+import type { Axis, AxisContainerElement, AxisDomain, AxisScale, BaseType, Selection, Transition } from "d3";
 
 /** A stock bottom axis mapped from local x onto positive z in one child group. */
 export function axisDepth<Domain extends AxisDomain>(scale: AxisScale<Domain>): Axis<Domain> {

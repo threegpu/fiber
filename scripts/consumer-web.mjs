@@ -1,4 +1,4 @@
-// Consumer check: what a web developer gets from npm. Packs @threegpu/fiber, installs the tarball with npm in an
+// Consumer check: what a web developer gets from npm. Packs the packages, installs the tarballs with npm in an
 // empty app outside this workspace, and opens it in headless Chrome under `vite dev` and under `vite build`.
 // The workspace hides these bugs: 0.1.0 passed every check here while the README's Vite config crashed `vite dev`,
 // and `vite build` passed with the same config, so both modes run.
@@ -6,7 +6,9 @@
 // Each case must reach onCreated, size the canvas to its 900x600 box, keep drawing frames, load a model, load
 // one copy of three, and report no page error. The app imports every web subpath export, so one that cannot load fails too.
 //
-// It also typechecks a small app with no expo-asset and no @webgpu/types. The wrong uses in it carry
+// It also typechecks a small app that uses @threegpu/fiber and @threegpu/d3, under the compiler settings of Vite's
+// own React template plus noUncheckedIndexedAccess, with no expo-asset and no @webgpu/types. An app's settings reach
+// any TypeScript source a package points its types at, and skipLibCheck does not cover that. The wrong uses in it carry
 // @ts-expect-error, and every export is tested for `any`, so types that go missing fail instead of passing quietly.
 //
 // The control runs the same app without the plugin: `vite dev` must fail, or the check proves nothing.
@@ -62,18 +64,34 @@ const fiberExports = Object.keys(JSON.parse(readFileSync(join(repo, "packages/fi
 const DEPENDENCIES = { "@react-three/fiber": "9.8.2", react: "19.3.1", "react-dom": "19.3.1", "react-native-web": "0.21.4", three: "0.185.0" };
 const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
 
-function writeTypesApp(dir, tarball, typescript) {
+/** The compiler's error lines. TypeScript 7 is a native program under a node launcher, and on raw three-heavy source
+ * it has grown past 3 GB without finishing, so a timeout kills the whole process group. */
+async function tsc(dir, bin) {
+  const child = spawn(process.execPath, [bin, "-p", "."], { cwd: dir, detached: true });
+  let output = "", timedOut = false;
+  child.stdout.on("data", (chunk) => { output += chunk; });
+  child.stderr.on("data", (chunk) => { output += chunk; });
+  const timer = setTimeout(() => { timedOut = true; process.kill(-child.pid, "SIGKILL"); }, READY_MS);
+  const code = await new Promise((done) => child.once("close", done));
+  clearTimeout(timer);
+  if (timedOut) return [`tsc did not finish in ${READY_MS} ms`];
+  return code === 0 ? [] : output.trim().split("\n").filter((line) => !line.startsWith(" "));
+}
+
+function writeTypesApp(dir, tarballs, typescript) {
   // voxel-offload and hover-physics need their optional peer's types.
   const subpaths = fiberExports.filter((key) => !NOT_WEB.has(key) || key === "." || key === "./vite");
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer-types", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarball}`, ...DEPENDENCIES },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES },
     devDependencies: { typescript, "@types/react": "19.2.18", "@types/react-dom": "19.2.7", "@types/three": "0.185.0" },
   }, null, 2));
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: {
-    target: "ES2022", lib: ["ES2022", "DOM", "DOM.Iterable"], module: "ESNext", moduleResolution: "bundler",
-    jsx: "react-jsx", strict: true, skipLibCheck: true, noEmit: true, types: [],
+    target: "es2023", lib: ["ES2023", "DOM"], module: "esnext", moduleResolution: "bundler", moduleDetection: "force",
+    jsx: "react-jsx", strict: true, skipLibCheck: true, noEmit: true, types: [], allowImportingTsExtensions: true,
+    verbatimModuleSyntax: true, noUnusedLocals: true, noUnusedParameters: true, erasableSyntaxOnly: true,
+    noFallthroughCasesInSwitch: true, noUncheckedIndexedAccess: true,
   }, include: ["src"] }, null, 2));
   writeFileSync(join(dir, "src/app.tsx"), `import { Canvas, Effects, Sky, useGLTF } from "@threegpu/fiber";
 function Model() {
@@ -95,10 +113,36 @@ export const wrongBloom = <Effects bloom={{ strength: "high" }} />;
 // @ts-expect-error an argument that is not an asset
 export const wrongAsset = () => useGLTF(true);
 `);
-  writeFileSync(join(dir, "src/exports.ts"), `${subpaths.map((key, i) => `import * as s${i} from "@threegpu/fiber${key.slice(1)}";`).join("\n")}
+  writeFileSync(join(dir, "src/chart.tsx"), `import * as d3 from "@threegpu/d3";
+import { Canvas } from "@threegpu/fiber";
+export const good = (
+  <Canvas>
+    <d3.D3 width={320} height={180} draw={(svg) => {
+      const x = d3.scaleLinear().domain([0, 1]).range([0, 320]);
+      const root = d3.select(svg as unknown as SVGSVGElement);
+      root.append("g").call(d3.axisBottom(x));
+      root.append("rect").attr("width", x(0.5)).attr("z", 10);
+      root.call(d3.orbit());
+    }} />
+  </Canvas>
+);
+// @ts-expect-error a missing required prop
+export const noDraw = <d3.D3 width={320} height={180} />;
+// @ts-expect-error a wrong value
+export const wrongWidth = <d3.D3 width="wide" height={180} draw={() => {}} />;
+// @ts-expect-error a wrong argument to a d3 function
+export const wrongScale = d3.scaleLinear().domain("zero");
+// @ts-expect-error a name d3 does not have
+export const missing = d3.scaleLinaer;
+`);
+  writeFileSync(join(dir, "src/exports.ts"), `import * as d3 from "@threegpu/d3";
+import * as stock from "d3";
+${subpaths.map((key, i) => `import * as s${i} from "@threegpu/fiber${key.slice(1)}";`).join("\n")}
 // The names of exports whose type is \`any\`. The compiler prints them when the list is not empty.
 type AnyNames<T> = { [K in keyof T]: 0 extends 1 & T[K] ? K : never }[keyof T];
 type Empty<T extends never> = T;
+// The package's own names. Those it passes on from d3 are d3's to type.
+export type AnyD3 = Empty<AnyNames<Omit<typeof d3, keyof typeof stock>>>;
 ${subpaths.map((key, i) => `export type Any${i} = Empty<AnyNames<typeof s${i}>>; // ${key}`).join("\n")}
 `);
 }
@@ -211,8 +255,11 @@ function report(name, problems) {
   console.log(`${problems.length ? "FAIL" : "ok  "} ${name}${problems.map((problem) => `\n       ${problem}`).join("")}`);
 }
 try {
-  const { stdout } = await run("pnpm", ["pack", "--pack-destination", work], { cwd: join(repo, "packages/fiber") });
-  const tarball = resolve(work, stdout.trim().split(/\r?\n/).pop());
+  const pack = async (name) => {
+    const { stdout } = await run("pnpm", ["pack", "--pack-destination", work], { cwd: join(repo, "packages", name) });
+    return resolve(work, stdout.trim().split(/\r?\n/).pop());
+  };
+  const [tarball, d3] = await Promise.all([pack("fiber"), pack("d3")]);
   const check = async (vite) => {
     const major = vite.split(".")[0];
     assert.ok(REACT_PLUGIN[major], `no @vitejs/plugin-react version is set for Vite ${vite}`);
@@ -232,11 +279,11 @@ try {
   };
   const checkTypes = async (typescript) => {
     const dir = join(work, `typescript-${typescript}`);
-    writeTypesApp(dir, tarball, typescript);
+    writeTypesApp(dir, { fiber: tarball, d3 }, typescript);
     await install(dir);
     const { bin } = JSON.parse(readFileSync(join(dir, "node_modules/typescript/package.json"), "utf8"));
     const typecheck = async (name) => {
-      const problems = await run(process.execPath, [join("node_modules/typescript", bin.tsc), "-p", "."], { cwd: dir }).then(() => [], (error) => String(error.stdout || error.stderr).trim().split("\n").filter((line) => !line.startsWith(" ")));
+      const problems = await tsc(dir, join("node_modules/typescript", bin.tsc));
       report(name, problems.length > 12 ? [...problems.slice(0, 12), `and ${problems.length - 12} more`] : problems);
     };
     await typecheck(`typescript ${typescript}`);
