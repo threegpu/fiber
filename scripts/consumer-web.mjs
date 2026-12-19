@@ -78,7 +78,7 @@ const OLDER = { react: "19.2.8", "react-dom": "19.2.8", "@react-three/fiber": "9
 const NATIVE = { "react-native": "0.86.0", "react-native-webgpu": "0.5.16" };
 const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
 
-/** The compiler's error lines. TypeScript 7 is a native program under a node launcher, and on raw three-heavy source
+/** The compiler's error lines, or one line that starts with "tsc" when it did not do its job. TypeScript 7 is a native program under a node launcher, and on raw three-heavy source
  * it has grown past 3 GB without finishing, so a timeout kills the whole process group. */
 async function tsc(dir, bin, options) {
   const child = spawn(process.execPath, [bin, "-p", ".", ...options], { cwd: dir, detached: true });
@@ -89,7 +89,9 @@ async function tsc(dir, bin, options) {
   const code = await new Promise((done) => child.once("close", done));
   clearTimeout(timer);
   if (timedOut) return [`tsc did not finish in ${READY_MS} ms`];
-  return code === 0 ? [] : output.trim().split("\n").filter((line) => !line.startsWith(" "));
+  if (code === 0) return [];
+  const lines = output.trim().split("\n").filter((line) => !line.startsWith(" "));
+  return lines.some((line) => /error TS\d+/.test(line)) ? lines : [`tsc failed without a type error (exit ${code}): ${output.slice(0, 300)}`];
 }
 
 function writeTypesApp(dir, tarballs, typescript) {
@@ -126,6 +128,8 @@ export const wrongDpr = <Canvas dpr="high" />;
 export const wrongStyle = <Canvas style={123} />;
 // @ts-expect-error a style property that does not exist
 export const misspelledStyle = <Canvas style={{ widht: "100%" }} />;
+// @ts-expect-error a style property with a wrong value
+export const wrongOpacity = <Canvas style={{ opacity: {} }} />;
 // @ts-expect-error a wrong nested value
 export const wrongBloom = <Effects bloom={{ strength: "high" }} />;
 // @ts-expect-error an argument that is not an asset
@@ -440,12 +444,14 @@ try {
     await install(dir);
     const { bin } = JSON.parse(readFileSync(join(dir, "node_modules/typescript/package.json"), "utf8"));
     const typecheck = async (name, options = [], keep = () => true) => {
-      const problems = (await tsc(dir, join("node_modules/typescript", bin.tsc), options)).filter(keep);
+      const problems = (await tsc(dir, join("node_modules/typescript", bin.tsc), options)).filter((line) => line.startsWith("tsc ") || keep(line));
       report(name, problems.length > 12 ? [...problems.slice(0, 12), `and ${problems.length - 12} more`] : problems);
     };
     await typecheck(`typescript ${typescript}`);
     // skipLibCheck hides a bad import inside a .d.ts. Errors in other packages, and our optional peers, are not ours.
-    await typecheck(`typescript ${typescript} declarations resolve`, ["--skipLibCheck", "false"], (line) =>
+    // One compiler is enough: whether a name exists does not depend on the version, and TypeScript 7 does not finish
+    // three's own types without skipLibCheck.
+    if (typescript === args.typescript.split(",")[0]) await typecheck(`typescript ${typescript} declarations resolve`, ["--skipLibCheck", "false"], (line) =>
       line.includes("@threegpu/") && /error TS(2305|2307|2614|2724)/.test(line) && !/'(cannon-es|react-native-worklets)'/.test(line));
     // A web app may not have the native packages. A prop type that extends a missing one must not accept anything.
     for (const name of Object.keys(NATIVE)) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });

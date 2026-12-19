@@ -10,7 +10,7 @@ const software = Boolean(process.env.CI) && process.platform === "linux";
 
 /** puppeteer.launch() options. `args` adds to the defaults. */
 export function chrome(args = []) {
-  const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
+  const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((path) => path && existsSync(path));
   assert.ok(executablePath, "this check needs Chrome: set CHROME_PATH");
   assert.ok(!software || process.env.DISPLAY, "software WebGPU needs a display: run this under `xvfb-run -a`");
   return {

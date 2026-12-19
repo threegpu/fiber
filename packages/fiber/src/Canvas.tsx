@@ -44,7 +44,7 @@ type NativeViewProps = 0 extends 1 & ViewProps ? {} : Omit<ViewProps, "children"
 // The same for ViewStyle, which would make `style` accept anything. An interface that extends a missing type keeps
 // its own members, and one shared member is enough for TypeScript to refuse a value that has none of them.
 interface NativeViewStyle extends ViewStyle {
-  opacity?: ViewStyle["opacity"];
+  opacity?: number;
 }
 
 /** Props for the `<Canvas>` component. */
