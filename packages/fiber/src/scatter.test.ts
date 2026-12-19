@@ -315,6 +315,26 @@ describe("placeSpecies — Bridson blue-noise placement (M1-06a)", () => {
   });
 });
 
+describe("placeSpecies — density is a maximum", () => {
+  // The minimum distance wins over the count, so a thin species falls short in some cells. ScatterSpecies.density
+  // states these bounds.
+  const mean = (density: number) => {
+    const species = { name: "t", geometry: new THREE.BufferGeometry(), material: new THREE.Material(), density };
+    let total = 0;
+    for (let x = 0; x < 20; x++) {
+      for (let z = 0; z < 20; z++) {
+        const placed = placeSpecies(species, { heightAt: () => 0 }, x, z, 40, 0).length;
+        expect(placed).toBeLessThanOrEqual(density);
+        total += placed;
+      }
+    }
+    return total / 400 / density;
+  };
+  it.each([[1, 0.94], [2, 0.94], [4, 0.99], [15, 0.999]])("at %i per chunk, places at least %f of it on average", (density, least) => {
+    expect(mean(density)).toBeGreaterThanOrEqual(least);
+  });
+});
+
 describe("placeSphereCell — seam-aware tiling within a face (M1-06b)", () => {
   it("holds the minimum distance across cell seams, at mixed tiers", () => {
     // A huge planet and metre cells near the face centre: the gnomonic
@@ -392,6 +412,12 @@ describe("pool cache isolation between the flat and sphere paths (M1-06b)", () =
     warm.placeSphereCell(cell, provider, 1, () => [species]);
     const actual = warm.placeSpecies(species, flat, 5, 5, 64, 0).map((m) => m.elements.join(","));
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("plantSegments — a leafSize that is not a number", () => {
+  it("falls back to the default blade length, not the old canopy card", () => {
+    expect(plantSegments({ leafSize: Number.NaN }).leafCard).toBe(plantSegments().leafCard);
   });
 });
 

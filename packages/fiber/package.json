@@ -7,7 +7,10 @@
     "test:watch": "vitest",
     "test:anchor-lag": "node test/anchor-lag.browser.mjs",
     "check": "tsc --noEmit",
-    "test:pause-offscreen": "node test/pause-offscreen.browser.mjs"
+    "test:pause-offscreen": "node test/pause-offscreen.browser.mjs",
+    "build:types": "rm -rf types && tsc -p tsconfig.types.json && cp *.d.ts types/",
+    "prepack": "pnpm run build:types",
+    "test:grass": "node test/webgl-grass.browser.mjs"
   },
   "main": "src/index.ts",
   "react-native": "src/index.ts",
@@ -16,6 +19,10 @@
     ".": "./src/index.ts",
     "./internal/text": "./src/text-resource.ts",
     "./metro": "./metro.js",
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    },
     "./three-compat": "./three-compat.js",
     "./terrain": {
       "types": "./terrain.d.ts",
@@ -36,6 +43,14 @@
     "./ocean": {
       "types": "./ocean.d.ts",
       "default": "./ocean.js"
+    },
+    "./ocean-fft": {
+      "types": "./ocean-fft.d.ts",
+      "default": "./ocean-fft.js"
+    },
+    "./ocean-material": {
+      "types": "./ocean-material.d.ts",
+      "default": "./ocean-material.js"
     },
     "./gpu-grass": {
       "types": "./gpu-grass.d.ts",
@@ -98,6 +113,113 @@
       "default": "./plugin.js"
     }
   },
+  "publishConfig": {
+    "types": "types/src/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./types/src/index.d.ts",
+        "default": "./src/index.ts"
+      },
+      "./internal/text": {
+        "types": "./types/src/text-resource.d.ts",
+        "default": "./src/text-resource.ts"
+      },
+      "./metro": "./metro.js",
+      "./vite": {
+        "types": "./vite.d.mts",
+        "default": "./vite.mjs"
+      },
+      "./three-compat": "./three-compat.js",
+      "./terrain": {
+        "types": "./types/terrain.d.ts",
+        "default": "./terrain.js"
+      },
+      "./voxels": {
+        "types": "./types/voxels.d.ts",
+        "default": "./voxels.js"
+      },
+      "./voxel-offload": {
+        "types": "./types/voxel-offload.d.ts",
+        "default": "./voxel-offload.js"
+      },
+      "./water": {
+        "types": "./types/water.d.ts",
+        "default": "./water.js"
+      },
+      "./ocean": {
+        "types": "./types/ocean.d.ts",
+        "default": "./ocean.js"
+      },
+      "./ocean-fft": {
+        "types": "./types/ocean-fft.d.ts",
+        "default": "./ocean-fft.js"
+      },
+      "./ocean-material": {
+        "types": "./types/ocean-material.d.ts",
+        "default": "./ocean-material.js"
+      },
+      "./gpu-grass": {
+        "types": "./types/gpu-grass.d.ts",
+        "default": "./gpu-grass.js"
+      },
+      "./grass": {
+        "types": "./types/grass.d.ts",
+        "default": "./grass.js"
+      },
+      "./planet": {
+        "types": "./types/planet.d.ts",
+        "default": "./planet.js"
+      },
+      "./planet-gpu": {
+        "types": "./types/planet-gpu.d.ts",
+        "default": "./planet-gpu.js"
+      },
+      "./wind": {
+        "types": "./types/wind.d.ts",
+        "default": "./wind.js"
+      },
+      "./scatter": {
+        "types": "./types/scatter.d.ts",
+        "default": "./scatter.js"
+      },
+      "./impostor": {
+        "types": "./types/impostor.d.ts",
+        "default": "./impostor.js"
+      },
+      "./lighting": {
+        "types": "./types/lighting.d.ts",
+        "default": "./lighting.js"
+      },
+      "./focus": {
+        "types": "./types/focus.d.ts",
+        "default": "./focus.js"
+      },
+      "./effects": {
+        "types": "./types/effects.d.ts",
+        "default": "./effects.js"
+      },
+      "./chunks": {
+        "types": "./types/chunks.d.ts",
+        "default": "./chunks.js"
+      },
+      "./noise": {
+        "types": "./types/noise.d.ts",
+        "default": "./noise.js"
+      },
+      "./detmath": {
+        "types": "./types/detmath.d.ts",
+        "default": "./detmath.js"
+      },
+      "./hover-physics": {
+        "types": "./types/hover-physics.d.ts",
+        "default": "./hover-physics.js"
+      },
+      "./plugin": {
+        "types": "./types/plugin.d.ts",
+        "default": "./plugin.js"
+      }
+    }
+  },
   "license": "MIT",
   "author": "Scalable Technology, Inc.",
   "repository": {
@@ -125,56 +247,42 @@
     "expo-asset": ">=9.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.81.0",
-    "react-native-webgpu": ">=0.5.0",
+    "react-native-web": ">=0.20.0",
+    "react-native-webgpu": ">=0.5.0 <0.6.0",
     "react-native-worklets": ">=0.8.0",
     "three": ">=0.180.0"
   },
   "files": [
     "src",
+    "types",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "metro.js",
+    "vite.mjs",
+    "vite.d.mts",
     "three-compat.js",
     "chunks.js",
-    "chunks.d.ts",
     "detmath.js",
-    "detmath.d.ts",
     "lighting.js",
-    "lighting.d.ts",
     "noise.js",
-    "noise.d.ts",
     "planet.js",
-    "planet.d.ts",
     "planet-gpu.js",
-    "planet-gpu.d.ts",
     "terrain.js",
-    "terrain.d.ts",
     "voxels.js",
-    "voxels.d.ts",
     "voxel-offload.js",
-    "voxel-offload.d.ts",
     "scatter.js",
-    "scatter.d.ts",
     "impostor.js",
-    "impostor.d.ts",
     "gpu-grass.js",
-    "gpu-grass.d.ts",
     "grass.js",
-    "grass.d.ts",
     "water.js",
-    "water.d.ts",
     "ocean.js",
-    "ocean.d.ts",
+    "ocean-fft.js",
+    "ocean-material.js",
     "wind.js",
-    "wind.d.ts",
     "focus.js",
-    "focus.d.ts",
     "effects.js",
-    "effects.d.ts",
     "hover-physics.js",
-    "hover-physics.d.ts",
     "plugin.js",
-    "plugin.d.ts",
     "README.md",
     "THIRD_PARTY_NOTICES.md",
     "LICENSE"
@@ -189,6 +297,15 @@
     "expo-asset": {
       "optional": true
     },
+    "react-native": {
+      "optional": true
+    },
+    "react-native-web": {
+      "optional": true
+    },
+    "react-native-webgpu": {
+      "optional": true
+    },
     "react-native-worklets": {
       "optional": true
     }
@@ -197,9 +314,14 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@types/three": "0.185.0",
+    "esbuild": "0.28.2",
     "expo-asset": "57.0.12",
+    "puppeteer-core": "^25.12.0",
+    "react-native": "0.86.0",
+    "react-native-webgpu": "0.5.16",
     "react-native-worklets": "0.10.0",
     "typescript": "~6.0.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "vite": "8.2.1"
   }
 }

@@ -136,6 +136,25 @@ for (let j = 0; j <= resolution; j++) {
 const lowWater = seaLevelOnSphere({ ...spec, water: 0.2 }, 256);
 const highWater = seaLevelOnSphere({ ...spec, water: 0.8 }, 256);
 if (lowWater > highWater) throw new Error("sea level must increase with water");
+// `water` is the share of the surface under the sea. Counted on a grid of
+// directions the function does not use itself, on a planet without terraces:
+// those put many points at exactly one height.
+const smooth: PlanetSpec = { ...spec, terraceSteps: undefined, terraceRamp: undefined };
+for (const water of [0.2, 0.42, 0.8]) {
+  const sea = seaLevelOnSphere({ ...smooth, water });
+  let under = 0;
+  const bands = 60;
+  for (let band = 0; band < bands; band++) {
+    const y = ((band + 0.5) / bands) * 2 - 1; // equal bands of y have equal area
+    const ring = Math.sqrt(1 - y * y);
+    for (let step = 0; step < bands; step++) {
+      const angle = ((step + 0.5) / bands) * Math.PI * 2;
+      if (sampleNoiseHeight3(smooth, Math.cos(angle) * ring, y, Math.sin(angle) * ring) < sea) under++;
+    }
+  }
+  const share = under / (bands * bands);
+  if (Math.abs(share - water) > 0.03) throw new Error(`water ${water} puts ${share.toFixed(3)} of the surface under the sea`);
+}
 
 // PL3: a patch spanning the +Z cube face samples the same field at every vertex.
 // The patch grid runs i along east and j along north; on this face those are the

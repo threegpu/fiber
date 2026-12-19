@@ -2,7 +2,7 @@
 //
 // Lives in packages/fiber/test for the reason planet.fixture.ts does: the
 // library has no runner of its own, and a fixture that only runs by hand does
-// not run. Wired into the player app's `check`.
+// not run. apps/example/scripts/check.mjs runs it.
 //
 // THE GUARDS COME FIRST. "Same parameters, same mesh" is satisfied perfectly by
 // `return theSameMeshAlways()`, so section 1 proves the generator actually
@@ -19,7 +19,16 @@
 // Run: npx tsx packages/fiber/test/plant.fixture.ts   (exit 0 = pass)
 
 import * as THREE from "three";
-import { branchingPlant, simpleTree, type BranchingPlantOptions } from "../src/scatter";
+import {
+  branchingPlant,
+  branchRings,
+  branchSides,
+  leafNodes,
+  plantFrames,
+  plantSegments,
+  simpleTree,
+  type BranchingPlantOptions,
+} from "../src/scatter";
 
 let failed = 0;
 function check(label: string, ok: boolean, detail = ""): void {
@@ -66,13 +75,17 @@ check("five seeds are five different plants", new Set(seeds).size === 5,
   `${new Set(seeds).size} distinct`);
 
 // 1b. AND THE VACUOUS PLANT IS REACHABLE ON PURPOSE. `crook` is how hard the
-//     seed bends each branch off its ideal; at 0 the fan is perfectly regular
-//     and the seed genuinely has nothing to do. Asserting only 1a would leave
+//     seed bends each branch off its ideal and `curvature` how much it bends
+//     along its own length; with both at 0 and no leaves the fan is perfectly
+//     regular and the seed genuinely has nothing to do. Asserting only 1a would leave
 //     that looking like a bug the first time someone hit it.
-check("at crook 0 the seed does nothing, by design",
-  digestOf({ ...BASE, crook: 0, seed: 0 }) === digestOf({ ...BASE, crook: 0, seed: 99 }));
-check("and crook itself is what turns the seed back on",
-  digestOf({ ...BASE, crook: 0.35, seed: 0 }) !== digestOf({ ...BASE, crook: 0.35, seed: 99 }));
+const REGULAR = { ...BASE, crook: 0, curvature: 0, leafSize: 0 };
+check("at crook 0 and curvature 0 the seed does nothing, by design",
+  digestOf({ ...REGULAR, seed: 0 }) === digestOf({ ...REGULAR, seed: 99 }));
+check("and crook alone turns the seed back on",
+  digestOf({ ...REGULAR, crook: 0.35, seed: 0 }) !== digestOf({ ...REGULAR, crook: 0.35, seed: 99 }));
+check("and so does curvature alone",
+  digestOf({ ...REGULAR, curvature: 0.5, seed: 0 }) !== digestOf({ ...REGULAR, curvature: 0.5, seed: 99 }));
 
 // 1c. EVERY PARAMETER MOVES THE GEOMETRY, one at a time. A parameter that
 //     changes nothing is a lie in the signature.
@@ -86,6 +99,8 @@ const levers: [string, BranchingPlantOptions][] = [
   ["trunkRadius", { trunkRadius: 0.4 }],
   ["leafSize", { leafSize: 1.6 }],
   ["crook", { crook: 0.9 }],
+  ["curvature", { curvature: 1 }],
+  ["leafSpacing", { leafSpacing: 0.07 }],
   ["seed", { seed: 5 }],
 ];
 for (const [name, override] of levers) {
@@ -142,7 +157,7 @@ function topOf(geometry: THREE.BufferGeometry): number {
   const wide = build({ ...BASE, seed: 3, spread: 70 });
   check("a wider spread reaches further", spreadRadius(wide) > spreadRadius(narrow) * 1.5,
     `${spreadRadius(wide).toFixed(2)} vs ${spreadRadius(narrow).toFixed(2)}`);
-  check("spread 0 grows a pole", spreadRadius(build({ ...BASE, spread: 0 })) < 0.5);
+  check("spread 0 grows a pole", spreadRadius(build({ ...BASE, spread: 0, curvature: 0 })) < 0.5);
   narrow.dispose();
   wide.dispose();
 }
@@ -203,21 +218,28 @@ function topOf(geometry: THREE.BufferGeometry): number {
   // two indices survived a check that only counted them, and it renders bark
   // with the leaf alpha-cutout material across a whole forest.
   //
-  // The arithmetic is the point: the default skeleton is 1+3+9+27 = 40 segments
-  // and 27 tips. An open cylinder of 5 sides is 10 triangles; a 2-plane leaf
-  // card is 4. So bark is 400 triangles and leaves are 108, and which group
-  // holds which is then unambiguous.
+  // The arithmetic is the point. A branch is a tube of `rings` rings and `sides`
+  // sides, closed by a cap: 2·sides·(rings − 1) + sides triangles. The default
+  // skeleton is 1+3+9+27 = 40 segments, so bark is 72 + 3·49 + 9·30 + 27·25 =
+  // 1164 triangles. A leaf is a folded card of 4, one per leaf node.
   const plant = build(BASE);
   const [bark, leaves] = plant.groups;
-  check("group 0 carries exactly the bark triangles", bark.materialIndex === 0 && bark.count === 400 * 3,
+  const skeleton = plantSegments(BASE);
+  const barkTriangles = skeleton.segments.reduce((sum, { depth }) =>
+    sum + 2 * branchSides(depth) * (branchRings(depth) - 1) + branchSides(depth), 0);
+  const leafCount = leafNodes(skeleton, plantFrames(skeleton), { seed: BASE.seed, size: skeleton.leafCard }).length;
+  check("the reference skeleton is 40 segments and 1164 bark triangles",
+    skeleton.segments.length === 40 && barkTriangles === 1164, `${skeleton.segments.length}, ${barkTriangles}`);
+  check("group 0 carries exactly the bark triangles", bark.materialIndex === 0 && bark.count === barkTriangles * 3,
     `material ${bark.materialIndex}, ${bark.count / 3} triangles`);
-  check("group 1 carries exactly the leaf triangles", leaves.materialIndex === 1 && leaves.count === 108 * 3,
-    `material ${leaves.materialIndex}, ${leaves.count / 3} triangles`);
+  check("group 1 carries exactly the leaf triangles",
+    leafCount > 0 && leaves.materialIndex === 1 && leaves.count === leafCount * 4 * 3,
+    `material ${leaves.materialIndex}, ${leaves.count / 3} triangles, ${leafCount} leaves`);
   check("bark comes first, so a [bark, canopy] material array lands right",
     bark.start === 0 && leaves.start === bark.count);
   // THE BLIND SPOT IN THE LINE ABOVE, named rather than left implicit: counting
   // triangles can only tell the two groups apart while their counts DIFFER. The
-  // default is 400 against 108, so a swap is unmistakable — but a configuration
+  // default is 1164 against 2380, so a swap is unmistakable — but a configuration
   // where they happened to match would let the swap through. Asserted here so
   // the check keeps the property it depends on.
   check("the two groups have different sizes, which is what makes them tellable apart",
@@ -226,14 +248,18 @@ function topOf(geometry: THREE.BufferGeometry): number {
 }
 
 {
-  // LEAVES SIT AT TIPS. Placing them at the segment BASE instead survived every
-  // relative check, and it is the difference between a leafy crown and foliage
-  // growing out of the trunk. Leaves are the topmost geometry: the highest bark
-  // vertex must sit below the highest leaf vertex.
+  // LEAVES GROW ON THE TERMINAL TWIGS. Placing them at the base of the plant
+  // survived every relative check, and it is the difference between a leafy
+  // crown and foliage growing out of the trunk. Leaves droop, so they need not
+  // top the highest branch; they must all start above the trunk.
   const leafy = build({ ...BASE, seed: 5 });
   const bare = build({ ...BASE, seed: 5, leafSize: 0 });
-  check("the leaves crown the plant — foliage reaches above every branch",
-    topOf(leafy) > topOf(bare), `${topOf(leafy).toFixed(3)} vs ${topOf(bare).toFixed(3)}`);
+  const firstLeaf = bare.attributes.position.count;
+  let lowestLeaf = Infinity;
+  for (let v = firstLeaf; v < leafy.attributes.position.count; v++) lowestLeaf = Math.min(lowestLeaf, leafy.attributes.position.getY(v));
+  const trunkTop = plantSegments({ ...BASE, seed: 5 }).segments[0].end.y;
+  check("the leaves are in the crown — none hangs down to the trunk", lowestLeaf > trunkTop,
+    `${lowestLeaf.toFixed(3)} vs ${trunkTop.toFixed(3)}`);
   check("and they reach further out than the bare skeleton",
     spreadRadius(leafy) > spreadRadius(bare),
     `${spreadRadius(leafy).toFixed(3)} vs ${spreadRadius(bare).toFixed(3)}`);
@@ -250,30 +276,36 @@ function topOf(geometry: THREE.BufferGeometry): number {
   // above stays green while the geometry is a scatter of disconnected vertical
   // sticks with foliage hanging in the air beside them.
   //
-  // What that actually breaks is contact: a leaf card sits at its segment's
-  // tip, so if the segment is not drawn along its own direction the card ends up
-  // nowhere near any bark. Measured: 0.043 correct, and far larger when the aim
-  // is wrong. This is the difference between "looks plant-shaped in aggregate"
-  // and "is one connected plant".
+  // What that actually breaks is contact: a leaf grows from its twig's surface,
+  // so if the twig is not drawn along its own direction the leaf ends up nowhere
+  // near any bark. Measured against the bark's triangles, not its vertices: a
+  // twig's rings are further apart than a leaf is long.
   const plant = build(BASE);
   const position = plant.attributes.position;
-  const barkVertices = 40 * (5 * 2 + 2); // 40 segments × one open 5-sided tube
+  const [barkGroup, leafGroup] = plant.groups;
+  const index = plant.index!;
+  const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, index.getX(i));
+  const bark: THREE.Triangle[] = [];
+  for (let i = barkGroup.start; i < barkGroup.start + barkGroup.count; i += 3) bark.push(new THREE.Triangle(corner(i), corner(i + 1), corner(i + 2)));
+  // A leaf is 6 vertices, its base edge being 0 and 2. The leaf is folded, so
+  // vertex 1 rides above the twig by design: the edge's midpoint is the petiole.
+  const firstLeaf = index.getX(leafGroup.start);
   let worstGap = 0;
-  const centre = new THREE.Vector3();
-  const vertex = new THREE.Vector3();
-  for (let v = barkVertices; v < position.count; v += 8) {
-    centre.set(0, 0, 0);
-    for (let k = 0; k < 8; k++) centre.add(vertex.fromBufferAttribute(position, v + k));
-    centre.multiplyScalar(1 / 8);
+  const petiole = new THREE.Vector3(), other = new THREE.Vector3(), nearestPoint = new THREE.Vector3();
+  for (let v = firstLeaf; v < position.count; v += 6) {
+    petiole.fromBufferAttribute(position, v).add(other.fromBufferAttribute(position, v + 2)).multiplyScalar(0.5);
     let nearest = Infinity;
-    for (let b = 0; b < barkVertices; b++) {
-      const distance = centre.distanceTo(vertex.fromBufferAttribute(position, b));
-      if (distance < nearest) nearest = distance;
-    }
-    if (nearest > worstGap) worstGap = nearest;
+    for (const triangle of bark) nearest = Math.min(nearest, petiole.distanceTo(triangle.closestPointToPoint(petiole, nearestPoint)));
+    worstGap = Math.max(worstGap, nearest);
   }
-  check("every leaf card touches the branch it grows on", worstGap < 0.15,
-    `worst gap ${worstGap.toFixed(3)}`);
+  // Leaves follow the twig's round arc; the drawn twig is a five-sided tube with
+  // one straight run past its collar. The most those two can differ is the arc's
+  // sagitta, length·turn/8, plus the flat of a side. That is 3 cm on this plant.
+  const allowed = Math.max(...plantSegments(BASE).tips.map(({ length, turn, radius }) =>
+    (length * turn) / 8 + radius * (1 - Math.cos(Math.PI / branchSides(3)))));
+  check("every leaf touches the branch it grows on", leafGroup.count > 0 && worstGap <= allowed,
+    `worst gap ${worstGap.toFixed(4)}, allowed ${allowed.toFixed(4)}`);
+  check("and that allowance is small against a leaf", allowed < 0.25 * 0.16, allowed.toFixed(4));
   plant.dispose();
 }
 
@@ -309,14 +341,14 @@ function topOf(geometry: THREE.BufferGeometry): number {
 
   const bark = areaOf(plant.groups[0]);
   const leaf = areaOf(plant.groups[1]);
-  // Re-pinned for the pipe model (M1-03): fork children now split the parent's
-  // cross-section (Σr_child²=r_tip²) instead of each inheriting its full width,
-  // so the branches are thinner and the bark surface dropped 16.008 → 6.588 m².
-  check(`the reference plant's bark surface is 6.588 m² (${bark.toFixed(3)})`, near(bark, 6.588));
-  check(`its foliage surface is 43.740 m² (${leaf.toFixed(3)})`, near(leaf, 43.74));
-  check(`it reaches 3.090 m from its trunk (${spreadRadius(plant).toFixed(3)})`,
-    near(spreadRadius(plant), 3.09));
-  check(`it stands 6.266 m tall (${topOf(plant).toFixed(3)})`, near(topOf(plant), 6.266));
+  // Re-pinned 2026-12-19, after three redesigns this file was not run against:
+  // branches that grow out of their parent (d24557cc), curved branches
+  // (0750d1b6), and real leaves in place of canopy cards (9ea5887d).
+  check(`the reference plant's bark surface is 7.242 m² (${bark.toFixed(3)})`, near(bark, 7.242));
+  check(`its foliage surface is 8.822 m² (${leaf.toFixed(3)})`, near(leaf, 8.822));
+  check(`it reaches 2.804 m from its trunk (${spreadRadius(plant).toFixed(3)})`,
+    near(spreadRadius(plant), 2.804));
+  check(`it stands 5.910 m tall (${topOf(plant).toFixed(3)})`, near(topOf(plant), 5.91));
   plant.dispose();
 }
 
@@ -413,19 +445,16 @@ check("the same parameters build the identical mesh", digestOf(BASE) === baselin
   // TWO-SIDED. A ceiling assertion alone is satisfied by a budget of 4, so the
   // budget must also be shown to BIND — a plant that asks for more than it gets
   // has to come back smaller than the one that asks for exactly what fits.
+  // Counted in segments, which is what the budget is spent in: the ideal (5,5)
+  // skeleton is 3,906, and generations are grown whole, so 156 of them fit.
   const withinBudget = build({ ...BASE, levels: 3, splits: 3 });
   const overBudget = build({ ...BASE, levels: 5, splits: 5 });
-  check("the budget actually binds — the greedier plant is capped, not obeyed",
-    overBudget.attributes.position.count < 3 ** 5 * 12,
-    `${overBudget.attributes.position.count} vertices`);
-  // THE CEILING ITSELF, asserted directly rather than inferred from a vertex
-  // count. Growing whole generations at a time means the last one either fits
-  // or is not grown, so the cap can never be overshot — but "can never" is a
-  // claim, and this is the line that holds it. 512 segments is at most
-  // 512 * 12 bark vertices plus a leaf card per tip.
-  check("the segment cap is never exceeded, even growing a generation at a time",
-    overBudget.attributes.position.count <= 512 * 12 + 512 * 8,
-    `${overBudget.attributes.position.count} vertices against a ${512 * 12 + 512 * 8} ceiling`);
+  const grown = plantSegments({ ...BASE, levels: 5, splits: 5 }).segments.length;
+  check("the budget actually binds — the greedier plant is capped, not obeyed", grown === 1 + 5 + 25 + 125,
+    `${grown} segments`);
+  // The index buffer is 16-bit: past 65,535 vertices it would wrap silently.
+  check("and its vertices fit the 16-bit index, leaves included",
+    overBudget.attributes.position.count <= 65535, `${overBudget.attributes.position.count} vertices`);
   check("and it is still bigger than the modest one, so the cap is not the floor",
     overBudget.attributes.position.count > withinBudget.attributes.position.count,
     `${overBudget.attributes.position.count} vs ${withinBudget.attributes.position.count}`);

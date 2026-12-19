@@ -34,6 +34,25 @@ module.exports = withThreeFiber(getDefaultConfig(__dirname));
 
 `withThreeFiber` configures `three` / `three/webgpu` / `three/tsl` / `three/addons/*` resolution and asset extensions (`glb`, `gltf`, `hdr`, `ktx2`, `png`, `bin`, etc.) in one line.
 
+### Vite configuration (web)
+
+Install `react-native-web` next to `@threegpu/fiber`, then add the plugin:
+
+```sh
+npm install @threegpu/fiber @react-three/fiber three react react-dom react-native-web
+```
+
+```js
+// vite.config.js
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { threeFiber } from "@threegpu/fiber/vite";
+
+export default defineConfig({ plugins: [react(), threeFiber()] });
+```
+
+`threeFiber` picks the web files, points `react-native` at `react-native-web`, and converts the library's `require()` calls for the production build. Vite 6, 7 and 8 are tested. Do not add `@threegpu/fiber` to `optimizeDeps.exclude`: in dev the page then loads two copies of three and `useGLTF` fails.
+
 ## Subpath exports
 
 Each world capability is a separate subpath export for tree-shaking:
@@ -42,8 +61,11 @@ Each world capability is a separate subpath export for tree-shaking:
 | --- | --- |
 | `@threegpu/fiber` | `<Canvas>`, `<Model>`, `<Sky>`, `<Environment>`, `<Text>`, `useGLTF`, `useTexture`, `useAnimations`, `useCanvasOverlay`, `MorphPoints` |
 | `@threegpu/fiber/metro` | `withThreeFiber(config)` Metro wrapper |
+| `@threegpu/fiber/vite` | `threeFiber()` Vite plugin |
 | `@threegpu/fiber/terrain` | `<Terrain>`, `<ChunkedTerrain>`, `NoiseProvider`, `buildTerrainChunkGeometry` |
 | `@threegpu/fiber/ocean` | `<Ocean>` spectral FFT ocean, presets (`TROPICAL`, `STORM`, `GOLDEN_HOUR`, `GLASS`), `HeightProbe` |
+| `@threegpu/fiber/ocean-fft` | `OceanFFT` wave simulation and `FFT_DEFAULTS`, to draw your own water surface |
+| `@threegpu/fiber/ocean-material` | `makeDetailTexture`, `makeWaterNormals`: water textures made in code |
 | `@threegpu/fiber/water` | `<Water>` reflective water surface |
 | `@threegpu/fiber/gpu-grass` | `<GPUGrass>` compute-culled, indirect-drawn grass |
 | `@threegpu/fiber/grass` | `<Grass>` unified grass wrapper |
@@ -60,20 +82,13 @@ Each world capability is a separate subpath export for tree-shaking:
 
 ## Platform notes
 
-- **TypeScript source entrypoints:** `@threegpu/fiber` and `@threegpu/d3` publish TypeScript source directly (`src/index.ts`). Expo/Metro (`withThreeFiber`), including Expo web, works out of the box. Plain web bundlers do not pick the `.web.tsx` platform files and must resolve `react-native` to `react-native-web`. For Vite, install `react-native-web` and add:
-
-  ```js
-  // vite.config.js
-  resolve: {
-    extensions: [".web.tsx", ".web.ts", ".web.js", ".tsx", ".ts", ".mjs", ".js", ".jsx", ".json"],
-    alias: { "react-native": "react-native-web" },
-  },
-  ```
-
-  Next.js is untested; expect to need the same alias and extensions, plus `"@threegpu/fiber"` and `"@threegpu/d3"` in `transpilePackages`.
+- **TypeScript source entrypoints:** `@threegpu/fiber` and `@threegpu/d3` publish TypeScript source as their runtime entry (`src/index.ts`). Their types are built `.d.ts` files, tested with TypeScript 5.9, 6 and 7; you do not need your own `declare module` shim. Expo/Metro (`withThreeFiber`), including Expo web, works out of the box. Vite needs the plugin below.
+- **Next.js** is untested. Expect to need `.web.tsx`, `.web.ts` and `.web.js` first in the resolve extensions, `react-native` aliased to `react-native-web`, and `"@threegpu/fiber"` and `"@threegpu/d3"` in `transpilePackages`.
 - **Web:** Requires a WebGPU-capable browser. If `navigator.gpu` is unavailable or `WebGPURenderer` falls back to a non-WebGPU backend, `<Canvas>` fails loudly rather than silently switching to WebGL.
-- **iOS / Android:** Requires React Native New Architecture, `react-native-webgpu >= 0.5.0`, and a dev/release native build (not Expo Go). For KTX2 textures on native, install `@threegpu/decoders`.
+- **iOS / Android:** Requires React Native New Architecture and a dev/release native build (not Expo Go). Install `react-native-webgpu@0.5.16`, the version we test; the supported range is `0.5.x`. It and `react-native` are optional peers, so a web app does not install them. For KTX2 textures on native, install `@threegpu/decoders`.
   - **Known upstream note (`react-native-webgpu@0.5.16`):** `cpp/rnwgpu/async/AsyncTaskHandle.cpp` includes `"Promise.h"` instead of `"../../jsi/Promise.h"`, which breaks some native C++ builds. If you hit that error on `0.5.16`, apply the one-line patch from [`patches/react-native-webgpu@0.5.16.patch`](https://github.com/threegpu/fiber/blob/main/patches/react-native-webgpu@0.5.16.patch) via `pnpm patch` or `patch-package`.
+- **StrictMode** is supported. You can also re-render the component that owns `<Canvas>` while the GPU starts, and you do not need to call `setSize` yourself.
+- **A hidden tab** draws nothing: until it is shown, the canvas keeps the HTML default size of 300×150 and `onCreated` does not run.
 - **HTML scroll anchoring:** Put anchored scenes inside scrolling HTML (`<Canvas pauseOffscreen>`), never inside a `position: fixed` full-screen canvas. See [`docs/anchoring-canvas.md`](https://github.com/threegpu/fiber/blob/main/docs/anchoring-canvas.md).
 
 ## License

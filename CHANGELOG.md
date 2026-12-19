@@ -2,6 +2,17 @@
 
 All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, `@threegpu/decoders`) are documented here.
 
+## Unreleased
+
+- **`@threegpu/fiber/vite`:** a Vite plugin, `threeFiber()`, for Vite 6, 7 and 8. It replaces the hand-written config in the 0.1.0 README, which crashed `vite dev`.
+- **Fixed:** on Vite 6 and 7, `useGLTF` failed in production builds with `require is not defined`. The plugin fixes it, and the same failure for physics worlds on `<Terrain>` and `<Water>`.
+- **Types:** `@threegpu/fiber` and `@threegpu/d3` ship built `.d.ts` files. In 0.1.0 a small app failed `tsc` with errors inside our source, and TypeScript 7 did not finish on `@threegpu/d3`. `<Canvas>` now also accepts any CSS in `style`, and `className`, on the web.
+- **Fixed:** `@threegpu/d3` charts with text, so nearly every chart with an axis, crashed in Vite with `Asset object has no uri`. `resolveAsset` now accepts the module object Vite gives for `require()` of an asset.
+- **Changed:** `react-native` and `react-native-webgpu` are optional peers of `@threegpu/fiber`. A web app no longer installs them, and an app on React 19.2 installs without `--legacy-peer-deps`. `react-native-webgpu` is limited to `0.5.x`, the line we test. A native app must list both itself.
+- **`@threegpu/fiber/ocean-fft` and `@threegpu/fiber/ocean-material`:** public entries for apps that draw their own water: `OceanFFT`, `FFT_DEFAULTS`, `isSupportedResolution`, `makeDetailTexture` and `makeWaterNormals`. A disposed `OceanFFT` sends no more GPU work, also when it is disposed while it starts.
+- **Fixed:** a plant with a `leafSize` that is not a number got 0.9 m leaves instead of the 0.16 m default.
+- **Docs:** `ScatterSpecies.density` is a maximum. Thin species can fall a few percent short, because plants keep a minimum distance.
+
 ## 0.1.0 (2026-12-10)
 
 ### Highlights

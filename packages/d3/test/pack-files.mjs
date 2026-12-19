@@ -12,7 +12,8 @@ assert.equal(manifest.devDependencies?.d3, undefined, "d3 must not be dev-only")
 assert.ok(manifest.dependencies?.["@types/d3"], "consumers need the d3 declarations");
 // d3 brings selection and transition; a separate peer copy could split from d3's patch.
 for (const name of ["d3-selection", "d3-transition"]) assert.equal(manifest.peerDependencies?.[name], undefined, `${name} must come through d3`);
-const [pack] = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json"], { cwd: root, encoding: "utf8" }));
+// No prepack: it would print into the JSON. scripts/verify-pack.mjs checks the built types.
+const [pack] = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: root, encoding: "utf8" }));
 const files = new Set(pack.files.map(({ path }) => path));
 const reached = new Set();
 function visit(file) {

@@ -62,6 +62,8 @@ Lights such as `ambientLight` and `directionalLight` remain ordinary React Three
 | --- | --- |
 | `@threegpu/fiber/terrain` | Terrain meshes and chunked terrain |
 | `@threegpu/fiber/ocean` | Ocean surface, spectral waves and quality settings |
+| `@threegpu/fiber/ocean-fft` | `OceanFFT`: the wave simulation alone. Await `initSpectrum()`, call `evolve(time, delta)` each frame, read `cascadeOutputs`, then `dispose()` |
+| `@threegpu/fiber/ocean-material` | `makeDetailTexture` and `makeWaterNormals`, tiling water textures made in code |
 | `@threegpu/fiber/water` | Water surface |
 | `@threegpu/fiber/gpu-grass` | GPU grass, compute culling and indirect drawing |
 | `@threegpu/fiber/wind` | Shared wind state and shader motion |

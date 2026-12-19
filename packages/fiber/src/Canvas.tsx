@@ -38,12 +38,25 @@ import {
   type RendererOptions,
 } from "./make-renderer";
 
+// In a web app without react-native's types, ViewProps is `any`, and extending it would accept every prop.
+type NativeViewProps = 0 extends 1 & ViewProps ? {} : Omit<ViewProps, "children" | "style">;
+
+// The same for ViewStyle, which would make `style` accept anything. An interface that extends a missing type keeps
+// its own members, and one shared member is enough for TypeScript to refuse a value that has none of them. `flex` has
+// exactly this type in react-native, so nothing narrows for a native app.
+interface NativeViewStyle extends ViewStyle {
+  flex?: number | undefined;
+}
+
 /** Props for the `<Canvas>` component. */
 export interface CanvasProps
   extends Omit<RenderProps<HTMLCanvasElement>, "size" | "gl">,
-    Omit<ViewProps, "children"> {
+    NativeViewProps {
   children?: React.ReactNode;
-  style?: ViewStyle;
+  /** A React Native style, or any CSS on the web. */
+  style?: NativeViewStyle | React.CSSProperties;
+  /** Web only. */
+  className?: string;
   /** Options for the default WebGPURenderer, or a factory returning your own
    * renderer. A factory receives the WebGPU context and DOM-shaped canvas and
    * MUST await renderer.init() before returning (three r180+ throws if the
@@ -60,7 +73,7 @@ export interface CanvasProps
   physical?: boolean | number;
   /** Set to "none" to let touches pass through to your own gesture handlers
    * (disables R3F pointer events on meshes). */
-  pointerEvents?: "auto" | "none" | "box-none" | "box-only";
+  pointerEvents?: "auto" | "none" | "box-none" | "box-only" | undefined;
   /** Web only; ignored on native. Stops scheduling frames while the canvas
    * is outside the viewport (or `root`, extended by `rootMargin`). See the
    * web Canvas for how each frameloop behaves. */
@@ -284,7 +297,7 @@ function CanvasImpl({
   );
 
   return (
-    <View {...props} onLayout={onLayout} style={[{ flex: 1 }, style]}>
+    <View {...props} onLayout={onLayout} style={[{ flex: 1 }, style as ViewStyle]}>
       {width > 0 && surface}
       <View style={StyleSheet.absoluteFill} pointerEvents={pointerEvents} {...bind} />
     </View>

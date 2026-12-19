@@ -24,9 +24,12 @@ Each capability is a separate subpath export from `@threegpu/fiber` (and mirrore
 ```
 @threegpu/fiber              Canvas, useCanvasOverlay, loaders, Model, Sky, Environment, Text, MorphPoints
 @threegpu/fiber/metro        withThreeFiber Metro configuration wrapper
+@threegpu/fiber/vite         threeFiber Vite plugin
 @threegpu/fiber/plugin       definePlugin, PluginScope, Plugin, useChannel
 @threegpu/fiber/terrain      Terrain, ChunkedTerrain, NoiseProvider, heightfield
 @threegpu/fiber/ocean        3-cascade spectral FFT ocean, presets, HeightProbe
+@threegpu/fiber/ocean-fft    OceanFFT simulation alone, for a custom surface
+@threegpu/fiber/ocean-material  makeDetailTexture, makeWaterNormals
 @threegpu/fiber/water        Water surface
 @threegpu/fiber/voxels       VoxelWorld, greedy mesher, voxel editing
 @threegpu/fiber/gpu-grass    GPU compute grass (cull + indirect draw)

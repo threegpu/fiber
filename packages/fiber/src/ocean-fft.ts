@@ -772,9 +772,16 @@ export class OceanFFT {
   }
 
   async initSpectrum(): Promise<void> {
+    await this.computeSpectrum();
+  }
+
+  // Stops once disposed: a compute after dispose() would allocate its freed resources again, with no owner.
+  private async computeSpectrum(): Promise<void> {
     for (const c of this.cascades) {
-      await this.renderer.computeAsync(c.kInitial);
-      await this.renderer.computeAsync(c.kConjugate);
+      for (const pass of [c.kInitial, c.kConjugate]) {
+        if (this.disposed) return;
+        await this.renderer.computeAsync(pass);
+      }
     }
   }
 
@@ -783,13 +790,11 @@ export class OceanFFT {
     applyConfig(this.shared, full);
     this.lambda.value = full.choppiness;
     this.foamDecayU.value = full.foamDecay;
-    for (const c of this.cascades) {
-      await this.renderer.computeAsync(c.kInitial);
-      await this.renderer.computeAsync(c.kConjugate);
-    }
+    await this.computeSpectrum();
   }
 
   evolve(time: number, dt = 1 / 60): void {
+    if (this.disposed) return;
     this.time.value = time;
     this.dt.value = dt;
     this.renderer.compute(this.timeDepGroup);

@@ -452,6 +452,15 @@ upstream, not yet reproduced here.
     ProMotion display the interval snaps between 8.3 and 16.7 ms as work nears
     the budget.
 
+75. **[V→FIXED by @threegpu/fiber/vite] Vite's two halves read different
+    settings.** `resolve.extensions` reaches `vite build` but not the
+    dependency optimizer behind `vite dev`, which picked `Canvas.tsx` over
+    `Canvas.web.tsx` and crashed on react-native-webgpu. Excluding the package
+    from the optimizer stops the crash but loads two copies of three. Before
+    Vite 8 the build also leaves our try-wrapped `require()` calls in the
+    bundle, so every useGLTF threw `require is not defined`. Test both modes,
+    from the packed tarball: `node scripts/consumer-web.mjs`.
+
 ## What "done" looks like
 
 `npx create` → one `<Canvas>` from our package → same JSX renders on iOS, Android, web
