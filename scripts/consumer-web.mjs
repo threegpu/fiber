@@ -135,6 +135,12 @@ export const wrongBloom = <Effects bloom={{ strength: "high" }} />;
 // @ts-expect-error an argument that is not an asset
 export const wrongAsset = () => useGLTF(true);
 `);
+  // Only while react-native is installed: a native app passes values of its own types.
+  writeFileSync(join(dir, "src/native.tsx"), `import type { ViewProps, ViewStyle } from "react-native";
+import { Canvas } from "@threegpu/fiber";
+export const styled = (style: ViewStyle) => <Canvas style={style} />;
+export const forwarded = ({ children: _, style: __, ...props }: ViewProps) => <Canvas {...props} />;
+`);
   writeFileSync(join(dir, "src/chart.tsx"), `import * as d3 from "@threegpu/d3";
 import { Canvas } from "@threegpu/fiber";
 export const good = (
@@ -453,6 +459,7 @@ try {
     // three's own types without skipLibCheck.
     if (typescript === args.typescript.split(",")[0]) await typecheck(`typescript ${typescript} declarations resolve`, ["--skipLibCheck", "false"], (line) =>
       line.includes("@threegpu/") && /error TS(2305|2307|2614|2724)/.test(line) && !/'(cannon-es|react-native-worklets)'/.test(line));
+    rmSync(join(dir, "src/native.tsx"));
     // A web app may not have the native packages. A prop type that extends a missing one must not accept anything.
     for (const name of Object.keys(NATIVE)) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });
     await typecheck(`typescript ${typescript} without react-native`);

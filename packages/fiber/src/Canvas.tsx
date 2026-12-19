@@ -42,9 +42,10 @@ import {
 type NativeViewProps = 0 extends 1 & ViewProps ? {} : Omit<ViewProps, "children" | "style">;
 
 // The same for ViewStyle, which would make `style` accept anything. An interface that extends a missing type keeps
-// its own members, and one shared member is enough for TypeScript to refuse a value that has none of them.
+// its own members, and one shared member is enough for TypeScript to refuse a value that has none of them. `flex` has
+// exactly this type in react-native, so nothing narrows for a native app.
 interface NativeViewStyle extends ViewStyle {
-  opacity?: number;
+  flex?: number;
 }
 
 /** Props for the `<Canvas>` component. */
