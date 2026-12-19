@@ -230,7 +230,7 @@
     "expo-asset": ">=9.0.0",
     "react": ">=19.0.0",
     "react-native": ">=0.81.0",
-    "react-native-webgpu": ">=0.5.0",
+    "react-native-webgpu": ">=0.5.0 <0.6.0",
     "react-native-worklets": ">=0.8.0",
     "three": ">=0.180.0"
   },
@@ -277,6 +277,12 @@
     "expo-asset": {
       "optional": true
     },
+    "react-native": {
+      "optional": true
+    },
+    "react-native-webgpu": {
+      "optional": true
+    },
     "react-native-worklets": {
       "optional": true
     }
@@ -286,6 +292,8 @@
     "@types/react-dom": "19.2.7",
     "@types/three": "0.185.0",
     "expo-asset": "57.0.12",
+    "react-native": "0.86.0",
+    "react-native-webgpu": "0.5.16",
     "react-native-worklets": "0.10.0",
     "typescript": "~6.0.3",
     "vitest": "^4.1.10"

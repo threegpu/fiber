@@ -63,6 +63,11 @@ const freePort = () => new Promise((done, fail) => {
 
 const fiberExports = Object.keys(JSON.parse(readFileSync(join(repo, "packages/fiber/package.json"), "utf8")).exports);
 const DEPENDENCIES = { "@react-three/fiber": "9.8.2", react: "19.3.1", "react-dom": "19.3.1", "react-native-web": "0.21.4", three: "0.185.0" };
+// The oldest and newest React lines we support. An app held at 19.2 could not install 0.1.0: our react-native peer
+// brought in the newest react-native, which wants React 19.3.
+const OLDER_REACT = { react: "19.2.8", "react-dom": "19.2.8" };
+// What a native app installs itself. A web app must not get them from us.
+const NATIVE = { "react-native": "0.86.0", "react-native-webgpu": "0.5.16" };
 const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
 
 /** The compiler's error lines. TypeScript 7 is a native program under a node launcher, and on raw three-heavy source
@@ -85,7 +90,7 @@ function writeTypesApp(dir, tarballs, typescript) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer-types", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, ...OLDER_REACT, ...NATIVE },
     devDependencies: { typescript, "@types/react": "19.2.18", "@types/react-dom": "19.2.7", "@types/three": "0.185.0" },
   }, null, 2));
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: {
@@ -153,7 +158,7 @@ function writeApp(dir, tarballs, vite) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, ...(vite.startsWith("6.") ? OLDER_REACT : {}) },
     devDependencies: { vite, "@vitejs/plugin-react": REACT_PLUGIN[vite.split(".")[0]] },
   }, null, 2));
   writeFileSync(join(dir, "index.html"), `<!doctype html><html><head><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root" style="width:900px;height:600px"></div><script type="module" src="/src/main.tsx"></script></body></html>`);
@@ -299,7 +304,10 @@ try {
     assert.ok(REACT_PLUGIN[major], `no @vitejs/plugin-react version is set for Vite ${vite}`);
     const dir = join(work, `vite-${vite}`);
     writeApp(dir, { fiber: tarball, d3 }, vite);
-    await install(dir);
+    const refused = await install(dir).then(() => null, (error) => String(error.stderr).split("\n").filter((line) => line.startsWith("npm error")).slice(0, 12));
+    if (refused) return report(`vite ${vite} npm install`, refused);
+    const native = Object.keys(NATIVE).filter((name) => existsSync(join(dir, "node_modules", name)));
+    report(`vite ${vite} npm install`, native.length ? [`a web app got ${native.join(" and ")}`] : []);
     const node = (...rest) => run(process.execPath, ["node_modules/vite/bin/vite.js", ...rest], { cwd: dir, maxBuffer: 1 << 26 });
     const [dev, build, control] = await Promise.all([
       measure(dir, []),
@@ -322,7 +330,7 @@ try {
     };
     await typecheck(`typescript ${typescript}`);
     // A web app may not have the native packages. A prop type that extends a missing one must not accept anything.
-    for (const name of ["react-native", "react-native-webgpu"]) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });
+    for (const name of Object.keys(NATIVE)) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });
     await typecheck(`typescript ${typescript} without react-native`);
   };
   // A CI runner has few cores and no GPU: one version at a time there.

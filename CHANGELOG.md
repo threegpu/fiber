@@ -8,6 +8,7 @@ All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, 
 - **Fixed:** on Vite 6 and 7, `useGLTF` failed in production builds with `require is not defined`. The plugin fixes it, and the same failure for physics worlds on `<Terrain>` and `<Water>`.
 - **Types:** `@threegpu/fiber` and `@threegpu/d3` ship built `.d.ts` files. In 0.1.0 a small app failed `tsc` with errors inside our source, and TypeScript 7 did not finish on `@threegpu/d3`. `<Canvas>` now also accepts any CSS in `style`, and `className`, on the web.
 - **Fixed:** `@threegpu/d3` charts with text, so nearly every chart with an axis, crashed in Vite with `Asset object has no uri`. `resolveAsset` now accepts the module object Vite gives for `require()` of an asset.
+- **Changed:** `react-native` and `react-native-webgpu` are optional peers of `@threegpu/fiber`. A web app no longer installs them, and an app on React 19.2 installs without `--legacy-peer-deps`. `react-native-webgpu` is limited to `0.5.x`, the line we test. A native app must list both itself.
 
 ## 0.1.0 (2026-12-10)
 
