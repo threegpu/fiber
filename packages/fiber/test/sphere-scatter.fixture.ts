@@ -2,7 +2,7 @@
 //
 // Lives in packages/fiber/test for the reason planet.fixture.ts and
 // plant.fixture.ts do: the library has no runner of its own, and a fixture that
-// only runs by hand does not run. Wired into the player app's `check`.
+// only runs by hand does not run. apps/example/scripts/check.mjs runs it.
 //
 // THE HEADLINE MUTANT, applied for real before this file was believed (the rule
 // in ~/.claude/review-contract.md, born from B1 shipping 28 green checks over a

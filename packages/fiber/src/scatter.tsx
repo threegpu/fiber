@@ -66,7 +66,8 @@ export interface ScatterSpecies {
   geometry: THREE.BufferGeometry;
   /** One material, or an array matched to the geometry's bark/leaf groups. */
   material: THREE.Material | THREE.Material[];
-  /** Instances per chunk at tier 0, before slope/height rejection. */
+  /** The MOST instances per chunk at tier 0, before slope/height rejection. Plants keep a minimum distance, so a
+   *  thin species can fall short: about 4% on average at 1 or 2 per chunk, under 1% from 4, almost never from 15. */
   density: number;
   /**
    * Highest LOD tier that still renders this species. Ground clutter (litter,
@@ -1592,7 +1593,7 @@ export function plantSegments({
   const taper = clamp(number(falloff, 0.7), 0.05, 0.95);
   const spreadDegrees = clamp(number(spread, 38), 0, 179);
   const rootRadius = Math.max(1e-4, number(trunkRadius, 0.18));
-  const leafCard = Math.max(0, number(leafSize, 0.9));
+  const leafCard = Math.max(0, number(leafSize, 0.16));
   const totalHeight = Math.max(1e-3, number(height, 6));
   // The trunk's share of the total height, so that a plant with more levels
   // still finishes at `height` rather than growing past it: the geometric

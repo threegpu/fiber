@@ -81,6 +81,7 @@ try {
     executablePath,
     headless: true,
     args: [
+      ...(process.env.CI ? ["--no-sandbox"] : []),
       "--use-angle=swiftshader",
       "--enable-unsafe-swiftshader",
       "--enable-unsafe-webgpu",

@@ -9,7 +9,8 @@
     "check": "tsc --noEmit",
     "test:pause-offscreen": "node test/pause-offscreen.browser.mjs",
     "build:types": "rm -rf types && tsc -p tsconfig.types.json && cp *.d.ts types/",
-    "prepack": "pnpm run build:types"
+    "prepack": "pnpm run build:types",
+    "test:grass": "node test/webgl-grass.browser.mjs"
   },
   "main": "src/index.ts",
   "react-native": "src/index.ts",
@@ -309,7 +310,9 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@types/three": "0.185.0",
+    "esbuild": "0.28.2",
     "expo-asset": "57.0.12",
+    "puppeteer-core": "^25.12.0",
     "react-native": "0.86.0",
     "react-native-webgpu": "0.5.16",
     "react-native-worklets": "0.10.0",

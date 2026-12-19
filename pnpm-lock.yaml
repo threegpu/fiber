@@ -412,9 +412,15 @@ importers:
       '@types/three':
         specifier: 0.185.0
         version: 0.185.0
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       expo-asset:
         specifier: 57.0.12
         version: 57.0.12(expo@57.0.14)(react-native@0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
+      puppeteer-core:
+        specifier: ^25.12.0
+        version: 25.12.0
       react-native:
         specifier: 0.86.0
         version: 0.86.0(@babel/core@7.29.7)(@react-native/metro-config@0.87.0(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3)

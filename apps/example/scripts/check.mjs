@@ -62,13 +62,15 @@ if (tsc.own.length || tsc.unlocated.length) {
 }
 console.log("typecheck: example src clean");
 
-// --- pure GPU-grass layout contract ---
-console.log("\n# gpu grass layout");
-try {
-  execSync(bin("tsx ../../packages/fiber/test/gpu-grass-layout.fixture.ts"), { stdio: "inherit" });
-} catch {
-  console.error("\ncheck: FAILED — GPU grass square-grid contract is broken");
-  process.exit(1);
+// --- the library's own fixtures: pure geometry, placement and material contracts, no GPU ---
+for (const name of ["gpu-grass-layout", "grass-shading", "planet", "planet-gpu", "planet-gpu-resources", "plant", "sphere-scatter"]) {
+  console.log(`\n# fiber fixture: ${name}`);
+  try {
+    execSync(bin(`tsx ../../packages/fiber/test/${name}.fixture.ts`), { stdio: "inherit" });
+  } catch {
+    console.error(`\ncheck: FAILED — packages/fiber/test/${name}.fixture.ts`);
+    process.exit(1);
+  }
 }
 
 // --- the hero mark's pry: no turn in depth at rest or on hover, exact landing after a drag ---
