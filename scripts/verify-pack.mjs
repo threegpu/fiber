@@ -3,9 +3,11 @@
 // - no test files are included
 // - README.md and LICENSE are present
 // - main / module / types / react-native / exports targets resolve to packed files
+// - an export map swapped in at pack time (publishConfig.exports) differs from the source one only in its types,
+//   and those are declaration files
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,6 +103,19 @@ try {
     }
     for (const target of collectExportTargets(manifest.exports)) {
       assert.ok(entryExists(files, target, []), `${pkg.name} missing exports target: ${target}`);
+    }
+
+    const source = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
+    if (source.publishConfig?.exports) {
+      const runtime = (map) => Object.fromEntries(Object.entries(map).map(([key, value]) => {
+        if (typeof value === "string") return [key, value];
+        const { types: _types, ...rest } = value;
+        return [key, Object.keys(rest).length === 1 && rest.default ? rest.default : rest];
+      }));
+      assert.deepEqual(runtime(source.publishConfig.exports), runtime(source.exports), `${pkg.name} publishConfig.exports does not match exports`);
+      for (const [key, value] of Object.entries(manifest.exports)) {
+        if (value.types) assert.match(value.types, /\.d\.m?ts$/, `${pkg.name} ${key} publishes TypeScript source as its types: ${value.types}`);
+      }
     }
 
     summary.push({ name: pkg.name, version: manifest.version, files: files.size, bytes });

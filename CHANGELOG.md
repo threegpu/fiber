@@ -6,6 +6,7 @@ All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, 
 
 - **`@threegpu/fiber/vite`:** a Vite plugin, `threeFiber()`, for Vite 6, 7 and 8. It replaces the hand-written config in the 0.1.0 README, which crashed `vite dev`.
 - **Fixed:** on Vite 6 and 7, `useGLTF` failed in production builds with `require is not defined`. The plugin fixes it, and the same failure for physics worlds on `<Terrain>` and `<Water>`.
+- **Types:** `@threegpu/fiber` ships built `.d.ts` files. In 0.1.0 a small app failed `tsc` with errors inside our source. `<Canvas>` now also accepts any CSS in `style`, and `className`, on the web.
 
 ## 0.1.0 (2026-12-10)
 

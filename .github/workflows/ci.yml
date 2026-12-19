@@ -107,8 +107,8 @@ jobs:
         run: node scripts/release-plan.mjs --check-lockstep
 
       # What a web developer gets from npm: the packed tarball in an empty Vite app, dev and build, in headless
-      # Chrome. Installs from the npm registry, so it stays in this job: read-only token, no secrets.
-      - name: Consumer check (Vite)
+      # Chrome, and a typecheck of a small app. Installs from the npm registry, so it stays in this job: read-only token, no secrets.
+      - name: Consumer check (Vite and types)
         if: ${{ !cancelled() }}
         run: node scripts/consumer-web.mjs
 

@@ -5,9 +5,15 @@
 //
 // Each case must reach onCreated, size the canvas to its 900x600 box, keep drawing frames, load a model, load
 // one copy of three, and report no page error. The app imports every web subpath export, so one that cannot load fails too.
+//
+// It also typechecks a small app with no expo-asset and no @webgpu/types. The wrong uses in it carry
+// @ts-expect-error, and every export is tested for `any`, so types that go missing fail instead of passing quietly.
+//
 // The control runs the same app without the plugin: `vite dev` must fail, or the check proves nothing.
 //
-//   node scripts/consumer-web.mjs [--vite 6.4.6,7.3.8,8.4.4] [--keep]
+//   node scripts/consumer-web.mjs [--vite 6.4.6,7.3.8,8.4.4] [--typescript 5.9.3,6.0.3,7.1.2] [--keep]
+//
+// An empty list skips that half: --vite "" runs the types only.
 //
 // Needs Chrome (CHROME_PATH, or a standard install path) and the npm registry.
 import assert from "node:assert/strict";
@@ -23,7 +29,7 @@ import { promisify, parseArgs } from "node:util";
 const run = promisify(execFile);
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const puppeteer = createRequire(join(repo, "packages/d3/package.json"))("puppeteer-core");
-const { values: args } = parseArgs({ options: { vite: { type: "string", default: "6.4.6,7.3.8,8.4.4" }, keep: { type: "boolean", default: false } } });
+const { values: args } = parseArgs({ options: { vite: { type: "string", default: "6.4.6,7.3.8,8.4.4" }, typescript: { type: "string", default: "5.9.3,6.0.3,7.1.2" }, keep: { type: "boolean", default: false } } });
 
 // Exact versions: the check must not change under us. The plugin-react major follows the Vite major.
 const REACT_PLUGIN = { 6: "4.7.0", 7: "5.2.0", 8: "6.3.1" };
@@ -52,13 +58,57 @@ const freePort = () => new Promise((done, fail) => {
   });
 });
 
+const fiberExports = Object.keys(JSON.parse(readFileSync(join(repo, "packages/fiber/package.json"), "utf8")).exports);
+const DEPENDENCIES = { "@react-three/fiber": "9.8.2", react: "19.3.1", "react-dom": "19.3.1", "react-native-web": "0.21.4", three: "0.185.0" };
+const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
+
+function writeTypesApp(dir, tarball, typescript) {
+  // voxel-offload and hover-physics need their optional peer's types.
+  const subpaths = fiberExports.filter((key) => !NOT_WEB.has(key) || key === "." || key === "./vite");
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({
+    name: "consumer-types", private: true, type: "module",
+    dependencies: { "@threegpu/fiber": `file:${tarball}`, ...DEPENDENCIES },
+    devDependencies: { typescript, "@types/react": "19.2.18", "@types/react-dom": "19.2.7", "@types/three": "0.185.0" },
+  }, null, 2));
+  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: {
+    target: "ES2022", lib: ["ES2022", "DOM", "DOM.Iterable"], module: "ESNext", moduleResolution: "bundler",
+    jsx: "react-jsx", strict: true, skipLibCheck: true, noEmit: true, types: [],
+  }, include: ["src"] }, null, 2));
+  writeFileSync(join(dir, "src/app.tsx"), `import { Canvas, Effects, Sky, useGLTF } from "@threegpu/fiber";
+function Model() {
+  const { scene } = useGLTF("/model.glb");
+  return <primitive object={scene} />;
+}
+export const good = (
+  <Canvas camera={{ position: [0, 2, 5], fov: 50 }} dpr={[1, 2]} className="game" style={{ width: "100%", display: "block", position: "fixed" }} pauseOffscreen onCreated={(state) => state.gl.setSize(1, 1)}>
+    <mesh position={[0, 0, 0]}><boxGeometry /><meshStandardMaterial color="red" /></mesh>
+    <Sky /><Model /><Effects bloom={{ strength: 0.3 }} />
+  </Canvas>
+);
+// @ts-expect-error a misspelled prop
+export const misspelled = <Canvas camrea={{ position: [0, 2, 5] }} />;
+// @ts-expect-error a wrong value
+export const wrongDpr = <Canvas dpr="high" />;
+// @ts-expect-error a wrong nested value
+export const wrongBloom = <Effects bloom={{ strength: "high" }} />;
+// @ts-expect-error an argument that is not an asset
+export const wrongAsset = () => useGLTF(true);
+`);
+  writeFileSync(join(dir, "src/exports.ts"), `${subpaths.map((key, i) => `import * as s${i} from "@threegpu/fiber${key.slice(1)}";`).join("\n")}
+// The names of exports whose type is \`any\`. The compiler prints them when the list is not empty.
+type AnyNames<T> = { [K in keyof T]: 0 extends 1 & T[K] ? K : never }[keyof T];
+type Empty<T extends never> = T;
+${subpaths.map((key, i) => `export type Any${i} = Empty<AnyNames<typeof s${i}>>; // ${key}`).join("\n")}
+`);
+}
+
 function writeApp(dir, tarball, vite) {
-  const manifest = JSON.parse(readFileSync(join(repo, "packages/fiber/package.json"), "utf8"));
-  const subpaths = Object.keys(manifest.exports).filter((key) => !NOT_WEB.has(key)).map((key) => key.slice(2));
+  const subpaths = fiberExports.filter((key) => !NOT_WEB.has(key)).map((key) => key.slice(2));
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarball}`, "@react-three/fiber": "9.8.2", react: "19.3.1", "react-dom": "19.3.1", "react-native-web": "0.21.4", three: "0.185.0" },
+    dependencies: { "@threegpu/fiber": `file:${tarball}`, ...DEPENDENCIES },
     devDependencies: { vite, "@vitejs/plugin-react": REACT_PLUGIN[vite.split(".")[0]] },
   }, null, 2));
   writeFileSync(join(dir, "index.html"), `<!doctype html><html><head><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root" style="width:900px;height:600px"></div><script type="module" src="/src/main.tsx"></script></body></html>`);
@@ -168,7 +218,7 @@ try {
     assert.ok(REACT_PLUGIN[major], `no @vitejs/plugin-react version is set for Vite ${vite}`);
     const dir = join(work, `vite-${vite}`);
     writeApp(dir, tarball, vite);
-    await run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
+    await install(dir);
     const node = (...rest) => run(process.execPath, ["node_modules/vite/bin/vite.js", ...rest], { cwd: dir, maxBuffer: 1 << 26 });
     const [dev, build, control] = await Promise.all([
       measure(dir, []),
@@ -180,10 +230,27 @@ try {
     report(`vite ${vite} control (no plugin, dev must fail)`, control.length ? [] : ["it passed: this check cannot see the bug it guards"]);
     if (control.length) console.log(`       failed as expected: ${control[0].slice(0, 200)}`);
   };
-  // A CI runner has few cores and no GPU: one Vite version at a time there.
-  const versions = args.vite.split(",");
-  if (process.env.CI) for (const vite of versions) await check(vite);
-  else await Promise.all(versions.map(check));
+  const checkTypes = async (typescript) => {
+    const dir = join(work, `typescript-${typescript}`);
+    writeTypesApp(dir, tarball, typescript);
+    await install(dir);
+    const { bin } = JSON.parse(readFileSync(join(dir, "node_modules/typescript/package.json"), "utf8"));
+    const typecheck = async (name) => {
+      const problems = await run(process.execPath, [join("node_modules/typescript", bin.tsc), "-p", "."], { cwd: dir }).then(() => [], (error) => String(error.stdout || error.stderr).trim().split("\n").filter((line) => !line.startsWith(" ")));
+      report(name, problems.length > 12 ? [...problems.slice(0, 12), `and ${problems.length - 12} more`] : problems);
+    };
+    await typecheck(`typescript ${typescript}`);
+    // A web app may not have the native packages. A prop type that extends a missing one must not accept anything.
+    for (const name of ["react-native", "react-native-webgpu"]) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });
+    await typecheck(`typescript ${typescript} without react-native`);
+  };
+  // A CI runner has few cores and no GPU: one version at a time there.
+  const jobs = [
+    ...args.vite.split(",").filter(Boolean).map((vite) => () => check(vite)),
+    ...args.typescript.split(",").filter(Boolean).map((version) => () => checkTypes(version)),
+  ];
+  if (process.env.CI) for (const job of jobs) await job();
+  else await Promise.all(jobs.map((job) => job()));
 } finally {
   if (args.keep) console.log(`kept ${work}`);
   else rmSync(work, { recursive: true, force: true });

@@ -38,12 +38,18 @@ import {
   type RendererOptions,
 } from "./make-renderer";
 
+// In a web app without react-native's types, ViewProps is `any`, and extending it would accept every prop.
+type NativeViewProps = 0 extends 1 & ViewProps ? {} : Omit<ViewProps, "children" | "style">;
+
 /** Props for the `<Canvas>` component. */
 export interface CanvasProps
   extends Omit<RenderProps<HTMLCanvasElement>, "size" | "gl">,
-    Omit<ViewProps, "children"> {
+    NativeViewProps {
   children?: React.ReactNode;
-  style?: ViewStyle;
+  /** A React Native style, or any CSS on the web. */
+  style?: ViewStyle | React.CSSProperties;
+  /** Web only. */
+  className?: string;
   /** Options for the default WebGPURenderer, or a factory returning your own
    * renderer. A factory receives the WebGPU context and DOM-shaped canvas and
    * MUST await renderer.init() before returning (three r180+ throws if the
@@ -284,7 +290,7 @@ function CanvasImpl({
   );
 
   return (
-    <View {...props} onLayout={onLayout} style={[{ flex: 1 }, style]}>
+    <View {...props} onLayout={onLayout} style={[{ flex: 1 }, style as ViewStyle]}>
       {width > 0 && surface}
       <View style={StyleSheet.absoluteFill} pointerEvents={pointerEvents} {...bind} />
     </View>

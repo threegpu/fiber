@@ -13,3 +13,4 @@ packages/d3/compat/corpus/bundle.generated.mjs
 # Generated documentation and source snapshots
 apps/example/src/site/content/generated/
 apps/example/public/docs-source/
+packages/fiber/types/
