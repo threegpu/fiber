@@ -12,6 +12,10 @@
 // any TypeScript source a package points its types at, and skipLibCheck does not cover that. The wrong uses in it carry
 // @ts-expect-error, and every export is tested for `any`, so types that go missing fail instead of passing quietly.
 //
+// On the first and last Vite's dev server it also checks how <Canvas> starts: in StrictMode, re-rendered every 5 ms
+// while the GPU starts, and opened in a hidden tab then shown. The GPU is held back 300 ms, as on a slow device: on a
+// fast desktop it starts in 3 ms, and a re-render almost never lands inside that.
+//
 // The control runs the same app without the plugin: `vite dev` must fail, or the check proves nothing.
 //
 //   node scripts/consumer-web.mjs [--vite 6.4.6,7.3.8,8.4.4] [--typescript 5.9.3,6.0.3,7.1.2] [--keep]
@@ -54,6 +58,8 @@ const TRIANGLE = {
 const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
 assert.ok(executablePath, "consumer check needs Chrome: set CHROME_PATH");
 
+const VITES = args.vite.split(",").filter(Boolean);
+
 const freePort = () => new Promise((done, fail) => {
   const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => {
     const { port } = server.address();
@@ -63,9 +69,10 @@ const freePort = () => new Promise((done, fail) => {
 
 const fiberExports = Object.keys(JSON.parse(readFileSync(join(repo, "packages/fiber/package.json"), "utf8")).exports);
 const DEPENDENCIES = { "@react-three/fiber": "9.8.2", react: "19.3.1", "react-dom": "19.3.1", "react-native-web": "0.21.4", three: "0.185.0" };
-// The oldest and newest React lines we support. An app held at 19.2 could not install 0.1.0: our react-native peer
-// brought in the newest react-native, which wants React 19.3.
-const OLDER_REACT = { react: "19.2.8", "react-dom": "19.2.8" };
+// The older end, on the first Vite version. An app held at React 19.2 could not install 0.1.0: our react-native peer
+// brought in the newest react-native, which wants React 19.3. @react-three/fiber 9.4 is the oldest we support, and
+// calls the renderer factory again for every re-render while it is pending; 9.8 queues those itself.
+const OLDER = { react: "19.2.8", "react-dom": "19.2.8", "@react-three/fiber": "9.4.0" };
 // What a native app installs itself. A web app must not get them from us.
 const NATIVE = { "react-native": "0.86.0", "react-native-webgpu": "0.5.16" };
 const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], { cwd: dir, maxBuffer: 1 << 26 });
@@ -90,7 +97,7 @@ function writeTypesApp(dir, tarballs, typescript) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer-types", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, ...OLDER_REACT, ...NATIVE },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, react: OLDER.react, "react-dom": OLDER["react-dom"], ...NATIVE },
     devDependencies: { typescript, "@types/react": "19.2.18", "@types/react-dom": "19.2.7", "@types/three": "0.185.0" },
   }, null, 2));
   writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: {
@@ -158,14 +165,14 @@ function writeApp(dir, tarballs, vite) {
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, ...(vite.startsWith("6.") ? OLDER_REACT : {}) },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES, ...(vite === VITES[0] ? OLDER : {}) },
     devDependencies: { vite, "@vitejs/plugin-react": REACT_PLUGIN[vite.split(".")[0]] },
   }, null, 2));
   writeFileSync(join(dir, "index.html"), `<!doctype html><html><head><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root" style="width:900px;height:600px"></div><script type="module" src="/src/main.tsx"></script></body></html>`);
   writeFileSync(join(dir, "src/main.tsx"), `import { createRoot } from "react-dom/client";
 import { useFrame } from "@react-three/fiber";
 import { Mesh } from "three";
-import { Suspense, useEffect } from "react";
+import { StrictMode, Suspense, useEffect, useState } from "react";
 import { Canvas, Effects, useGLTF } from "@threegpu/fiber";
 import * as d3 from "@threegpu/d3";
 ${subpaths.map((name, i) => `import * as s${i} from "@threegpu/fiber/${name}";`).join("\n")}
@@ -183,7 +190,28 @@ const chart = (svg) => {
   d3.select(svg).append("g").attr("transform", "translate(0,500)")
     .call(d3.axisBottom(d3.scaleLinear([0, 10], [60, 840])).tickSize(0).tickPadding(12)).attr("font-size", 24);
 };
-createRoot(document.getElementById("root")).render(
+// The startup cases: ?start=strict, ?start=rerender. Each draws a small scene in place of the full one.
+const start = new URLSearchParams(location.search).get("start");
+function Startup() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (start !== "rerender") return;
+    // Only while the GPU starts: a later re-render would resize the canvas and hide a bad start.
+    const timer = setInterval(() => {
+      if (window.check.created) return clearInterval(timer);
+      window.check.early = (window.check.early ?? 0) + 1;
+      setTick((n) => n + 1);
+    }, 5);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <Canvas camera={{ position: [0, 0, 5 + (tick % 2) / 1000] }} onCreated={() => { window.check.created = true; }}>
+      <Count /><mesh><boxGeometry /><meshBasicMaterial color="red" /></mesh>
+    </Canvas>
+  );
+}
+if (start) createRoot(document.getElementById("root")).render(start === "strict" ? <StrictMode><Startup /></StrictMode> : <Startup />);
+else createRoot(document.getElementById("root")).render(
   <Canvas onCreated={() => { window.check.created = true; }}>
     <color attach="background" args={["white"]} />
     <Count />
@@ -235,24 +263,47 @@ function rawRequires(assets) {
   return left.length ? [`the bundle still calls ${[...new Set(left)].join(", ")}`] : [];
 }
 
+/**
+ * Start Vite in the app and wait for it to answer. `failure` says why it did not. stop() ends the whole process
+ * group and closes the pipes: a helper Vite started can outlive it and would keep this script from exiting.
+ */
+async function serve(dir, viteArgs) {
+  const port = await freePort();
+  const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...viteArgs, "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: dir, detached: true, env: { ...process.env, NO_COLOR: "1" } });
+  const vite = { url: `http://127.0.0.1:${port}/`, log: "", exited: false, failure: null };
+  for (const stream of [server.stdout, server.stderr]) stream.on("data", (chunk) => { vite.log += chunk; });
+  const gone = new Promise((done) => server.once("exit", () => { vite.exited = true; done(); }));
+  vite.errors = (count) => vite.log.split("\n").filter((line) => /error/i.test(line)).slice(0, count).join(" | ");
+  vite.stop = async () => {
+    try { process.kill(-server.pid, "SIGKILL"); } catch {} // the group is already gone
+    await gone;
+    server.stdout.destroy();
+    server.stderr.destroy();
+  };
+  for (const end = Date.now() + READY_MS; ;) {
+    if (vite.exited) vite.failure = `vite exited: ${vite.errors(3)}`;
+    else if (Date.now() > end) vite.failure = `no server after ${READY_MS} ms: ${vite.log.slice(-400)}`;
+    if (vite.failure || await fetch(vite.url).then((response) => response.ok, () => false)) return vite;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+const launch = () => puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
+
+/** Chrome's crash handler and updater can outlive it by a minute or more, holding the pipes it gave them. */
+async function close(browser) {
+  const { stdio } = browser.process();
+  await browser.close();
+  for (const stream of stdio) stream?.destroy();
+}
+
 /** Serve the app, open it in its own browser (a hidden tab never sizes its canvas) and report what is wrong. */
 async function measure(dir, viteArgs) {
-  const port = await freePort();
-  const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", ...viteArgs, "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: dir, env: { ...process.env, NO_COLOR: "1" } });
-  let log = "", exited = false;
-  server.stdout.on("data", (chunk) => { log += chunk; });
-  server.stderr.on("data", (chunk) => { log += chunk; });
-  const gone = new Promise((done) => server.once("exit", () => { exited = true; done(); }));
-  const url = `http://127.0.0.1:${port}/`;
+  const vite = await serve(dir, viteArgs);
   let browser;
   try {
-    for (const end = Date.now() + READY_MS; ;) {
-      if (exited) return [`vite exited: ${log.split("\n").filter((line) => /error/i.test(line)).slice(0, 3).join(" | ")}`];
-      if (await fetch(url).then((r) => r.ok, () => false)) break;
-      if (Date.now() > end) return [`no server after ${READY_MS} ms: ${log.slice(-400)}`];
-      await new Promise((done) => setTimeout(done, 100));
-    }
-    browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
+    if (vite.failure) return [vite.failure];
+    browser = await launch();
     const [page] = await browser.pages();
     await page.setViewport({ width: 1000, height: 700 });
     const problems = [];
@@ -260,8 +311,8 @@ async function measure(dir, viteArgs) {
     page.on("console", (message) => {
       if (message.type() === "error" || /Multiple instances of Three/.test(message.text())) problems.push(`console: ${message.text().slice(0, 300)}`);
     });
-    const opened = await page.goto(url).then(() => null, (error) => error);
-    if (opened) return [`page did not open: ${opened.message}; ${log.split("\n").filter((line) => /error/i.test(line)).slice(0, 2).join(" | ").slice(0, 400)}`];
+    const opened = await page.goto(vite.url).then(() => null, (error) => error);
+    if (opened) return [`page did not open: ${opened.message}; ${vite.errors(2).slice(0, 400)}`];
     const drew = await page.waitForFunction(() => window.check?.created && window.check.frames > 10 && window.check.model, { timeout: READY_MS }).then(() => true, () => false);
     // The font atlas loads after the first frames. Labels are sparse ink, so a fully dark strip is not labels.
     let ink = 0;
@@ -274,16 +325,66 @@ async function measure(dir, viteArgs) {
       const canvas = document.querySelector("canvas");
       return { ...window.check, size: canvas && `${canvas.clientWidth}x${canvas.clientHeight}`, gpu: Boolean(navigator.gpu) };
     });
-    if (!drew) problems.unshift(`did not draw the scene and its model: ${JSON.stringify(state)}${exited ? `; vite exited: ${log.slice(-400)}` : ""}`);
+    if (!drew) problems.unshift(`did not draw the scene and its model: ${JSON.stringify(state)}${vite.exited ? `; vite exited: ${vite.log.slice(-400)}` : ""}`);
     if (!(ink > 0.01 && ink < 0.4)) problems.push(`the d3 chart's tick labels are missing: ${(ink * 100).toFixed(2)}% of their strip is dark`);
     if (state.size !== "900x600") problems.push(`canvas is ${state.size}, expected 900x600`);
     if (!state.sameThree) problems.push("a scene mesh is not an instance of the app's own three Mesh");
     if (state.empty?.length) problems.push(`subpaths with no exports: ${state.empty.join(", ")}`);
     return problems;
   } finally {
-    await browser?.close();
-    server.kill();
-    await gone;
+    if (browser) await close(browser);
+    await vite.stop();
+  }
+}
+
+/** How <Canvas> starts. Every case must end at full size and keep drawing. A browser per case, as above. */
+async function measureStarts(dir) {
+  const vite = await serve(dir, []);
+  const settled = (page) => page.evaluate(async () => {
+    const canvas = document.querySelector("canvas"), before = window.check?.frames ?? 0;
+    await new Promise((done) => setTimeout(done, 400));
+    return { size: canvas && `${canvas.clientWidth}x${canvas.clientHeight}`, buffer: canvas && `${canvas.width}x${canvas.height}`, drawing: (window.check?.frames ?? 0) > before, devices: window.devices, early: window.check?.early ?? 0 };
+  });
+  const one = async (start) => {
+    const browser = await launch();
+    try {
+      const page = await browser.newPage(), problems = [];
+      await page.setViewport({ width: 1000, height: 700 });
+      page.on("pageerror", (error) => problems.push(`page error: ${String(error.message ?? error).slice(0, 300)}`));
+      await page.evaluateOnNewDocument(() => {
+        window.devices = 0;
+        const { requestDevice } = GPUAdapter.prototype;
+        GPUAdapter.prototype.requestDevice = function (...options) {
+          window.devices++;
+          return new Promise((done) => setTimeout(done, 300)).then(() => requestDevice.apply(this, options));
+        };
+      });
+      const front = start === "hidden" ? await browser.newPage() : null;
+      await front?.bringToFront();
+      await page.goto(`${vite.url}?start=${start}`);
+      if (front) {
+        await page.waitForFunction(() => document.querySelector("canvas"), { timeout: READY_MS, polling: 100 });
+        const hidden = await page.evaluate(() => document.visibilityState);
+        if (hidden !== "hidden") problems.push(`the page was ${hidden}, so this case tested nothing`);
+        await page.bringToFront();
+      }
+      await page.waitForFunction(() => window.check?.created && window.check.frames > 10, { timeout: READY_MS, polling: 100 }).catch(() => problems.push("it never drew 10 frames"));
+      const state = await settled(page);
+      if (state.size !== "900x600" || state.buffer !== "900x600" || !state.drawing) problems.push(`canvas ended as ${JSON.stringify(state)}`);
+      if (state.devices !== 1) problems.push(`it asked for ${state.devices} GPU devices, expected 1`);
+      if (start === "rerender" && state.early < 20) problems.push(`only ${state.early} re-renders came before the first frame, so this case tested nothing`);
+      return problems;
+    } finally {
+      await close(browser);
+    }
+  };
+  try {
+    if (vite.failure) return [["startup", [vite.failure]]];
+    const results = [];
+    for (const start of ["strict", "rerender", "hidden"]) results.push([`startup ${start}`, await one(start).catch((error) => [error.message])]);
+    return results;
+  } finally {
+    await vite.stop();
   }
 }
 
@@ -317,6 +418,7 @@ try {
     report(`vite ${vite} dev`, dev);
     report(`vite ${vite} build`, build);
     report(`vite ${vite} control (no plugin, dev must fail)`, control.length ? [] : ["it passed: this check cannot see the bug it guards"]);
+    if (vite === VITES[0] || vite === VITES.at(-1)) for (const [name, problems] of await measureStarts(dir)) report(`vite ${vite} ${name}`, problems);
     if (control.length) console.log(`       failed as expected: ${control[0].slice(0, 200)}`);
   };
   const checkTypes = async (typescript) => {
@@ -335,7 +437,7 @@ try {
   };
   // A CI runner has few cores and no GPU: one version at a time there.
   const jobs = [
-    ...args.vite.split(",").filter(Boolean).map((vite) => () => check(vite)),
+    ...VITES.map((vite) => () => check(vite)),
     ...args.typescript.split(",").filter(Boolean).map((version) => () => checkTypes(version)),
   ];
   if (process.env.CI) for (const job of jobs) await job();
