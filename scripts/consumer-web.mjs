@@ -10,19 +10,21 @@
 // It also typechecks a small app that uses @threegpu/fiber and @threegpu/d3, under the compiler settings of Vite's
 // own React template plus noUncheckedIndexedAccess, with no expo-asset and no @webgpu/types. An app's settings reach
 // any TypeScript source a package points its types at, and skipLibCheck does not cover that. The wrong uses in it carry
-// @ts-expect-error, and every export is tested for `any`, so types that go missing fail instead of passing quietly.
+// @ts-expect-error, and every export is tested for `any`. A name or file that is missing altogether is neither, so
+// the packages' own .d.ts files are also checked for imports that do not resolve.
 //
 // On the first and last Vite's dev server it also checks how <Canvas> starts: in StrictMode, re-rendered every 5 ms
 // while the GPU starts, and opened in a hidden tab then shown. The GPU is held back 300 ms, as on a slow device: on a
 // fast desktop it starts in 3 ms, and a re-render almost never lands inside that.
 //
-// The control runs the same app without the plugin: `vite dev` must fail, or the check proves nothing.
+// The control runs the same app without the plugin: `vite dev` must fail because it loaded the native Canvas, or the
+// check proves nothing.
 //
 //   node scripts/consumer-web.mjs [--vite 6.4.6,7.3.8,8.4.4] [--typescript 5.9.3,6.0.3,7.1.2] [--keep]
 //
 // An empty list skips that half: --vite "" runs the types only.
 //
-// Needs Chrome (CHROME_PATH, or a standard install path) and the npm registry.
+// Needs Chrome (see chrome.mjs; on CI, run it under `xvfb-run -a`) and the npm registry.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,6 +34,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify, parseArgs } from "node:util";
+import { chrome } from "./chrome.mjs";
 
 const run = promisify(execFile);
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -55,8 +58,6 @@ const TRIANGLE = {
   buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer).toString("base64")}` }],
 };
 
-const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
-assert.ok(executablePath, "consumer check needs Chrome: set CHROME_PATH");
 
 const VITES = args.vite.split(",").filter(Boolean);
 
@@ -79,8 +80,8 @@ const install = (dir) => run("npm", ["install", "--ignore-scripts", "--no-audit"
 
 /** The compiler's error lines. TypeScript 7 is a native program under a node launcher, and on raw three-heavy source
  * it has grown past 3 GB without finishing, so a timeout kills the whole process group. */
-async function tsc(dir, bin) {
-  const child = spawn(process.execPath, [bin, "-p", "."], { cwd: dir, detached: true });
+async function tsc(dir, bin, options) {
+  const child = spawn(process.execPath, [bin, "-p", ".", ...options], { cwd: dir, detached: true });
   let output = "", timedOut = false;
   child.stdout.on("data", (chunk) => { output += chunk; });
   child.stderr.on("data", (chunk) => { output += chunk; });
@@ -121,6 +122,10 @@ export const good = (
 export const misspelled = <Canvas camrea={{ position: [0, 2, 5] }} />;
 // @ts-expect-error a wrong value
 export const wrongDpr = <Canvas dpr="high" />;
+// @ts-expect-error not a style at all
+export const wrongStyle = <Canvas style={123} />;
+// @ts-expect-error a style property that does not exist
+export const misspelledStyle = <Canvas style={{ widht: "100%" }} />;
 // @ts-expect-error a wrong nested value
 export const wrongBloom = <Effects bloom={{ strength: "high" }} />;
 // @ts-expect-error an argument that is not an asset
@@ -288,7 +293,7 @@ async function serve(dir, viteArgs) {
   }
 }
 
-const launch = () => puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
+const launch = () => puppeteer.launch(chrome());
 
 /** Chrome's crash handler and updater can outlive it by a minute or more, holding the pipes it gave them. */
 async function close(browser) {
@@ -365,6 +370,13 @@ async function measureStarts(dir) {
       if (front) {
         await page.waitForFunction(() => document.querySelector("canvas"), { timeout: READY_MS, polling: 100 });
         const hidden = await page.evaluate(() => document.visibilityState);
+        // README: until it is shown, nothing starts. Longer than the GPU's 300 ms, so a start would be seen.
+        await new Promise((done) => setTimeout(done, 600));
+        const early = await page.evaluate(() => {
+          const canvas = document.querySelector("canvas");
+          return { created: window.check.created, devices: window.devices, buffer: `${canvas.width}x${canvas.height}` };
+        });
+        if (early.created || early.devices || early.buffer !== "300x150") problems.push(`while hidden it had ${JSON.stringify(early)}`);
         if (hidden !== "hidden") problems.push(`the page was ${hidden}, so this case tested nothing`);
         await page.bringToFront();
       }
@@ -417,20 +429,24 @@ try {
     ]);
     report(`vite ${vite} dev`, dev);
     report(`vite ${vite} build`, build);
-    report(`vite ${vite} control (no plugin, dev must fail)`, control.length ? [] : ["it passed: this check cannot see the bug it guards"]);
+    // For the reason it guards: Vite loaded the native Canvas. Any other failure, such as no GPU, proves nothing.
+    const known = control.some((problem) => problem.includes('Could not resolve "react-native-webgpu" imported by "@threegpu/fiber"'));
+    report(`vite ${vite} control (no plugin, dev must fail)`, known ? [] : [control.length ? `it failed for another reason: ${control[0]}` : "it passed: this check cannot see the bug it guards"]);
     if (vite === VITES[0] || vite === VITES.at(-1)) for (const [name, problems] of await measureStarts(dir)) report(`vite ${vite} ${name}`, problems);
-    if (control.length) console.log(`       failed as expected: ${control[0].slice(0, 200)}`);
   };
   const checkTypes = async (typescript) => {
     const dir = join(work, `typescript-${typescript}`);
     writeTypesApp(dir, { fiber: tarball, d3 }, typescript);
     await install(dir);
     const { bin } = JSON.parse(readFileSync(join(dir, "node_modules/typescript/package.json"), "utf8"));
-    const typecheck = async (name) => {
-      const problems = await tsc(dir, join("node_modules/typescript", bin.tsc));
+    const typecheck = async (name, options = [], keep = () => true) => {
+      const problems = (await tsc(dir, join("node_modules/typescript", bin.tsc), options)).filter(keep);
       report(name, problems.length > 12 ? [...problems.slice(0, 12), `and ${problems.length - 12} more`] : problems);
     };
     await typecheck(`typescript ${typescript}`);
+    // skipLibCheck hides a bad import inside a .d.ts. Errors in other packages, and our optional peers, are not ours.
+    await typecheck(`typescript ${typescript} declarations resolve`, ["--skipLibCheck", "false"], (line) =>
+      line.includes("@threegpu/") && /error TS(2305|2307|2614|2724)/.test(line) && !/'(cannon-es|react-native-worklets)'/.test(line));
     // A web app may not have the native packages. A prop type that extends a missing one must not accept anything.
     for (const name of Object.keys(NATIVE)) rmSync(join(dir, "node_modules", name), { recursive: true, force: true });
     await typecheck(`typescript ${typescript} without react-native`);

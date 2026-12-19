@@ -106,19 +106,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/release-plan.mjs --check-lockstep
 
-      # Software rendering in headless Chrome: a broken grass or foliage shader compiles nowhere else in this job.
+      # The browser checks below run on a virtual display, with WebGPU in software (scripts/chrome.mjs).
+      # A broken grass or foliage shader compiles nowhere else in this job.
       - name: Compile and draw grass and foliage
         if: ${{ !cancelled() }}
-        run: pnpm --filter @threegpu/fiber test:grass
+        run: xvfb-run -a pnpm --filter @threegpu/fiber test:grass
 
       # What a web developer gets from npm: the packed tarball in an empty Vite app, dev and build, in headless
       # Chrome, and a typecheck of a small app. Installs from the npm registry, so it stays in this job: read-only token, no secrets.
       - name: Consumer check (Vite and types)
         if: ${{ !cancelled() }}
-        run: node scripts/consumer-web.mjs
+        run: xvfb-run -a node scripts/consumer-web.mjs
 
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
       - name: Example check
         if: ${{ !cancelled() }}
-        run: pnpm --filter fiber-example check
+        run: xvfb-run -a pnpm --filter fiber-example check

@@ -2,27 +2,14 @@
 // WebGLRenderer. Source and node tests cannot detect broken onBeforeCompile
 // GLSL, so this browser gate is part of the material contract.
 
-import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import puppeteer from "puppeteer-core";
+import { chrome } from "../../../scripts/chrome.mjs";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const chromeCandidates = [
-  process.env.CHROME_PATH,
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium-browser",
-  "/usr/bin/chromium",
-].filter(Boolean);
-const executablePath = chromeCandidates.find((candidate) => existsSync(candidate));
-if (!executablePath) {
-  throw new Error("no Chrome found — set CHROME_PATH for the WebGL foliage gate");
-}
-
 const webglBuilt = await build({
   entryPoints: [join(testDir, "webgl-grass.browser-entry.ts")],
   bundle: true,
@@ -77,16 +64,7 @@ let browser;
 try {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("test server has no TCP port");
-  browser = await puppeteer.launch({
-    executablePath,
-    headless: true,
-    args: [
-      ...(process.env.CI ? ["--no-sandbox"] : []),
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--enable-unsafe-webgpu",
-    ],
-  });
+  browser = await puppeteer.launch(chrome(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]));
   const page = await browser.newPage();
   page.setDefaultNavigationTimeout(60_000);
   const errors = [];

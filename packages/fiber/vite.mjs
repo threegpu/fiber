@@ -36,24 +36,29 @@ export function threeFiber() {
   return {
     name: "threegpu:fiber",
     config(config) {
-      const extensions = [...new Set([...WEB, ...(config.resolve?.extensions ?? PLAIN)])];
-      // Set in place: Vite appends a returned array to the app's own, which would put the web files last.
-      config.resolve = { ...config.resolve, extensions };
-      const shared = { resolve: { alias: { "react-native": "react-native-web" } } };
+      // Set in place, not returned: Vite appends a returned array to the app's own, which would put the web files
+      // last, and appends a returned function to an array.
+      const webFirst = (extensions) => [...new Set([...WEB, ...extensions])];
+      const resolve = (config.resolve ??= {});
+      const extensions = (resolve.extensions = webFirst(resolve.extensions ?? PLAIN));
+      const optimize = (config.optimizeDeps ??= {});
+      const alias = { "react-native": "react-native-web" };
       // Vite 8 bundles with Rolldown; earlier versions use esbuild for dev and Rollup for the build.
       if (this?.meta?.rolldownVersion) {
-        return { ...shared, optimizeDeps: { rolldownOptions: { resolve: { extensions } } } };
+        const rolldown = ((optimize.rolldownOptions ??= {}).resolve ??= {});
+        rolldown.extensions = webFirst(rolldown.extensions ?? extensions);
+        return { resolve: { alias } };
       }
+      const esbuild = (optimize.esbuildOptions ??= {});
+      esbuild.resolveExtensions = webFirst(esbuild.resolveExtensions ?? extensions);
+      // The app's own answer for every require() but the library's. Vite's default is to leave them alone.
+      const commonjs = ((config.build ??= {}).commonjsOptions ??= {});
+      const own = commonjs.ignoreTryCatch ?? true;
+      const ignore = (id) => (typeof own === "function" ? own(id) : Array.isArray(own) ? own.includes(id) : own);
+      commonjs.ignoreTryCatch = (id) => (REQUIRED.has(id) ? false : ignore(id));
       return {
-        ...shared,
-        optimizeDeps: { esbuildOptions: { resolveExtensions: extensions } },
-        build: {
-          commonjsOptions: {
-            transformMixedEsModules: true,
-            extensions: [".js", ".cjs", ".ts", ".tsx"],
-            ignoreTryCatch: (id) => !REQUIRED.has(id),
-          },
-        },
+        resolve: { alias },
+        build: { commonjsOptions: { transformMixedEsModules: true, extensions: [".js", ".cjs", ".ts", ".tsx"] } },
       };
     },
   };

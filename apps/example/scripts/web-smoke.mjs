@@ -15,7 +15,7 @@
 //   npm run web-smoke                        exports the web build, then checks every route
 //   node scripts/web-smoke.mjs <export-dir>  checks an existing `expo export -p web` build
 //
-// Needs Chrome: CHROME_PATH, or a standard install path.
+// Needs Chrome: see scripts/chrome.mjs. On CI, run it under `xvfb-run -a`.
 
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
@@ -26,6 +26,7 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import ts from "typescript";
+import { chrome } from "../../../scripts/chrome.mjs";
 import { DOCS } from "./site-content.config.mjs";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src/app");
@@ -231,12 +232,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const missing = missingStaticRoutes(dist, [...new Set([...routes(APP_DIR, true), ...Object.keys(PAGES).filter(route => route !== "/")])]);
   assert.deepEqual(missing, [], `missing static routes in ${dist}:\n${missing.join("\n")}`);
   assert.deepEqual(landingTextMissing(dist), [], "the landing page's text is not in the static HTML");
-  const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((path) => path && existsSync(path));
-  assert.ok(executablePath, "web smoke needs Chrome: set CHROME_PATH");
 
   const server = await serve(dist);
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await puppeteer.launch({ executablePath, headless: true, args: [...(process.env.CI ? ["--no-sandbox"] : []), "--enable-unsafe-webgpu"] });
+  const browser = await puppeteer.launch(chrome());
   const rows = [];
   try {
     for (const route of [...Object.keys(PAGES), ...routes()]) {

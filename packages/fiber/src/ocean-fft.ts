@@ -794,6 +794,7 @@ export class OceanFFT {
   }
 
   evolve(time: number, dt = 1 / 60): void {
+    if (this.disposed) return;
     this.time.value = time;
     this.dt.value = dt;
     this.renderer.compute(this.timeDepGroup);

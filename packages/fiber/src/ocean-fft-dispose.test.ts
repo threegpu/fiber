@@ -117,4 +117,15 @@ describe("OceanFFT disposed while its GPU work is pending", () => {
       expect(renderer.computeAsync).toHaveBeenCalledTimes(2);
     });
   }
+
+  it("evolve() after dispose() sends nothing", () => {
+    const compute = vi.fn();
+    const ocean = new OceanFFT({ compute }, { ...FFT_DEFAULTS, resolution: 64 });
+    ocean.evolve(1);
+    const before = compute.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    ocean.dispose();
+    ocean.evolve(2);
+    expect(compute).toHaveBeenCalledTimes(before);
+  });
 });

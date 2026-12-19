@@ -41,13 +41,19 @@ import {
 // In a web app without react-native's types, ViewProps is `any`, and extending it would accept every prop.
 type NativeViewProps = 0 extends 1 & ViewProps ? {} : Omit<ViewProps, "children" | "style">;
 
+// The same for ViewStyle, which would make `style` accept anything. An interface that extends a missing type keeps
+// its own members, and one shared member is enough for TypeScript to refuse a value that has none of them.
+interface NativeViewStyle extends ViewStyle {
+  opacity?: ViewStyle["opacity"];
+}
+
 /** Props for the `<Canvas>` component. */
 export interface CanvasProps
   extends Omit<RenderProps<HTMLCanvasElement>, "size" | "gl">,
     NativeViewProps {
   children?: React.ReactNode;
   /** A React Native style, or any CSS on the web. */
-  style?: ViewStyle | React.CSSProperties;
+  style?: NativeViewStyle | React.CSSProperties;
   /** Web only. */
   className?: string;
   /** Options for the default WebGPURenderer, or a factory returning your own
