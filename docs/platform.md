@@ -38,6 +38,8 @@ module.exports = withThreeFiber(getDefaultConfig(__dirname));
 
 The wrapper configures Three.js resolution and asset extensions. The repository app also runs its own content and corpus generation; those extra steps serve this example app.
 
+For Vite, use the `threeFiber()` plugin from `@threegpu/fiber/vite`; the [package README](https://github.com/threegpu/fiber/blob/main/packages/fiber/README.md#vite-configuration-web) has the setup.
+
 Load supported assets as URLs, Metro `require` values, or `{ uri }` objects. Native KTX2 decoding uses `@threegpu/decoders`; native Draco decoding uses `@callstack/react-native-draco`. Check both the asset format and its actual device load.
 
 > **Known upstream note (`react-native-webgpu@0.5.16`):** `cpp/rnwgpu/async/AsyncTaskHandle.cpp` includes `"Promise.h"` instead of `"../../jsi/Promise.h"`, which breaks some native C++ builds. Apply `patches/react-native-webgpu@0.5.16.patch` if you hit that include error on `0.5.16`.

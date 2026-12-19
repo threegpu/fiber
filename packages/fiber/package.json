@@ -16,6 +16,10 @@
     ".": "./src/index.ts",
     "./internal/text": "./src/text-resource.ts",
     "./metro": "./metro.js",
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    },
     "./three-compat": "./three-compat.js",
     "./terrain": {
       "types": "./terrain.d.ts",
@@ -134,6 +138,8 @@
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "metro.js",
+    "vite.mjs",
+    "vite.d.mts",
     "three-compat.js",
     "chunks.js",
     "chunks.d.ts",

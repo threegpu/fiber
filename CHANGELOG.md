@@ -2,6 +2,11 @@
 
 All notable changes to ThreeGPU (`threegpu`, `@threegpu/fiber`, `@threegpu/d3`, `@threegpu/decoders`) are documented here.
 
+## Unreleased
+
+- **`@threegpu/fiber/vite`:** a Vite plugin, `threeFiber()`, for Vite 6, 7 and 8. It replaces the hand-written config in the 0.1.0 README, which crashed `vite dev`.
+- **Fixed:** on Vite 6 and 7, `useGLTF` failed in production builds with `require is not defined`. The plugin fixes it, and the same failure for physics worlds on `<Terrain>` and `<Water>`.
+
 ## 0.1.0 (2026-12-10)
 
 ### Highlights

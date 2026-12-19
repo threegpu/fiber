@@ -106,6 +106,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/release-plan.mjs --check-lockstep
 
+      # What a web developer gets from npm: the packed tarball in an empty Vite app, dev and build, in headless
+      # Chrome. Installs from the npm registry, so it stays in this job: read-only token, no secrets.
+      - name: Consumer check (Vite)
+        if: ${{ !cancelled() }}
+        run: node scripts/consumer-web.mjs
+
       # Types, grass layout, web export, then headless Chrome opens every route and
       # checks its canvas wrapper has a size. The runner image ships Chrome.
       - name: Example check
