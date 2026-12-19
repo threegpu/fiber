@@ -64,6 +64,8 @@ Each world capability is a separate subpath export for tree-shaking:
 | `@threegpu/fiber/vite` | `threeFiber()` Vite plugin |
 | `@threegpu/fiber/terrain` | `<Terrain>`, `<ChunkedTerrain>`, `NoiseProvider`, `buildTerrainChunkGeometry` |
 | `@threegpu/fiber/ocean` | `<Ocean>` spectral FFT ocean, presets (`TROPICAL`, `STORM`, `GOLDEN_HOUR`, `GLASS`), `HeightProbe` |
+| `@threegpu/fiber/ocean-fft` | `OceanFFT` wave simulation and `FFT_DEFAULTS`, to draw your own water surface |
+| `@threegpu/fiber/ocean-material` | `makeDetailTexture`, `makeWaterNormals`: water textures made in code |
 | `@threegpu/fiber/water` | `<Water>` reflective water surface |
 | `@threegpu/fiber/gpu-grass` | `<GPUGrass>` compute-culled, indirect-drawn grass |
 | `@threegpu/fiber/grass` | `<Grass>` unified grass wrapper |

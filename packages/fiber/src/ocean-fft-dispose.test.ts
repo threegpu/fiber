@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OceanFFT, FFT_DEFAULTS } from "./ocean-fft";
 
 // OceanFFT.dispose must release EVERY storage buffer and compute node it
@@ -89,4 +89,32 @@ describe("OceanFFT.dispose releases all GPU resources", () => {
     // and compute nodes too, which are the bulk of the memory.
     expect(ocean.disposables.length).toBeGreaterThan(textures.length * 10);
   });
+});
+
+describe("OceanFFT disposed while its GPU work is pending", () => {
+  // A renderer whose computeAsync resolves only when told to, so dispose can land between two passes.
+  const slow = () => {
+    const pending: (() => void)[] = [];
+    const computeAsync = vi.fn(() => new Promise<void>((done) => pending.push(done)));
+    return { computeAsync, step: async () => { pending.shift()?.(); await new Promise((done) => setTimeout(done)); } };
+  };
+
+  const calls = {
+    initSpectrum: (ocean: OceanFFT) => ocean.initSpectrum(),
+    updateSpectrum: (ocean: OceanFFT) => ocean.updateSpectrum({}),
+  };
+  for (const [method, call] of Object.entries(calls)) {
+    it(`${method} sends nothing more to the GPU`, async () => {
+      const renderer = slow();
+      const ocean = new OceanFFT(renderer, { ...FFT_DEFAULTS, resolution: 64 });
+      const run = call(ocean);
+      expect(renderer.computeAsync).toHaveBeenCalledTimes(1);
+      await renderer.step();
+      expect(renderer.computeAsync).toHaveBeenCalledTimes(2);
+      ocean.dispose();
+      for (let i = 0; i < 8; i++) await renderer.step();
+      await run;
+      expect(renderer.computeAsync).toHaveBeenCalledTimes(2);
+    });
+  }
 });

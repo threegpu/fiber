@@ -43,6 +43,14 @@
       "types": "./ocean.d.ts",
       "default": "./ocean.js"
     },
+    "./ocean-fft": {
+      "types": "./ocean-fft.d.ts",
+      "default": "./ocean-fft.js"
+    },
+    "./ocean-material": {
+      "types": "./ocean-material.d.ts",
+      "default": "./ocean-material.js"
+    },
     "./gpu-grass": {
       "types": "./gpu-grass.d.ts",
       "default": "./gpu-grass.js"
@@ -140,6 +148,14 @@
       "./ocean": {
         "types": "./types/ocean.d.ts",
         "default": "./ocean.js"
+      },
+      "./ocean-fft": {
+        "types": "./types/ocean-fft.d.ts",
+        "default": "./ocean-fft.js"
+      },
+      "./ocean-material": {
+        "types": "./types/ocean-material.d.ts",
+        "default": "./ocean-material.js"
       },
       "./gpu-grass": {
         "types": "./types/gpu-grass.d.ts",
@@ -258,6 +274,8 @@
     "grass.js",
     "water.js",
     "ocean.js",
+    "ocean-fft.js",
+    "ocean-material.js",
     "wind.js",
     "focus.js",
     "effects.js",
