@@ -8,7 +8,7 @@
 // one copy of three, and report no page error. The app imports every web subpath export, so one that cannot load fails too.
 //
 // It also typechecks a small app that uses @threegpu/fiber and @threegpu/d3, under the compiler settings of Vite's
-// own React template plus noUncheckedIndexedAccess, with no expo-asset and no @webgpu/types. An app's settings reach
+// own React template plus noUncheckedIndexedAccess and exactOptionalPropertyTypes, with no expo-asset and no @webgpu/types. An app's settings reach
 // any TypeScript source a package points its types at, and skipLibCheck does not cover that. The wrong uses in it carry
 // @ts-expect-error, and every export is tested for `any`. A name or file that is missing altogether is neither, so
 // the packages' own .d.ts files are also checked for imports that do not resolve.
@@ -91,7 +91,8 @@ async function tsc(dir, bin, options) {
   if (timedOut) return [`tsc did not finish in ${READY_MS} ms`];
   if (code === 0) return [];
   const lines = output.trim().split("\n").filter((line) => !line.startsWith(" "));
-  return lines.some((line) => /error TS\d+/.test(line)) ? lines : [`tsc failed without a type error (exit ${code}): ${output.slice(0, 300)}`];
+  // tsc exits 1 or 2 when it found errors. Anything else, or a signal (null), is a crash, whatever it printed first.
+  return (code === 1 || code === 2) && lines.some((line) => /error TS\d+/.test(line)) ? lines : [`tsc failed without a type error (exit ${code}): ${output.slice(0, 300)}`];
 }
 
 function writeTypesApp(dir, tarballs, typescript) {
@@ -107,7 +108,7 @@ function writeTypesApp(dir, tarballs, typescript) {
     target: "es2023", lib: ["ES2023", "DOM"], module: "esnext", moduleResolution: "bundler", moduleDetection: "force",
     jsx: "react-jsx", strict: true, skipLibCheck: true, noEmit: true, types: [], allowImportingTsExtensions: true,
     verbatimModuleSyntax: true, noUnusedLocals: true, noUnusedParameters: true, erasableSyntaxOnly: true,
-    noFallthroughCasesInSwitch: true, noUncheckedIndexedAccess: true,
+    noFallthroughCasesInSwitch: true, noUncheckedIndexedAccess: true, exactOptionalPropertyTypes: true,
   }, include: ["src"] }, null, 2));
   writeFileSync(join(dir, "src/app.tsx"), `import { Canvas, Effects, Sky, useGLTF } from "@threegpu/fiber";
 function Model() {
