@@ -3,6 +3,7 @@
 // The workspace hides these bugs: 0.1.0 passed every check here while the README's Vite config crashed `vite dev`,
 // and `vite build` passed with the same config, so both modes run.
 //
+// The app also draws a @threegpu/d3 chart with a labelled axis, whose bundled font is an image and a JSON file.
 // Each case must reach onCreated, size the canvas to its 900x600 box, keep drawing frames, load a model, load
 // one copy of three, and report no page error. The app imports every web subpath export, so one that cannot load fails too.
 //
@@ -147,12 +148,12 @@ ${subpaths.map((key, i) => `export type Any${i} = Empty<AnyNames<typeof s${i}>>;
 `);
 }
 
-function writeApp(dir, tarball, vite) {
+function writeApp(dir, tarballs, vite) {
   const subpaths = fiberExports.filter((key) => !NOT_WEB.has(key)).map((key) => key.slice(2));
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({
     name: "consumer", private: true, type: "module",
-    dependencies: { "@threegpu/fiber": `file:${tarball}`, ...DEPENDENCIES },
+    dependencies: { "@threegpu/fiber": `file:${tarballs.fiber}`, "@threegpu/d3": `file:${tarballs.d3}`, ...DEPENDENCIES },
     devDependencies: { vite, "@vitejs/plugin-react": REACT_PLUGIN[vite.split(".")[0]] },
   }, null, 2));
   writeFileSync(join(dir, "index.html"), `<!doctype html><html><head><link rel="icon" href="data:,"></head><body style="margin:0"><div id="root" style="width:900px;height:600px"></div><script type="module" src="/src/main.tsx"></script></body></html>`);
@@ -161,6 +162,7 @@ import { useFrame } from "@react-three/fiber";
 import { Mesh } from "three";
 import { Suspense, useEffect } from "react";
 import { Canvas, Effects, useGLTF } from "@threegpu/fiber";
+import * as d3 from "@threegpu/d3";
 ${subpaths.map((name, i) => `import * as s${i} from "@threegpu/fiber/${name}";`).join("\n")}
 window.check = { created: false, frames: 0, sameThree: false, model: false, empty: Object.entries({ ${subpaths.map((name, i) => `"${name}": s${i}`).join(", ")} }).filter(([, m]) => Object.keys(m).length === 0).map(([name]) => name) };
 function Count() { useFrame(() => { window.check.frames++; }); return null; }
@@ -171,12 +173,19 @@ function Model() {
   useEffect(() => { scene.traverse((node) => { if (node instanceof Mesh) window.check.model = true; }); }, [scene]);
   return <primitive object={scene} />;
 }
+// LABELS in scripts/consumer-web.mjs is the strip under the axis line that holds only these labels.
+const chart = (svg) => {
+  d3.select(svg).append("g").attr("transform", "translate(0,500)")
+    .call(d3.axisBottom(d3.scaleLinear([0, 10], [60, 840])).tickSize(0).tickPadding(12)).attr("font-size", 24);
+};
 createRoot(document.getElementById("root")).render(
   <Canvas onCreated={() => { window.check.created = true; }}>
+    <color attach="background" args={["white"]} />
     <Count />
     <mesh ref={(mesh) => { if (mesh) window.check.sameThree = mesh instanceof Mesh; }}><boxGeometry /><meshBasicMaterial color="red" /></mesh>
     <Suspense fallback={null}><Model /></Suspense>
     <Effects />
+    <d3.D3 width={900} height={600} draw={chart} />
   </Canvas>,
 );
 `);
@@ -193,6 +202,23 @@ export default defineConfig({ cacheDir: "node_modules/.vite-control", plugins: [
   alias: { "react-native": "react-native-web" },
 } });
 `);
+}
+
+// The chart's tick labels, in page pixels.
+const LABELS = { x: 40, y: 508, width: 820, height: 32 };
+
+/** The share of dark pixels in the label strip, read from a screenshot: 0 when no text was drawn. */
+async function labelInk(page) {
+  const png = await page.screenshot({ clip: LABELS, encoding: "base64" });
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data: rgba } = context.getImageData(0, 0, image.width, image.height);
+    let dark = 0;
+    for (let i = 0; i < rgba.length; i += 4) if (rgba[i] + rgba[i + 1] + rgba[i + 2] < 384) dark++;
+    return dark / (rgba.length / 4);
+  }, png);
 }
 
 /** A browser has no require(): any the bundler left behind throws when its code path runs. fs and path are the
@@ -232,11 +258,19 @@ async function measure(dir, viteArgs) {
     const opened = await page.goto(url).then(() => null, (error) => error);
     if (opened) return [`page did not open: ${opened.message}; ${log.split("\n").filter((line) => /error/i.test(line)).slice(0, 2).join(" | ").slice(0, 400)}`];
     const drew = await page.waitForFunction(() => window.check?.created && window.check.frames > 10 && window.check.model, { timeout: READY_MS }).then(() => true, () => false);
+    // The font atlas loads after the first frames. Labels are sparse ink, so a fully dark strip is not labels.
+    let ink = 0;
+    for (const end = Date.now() + (drew ? READY_MS : 0); ;) {
+      ink = await labelInk(page);
+      if ((ink > 0.01 && ink < 0.4) || Date.now() > end) break;
+      await new Promise((done) => setTimeout(done, 100));
+    }
     const state = await page.evaluate(() => {
       const canvas = document.querySelector("canvas");
       return { ...window.check, size: canvas && `${canvas.clientWidth}x${canvas.clientHeight}`, gpu: Boolean(navigator.gpu) };
     });
     if (!drew) problems.unshift(`did not draw the scene and its model: ${JSON.stringify(state)}${exited ? `; vite exited: ${log.slice(-400)}` : ""}`);
+    if (!(ink > 0.01 && ink < 0.4)) problems.push(`the d3 chart's tick labels are missing: ${(ink * 100).toFixed(2)}% of their strip is dark`);
     if (state.size !== "900x600") problems.push(`canvas is ${state.size}, expected 900x600`);
     if (!state.sameThree) problems.push("a scene mesh is not an instance of the app's own three Mesh");
     if (state.empty?.length) problems.push(`subpaths with no exports: ${state.empty.join(", ")}`);
@@ -264,7 +298,7 @@ try {
     const major = vite.split(".")[0];
     assert.ok(REACT_PLUGIN[major], `no @vitejs/plugin-react version is set for Vite ${vite}`);
     const dir = join(work, `vite-${vite}`);
-    writeApp(dir, tarball, vite);
+    writeApp(dir, { fiber: tarball, d3 }, vite);
     await install(dir);
     const node = (...rest) => run(process.execPath, ["node_modules/vite/bin/vite.js", ...rest], { cwd: dir, maxBuffer: 1 << 26 });
     const [dev, build, control] = await Promise.all([

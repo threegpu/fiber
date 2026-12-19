@@ -16,8 +16,9 @@ function configureGLTFLoader(loader: GLTFLoader) {
   if (ktx2) loader.setKTX2Loader(ktx2 as any);
 }
 
-/** A URL string, Metro require() id, or explicit `{ uri }` object. */
-export type AssetSource = string | number | { uri: string };
+/** A URL string, a Metro require() id, an explicit `{ uri }` object, or the module object Vite gives for
+ * require() of an asset, whose default export is the URL. */
+export type AssetSource = string | number | { uri: string } | { default: string | number };
 
 /**
  * Resolve a Metro asset (require("./model.glb")) or URL to a loadable URI.
@@ -34,7 +35,8 @@ export type AssetSource = string | number | { uri: string };
 export function resolveAsset(source: AssetSource): string {
   if (typeof source === "string") return source;
   if (typeof source === "object") {
-    if (source?.uri) return source.uri;
+    if (source && "uri" in source && source.uri) return source.uri;
+    if (source && "default" in source && source.default != null) return resolveAsset(source.default);
     throw new Error("[@threegpu/fiber] Asset object has no uri.");
   }
 
