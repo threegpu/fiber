@@ -1,6 +1,6 @@
 {
   "name": "@threegpu/decoders",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native KTX2 and Draco decoders for @threegpu/fiber",
   "main": "lib/index",
   "module": "lib/index",

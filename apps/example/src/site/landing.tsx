@@ -641,7 +641,7 @@ export default function Landing() {
           >
             Build with ThreeGPU <Arrow diagonal />
           </a>
-          <span>v0.1.0 · MIT · Provided as-is.</span>
+          <span>v0.1.1 · MIT · Provided as-is.</span>
         </section>
       </main>
       <footer className="tg-footer">

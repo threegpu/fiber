@@ -2,7 +2,7 @@
 
 ThreeGPU is a cross-platform 3D GPU bus for React and React Native, built on WebGPU and Three.js.
 
-> **v0.1.0 · WebGPU only · MIT · Provided as-is.** Published by Scalable Technology, Inc. with no support SLA. See [SUPPORT.md](../SUPPORT.md).
+> **v0.1.1 · WebGPU only · MIT · Provided as-is.** Published by Scalable Technology, Inc. with no support SLA. See [SUPPORT.md](../SUPPORT.md).
 
 ## Choose your path
 
